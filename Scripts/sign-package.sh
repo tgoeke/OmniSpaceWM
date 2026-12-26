@@ -1,17 +1,18 @@
 #!/bin/bash
 # Signs the package of gather-windows, and has Apple notarize it. The release workflow runs it on GitHub.
-# Usage: sign-package.sh sign PACKAGE SIGNED [github-hosted]     signs the program in it, and the package
-#        sign-package.sh program PACKAGE SIGNED [github-hosted]  signs only the program, for a test
+# Usage: sign-package.sh sign PACKAGE SIGNED [MACHINE]     signs the program in it, and the package
+#        sign-package.sh program PACKAGE SIGNED [MACHINE]  signs only the program, for a test
 #        sign-package.sh notarize SIGNED         sends it to Apple, waits, and attaches the answer to the file
 #        sign-package.sh clean                   deletes what a run that was killed may have left
 #
-# github-hosted    Says that GitHub throws this machine away, so the temporary keychain goes on its list of keychains.
-#                  A release cannot leave it out, because the signing programs look there for Apple's certificate in between.
-#                  Works only with GITHUB_ACTIONS=true and RUNNER_ENVIRONMENT=github-hosted, which GitHub sets.
+# MACHINE          `github-hosted` says that GitHub throws this machine away, so the temporary keychain goes on its list of
+#                  keychains. A release cannot leave it out, because the signing programs look there for Apple's certificate
+#                  in between. Works only with GITHUB_ACTIONS=true and RUNNER_ENVIRONMENT=github-hosted, which GitHub sets.
+#                  `self-hosted` is only for the test in our own virtual Mac (docs/virtual-mac.md), and never for a release.
 # SIGNING_FOLDER   A folder named signing-keys that does not exist yet. The keys are only there, and it is deleted at every end.
 # SIGNING_LIMIT    For each command that could wait for a person, such as a hidden dialog. Default: 45s
 # SIGNING_PAUSE    Before the second try, if a signature failed. Default: 10s
-# TRUSTD_PAUSE     After the restart of trustd, only with github-hosted. Default: 2s
+# TRUSTD_PAUSE     After the restart of trustd, only with MACHINE. Default: 2s
 # For signing:     DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD
 # For Apple:       NOTARY_KEY_P8, NOTARY_KEY_ID, NOTARY_ISSUER_ID
 # NOTARY_SUBMIT, NOTARY_WAIT, NOTARY_ANSWER   How long Apple has to take the package, for its result, and for every
@@ -117,7 +118,7 @@ open_keychain() {
     local certificates="${DEVELOPER_ID_P12_BASE64:-}" p12_password="${DEVELOPER_ID_P12_PASSWORD:-}"
     unset DEVELOPER_ID_P12_BASE64 DEVELOPER_ID_P12_PASSWORD
     # Before the certificates are unpacked.
-    [[ "$machine" != github-hosted ]] || read_keychains "$folder/output" || fail "$problem"
+    [[ "$machine" == none ]] || read_keychains "$folder/output" || fail "$problem"
     # Without a password, macOS would open a dialog.
     [[ -n "$certificates" && -n "$p12_password" ]] || fail "The certificates or their password are missing."
     [[ "$p12_password" != *$'\n'* ]] || fail "The password of the certificates has more than one line."
@@ -161,7 +162,7 @@ open_keychain() {
     # machine has Apple's in its System keychain too, but no release should depend on that. A trustd that ran before
     # misses every change of the list until it is restarted. killall reaches only the one of this user, and macOS starts it
     # again. Deleting the keychain takes it off the list.
-    [[ "$machine" == github-hosted ]] || return 0
+    [[ "$machine" != none ]] || return 0
     limited security list-keychains -d user -s "$keychain" "${keychains[@]}" < /dev/null || fail "The list of keychains could not be changed."
     limited killall trustd < /dev/null || echo "trustd was not restarted, so a certificate up to the root could be missing. The signing shows it."
     background sleep "$trustd_pause"
@@ -169,8 +170,10 @@ open_keychain() {
 
 sign() {
     local what="$1" package="$2" signed="$3" machine="${4-none}" timestamp=--timestamp
-    [[ "$machine/${GITHUB_ACTIONS:-}/${RUNNER_ENVIRONMENT:-}" == github-hosted/true/github-hosted ||
-        ( "$machine" == none && "${GITHUB_JOB:-}" != sign ) ]] || fail "This needs github-hosted, and GitHub's own machine."
+    # The test can also run in our virtual Mac, but a release is signed only on GitHub's own machine.
+    [[ "$machine/${GITHUB_ACTIONS:-}/${RUNNER_ENVIRONMENT:-}" == github-hosted/true/github-hosted ]] ||
+        { [[ "${GITHUB_JOB:-}" != sign ]] && { [[ "$machine" == none ]] || "$scripts/throwaway-mac.sh" "$machine"; }; } ||
+        fail "This needs github-hosted, and GitHub's own machine."
     [[ "${SIGN_WITHOUT_TIMESTAMP:-}" != yes ]] || timestamp=--timestamp=none
     local signing_pause trustd_pause attempt="$folder/attempt/file"
     signing_pause="$(seconds SIGNING_PAUSE 10s)"

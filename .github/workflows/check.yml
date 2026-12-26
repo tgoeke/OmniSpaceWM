@@ -25,7 +25,9 @@ jobs:
   check:
     # The time limit for everything, in minutes. GitHub stops the run after it.
     timeout-minutes: 30
-    runs-on: xcode-27
+    # The repository variable CHECK_RUNNER can name our virtual Mac (docs/virtual-mac.md). Without it, and always for a
+    # release, this is GitHub's Mac.
+    runs-on: ${{ inputs.release && 'xcode-27' || vars.CHECK_RUNNER || 'xcode-27' }}
     outputs:
       version: ${{ steps.package.outputs.version }}
       commit: ${{ steps.source.outputs.commit }}
@@ -38,10 +40,16 @@ jobs:
         shell: bash
     steps:
       # The later steps change what macOS trusts, and install the package.
-      - name: Is this a machine that GitHub throws away?
+      - name: Is this a machine that is thrown away?
         env:
           MACHINE: ${{ runner.environment }}
-        run: '[[ "$MACHINE" == github-hosted ]] || { echo "::error::This runner is not one of GitHub''s: $MACHINE"; exit 1; }'
+          RELEASE: ${{ inputs.release }}
+        # As in Scripts/throwaway-mac.sh, which is not there yet. A release is built only on GitHub's own machine.
+        run: |
+          mark="/Library/Application Support/works.summitcode.omnispacewm/throwaway-virtual-mac"
+          [[ "$MACHINE" == github-hosted ]] ||
+            [[ -z "$RELEASE" && "$MACHINE" == self-hosted && "$(/usr/sbin/sysctl -n kern.hv_vmm_present)" == 1 && -f "$mark" ]] ||
+            { echo "::error::This runner is not one of GitHub's, and not our virtual Mac for a push: $MACHINE"; exit 1; }
 
       - name: Require Xcode 27.3 and macOS 27, and show the versions
         run: |
@@ -105,12 +113,12 @@ jobs:
           # In seconds, for the command that could wait for a person.
           TRUST_LIMIT: 20
         run: |
-          [[ "$MACHINE" == github-hosted ]] || { echo "::error::Trust is changed only on GitHub's own machines, not on: $MACHINE"; exit 1; }
+          ./Scripts/throwaway-mac.sh "$MACHINE" || { echo "::error::Trust is changed only on a machine that is thrown away, not on: $MACHINE"; exit 1; }
           folder="$(mktemp -d "$RUNNER_TEMP/signing.XXXXXX")"
           trap 'rm -rf "${folder:?}"' EXIT
           certificates="$folder/certificates"
           ./Scripts/check-signing.sh certificates "$certificates"
-          # Only here, because it stays until GitHub deletes this machine. No script in this repository changes what macOS trusts.
+          # Only here, because it stays until this machine is deleted. No script in this repository changes what macOS trusts.
           perl -e 'alarm shift; exec @ARGV' "$TRUST_LIMIT" sudo -n security add-trusted-cert -d -r trustRoot \
             -k /Library/Keychains/System.keychain "$certificates/root" < /dev/null ||
             echo "The command for the root ended with status $?. The signing shows whether macOS trusts it."
@@ -138,7 +146,7 @@ jobs:
           CHECKSUM: ${{ steps.package.outputs.checksum }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
-          [[ "$MACHINE" == github-hosted ]] || fail "Packages are installed only on GitHub's own machines, not on: $MACHINE"
+          ./Scripts/throwaway-mac.sh "$MACHINE" || fail "Packages are installed only on a machine that is thrown away, not on: $MACHINE"
           [[ -d /usr/local/bin ]] || fail "/usr/local/bin does not exist on this runner, so the test cannot see whether it changes"
           check() { ./Scripts/check-installed-package.sh "$1" "$RUNNER_TEMP/before"; }
           said="$RUNNER_TEMP/said"

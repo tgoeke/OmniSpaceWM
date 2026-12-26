@@ -281,21 +281,60 @@ stops "must be named signing-keys" env SIGNING_FOLDER="$folder/mine" Scripts/sig
 ! grep -rqF "$canary" "$folder" || fail "the environment of the developer was written to a file"
 unset UNRELATED_TOKEN
 
-echo "- The list of keychains changes only on GitHub's machine, and only if it could be read"
-# Whatever the environment claims, no script may do these. Only check.yml does.
-! grep -rnE --exclude=check-release-scripts.sh --exclude=check-workflows.rb --exclude=check-gather-options.sh \
-    '^[^#]*(sudo|add-trusted-cert|security (add-certificates|trust-settings-import))' Scripts Makefile ||
+echo "- The list of keychains changes only on a machine that is thrown away, and only if it could be read"
+# Whatever the environment claims, no script may do these. Only check.yml does, and the script for the inside of the virtual
+# Mac, which check-virtual-mac.sh tries.
+! grep -rnE --exclude=check-release-scripts.sh --exclude=check-workflows.rb --exclude=check-gather-options.sh --exclude=virtual-mac-guest.sh \
+    '^[^#]*(sudo|add-trusted-cert|security (add-certificates|trust-settings-import|authorizationdb))' Scripts Makefile ||
     fail "a script changes what macOS trusts, or uses sudo"
 source Scripts/keychain-list.sh
+# This check also runs on GitHub's Macs and in our virtual Mac, so it pretends to be on each kind in turn.
+pretended="$folder/pretended"
+mkdir "$pretended"
+cp -R Scripts VERSION "$pretended/"
+question='/usr/sbin/sysctl -n kern.hv_vmm_present'
+# Usage: pretend FILE   Reads a script, and writes FILE, which asks this check instead of macOS.
+pretend() {
+    sed -e "s|$question|cat '$folder/virtual'|" -e "s|mark=\".*\"|mark='$folder/mark'|" > "$1"
+    [[ "$(grep -c -e "'$folder/virtual'" -e "'$folder/mark'" "$1")" == 2 ]] || fail "it does not pretend: $1"
+}
+pretend "$pretended/Scripts/throwaway-mac.sh" < Scripts/throwaway-mac.sh
+# Usage: kind VIRTUAL MARK   VIRTUAL is the answer of macOS, and MARK is `mark` or `none`.
+kind() {
+    echo "$1" > "$folder/virtual"
+    if [[ "$2" == mark ]]; then touch "$folder/mark"; else rm -f "${folder:?}/mark"; fi
+}
 # Both stop before they do anything, also if this check is broken: the package and the keys are missing.
-for machine in "" self-hosted; do
-    stops "full is only for" Scripts/check-signing.sh full "$machine" "$folder/none"
-    stops "GitHub's own machine" Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" "$machine"
+signing="$pretended/Scripts/check-signing.sh" program=("$pretended/Scripts/sign-package.sh" program "$folder/none" "$folder/none.pkg")
+as() { env -u NOTARYTOOL -u STAPLER GITHUB_JOB="${job:-check}" GITHUB_ACTIONS="$1" RUNNER_ENVIRONMENT="$2" "${@:3}"; }
+allowed() {
+    as "$1" "$2" "$pretended/Scripts/throwaway-mac.sh" "$3" || fail "refused: $*"
+    stops "Run make check first" as "$1" "$2" "$signing" full "$3" "$folder/none" "$folder/none"
+    stops "The certificates or their password are missing" as "$1" "$2" "${program[@]}" "$3"
+}
+refused() {
+    ! as "$1" "$2" "$pretended/Scripts/throwaway-mac.sh" "$3" || fail "not refused: $*"
+    stops "full is only for" as "$1" "$2" "$signing" full "$3" "$folder/none" "$folder/none"
+    stops "GitHub's own machine" as "$1" "$2" "${program[@]}" "$3"
+}
+for place in "0 none" "0 mark" "1 none" "1 mark"; do
+    kind $place
+    allowed true github-hosted github-hosted
+    refused "" github-hosted github-hosted
+    refused true self-hosted github-hosted
+    refused true github-hosted self-hosted
+    refused "" self-hosted self-hosted
+    refused true self-hosted ""
+    if [[ "$place" == "1 mark" ]]; then allowed true self-hosted self-hosted; else refused true self-hosted self-hosted; fi
+    # A release is never signed in our virtual Mac.
+    job=sign stops "GitHub's own machine" as true self-hosted "${program[@]}" self-hosted
 done
-for variables in "GITHUB_ACTIONS= RUNNER_ENVIRONMENT=github-hosted" "GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted"; do
-    stops "full is only for" env $variables Scripts/check-signing.sh full github-hosted "$folder/none"
-    stops "GitHub's own machine" env $variables Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" github-hosted
-done
+# The scripts themselves, unless this really is a virtual machine.
+if [[ "$($question)" == 0 ]]; then
+    ! as true self-hosted Scripts/throwaway-mac.sh self-hosted || fail "this Mac counts as one that is thrown away"
+    stops "full is only for" as true self-hosted Scripts/check-signing.sh full self-hosted "$folder/none" "$folder/none"
+    stops "GitHub's own machine" as true self-hosted Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" self-hosted
+fi
 mkdir "$folder/others"
 touch "$folder/others/"{root,root-key,intermediate,leaf,Application,Installer,mine}
 stops "Run make check first" env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted \
@@ -366,11 +405,17 @@ broken check 's/(check-signing.sh full .*)/\1 || true/' "a failed command does n
 broken check 's/check-signing.sh full "\$MACHINE"/check-signing.sh/' "the signing is not tried in full"
 broken tools-release 's/ "\$MACHINE"$//' "the signing does not know the machine"
 for file in check tools-release; do
-    broken $file '/name: Is this a machine/,/run:/s/== github-hosted/!= other/' "does not start with the question about the machine"
+    broken $file '/name: Is this a machine/,/exit 1/s/== github-hosted/!= other/' "does not start with the question about the machine"
 done
 broken check 's/jobs.check.outputs.checksum/jobs.check.outputs.version/' "the outputs of check.yml"
 broken check 's|^( +)(./Scripts/check-package-contents.sh .*)|\1sudo installer -pkg "$package" -target /; \2|' "the commands of the installation are in another order"
-broken check '/== github-hosted.*Trust is/d' "the signing is not tried in full"
+broken check '/throwaway-mac.sh.*Trust is/d' "the signing is not tried in full"
+broken check '/throwaway-mac.sh.*Packages are/d' "something is installed before the question"
+broken check 's/-z "\$RELEASE" \&\& //' "does not start with the question about the machine"
+broken check 's/RELEASE: .*/RELEASE: ""/' "does not start with the question about the machine"
+broken check "s/inputs.release \&\& 'xcode-27' \|\| //" "a job uses another Mac"
+broken tools-release 's/runs-on: xcode-27/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another Mac"
+broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ${{ vars.CHECK_RUNNER }}/' "something else uses the variable"
 broken check 's/retention-days: 7/retention-days: 1/' "kept longer"
 broken check 's/id: source/id: other/' "not read right after the checkout"
 broken check 's/^( +)make package$/\1true/' "not kept right after its installation passed"
@@ -402,10 +447,24 @@ done
 
 # Usage: run_of FILE JOB KEY VALUE   The commands of a step.
 run_of() { /usr/bin/ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"][ARGV[1]]["steps"].find { |step| step[ARGV[2]] == ARGV[3] }["run"]' ".github/workflows/$1.yml" "${@:2}"; }
-for file in "check check" "tools-release sign"; do
-    run_of $file name "Is this a machine that GitHub throws away?" > "$folder/machine.sh"
-    MACHINE=github-hosted bash -e "$folder/machine.sh" || fail "it refuses GitHub's machine"
-    for machine in "" self-hosted; do stops "is not one of GitHub's: $machine" env MACHINE="$machine" bash -e "$folder/machine.sh"; done
+run_of tools-release sign name "Is this a machine that GitHub throws away?" > "$folder/machine.sh"
+MACHINE=github-hosted bash -e "$folder/machine.sh" || fail "it refuses GitHub's machine"
+for machine in "" self-hosted; do stops "is not one of GitHub's: $machine" env MACHINE="$machine" bash -e "$folder/machine.sh"; done
+run_of check check name "Is this a machine that is thrown away?" | pretend "$folder/machine.sh"
+[[ "$(grep -h '^ *mark=' Scripts/throwaway-mac.sh .github/workflows/check.yml | tr -d ' ' | sort -u | wc -l)" -eq 1 ]] || fail "the workflow looks for another mark"
+grep -qF "$(sed -n 's/^mark="\(.*\)"$/\1/p' Scripts/throwaway-mac.sh)\"" Tests/GitHubRunner/GitHubRunner.swift || fail "the tests look for another mark"
+machine_step() { env MACHINE="$1" RELEASE="${2:-}" bash -eo pipefail "$folder/machine.sh"; }
+for place in "0 none" "0 mark" "1 none" "1 mark"; do
+    kind $place
+    for tag in "" tools-v1.2.3; do
+        machine_step github-hosted "$tag" || fail "it refuses GitHub's machine"
+        stops "This runner is not one of GitHub's" machine_step "" "$tag"
+        if [[ "$place$tag" == "1 mark" ]]; then
+            machine_step self-hosted "$tag" || fail "it refuses the virtual Mac"
+        else
+            stops "This runner is not one of GitHub's" machine_step self-hosted "$tag"
+        fi
+    done
 done
 
 echo "- The last look for keys fails if a keychain is still listed, or if the list cannot be read"

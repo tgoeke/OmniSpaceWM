@@ -62,7 +62,10 @@ own = [jobs["check"], sign, testing].any? { |job| job.key?("permissions") }
 wrong("the token can do more") unless reads && !own && draft["permissions"] == { "contents" => "write" }
 actions = [sign, draft, testing].flat_map { |job| job["steps"] }.map { |step| step["uses"] }.compact
 wrong("an action is not fixed to a commit") unless actions.all? { |name| name =~ /\Aactions\/[a-z-]+@[0-9a-f]{40}\z/ }
-wrong("a job uses another Mac") unless [sign, testing].all? { |job| job["runs-on"] == "xcode-27" }
+# Only the check of a push can go to our virtual Mac. A release is tested, built and signed on GitHub's own.
+wrong("a job uses another Mac") unless sign["runs-on"] == "xcode-27" &&
+  testing["runs-on"] == "${{ inputs.release && 'xcode-27' || vars.CHECK_RUNNER || 'xcode-27' }}"
+wrong("something else uses the variable for the machine") if [release, check].sum { |file| file.to_s.scan("CHECK_RUNNER").length } != 1
 
 # The commit is fixed before any code of the repository runs, and every job uses that one.
 position = testing["steps"].index { |step| step["id"] == "source" }
@@ -94,12 +97,17 @@ wrong("a failed command does not count") if [sign, draft, testing].any? { |job| 
 
 # Both jobs ask GitHub itself about the machine first, and hand the answer to the scripts that rely on it.
 machine = { "MACHINE" => "${{ runner.environment }}" }
-wrong("a job does not start with the question about the machine") unless [sign, testing].all? do |job|
-  job["steps"][0]["env"] == machine && job["steps"][0]["run"].start_with?('[[ "$MACHINE" == github-hosted ]] || { echo ') && job["steps"][0]["run"].end_with?("; exit 1; }")
-end
+first = [sign, testing].map { |job| job["steps"][0] }
+wrong("a job does not start with the question about the machine") unless first.map { |step| step["env"] } == [machine, machine.merge("RELEASE" => "${{ inputs.release }}")] &&
+  first[0]["run"].start_with?('[[ "$MACHINE" == github-hosted ]] || { echo ') && first.all? { |step| step["run"].rstrip.end_with?("; exit 1; }") } &&
+  first[1]["run"].include?('[[ "$MACHINE" == github-hosted ]] ||' + "\n") &&
+  first[1]["run"].include?('[[ -z "$RELEASE" && "$MACHINE" == self-hosted && "$(/usr/sbin/sysctl -n kern.hv_vmm_present)" == 1 && -f "$mark" ]] ||')
+ask = './Scripts/throwaway-mac.sh "$MACHINE" || '
+wrong("something is installed before the question about the machine") unless testing["steps"][installed]["env"].merge(machine) == testing["steps"][installed]["env"] &&
+  script.include?("\n" + ask + "fail ") && script.index(ask) < script.index("sudo")
 trial = testing["steps"][needed[2][0]]
 wrong("the signing is not tried in full") unless trial["name"] == "Try the signing" && trial["env"].merge(machine) == trial["env"] &&
-  trial["run"].start_with?('[[ "$MACHINE" == github-hosted ]] || { echo ') && trial["run"].lines[0].rstrip.end_with?("; exit 1; }") &&
+  trial["run"].start_with?(ask + "{ echo ") && trial["run"].lines[0].rstrip.end_with?("; exit 1; }") &&
   trial["run"].rstrip.end_with?("\n" + './Scripts/check-signing.sh full "$MACHINE" "$certificates"')
 wrong("the signing does not know the machine") unless with[0]["env"].merge(machine) == with[0]["env"] && with[0]["run"].rstrip.end_with?(' "signed/$PACKAGE" "$MACHINE"')
 

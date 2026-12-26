@@ -2,10 +2,10 @@
 # Tries sign-package.sh and compare-packages.sh with certificates made for this test, in a temporary keychain.
 # Run `make check` first, because this takes its package. Nothing here opens a dialog, or uses a key of yours.
 # It signs only the program, because productsign wants a certificate that macOS trusts. Nothing here makes macOS trust one.
-# check.yml does that on GitHub's machine, between the other two forms, and `full` then signs the package too.
+# check.yml does that on a machine that is thrown away, between the other two forms, and `full` then signs the package too.
 # Usage: check-signing.sh [PACKAGE]
 #        check-signing.sh certificates FOLDER                   only makes the certificates, in a new FOLDER
-#        check-signing.sh full github-hosted FOLDER [PACKAGE]   uses a copy of them. Only with GitHub's two variables
+#        check-signing.sh full MACHINE FOLDER [PACKAGE]         uses a copy of them. Only where throwaway-mac.sh agrees
 #
 # SIGNING_LIMIT   For each command that could wait for a person. Default: 20s
 set -euo pipefail
@@ -15,8 +15,8 @@ if [[ "${1:-}" == certificates ]]; then
     mkdir -m 700 "${2:?}"
     folder="$(cd "$2" && pwd)"
 elif [[ "${1:-}" == full ]]; then
-    [[ "${2:-}/${GITHUB_ACTIONS:-}/${RUNNER_ENVIRONMENT:-}" == github-hosted/true/github-hosted ]] || { echo "FAILED: full is only for a github-hosted machine, because it changes the list of keychains" >&2; exit 1; }
-    full=yes machine=(github-hosted) made="${3:?}"
+    Scripts/throwaway-mac.sh "${2:-}" || { echo "FAILED: full is only for a machine that is thrown away, because it changes the list of keychains" >&2; exit 1; }
+    full=yes machine=("$2") made="${3:?}"
     shift 3
 fi
 [[ "${1:-}" == certificates ]] || tested="${1:-.build/package-check/.build/package/gather-windows-$(< VERSION).pkg}"
@@ -308,8 +308,8 @@ if [[ $full == yes ]]; then
     done
     compare "$tested" "$folder/whole.pkg"
     # Removing it would open a dialog that nobody can answer. Its key is deleted with the folder.
-    echo "  The throwaway root stays trusted until GitHub deletes this machine."
+    echo "  The throwaway root stays trusted until this machine is deleted."
 else
-    echo "- Not run here: signing the package itself. GitHub does it."
+    echo "- Not run here: signing the package itself. check.yml does it on a machine that is thrown away."
 fi
 echo "The signing works with certificates made for this test, and nothing of it is left"
