@@ -21,7 +21,7 @@ After a push to `ospark`, in the main folder of this repository:
 make virtual-mac-check
 ```
 
-It ends when the check has ended, and says whether it passed. To stop it, press Ctrl-C once and wait. The run is then cancelled on GitHub, and the virtual Mac is deleted.
+It ends when the check has ended, and says whether it passed. **To stop it,** press Ctrl-C once and wait until the virtual Mac is deleted. If it already had the job, the run is cancelled on GitHub too. Before that, the run keeps waiting there: start the command again, or cancel the run on GitHub.
 
 A push without this command waits on GitHub for up to 24 hours and then fails. Only one check at a time can wait: after two quick pushes, cancel the older run on GitHub first.
 
@@ -35,9 +35,11 @@ Everything except for Softnet is in one folder, which must be named `OmniSpaceWM
 
 ```sh
 export VIRTUAL_MAC_FOLDER=/Volumes/RazerStore/OmniSpaceWM-virtual-macs
-export TART_HOME="$VIRTUAL_MAC_FOLDER/tart"
+export TART_HOME="$VIRTUAL_MAC_FOLDER/tart" TART_NO_AUTO_PRUNE=1
 tart="$VIRTUAL_MAC_FOLDER/tools/tart.app/Contents/MacOS/tart"
 ```
+
+The second line also keeps Tart from deleting images by itself when space is short.
 
 - `tools/tart.app`: [Tart](https://github.com/cirruslabs/tart/releases) 2.43.0, which runs virtual Macs
 - `download/softnet.tar.gz`: [Softnet](https://github.com/cirruslabs/softnet/releases) 0.26.0
@@ -55,36 +57,57 @@ Its makers can put another image under the same name later. The next step takes 
 **Softnet closes the network of the virtual Mac.** Without it, the virtual Mac could reach every device in your home network, so no check starts.
 
 > [!IMPORTANT]
-> **Softnet starts with administrator rights,** because macOS lets nobody else make such a network. It gives them up when the network is ready. Any program under an administrator's account can start it, and it has no signature of a known developer. The checksum below only proves that it is the published file.
+> **Softnet starts with administrator rights,** because macOS lets nobody else make such a network. When a check starts it, it gives them up as soon as the network is ready. But any program that runs under an administrator's account can start it too, and can tell it to keep them. It has no signature of a known developer. The checksum below only proves that it is the published file.
 
-It goes on the internal drive, in a folder that only an administrator can change. On an external drive, macOS ignores the right to start as administrator, and any program of yours could replace it. `sudo` asks for your password. Run these commands one after the other, and **stop if one reports an error.**
+It goes on the internal drive, in a folder that only an administrator can change. On an external drive, macOS ignores the right to start as administrator, and any program of yours could replace it.
 
-1. Make the folder:
+**It also changes a setting of macOS** at every start: an address for a virtual machine is reserved for 10 minutes instead of a day, and the name that a machine gives itself does not count. That is for virtual machines and Internet Sharing on this Mac, not for your own network. Softnet replaces the whole entry `bootpd` in the file that the first step below looks at.
+
+`sudo` asks for your password. Run these commands one after the other, and **stop if one reports an error.**
+
+1. See what is there already. This changes nothing:
+
+   ```sh
+   settings=/Library/Preferences/SystemConfiguration/com.apple.InternetSharing.default.plist
+   /bin/ls -led / /usr /usr/local
+   /bin/ls -ld /usr/local/libexec /usr/local/libexec/omnispacewm/softnet "$settings"
+   ```
+
+   - **The first three** must belong to `root wheel` with `drwxr-xr-x`, and have no numbered lines below them. An `@` after that is fine.
+   - **The last three** should all say "No such file or directory".
+   - **If `softnet` is there** from an earlier installation of yours, go on: step 3 replaces it. If you did not install it, stop.
+   - **If `/usr/local/libexec` is there,** it must look like the first three. Leave it out of step 2, and later out of the removal.
+   - **If the settings file is there,** keep a copy for the removal, unless you made one before the first installation: `cp "$settings" "$VIRTUAL_MAC_FOLDER/settings-before-softnet.plist"`
+
+2. Make the folder:
 
    ```sh
    sudo install -d -o root -g wheel -m 755 /usr/local/libexec /usr/local/libexec/omnispacewm
    ```
 
-2. Copy the program there. It has no special right yet:
+3. Copy the program there. An old one goes first, because a file that has the special right must never be written into. The new one has no such right yet:
 
    ```sh
+   sudo rm -f /usr/local/libexec/omnispacewm/softnet
    tar -xOzf "$VIRTUAL_MAC_FOLDER/download/softnet.tar.gz" softnet | sudo tee /usr/local/libexec/omnispacewm/softnet > /dev/null
    ```
 
-3. Compare it. Go on **only if this says `OK`:**
+4. Compare it. Go on **only if this says `OK`:**
 
    ```sh
    echo "2ea5572268f814317bc3944d1352032f1f4dafe00bfe453eefc64e9dc32627a3  /usr/local/libexec/omnispacewm/softnet" | shasum -a 256 -c -
    ```
 
-4. Let administrators, and nobody else, start it. The `4` gives it the rights of its owner, `root`:
+   Otherwise, remove it again: `sudo rm /usr/local/libexec/omnispacewm/softnet`
+
+5. Let administrators, and nobody else, start it. The `4` gives it the rights of its owner, `root`:
 
    ```sh
    sudo chown root:admin /usr/local/libexec/omnispacewm/softnet
    sudo chmod 4750 /usr/local/libexec/omnispacewm/softnet
    ```
 
-**It changes one setting of macOS** at every start: how long an address is reserved for a virtual machine, 10 minutes instead of a day. That is for virtual machines and Internet Sharing on this Mac, not for your own network. The setting is `bootpd` in `/Library/Preferences/SystemConfiguration/com.apple.InternetSharing.default.plist`. [Remove Everything](#remove-everything) undoes it.
+[Remove Everything](#remove-everything) undoes all of this.
 
 ### 3. The Prepared Image
 
@@ -121,20 +144,28 @@ flowchart LR
 
 - **[`virtual-mac.sh`](../Scripts/virtual-mac.sh)** runs on your Mac. Every wait and limit is a setting, listed at its top.
 - **[`virtual-mac-guest.sh`](../Scripts/virtual-mac-guest.sh)** runs only inside the virtual Mac.
-- **[`check.yml`](../.github/workflows/check.yml)** does the same steps as on GitHub's Mac. Those that install packages or change trust first ask [`throwaway-mac.sh`](../Scripts/throwaway-mac.sh). It accepts GitHub's Macs, and a Mac that has the mark and of which macOS says that it is a virtual machine.
+- **[`check.yml`](../.github/workflows/check.yml)** does the same steps as on GitHub's Mac. Those that install packages or change trust first ask [`throwaway-mac.sh`](../Scripts/throwaway-mac.sh). Both kinds are virtual machines, and macOS must say so. Ours must also have the mark.
 
 The two Macs talk through a channel of Tart, not through the network.
 
-**What was tried,** as of December 26, 2026: every step of `check.yml` passed in a copy of the prepared image, in about 7 minutes, started by hand and without GitHub. The test of the network noticed an open one. **Not tried yet:** a job from GitHub, and Softnet.
+**What was tried,** as of December 26, 2026, by hand and without GitHub:
+
+- Every step of `check.yml` passed in a copy of the prepared image, in about 9 minutes.
+- A stand-in for the runner got another job. No step of it ran, and the virtual Mac turned off. Without the right to do that, it still ran no step.
+- The test of the network noticed an open one.
+
+**Not tried yet:** a job from GitHub, and Softnet.
 
 **A green check does not say that Gatekeeper accepts the package,** on GitHub's Mac or here. The package of a check is not signed by a known developer. Only a [release](releasing.md) is, and there GitHub's Mac asks Gatekeeper.
 
 ## What Keeps the Mac Safe
 
-- **Only your own push gets in.** The command refuses every run that is not a push by the owner to `ospark`, or whose commit is not on that branch. It also stops if another waiting job could take the runner. As a second lock, the runner compares the job with the expected one before its first step.
+- **Only your own push gets in.** The command refuses every run that is not a push by the owner to `ospark`, or whose commit is not on that branch. It also stops if another waiting job could take the runner.
+- **No step of another job runs.** GitHub gives the runner any job with its label, so another one could still arrive in the seconds before the pickup. Then the runner fetches it and the actions that it names. But before the first step, a script compares it with the expected one, down to the attempt. If they differ, it ends the runner and turns the virtual Mac off. The job then fails on GitHub, because its runner is gone.
 - **One job.** The registration is made on your Mac and works for one job. Your GitHub login stays outside. The registration goes through a pipe, so no command line or log has it.
 - **Nothing is shared.** The virtual Mac gets no folder, key, login or clipboard of yours.
-- **The network is closed.** It reaches the internet, but no private address and not your Mac. Softnet passes no IPv6 at all. Before it registers, each run tries from inside to reach your Mac and your router, with a ping and on the usual ports, and any device there with IPv6. It does not try your other devices.
+- **The network is closed.** Softnet lets it reach the internet, but no private address and not your Mac, and passes no IPv6 at all. Those rules are the protection. If this Mac is in a network that they do not cover, no check starts.
+- **The network is tried** before each registration, as a basic test. Your Mac and your router must answer your own Mac, and must be silent for the virtual one: to a ping, and on a few usual ports. With IPv6, nothing at all may answer. This does not try every port, or your other devices.
 - **It is deleted** after every run, also after a failure or Ctrl-C. If your Mac crashes, the next start names what was left and removes it. Only copies that the command wrote down itself, with its own kind of name, are ever deleted.
 - **Your real Mac still refuses** to install packages or to change trust, whatever files or variables it has.
 
@@ -156,8 +187,13 @@ The next push goes to GitHub's Macs again. A run that already waits keeps waitin
 | More than one job could take this runner | Cancel all but one of the named runs on GitHub |
 | Run … is refused | Do not run it here. It is not your own push, and the message says what is wrong |
 | Softnet … | Follow [Softnet](#2-softnet) again |
-| The network of the virtual Mac is not as it should be | It has no internet, it reached your Mac or router, or a try itself did not work. The line before says which. It got no job |
+| The network of the virtual Mac is not as it should be | It has no internet, something at home answered, or a try itself did not work. The line before says which. It got no job |
 | GitHub did not give the job to the virtual Mac in time | GitHub could want a newer runner program. See [Update It](#update-it) |
+| The router does not answer this Mac | Find a port on which it does, and set `VIRTUAL_MAC_PORTS`, for example to `22 53 80 443 8080` |
+| This Mac does not answer, or could be in stealth mode | Its firewall keeps it silent, so the test could prove nothing. Without stealth mode, a check can run |
+| A network that is not in the list of blocked ones | This Mac is also in a network with public addresses, perhaps a VPN. Leave it, or add its range to `VIRTUAL_MAC_BLOCK` |
+| GitHub gave the virtual Mac another job | No step of it ran. Look on GitHub which one it was, and cancel what should not be there |
+| GitHub says that the check passed, but something went wrong here | The result on GitHub counts. The rest of the message says what failed on this Mac |
 | An earlier run ended without cleaning up | Nothing. It is cleaned up now |
 | The runner … could not be removed | Start `./Scripts/virtual-mac.sh clean` later, or remove it in the settings of the repository, under **Actions > Runners** |
 
@@ -165,7 +201,9 @@ The next push goes to GitHub's Macs again. A run that already waits keeps waitin
 
 GitHub gives no job to a runner program that is about two months behind. For a newer one, change `runner_version` and `runner_checksum` in `virtual-mac.sh`. The checksum is on the [release page](https://github.com/actions/runner/releases). For a newer macOS or Xcode, pull the new image, and change `source_image` and `source_digest` too. `"$tart" fqn` with the name of the image shows its checksum.
 
-Then delete the prepared image and make it again:
+For a newer Softnet, change `softnet_checksum`, and follow [Softnet](#2-softnet) again. That needs no new image.
+
+After the other changes, delete the prepared image and make it again:
 
 ```sh
 "$tart" delete ospark-base
@@ -182,24 +220,40 @@ Then delete the prepared image and make it again:
    "$tart" list
    ```
 
-3. Remove Softnet. The second command leaves a folder alone if something else is in it:
+3. Remove Softnet. If `/usr/local/libexec` was there before, leave it out of the second command:
 
    ```sh
    sudo rm /usr/local/libexec/omnispacewm/softnet
    sudo rmdir /usr/local/libexec/omnispacewm /usr/local/libexec
    ```
 
-4. Undo its setting, and look at what is left:
+4. Undo its setting. First see what is there:
 
    ```sh
-   sudo plutil -remove bootpd /Library/Preferences/SystemConfiguration/com.apple.InternetSharing.default.plist
-   plutil -p /Library/Preferences/SystemConfiguration/com.apple.InternetSharing.default.plist
+   settings=/Library/Preferences/SystemConfiguration/com.apple.InternetSharing.default.plist
+   before="$VIRTUAL_MAC_FOLDER/settings-before-softnet.plist"
+   plutil -p "$settings"
    ```
 
-   If the last line is `{}` alone, nothing else uses the file, and you can delete it:
+   - **If there is no such file,** Softnet never ran, and there is nothing to undo.
+   - **If you kept a copy,** and `plutil -p "$before"` shows an entry `bootpd` in it, put only that entry back:
+
+     ```sh
+     sudo plutil -replace bootpd -json "$(plutil -extract bootpd json -o - "$before")" "$settings"
+     ```
+
+   - **Otherwise,** remove the entry, and look again:
+
+     ```sh
+     sudo plutil -remove bootpd "$settings"
+     plutil -p "$settings"
+     ```
+
+     If this shows only `{` and `}`, and the file was not there before Softnet, delete it: `sudo rm "$settings"`
+
+5. Move the folder `OmniSpaceWM-virtual-macs` to the Trash, with every virtual Mac in it. All that this page put there can be downloaded or made again.
+6. If Tart was ever started without `TART_HOME`, it made empty folders in your home folder. These commands remove only empty folders:
 
    ```sh
-   sudo rm /Library/Preferences/SystemConfiguration/com.apple.InternetSharing.default.plist
+   rmdir ~/.tart/cache ~/.tart/tmp ~/.tart
    ```
-
-5. Move the folder `OmniSpaceWM-virtual-macs` to the Trash. All of it can be downloaded or made again.
