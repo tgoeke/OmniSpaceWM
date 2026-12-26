@@ -125,6 +125,8 @@ flowchart LR
 
 The two Macs talk through a channel of Tart, not through the network.
 
+**What was tried,** as of December 26, 2026: every step of `check.yml` passed in a copy of the prepared image, in about 7 minutes, started by hand and without GitHub. The test of the network noticed an open one. **Not tried yet:** a job from GitHub, and Softnet.
+
 **A green check does not say that Gatekeeper accepts the package,** on GitHub's Mac or here. The package of a check is not signed by a known developer. Only a [release](releasing.md) is, and there GitHub's Mac asks Gatekeeper.
 
 ## What Keeps the Mac Safe
