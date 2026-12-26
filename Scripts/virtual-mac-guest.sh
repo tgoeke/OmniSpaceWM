@@ -3,10 +3,12 @@
 # Usage: virtual-mac-guest.sh take                                  adds what it reads to the archive of GitHub's runner
 #        virtual-mac-guest.sh prepare CHECKSUM DNS ...              unpacks that archive, and puts the mark there
 #        virtual-mac-guest.sh shutdown
-#        virtual-mac-guest.sh closed LIMIT WEB PROBE PORTS PUBLIC ADDRESS ...
-#            says whether it reaches the internet, and no ADDRESS. LIMIT is for the internet to answer, WEB for one
-#            question to it, and PROBE for each try, in seconds. PORTS is like "22 80". PUBLIC must answer a ping.
-#        virtual-mac-guest.sh run REPOSITORY RUN COMMIT BRANCH      reads a registration, and does this one job
+#        virtual-mac-guest.sh closed LIMIT WEB PROBE PAUSE PORTS PUBLIC ADDRESS ...
+#            says whether it reaches the internet, and gets no answer from any ADDRESS. LIMIT is for the internet to
+#            answer, WEB for one question to it, PROBE for each try, and PAUSE between two questions, in seconds.
+#            PORTS is like "22 80". PUBLIC must answer a ping.
+#        virtual-mac-guest.sh run REPOSITORY RUN ATTEMPT JOB COMMIT BRANCH PAUSE
+#            reads a registration, and does this one job
 set -euo pipefail
 
 fail() {
@@ -48,50 +50,75 @@ prepare() {
     sync
 }
 
+# Usage: silent ADDRESS   Stops if it answers, and also if a try itself does not work, because that would prove nothing.
+silent() {
+    local port said status=0
+    [[ "$1" =~ ^[0-9.]+$ ]] || fail "An address to try is not one."
+    # 0 is an answer. 2 means that the ping was sent, and nothing came back.
+    LC_ALL=C ping -c 2 -t "$probe" "$1" > /dev/null 2>&1 || status=$?
+    [[ $status != 0 ]] || fail "The virtual Mac reaches the host or the home network: something answers a ping."
+    [[ $status == 2 ]] || fail "The ping to the host or the home network did not work, so nothing is proven: $status."
+    for port in $ports; do
+        # A refusal is an answer too.
+        ! said="$(LC_ALL=C nc -v -n -z -G "$probe" "$1" "$port" 2>&1)" || said="Connection accepted"
+        case "$said" in
+            *"Connection accepted" | *"Connection refused") fail "The virtual Mac reaches the host or the home network: something answers at port $port." ;;
+            *"Operation timed out") ;;
+            *) fail "The try at port $port did not work, so nothing is proven: ${said##*: }" ;;
+        esac
+    done
+}
+
 closed() {
-    local limit="$1" web="$2" probe="$3" ports="$4" public="$5" started=$SECONDS address port answer status interface own others
-    shift 5
-    [[ $# -ge 1 ]] || fail "There is no address to try."
+    local limit="$1" web="$2" probe="$3" pause="$4" ports="$5" public="$6" started=$SECONDS address interface own others status=0
+    shift 6
+    [[ $# -ge 1 && -n "$ports" ]] || fail "There is no address or port to try."
     # Any answer counts. The first seconds go by without a network.
     until curl -s --max-time "$web" -o /dev/null https://api.github.com; do
         ((SECONDS - started < limit)) || fail "GitHub cannot be reached from the virtual Mac."
-        sleep 1
+        sleep "$pause"
     done
     # Silence only counts if the same question gets an answer elsewhere.
-    ping -c 2 -t "$probe" "$public" > /dev/null 2>&1 || fail "A ping to the internet gets no answer, so silence at home would prove nothing."
-    nc -z -G "$probe" api.github.com 443 > /dev/null 2>&1 || fail "nc does not reach the internet, so silence at home would prove nothing."
+    LC_ALL=C ping -c 2 -t "$probe" "$public" > /dev/null 2>&1 || fail "A ping to the internet gets no answer, so silence at home would prove nothing."
+    LC_ALL=C nc -z -G "$probe" api.github.com 443 > /dev/null 2>&1 || fail "nc does not reach the internet, so silence at home would prove nothing."
     # The gateway is the host, under the address that it has in this network.
-    for address in "$(route -n get default | awk '$1 == "gateway:" { print $2 }')" "$@"; do
-        [[ "$address" =~ ^[0-9.]+$ ]] || fail "An address to try is not one."
-        # 2 means that it was sent and nothing came back. Any other number is an answer, or a fault of ping.
-        status=0
-        ping -c 2 -t "$probe" "$address" > /dev/null 2>&1 || status=$?
-        [[ $status == 2 ]] || fail "The virtual Mac reaches the host or the home network, or ping did not work: $status."
-        for port in $ports; do
-            # A refusal is an answer too.
-            ! answer="$(nc -v -n -z -G "$probe" "$address" "$port" 2>&1)" || answer="it answers"
-            [[ "$answer" == *"timed out"* ]] || fail "The virtual Mac reaches the host or the home network at port $port, or nc did not work: ${answer##*: }"
-        done
-    done
-    # With IPv6, every device in the same network answers to one address. The virtual Mac's own answer does not count.
+    for address in "$(route -n get default | awk '$1 == "gateway:" { print $2 }')" "$@"; do silent "$address"; done
+    # With IPv6, every device in the same network answers to one address, and the virtual Mac answers itself, which shows
+    # that the try works.
     interface="$(route -n get default | awk '$1 == "interface:" { print $2 }')"
-    own="$(ifconfig "$interface" | awk '$1 == "inet6" { print $2 }')"
-    others="$(ping6 -c 2 "ff02::1%$interface" 2> /dev/null | sed -nE 's/^[0-9]+ bytes from ([^ ,]+).*/\1/p' || true)"
-    [[ -z "$own" || -n "$others" ]] || fail "The virtual Mac does not even answer itself with IPv6, so silence would prove nothing."
-    [[ -z "$(grep -vxF "${own:-none}" <<< "$others" | xargs)" ]] || fail "The virtual Mac reaches the host or the home network with IPv6."
-    echo "- It reaches GitHub, and neither the host nor the router. Nothing answers with IPv6"
+    own="$(ifconfig "$interface")" || fail "The network of the virtual Mac could not be read, so nothing is proven."
+    own="$(awk '$1 == "inet6" { print $2 }' <<< "$own")"
+    if [[ -n "$own" ]]; then
+        others="$(LC_ALL=C ping6 -n -c 2 "ff02::1%$interface" 2> /dev/null)" || status=$?
+        [[ $status == 0 ]] || fail "The ping with IPv6 did not work, so nothing is proven: $status."
+        others="$(sed -nE 's/^[0-9]+ bytes from ([^ ,]+).*/\1/p' <<< "$others")"
+        grep -qxF "$own" <<< "$others" || fail "The virtual Mac does not even answer itself with IPv6, so nothing is proven."
+        [[ -z "$(grep -vxF "$own" <<< "$others" || true)" ]] || fail "The virtual Mac reaches the host or the home network with IPv6."
+    fi
+    echo "- It reaches GitHub. The host and the router do not answer, and nothing does with IPv6"
 }
 
 run() {
-    local repository="$1" number="$2" commit="$3" branch="$4" hook="$HOME/job-started.sh"
-    [[ "$repository" =~ ^[A-Za-z0-9._/-]+$ && "$number" =~ ^[0-9]+$ && "$commit" =~ ^[0-9a-f]{40}$ && "$branch" =~ ^[a-z]+$ ]] ||
+    local repository="$1" number="$2" attempt="$3" job="$4" commit="$5" branch="$6" pause="$7" status=0
+    local hook="$HOME/job-started.sh" other="$HOME/other-job"
+    [[ "$repository" =~ ^[A-Za-z0-9._/-]+$ && "$number/$attempt/$pause" =~ ^[0-9]+/[0-9]+/[0-9]+$ && "$job/$branch" =~ ^[a-z]+/[a-z]+$ && "$commit" =~ ^[0-9a-f]{40}$ ]] ||
         fail "The job is not described as it should be."
     [[ -f "$mark" ]] || fail "This image was not prepared."
-    # The runner starts this before the first step of the job, and does not go on if it fails.
+    # The runner starts this before the first step. A failure alone would not be enough, because the runner still does the
+    # steps with `if: always()`. So for another job, this ends the runner, which needs no rights, then the machine, and never
+    # returns. The runner is its parent, and has these names.
     cat > "$hook" <<HOOK
 #!/bin/bash
-[[ "\$GITHUB_REPOSITORY \$GITHUB_RUN_ID \$GITHUB_SHA \$GITHUB_EVENT_NAME \$GITHUB_REF" == "$repository $number $commit push refs/heads/$branch" ]] ||
-    { echo "::error::This virtual Mac was started for another run, so it does nothing."; exit 1; }
+set +eu
+[[ "\$GITHUB_REPOSITORY \$GITHUB_RUN_ID \$GITHUB_RUN_ATTEMPT \$GITHUB_JOB \$GITHUB_SHA \$GITHUB_EVENT_NAME \$GITHUB_REF" != "$repository $number $attempt $job $commit push refs/heads/$branch" ]] || exit 0
+trap '' INT TERM HUP
+touch "$other"
+kill -9 "\$PPID"
+/usr/bin/pkill -9 -x 'Runner.Worker|Runner.Listener'
+while :; do
+    /usr/bin/sudo -n /sbin/shutdown -h now
+    sleep $pause
+done
 HOOK
     chmod +x "$hook"
     export ACTIONS_RUNNER_HOOK_JOB_STARTED="$hook"
@@ -100,7 +127,10 @@ HOOK
     [[ -n "$ACTIONS_RUNNER_INPUT_JITCONFIG" ]] || fail "No registration arrived."
     export ACTIONS_RUNNER_INPUT_JITCONFIG
     cd "$runner"
-    exec ./run.sh < /dev/null
+    ./run.sh < /dev/null || status=$?
+    # virtual-mac.sh knows this number.
+    [[ ! -e "$other" ]] || { echo "FAILED: GitHub gave the virtual Mac another job. No step of it ran." >&2; exit 3; }
+    exit "$status"
 }
 
 command="${1:-}"

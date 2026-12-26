@@ -7,10 +7,12 @@ folder="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "${folder:?}"' EXIT
 export FAKE="$folder/fake" VIRTUAL_MAC_FOLDER="$folder/drive/OmniSpaceWM-virtual-macs" VIRTUAL_MAC_SOFTNET="$folder/rights/softnet"
 export VIRTUAL_MAC_REPOSITORY=owner/tools VIRTUAL_MAC_FREE_SPACE=1 VIRTUAL_MAC_PAUSE=1s VIRTUAL_MAC_REMOVE_PAUSE=1s \
-    VIRTUAL_MAC_REMOVE_TRIES=3 VIRTUAL_MAC_PICKUP_LIMIT=20s VIRTUAL_MAC_START_LIMIT=20s VIRTUAL_MAC_ANSWER_LIMIT=20s
+    VIRTUAL_MAC_REMOVE_TRIES=3 VIRTUAL_MAC_PICKUP_LIMIT=20s VIRTUAL_MAC_START_LIMIT=20s VIRTUAL_MAC_ANSWER_LIMIT=20s \
+    VIRTUAL_MAC_DELETE_LIMIT=5s
 # The developer could have set these.
 unset VIRTUAL_MAC_LABEL VIRTUAL_MAC_BLOCK VIRTUAL_MAC_SOURCE VIRTUAL_MAC_CPUS VIRTUAL_MAC_MEMORY VIRTUAL_MAC_DNS VIRTUAL_MAC_RUNNER \
-    VIRTUAL_MAC_WEB_LIMIT VIRTUAL_MAC_PROBE_LIMIT VIRTUAL_MAC_PORTS VIRTUAL_MAC_PUBLIC VIRTUAL_MAC_DIGEST VIRTUAL_MAC_COPY_LIMIT VIRTUAL_MAC_JOB_LIMIT VIRTUAL_MAC_RESULT_LIMIT VIRTUAL_MAC_NETWORK_LIMIT VIRTUAL_MAC_STOP_LIMIT VIRTUAL_MAC_PREPARE_LIMIT VIRTUAL_MAC_PART
+    VIRTUAL_MAC_WEB_LIMIT VIRTUAL_MAC_PROBE_LIMIT VIRTUAL_MAC_PORTS VIRTUAL_MAC_PUBLIC VIRTUAL_MAC_DIGEST VIRTUAL_MAC_COPY_LIMIT VIRTUAL_MAC_JOB_LIMIT VIRTUAL_MAC_RESULT_LIMIT VIRTUAL_MAC_NETWORK_LIMIT VIRTUAL_MAC_STOP_LIMIT VIRTUAL_MAC_PREPARE_LIMIT VIRTUAL_MAC_PART \
+    VIRTUAL_MAC_RETRY VIRTUAL_MAC_ABSENT_TRIES
 drive="$VIRTUAL_MAC_FOLDER"
 vms="$drive/tart/vms"
 
@@ -31,6 +33,9 @@ cat > "$folder/bin/gh" <<'GH'
 set -euo pipefail
 echo "gh $*" >> "$FAKE/calls"
 [[ "$1" == api ]]
+# The real one goes on after an alarm.
+[[ ! -e "$FAKE/deaf" ]] || exec perl -e '$SIG{ALRM} = $SIG{TERM} = "IGNORE"; sleep 60'
+[[ "$*" != *generate-jitconfig* || -z "${GH_DEBUG:-}${DEBUG:-}" ]] || echo "$SECRET" >&2
 shift
 method=GET filter=. url="" input=no
 while [[ $# -gt 0 ]]; do
@@ -56,15 +61,23 @@ case "$method ${url%%\?*}" in
     "GET $base/actions/runs/"*) jq --argjson run "${url##*/}" '.runs[] | select(.id == $run)' "$FAKE/github" ;;
     "GET $base/actions/jobs/"*) jq --argjson job "${url##*/}" '.jobs[] | select(.id == $job)' "$FAKE/github" ;;
     "GET $base/compare/ospark..."*) jq -n --arg place "$(cat "$FAKE/place")" '{status: $place}' ;;
-    "GET $base/actions/runners") jq '{runners}' "$FAKE/github" ;;
+    "GET $base/actions/runners")
+        # GitHub can still be making one that nobody got an answer for.
+        if [[ -e "$FAKE/slow-runner" ]]; then
+            echo >> "$FAKE/slow-runner"
+            [[ "$(wc -l < "$FAKE/slow-runner")" -ne 2 ]] || change --slurpfile new "$FAKE/asked" '.runners += [{id: 23, name: $new[0].name}]'
+        fi
+        jq '{runners}' "$FAKE/github" ;;
     "POST $base/actions/runners/generate-jitconfig")
         [[ $input == yes ]]
         cat > "$FAKE/asked"
+        [[ ! -e "$FAKE/slow-runner" ]] || exit 1
         change --slurpfile new "$FAKE/asked" '.runners += [{id: 23, name: $new[0].name}]'
         # The answer can get lost after GitHub made the runner.
         [[ ! -e "$FAKE/no-answer" ]] || exit 1
         jq -n '{runner: {id: 23}, encoded_jit_config: env.SECRET}' ;;
     "DELETE $base/actions/runners/23")
+        cat "$VIRTUAL_MAC_FOLDER/copies/"*/registered > "$FAKE/note"
         [[ ! -e "$FAKE/stuck" ]] || exit 1
         # GitHub keeps a runner that has a job.
         jq -e '. as $all | any(.jobs[]; .status == "in_progress" and .runner_name == $all.runners[0].name) | not' "$FAKE/github" > /dev/null || { echo "HTTP 422" >&2; exit 1; }
@@ -89,8 +102,9 @@ command="$1"
 shift
 [[ "${1:-}" != -i ]] || shift
 name="${1:-}"
-# A virtual Mac runs while its file `running` says yes.
-runs() { [[ "$(cat "$vms/$name/running" 2> /dev/null)" == yes ]]; }
+# A virtual Mac runs while the program does whose number is in its file `running`.
+runs() { kill -0 "$(cat "$vms/$name/running" 2> /dev/null || echo none)" 2> /dev/null; }
+goes_on() { [[ -d "$vms/$name" && ! -e "$vms/$name/stopped" ]]; }
 change() { jq "$@" "$FAKE/github" > "$FAKE/github.new"; mv "$FAKE/github.new" "$FAKE/github"; }
 case "$command" in
     list) jq -n --arg name "$(cat "$FAKE/downloaded" 2> /dev/null || true)" '[{Name: $name}]' ;;
@@ -98,16 +112,17 @@ case "$command" in
         [[ "$1" == ghcr.io/* || -d "$vms/$1" ]]
         mkdir "$vms/$2"
         [[ ! -e "$FAKE/half-copy" ]] || exit 1
+        [[ ! -e "$FAKE/slow-copy" ]] || sleep 3
         echo "copy" > "$vms/$2/disk" ;;
     fqn) echo "${1%:*}@$(cat "$FAKE/digest")" ;;
     set) ;;
     run)
         command -v softnet > "$FAKE/softnet" || true
         [[ ! -e "$FAKE/no-start" ]] || { echo "the reason of Tart"; exit 1; }
-        echo yes > "$vms/$name/running"
+        echo $$ > "$vms/$name/running"
         touch "$FAKE/started"
         # Until it is stopped or deleted, but not forever.
-        for ((i = 0; i < 600; i++)); do runs || exit "$(cat "$FAKE/ends" 2> /dev/null || echo 0)"; sleep 0.1; done ;;
+        for ((i = 0; i < 600; i++)); do goes_on || exit "$(cat "$FAKE/ends" 2> /dev/null || echo 0)"; sleep 0.1; done ;;
     exec)
         shift
         runs
@@ -117,23 +132,34 @@ case "$command" in
         case "$5" in
             take) cat >> "$FAKE/received-runner" ;;
             prepare) echo "changed" >> "$vms/$name/disk"; exit "$(cat "$FAKE/prepares" 2> /dev/null || echo 0)" ;;
-            shutdown) echo no > "$vms/$name/running" ;;
+            shutdown) touch "$vms/$name/stopped" ;;
             closed) [[ ! -e "$FAKE/open" ]] ;;
             run)
                 IFS= read -r registration
                 printf '%s' "$registration" > "$FAKE/received"
                 [[ ! -e "$FAKE/never" ]] || exec sleep 5
-                change --arg name "$name" --argjson run "$7" '(.jobs[] | select(.run_id == $run)) |= (.status = "in_progress" | .runner_name = $name)'
+                by="$name"
+                [[ ! -e "$FAKE/other-machine" ]] || by=somebody
+                [[ ! -e "$FAKE/other-job" ]] || exit 3
+                change --arg name "$by" --argjson run "$7" '(.jobs[] | select(.run_id == $run)) |= (.status = "in_progress" | .runner_name = $name)'
                 touch "$FAKE/working"
                 if [[ -e "$FAKE/hang" ]]; then
-                    for ((i = 0; i < 600; i++)); do runs || exit 1; sleep 0.1; done
+                    for ((i = 0; i < 600; i++)); do goes_on || exit 1; sleep 0.1; done
                     exit 1
                 fi
                 # GitHub removes the runner after its job.
-                change --arg end "$(cat "$FAKE/conclusion")" --argjson run "$7" '(.jobs[] | select(.run_id == $run)) |= (.status = "completed" | .conclusion = $end) | .runners = []' ;;
+                change --arg end "$(cat "$FAKE/conclusion")" --argjson run "$7" '(.jobs[] | select(.run_id == $run)) |= (.status = "completed" | .conclusion = $end) | .runners = []'
+                exit "$(cat "$FAKE/runner-ends" 2> /dev/null || echo 0)" ;;
         esac ;;
-    stop) runs; echo no > "$vms/$name/running" ;;
-    delete) ! runs || exit 1; rm -rf "${vms:?}/${name:?}" ;;
+    stop) runs; [[ ! -e "$FAKE/stubborn" ]] || exit 1; touch "$vms/$name/stopped" ;;
+    delete)
+        ! runs || { echo "it runs" >&2; exit 1; }
+        # The lock of Tart can be there for a moment longer.
+        if [[ -e "$FAKE/locked" ]]; then
+            echo >> "$FAKE/locked"
+            [[ "$(wc -l < "$FAKE/locked")" -ge 3 ]] || { echo "it is locked" >&2; exit 1; }
+        fi
+        rm -rf "${vms:?}/${name:?}" ;;
     rename) mv "$vms/$1" "$vms/$2" ;;
     *) exit 1 ;;
 esac
@@ -141,15 +167,39 @@ TART
 
 # Everything belongs to root here, except for the path in this file.
 printf '#!/bin/bash\n[[ "$3" != "$(cat "$FAKE/loose" 2> /dev/null)" ]] || { cat "$FAKE/loose-rights"; exit; }\necho "0 755"\n' > "$folder/bin/stat"
-printf '#!/bin/bash\nprintf "gateway: 192.0.2.1\\ninterface: en0\\n"\n' > "$folder/bin/route"
-printf '#!/bin/bash\necho 192.0.2.7\n' > "$folder/bin/ipconfig"
+# This Mac is .7, and its router .1. Inside, it is the gateway, 192.168.64.1, and 192.0.2.9 is on the internet.
+printf '#!/bin/bash\nprintf "gateway: %%s\\ninterface: en0\\n" "$(cat "$FAKE/gateway" 2> /dev/null || echo 192.168.77.1)"\n' > "$folder/bin/route"
+printf '#!/bin/bash\necho 192.168.77.7\n' > "$folder/bin/ipconfig"
+printf '#!/bin/bash\ncat "$FAKE/networks"\n' > "$folder/bin/ifconfig"
+printf '#!/bin/bash\ncat "$FAKE/stealth"\n' > "$folder/bin/socketfilterfw"
+# Both answer only for what is in the list, as "ADDRESS PORT" or "ADDRESS ping", with the words and numbers of macOS.
+printf '#!/bin/bash\ngrep -qx "${*: -1} ping" "$FAKE/answering" || exit 2\n' > "$folder/bin/ping"
+cat > "$folder/bin/nc" <<'NC'
+#!/bin/bash
+address="${*: -2:1}" port="${*: -1}"
+[[ "$address" != api.github.com ]] || exit "$(cat "$FAKE/nc-public" 2> /dev/null || echo 0)"
+[[ ! -e "$FAKE/nc-fails" ]] || { echo "nc: something else" >&2; exit 1; }
+if grep -qx "$address $port" "$FAKE/answering"; then echo "Connection to $address port $port [tcp/*] succeeded!" >&2; exit; fi
+if grep -qx "$address $port refused" "$FAKE/answering"; then why="Connection refused"; else why="Operation timed out"; fi
+[[ "${LC_ALL:-}" == C ]] || why="in another language"
+echo "nc: connectx to $address port $port (tcp) failed: $why" >&2
+exit 1
+NC
+cat > "$folder/bin/curl" <<'CURL'
+#!/bin/bash
+while [[ $# -gt 0 ]]; do [[ "$1" != -o ]] || to="$2"; shift; done
+[[ ! -e "$FAKE/no-internet" ]] || exit 1
+[[ "$to" == /dev/null ]] || cat "$FAKE/download" > "$to"
+CURL
 chmod +x "$folder/bin/"* "$drive/tools/tart.app/Contents/MacOS/tart"
 echo "stand-in" > "$VIRTUAL_MAC_SOFTNET"
 chmod 4755 "$VIRTUAL_MAC_SOFTNET"
 sum="$(shasum -a 256 < "$VIRTUAL_MAC_SOFTNET" | cut -d ' ' -f 1)"
-sed -e "s|/usr/bin/stat |$folder/bin/stat |; s|/sbin/route |$folder/bin/route |g; s|/usr/sbin/ipconfig |$folder/bin/ipconfig |" \
+programs='/usr/bin/(stat|nc) |/sbin/(route|ping) |/usr/sbin/ipconfig |/sbin/ifconfig |/usr/libexec/ApplicationFirewall/socketfilterfw '
+sed -E -e "s#(/usr/bin|/usr/sbin|/sbin|/usr/libexec/ApplicationFirewall)/(stat|nc|route|ping|ipconfig|ifconfig|socketfilterfw) #$folder/bin/\\2 #g" \
     -e "s|^softnet_checksum=.*|softnet_checksum=$sum|" Scripts/virtual-mac.sh > "$folder/scripts/virtual-mac.sh"
-[[ "$(diff Scripts/virtual-mac.sh "$folder/scripts/virtual-mac.sh" | grep -c '^>')" == 4 ]] || fail "not every stand-in is in its place"
+! grep -v '^ *#' "$folder/scripts/virtual-mac.sh" | grep -E "$programs" || fail "not every stand-in is in its place"
+grep -q "^softnet_checksum=$sum$" "$folder/scripts/virtual-mac.sh" || fail "it wants another Softnet"
 cp Scripts/virtual-mac-guest.sh "$folder/scripts/"
 chmod +x "$folder/scripts/"*
 export PATH="$folder/bin:$PATH"
@@ -161,11 +211,15 @@ reset() {
     rm -rf "${FAKE:?}"
     mkdir "$FAKE"
     jq -n --arg commit "$commit" '
-        def run($id): {id: $id, status: "queued", event: "push", path: ".github/workflows/check.yml", head_branch: "ospark", head_sha: $commit,
+        def run($id): {id: $id, run_attempt: 2, status: "queued", event: "push", path: ".github/workflows/check.yml", head_branch: "ospark", head_sha: $commit,
             repository: {full_name: "owner/tools", owner: {login: "owner"}}, head_repository: {full_name: "owner/tools"},
             actor: {login: "owner"}, triggering_actor: {login: "owner"}};
         def job($id; $run; $labels): {id: $id, run_id: $run, status: "queued", conclusion: null, runner_name: null, labels: $labels};
         {runs: [run(100), run(200)], jobs: [job(1001; 100; ["ospark-virtual-mac"]), job(2001; 200; ["xcode-27"])], runners: []}' > "$FAKE/github"
+    echo "192.168.77.1 53" > "$FAKE/answering"
+    echo "192.168.77.7 ping" >> "$FAKE/answering"
+    echo "Firewall stealth mode is off" > "$FAKE/stealth"
+    printf 'lo0: flags\n\tinet 127.0.0.1 netmask 0xff000000\nen0: flags\n\tinet 192.168.77.7 netmask 0xffffff00 broadcast 192.168.77.255\n' > "$FAKE/networks"
     echo behind > "$FAKE/place"
     echo success > "$FAKE/conclusion"
     : > "$FAKE/calls"
@@ -199,14 +253,26 @@ grep -q "The check passed: https://github.com/owner/tools/actions/runs/100" "$fo
 ! grep -qF "$SECRET" "$FAKE/calls" "$folder/output" || fail "the registration was in a command or the output"
 [[ "$(jq -c '[.labels, .runner_group_id, (.name | test("^ospark-check-100-[0-9a-f]{8}$"))]' "$FAKE/asked")" == '[["ospark-virtual-mac"],1,true]' ]] || fail "another runner: $(< "$FAKE/asked")"
 [[ "$(grep -c generate-jitconfig "$FAKE/calls")" == 1 ]] || fail "more than one registration"
-started="$(grep "^tart run" "$FAKE/calls")"
-for option in --no-graphics --no-clipboard "--net-softnet " --net-softnet-block=@host, 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10; do
-    [[ "$started " == *"$option"* ]] || fail "the virtual Mac started without $option"
-done
-[[ "$started" != *--dir* && "$started" != *--disk* && "$started" != *allow* && "$started" != *expose* ]] || fail "the virtual Mac got more: $started"
+name="$(jq -r .name "$FAKE/asked")"
+home=0.0.0.0/8,10.0.0.0/8,100.64.0.0/10,127.0.0.0/8,169.254.0.0/16,172.16.0.0/12,192.168.0.0/16,224.0.0.0/3
+options="--no-graphics --no-audio --no-clipboard --no-usb-accessories"
+[[ "$(grep "^tart run" "$FAKE/calls")" == "tart run $name $options --net-softnet --net-softnet-block=@host,$home" ]] ||
+    fail "the virtual Mac started with other options: $(grep "^tart run" "$FAKE/calls")"
+[[ "$(grep -c " guest closed 60 10 3 1 22 53 80 443 445 5900 1.1.1.1 192.168.77.1 192.168.77.7$" "$FAKE/calls")" == 1 ]] || fail "it tried something else from inside"
+[[ "$(grep -c " guest run owner/tools 100 2 check $commit ospark 1$" "$FAKE/calls")" == 1 ]] || fail "it described another job"
 [[ "$(< "$FAKE/softnet")" == "$VIRTUAL_MAC_SOFTNET" ]] || fail "Tart finds another Softnet: $(< "$FAKE/softnet")"
 [[ "$(grep -n -m 1 " closed " "$FAKE/calls" | cut -d : -f 1)" -lt "$(grep -n -m 1 generate-jitconfig "$FAKE/calls" | cut -d : -f 1)" ]] || fail "it registered before the network was tried"
-! grep -q "192\.0\.2\." "$folder/output" || fail "it printed an address of the home network"
+! grep -q "192\.168\." "$folder/output" || fail "it printed an address of the home network"
+
+# Whatever is turned on to look for a mistake, the registration stays out of it.
+reset
+GH_DEBUG=api DEBUG=api bash -x "$script" check > "$folder/output" 2>&1 || fail "a good run failed with tracing"
+grep -q "^+* *choose_run" "$folder/output" || fail "nothing was traced"
+[[ "$(< "$FAKE/received")" == "$SECRET" ]] || fail "the registration did not arrive with tracing"
+! grep -qF "$SECRET" "$folder/output" || fail "tracing shows the registration"
+reset
+VIRTUAL_MAC_BLOCK=203.0.113.7/32 "$script" check > "$folder/output" 2>&1 || fail "a good run failed with one more blocked address"
+grep "^tart run" "$FAKE/calls" | grep -q -- "--net-softnet-block=@host,$home,203.0.113.7/32$" || fail "the additional address is not blocked"
 
 echo "- A failure, a lost answer or a virtual Mac that does not start leaves nothing"
 # Usage: fails TEXT
@@ -217,14 +283,36 @@ fails() {
 }
 reset; echo failure > "$FAKE/conclusion"; fails "The check did not pass: failure"
 reset; touch "$FAKE/no-answer"; fails "GitHub did not register the runner"
+reset; touch "$FAKE/slow-runner"; fails "GitHub did not register the runner"
+[[ "$(wc -l < "$FAKE/slow-runner")" -ge 2 && "$(grep -c "DELETE" "$FAKE/calls")" == 1 ]] || fail "it did not wait for a runner that came later"
+reset; echo 1 > "$FAKE/runner-ends"; fails "GitHub says that the check passed, but something went wrong here. The runner here ended with status 1."
+reset; touch "$FAKE/other-machine"; fails "Another machine did this check"
+reset; touch "$FAKE/other-job"; fails "GitHub gave the virtual Mac another job, which it refused"
+[[ "$(jq -r '.jobs[0].status' "$FAKE/github")" == queued ]] || fail "it cancelled a run that was not its own"
+reset; touch "$FAKE/hang"; VIRTUAL_MAC_JOB_LIMIT=2s fails "The job took longer than VIRTUAL_MAC_JOB_LIMIT"
+reset; touch "$FAKE/locked"; echo failure > "$FAKE/conclusion"; fails "The check did not pass: failure"
+[[ "$(grep -c "^tart delete" "$FAKE/calls")" == 3 ]] || fail "it did not try the deletion again"
+# One that does not stop is ended, and only then deleted.
+reset; touch "$FAKE/stubborn"; echo failure > "$FAKE/conclusion"; VIRTUAL_MAC_STOP_LIMIT=1s fails "The check did not pass: failure"
+[[ "$(grep -c "^tart delete" "$FAKE/calls")" == 1 ]] || fail "it tried to delete one that still ran"
+# gh goes on after an alarm, so the limit must end it.
+reset; touch "$FAKE/deaf"; started=$SECONDS; VIRTUAL_MAC_ANSWER_LIMIT=1s fails "GitHub did not list the runs"
+((SECONDS - started < 10)) || fail "the limit for an answer does not count"
 reset; touch "$FAKE/half-copy"; fails "The image could not be copied"
 reset; touch "$FAKE/no-start"; fails "the reason of Tart"
 reset; touch "$FAKE/never"; VIRTUAL_MAC_PICKUP_LIMIT=2s fails "did not give the job to the virtual Mac in time"
 [[ "$(jq -r '.jobs[0].status' "$FAKE/github")" == queued ]] || fail "a run that nobody took was cancelled"
+# Another machine could have taken it.
+reset; touch "$FAKE/never" "$FAKE/started"; jq '.jobs[1] = .jobs[0] + {id: 1002, status: "in_progress", runner_name: "somebody"}' "$FAKE/github" > "$FAKE/github.new"; mv "$FAKE/github.new" "$FAKE/github"
+VIRTUAL_MAC_PICKUP_LIMIT=2s fails "did not give the job to the virtual Mac in time"
+! grep -q "/cancel" "$FAKE/calls" || fail "it cancelled the work of another machine"
 reset; touch "$FAKE/open"; fails "The network of the virtual Mac is not as it should be"
 ! grep -q generate-jitconfig "$FAKE/calls" || fail "it registered with an open network"
 reset; jq '.runs += [.runs[0] + {id: 300}] | .jobs += [.jobs[0] + {id: 3001, run_id: 300}]' "$FAKE/github" > "$FAKE/later"; fails "More than one job could take this runner"
 ! grep -q generate-jitconfig "$FAKE/calls" || fail "it registered although another run waits"
+reset; jq '.runs[0].id = 300 | .jobs[0] += {id: 3001, run_id: 300}' "$FAKE/github" > "$FAKE/later"; fails "Another run waits now"
+! grep -q generate-jitconfig "$FAKE/calls" || fail "it registered for another run than the one that it chose"
+reset; jq '.runs[0].run_attempt = 3' "$FAKE/github" > "$FAKE/later"; fails "Another run waits now"
 
 echo "- Only a push of the owner to ospark gets in"
 # Usage: refused CHANGE TEXT
@@ -233,6 +321,7 @@ refused '.runs[0].event = "pull_request"' "it was not started by a push"
 refused '.runs[0].event = "workflow_dispatch"' "it was not started by a push"
 refused '.runs[0].path = ".github/workflows/other.yml"' "it is another workflow"
 refused '.runs[0].head_repository.full_name = "stranger/tools"' "it comes from another repository"
+refused '.runs[0].repository.full_name = "owner/other"' "it comes from another repository"
 refused '.runs[0].head_repository = null' "it comes from another repository"
 refused '.runs[0].head_branch = "other"' "it is for another branch"
 refused '.runs[0].actor.login = "stranger"' "it was not started by the owner"
@@ -267,13 +356,33 @@ VIRTUAL_MAC_SOFTNET="$folder/rights-link/softnet" refuses "is a link"
 # Without a stand-in for the owner of the files.
 script=Scripts/virtual-mac.sh refuses "Somebody else than the administrator can change"
 VIRTUAL_MAC_FREE_SPACE=999999999 refuses "GiB free"
-for name in FREE_SPACE CPUS REMOVE_TRIES; do (export "VIRTUAL_MAC_$name=0"; refuses "VIRTUAL_MAC_$name must be a number"); done
+for name in FREE_SPACE CPUS REMOVE_TRIES ABSENT_TRIES; do (export "VIRTUAL_MAC_$name=0"; refuses "VIRTUAL_MAC_$name must be a number"); done
 VIRTUAL_MAC_PORTS="22 x" refuses "VIRTUAL_MAC_PORTS must be numbers"
 VIRTUAL_MAC_PUBLIC=router refuses "VIRTUAL_MAC_PUBLIC must be an address"
 for name in ANSWER_LIMIT JOB_LIMIT PROBE_LIMIT PAUSE; do (export "VIRTUAL_MAC_$name=0s"; refuses "VIRTUAL_MAC_$name must be like 30m"); done
+VIRTUAL_MAC_ABSENT_TRIES=4 refuses "VIRTUAL_MAC_ABSENT_TRIES must not be more"
+for block in 203.0.113.7 "203.0.113.7/32 --net-bridged=en0" ,; do VIRTUAL_MAC_BLOCK="$block" refuses "VIRTUAL_MAC_BLOCK must be like"; done
 VIRTUAL_MAC_LABEL=xcode-27 refuses "VIRTUAL_MAC_LABEL must"
 VIRTUAL_MAC_FOLDER="$folder/unplugged/OmniSpaceWM-virtual-macs" refuses "Is the drive connected?"
 VIRTUAL_MAC_FOLDER="$folder/drive" refuses "must be a full path that ends with OmniSpaceWM-virtual-macs"
+# A network that is not in the list, also at the other end of a VPN, or behind a mask that is too wide.
+for network in "inet 203.0.113.7 netmask 0xffffff00" "inet 10.1.1.1 --> 203.0.113.7 netmask 0xffffffff" "inet 172.31.0.1 netmask 0xffe00000"; do
+    reset
+    printf 'utun7: flags\n\t%s\n' "$network" >> "$FAKE/networks"
+    refuses "in the list of blocked ones: utun7. Add it"
+done
+VIRTUAL_MAC_BLOCK=172.0.0.0/8 "$script" check > "$folder/output" 2>&1 || fail "a network counts as open although it is in VIRTUAL_MAC_BLOCK"
+reset; echo 203.0.113.1 > "$FAKE/gateway"; refuses "in the list of blocked ones: router. Add it"
+reset; : > "$FAKE/networks"; refuses "in the list of blocked ones: unknown"
+# Silence inside means nothing if these are silent here too.
+reset; echo "192.168.77.7 ping" > "$FAKE/answering"; refuses "The router does not answer this Mac"
+reset; echo "192.168.77.1 53" > "$FAKE/answering"; refuses "This Mac does not answer at its own address"
+reset; echo "Firewall stealth mode is on" > "$FAKE/stealth"; refuses "in stealth mode"
+for answer in "192.168.77.1 ping" "192.168.77.1 22 refused" "192.168.77.1 5900"; do
+    reset; printf '%s\n' "$answer" "192.168.77.7 443 refused" > "$FAKE/answering"
+    "$script" check > "$folder/output" 2>&1 || fail "this is an answer too: $answer"
+done
+reset
 mkdir "$folder/link"
 ln -s "$drive" "$folder/link/OmniSpaceWM-virtual-macs"
 VIRTUAL_MAC_FOLDER="$folder/link/OmniSpaceWM-virtual-macs" refuses "is a link"
@@ -317,16 +426,49 @@ kill -9 "$running"
 wait "$running" 2> /dev/null || true
 left="$(ls "$drive/copies")"
 [[ "$left" =~ ^ospark-check-100-[0-9a-f]{8}$ && -e "$vms/$left" ]] || fail "nothing was left of the killed run: $left"
+[[ "$(< "$drive/copies/$left/registered")" == "owner/tools 23" ]] || fail "the note does not say which runner it is"
 # With the pattern, but nobody wrote it down.
 other="$vms/ospark-check-7-01234567"
 mkdir "$other"
 # Also without Softnet.
-VIRTUAL_MAC_SOFTNET="$folder/rights/none/softnet" "$script" clean > "$folder/output" 2>&1 || fail "the clean-up failed"
+# The note says in which repository, whatever the settings say now.
+VIRTUAL_MAC_REPOSITORY=owner/other VIRTUAL_MAC_SOFTNET="$folder/rights/none/softnet" "$script" clean > "$folder/output" 2>&1 || fail "the clean-up failed"
 grep -q "An earlier run ended without cleaning up: $left" "$folder/output" || fail "it did not name what was left"
 grep -q "Not deleted, because no run wrote it down: ospark-check-7-01234567" "$folder/output" || fail "it did not name the other one"
 [[ -d "$other" ]] || fail "it deleted one that nobody wrote down"
 rmdir "${other:?}"
 nothing_left "killed"
+
+# While it copies, nothing else may clean up, because the copy could appear later.
+reset
+touch "$FAKE/slow-copy"
+perl -e 'exec @ARGV' "$script" check > "$folder/output" 2>&1 < /dev/null &
+running=$!
+for ((i = 0; i < 200; i++)); do ! grep -q "^tart clone" "$FAKE/calls" || break; sleep 0.1; done
+kill -9 "$running"
+wait "$running" 2> /dev/null || true
+refuses "Another run uses the virtual Mac now" clean
+for ((i = 0; i < 100; i++)); do ! "$script" clean > "$folder/output" 2>&1 || break; sleep 0.2; done
+grep -q "is deleted" "$folder/output" || fail "the copy that came later is still there"
+nothing_left "killed while it copied"
+
+# A runner with our name, but another number, is not ours.
+reset
+touch "$FAKE/hang"
+start_until working
+kill -9 "$running"
+wait "$running" 2> /dev/null || true
+change '.runners[0].id = 24'
+if "$script" clean > "$folder/output" 2>&1; then fail "it takes another runner for ours"; fi
+grep -q "GitHub has another runner with the name" "$folder/output" || fail "it does not say that the runner is another one"
+! grep -q "DELETE" "$FAKE/calls" || fail "it removed another runner"
+echo "nonsense" > "$(echo "$drive/copies/"*/registered)"
+if "$script" clean > "$folder/output" 2>&1; then fail "it goes on with a note that it cannot read"; fi
+grep -q "cannot be read" "$folder/output" || fail "it does not say that the note cannot be read"
+echo "owner/tools 24" > "$(echo "$drive/copies/"*/registered)"
+change '.runners = []'
+"$script" clean > "$folder/output" 2>&1 || fail "the clean-up failed without a runner"
+nothing_left "another runner"
 
 # A registration that GitHub does not remove is said, and tried again.
 reset
@@ -368,11 +510,17 @@ refuses "is a link, so nothing was changed" clean
 [[ "$(< "$folder/elsewhere/disk")" == keep ]] || fail "it wrote through a link"
 unlink "$drive/lock"
 mv "$folder/lock" "$drive/lock"
-mv "$vms" "$folder/vms"
-ln -s "$folder/vms" "$vms"
-refuses "is a link, so nothing was changed" clean
-unlink "$vms"
-mv "$folder/vms" "$vms"
+mkdir -p "$drive/tart/tmp" "$drive/tart/cache"
+for place in copies download tart tart/vms tart/tmp tart/cache; do
+    mv "$drive/$place" "$folder/moved"
+    ln -s "$folder/moved" "$drive/$place"
+    : > "$FAKE/calls"
+    if "$script" clean > "$folder/output" 2>&1; then fail "it goes on although this is a link: $place"; fi
+    grep -qF "$drive/$place is a link, so nothing was changed" "$folder/output" || fail "it does not name the link: $place"
+    [[ ! -s "$FAKE/calls" ]] || fail "it called Tart although this is a link: $place"
+    unlink "$drive/$place"
+    mv "$folder/moved" "$drive/$place"
+done
 nothing_left "links"
 
 echo "- The image is prepared from the downloaded one, without a network"
@@ -391,10 +539,23 @@ sed -nE 's/^source_digest=.*-(sha256:[0-9a-f]+)}"$/\1/p' Scripts/virtual-mac.sh 
 [[ -s "$FAKE/digest" ]] || fail "the script has no digest"
 if VIRTUAL_MAC_RUNNER_CHECKSUM="$sum" prepare; then fail "it takes a runner with another checksum"; fi
 grep -q "another checksum" "$folder/output" || fail "it does not name the checksum"
+digest="$(< "$FAKE/digest")"
 echo "sha256:$sum" > "$FAKE/digest"
 if prepare; then fail "it takes another image with the same name"; fi
 grep -q "is not the image that was checked" "$folder/output" || fail "it does not say that the image is another one"
 ! grep -q "tart clone" "$FAKE/calls" || fail "it copied before it checked"
+# The download gets its name only after its checksum was compared, and nothing else is overwritten.
+mv "$archive" "$FAKE/right"
+echo "$digest" > "$FAKE/digest"
+echo "something else" > "$FAKE/download"
+if prepare; then fail "it takes a download with another checksum"; fi
+grep -q "The download of the runner has another checksum" "$folder/output" || fail "it does not say that the download is wrong"
+[[ -z "$(ls "$drive/download")" ]] || fail "a wrong download stays: $(ls "$drive/download")"
+touch "$FAKE/no-internet" "$drive/download/ospark-runner-part.abc123" "$drive/download/of-the-owner"
+if prepare; then fail "it goes on without a download"; fi
+[[ "$(ls "$drive/download")" == of-the-owner ]] || fail "a part of a download stays, or something else is gone"
+mv "$FAKE/no-internet" "$FAKE/internet"
+cp "$FAKE/right" "$FAKE/download"
 sed -nE 's/^source_digest=.*-(sha256:[0-9a-f]+)}"$/\1/p' Scripts/virtual-mac.sh > "$FAKE/digest"
 echo 1 > "$FAKE/prepares"
 if prepare; then fail "an image that is not ready counts"; fi
@@ -408,93 +569,165 @@ echo 0 > "$FAKE/ends"
 : | tee "$FAKE/received-runner" > "$FAKE/calls"
 VIRTUAL_MAC_PART=1 prepare || fail "the image was not prepared"
 [[ "$(ls "$vms" | xargs)" == "of-the-owner ospark-base" && "$(< "$vms/ospark-base/disk")" == $'copy\nchanged' ]] || fail "there is no prepared image"
-[[ -z "$(ls "$drive/copies")" ]] || fail "a note is left"
+[[ -z "$(ls "$drive/copies")" && "$(ls "$drive/download" | xargs)" == "${archive##*/} of-the-owner" ]] || fail "a note or a part of the download is left"
+grep -q "^tart clone ghcr.io/cirruslabs/macos-golden-gate-xcode@$digest ospark-check-0-" "$FAKE/calls" || fail "it copied by a name that can change its meaning"
 cmp "$archive" "$FAKE/received-runner" || fail "the runner did not arrive in one piece"
 [[ "$(grep -c " guest take" "$FAKE/calls")" == 3 ]] || fail "the runner was not sent in parts"
 started="$(grep "^tart run" "$FAKE/calls" | tail -1)"
-[[ "$started" =~ \ --net-fd=[0-9]+$ && "$started" != *softnet* && "$started" == *--no-graphics* ]] || fail "it prepares with a network: $started"
+[[ "$started" =~ ^tart\ run\ ospark-check-0-[0-9a-f]{8}\ $options\ --net-fd=[0-9]+$ ]] || fail "it prepares with a network: $started"
 mv "$vms/ospark-base" "$folder/prepared"
 mv "$folder/base" "$vms/ospark-base"
 nothing_left "prepared"
 
 echo "- The script for the inside refuses on a real Mac, and lets no other job in"
+reset
 printf '#!/bin/bash\ncat "$FAKE/virtual"\n' > "$folder/bin/sysctl"
-chmod +x "$folder/bin/sysctl"
+# Instead of the programs that change a Mac. The one for rights only writes down what it should do.
+cat > "$folder/bin/sudo" <<'RIGHTS'
+#!/bin/bash
+echo "$*" >> "$FAKE/rights"
+[[ "$2" != tee ]] || cat > /dev/null
+[[ "$2" != spctl || -e "$FAKE/no-gatekeeper" ]] || echo "assessments enabled" > "$FAKE/gatekeeper"
+if [[ "$2" == */shutdown ]]; then
+    # Nothing here goes off. After some tries, the one that waits for it is ended.
+    [[ "$(grep -c shutdown "$FAKE/rights")" -lt 3 ]] || kill -9 "$PPID"
+    exit 1
+fi
+RIGHTS
+printf '#!/bin/bash\necho "pkill $*" >> "$FAKE/rights"\n' > "$folder/bin/pkill"
+printf '#!/bin/bash\ncat "$FAKE/gatekeeper"\n' > "$folder/bin/spctl"
+printf '#!/bin/bash\ncat "$FAKE/macos"\n' > "$folder/bin/sw_vers"
+printf '#!/bin/bash\nprintf "An asterisk (*) denotes that a service is disabled.\\nEthernet\\n*Old one\\nWi-Fi 2\\n"\n' > "$folder/bin/networksetup"
+chmod +x "$folder/bin/"*
 mark="$folder/mark"
-sed "s|/usr/sbin/sysctl |$folder/bin/sysctl |; s|^mark=.*|mark='$mark'|" Scripts/virtual-mac-guest.sh > "$folder/scripts/guest.sh"
-[[ "$(diff Scripts/virtual-mac-guest.sh "$folder/scripts/guest.sh" | grep -c '^>')" == 2 ]] || fail "not every stand-in is in its place"
+sed "s|/usr/sbin/sysctl |$folder/bin/sysctl |; s|/usr/bin/pkill |$folder/bin/pkill |; s|/usr/bin/sudo |$folder/bin/sudo |; s|/sbin/shutdown |$folder/none/shutdown |
+    s|^mark=.*|mark='$mark'|; s|/Applications/|$folder/applications/|g" Scripts/virtual-mac-guest.sh > "$folder/scripts/guest.sh"
+# Otherwise this check could turn off the Mac that it runs on.
+! grep -E '(/usr/bin|/usr/sbin|/sbin)/(sysctl|pkill|sudo|shutdown)|"/Library' "$folder/scripts/guest.sh" || fail "not every stand-in is in its place"
+[[ "$(PATH="$PATH:/usr/sbin:/sbin" command -v sudo)" == "$folder/bin/sudo" ]] || fail "the stand-in for the rights is not found first"
 export HOME="$folder/home"
 mkdir -p "$HOME/ospark-runner"
+# After the script that the runner starts first, it goes on with later steps, whatever the first one says.
 cat > "$HOME/ospark-runner/run.sh" <<'RUNNER'
 #!/bin/bash
 printf '%s' "$ACTIONS_RUNNER_INPUT_JITCONFIG" > "$FAKE/received"
-[[ $# == 0 ]] && exec bash -e "$ACTIONS_RUNNER_HOOK_JOB_STARTED"
+[[ $# == 0 ]] || exit 1
+bash --noprofile --norc -e -o pipefail "$ACTIONS_RUNNER_HOOK_JOB_STARTED"
+echo "a later step runs"
 RUNNER
 chmod +x "$HOME/ospark-runner/run.sh"
 touch "$mark"
 guest() { bash "$folder/scripts/guest.sh" "$@" > "$folder/output" 2>&1; }
 echo 0 > "$FAKE/virtual"
-for command in take "prepare x" shutdown "closed 1 1 1 22 192.0.2.9 192.0.2.1" "run owner/tools 100 $commit ospark"; do
+job=(run owner/tools 100 2 check "$commit" ospark 1)
+closed=(closed 1 1 1 1 "22 80" 192.0.2.9 192.168.77.1 192.168.77.7)
+for command in take "prepare x" shutdown "${closed[*]}" "${job[*]}"; do
     if guest $command < /dev/null; then fail "it runs on a real Mac: $command"; fi
     grep -q "only for inside the virtual Mac" "$folder/output" || fail "it does not say why: $command"
 done
+[[ ! -e "$FAKE/rights" ]] || fail "it changes a real Mac: $(< "$FAKE/rights")"
 echo 1 > "$FAKE/virtual"
-export GITHUB_REPOSITORY=owner/tools GITHUB_RUN_ID=100 GITHUB_SHA="$commit" GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/ospark
-job=(run owner/tools 100 "$commit" ospark)
+export GITHUB_REPOSITORY=owner/tools GITHUB_RUN_ID=100 GITHUB_RUN_ATTEMPT=2 GITHUB_JOB=check GITHUB_SHA="$commit" GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/ospark
 guest "${job[@]}" <<< "$SECRET" || fail "the right job is refused"
+grep -q "a later step runs" "$folder/output" || fail "the right job does not go on"
 [[ "$(< "$FAKE/received")" == "$SECRET" ]] || fail "the runner did not get the registration"
 ! grep -qF "$SECRET" "$folder/output" || fail "the registration was printed"
-for wrong in GITHUB_REPOSITORY=stranger/tools GITHUB_RUN_ID=101 GITHUB_SHA=1 GITHUB_EVENT_NAME=pull_request GITHUB_REF=refs/tags/ospark; do
-    if (export "${wrong?}"; guest "${job[@]}" <<< "$SECRET"); then fail "another job gets in: $wrong"; fi
-    grep -q "started for another run" "$folder/output" || fail "it does not say why: $wrong"
+[[ ! -e "$FAKE/rights" ]] || fail "the right job turns the virtual Mac off"
+# Another job never comes to a later step, even if neither the runner nor the machine can be ended by name.
+for wrong in GITHUB_REPOSITORY=stranger/tools GITHUB_RUN_ID=101 GITHUB_RUN_ATTEMPT=1 GITHUB_JOB=other GITHUB_SHA=1 GITHUB_EVENT_NAME=pull_request GITHUB_REF=refs/tags/ospark; do
+    rm -f "${FAKE:?}/rights" "${HOME:?}/other-job"
+    status=0
+    (export "${wrong?}"; guest "${job[@]}" <<< "$SECRET") || status=$?
+    [[ $status == 3 ]] || fail "another job gets in, or the host cannot know it: $wrong, $status"
+    ! grep -q "a later step runs" "$folder/output" || fail "a step of another job runs: $wrong"
+    grep -q "gave the virtual Mac another job" "$folder/output" || fail "it does not say why: $wrong"
+    for ((i = 0; i < 100; i++)); do [[ "$(grep -cs shutdown "$FAKE/rights" || true)" -lt 3 ]] || break; sleep 0.1; done
+    [[ "$(grep -c -- "-n $folder/none/shutdown -h now" "$FAKE/rights")" -ge 3 ]] || fail "it does not try again to turn the machine off: $wrong"
+    grep -qF 'pkill -9 -x Runner.Worker|Runner.Listener' "$FAKE/rights" || fail "it does not end the runner by its name"
 done
+rm -f "${HOME:?}/other-job"
 if guest "${job[@]}" < /dev/null; then fail "it starts without a registration"; fi
 unlink "$mark"
 if guest "${job[@]}" <<< "$SECRET"; then fail "it starts in an image without the mark"; fi
 grep -q "was not prepared" "$folder/output" || fail "it does not say why"
 
-echo "- The network counts as closed only if the same questions get an answer elsewhere"
-# Home is 192.0.2.1 and .7, and the internet .9. Each stand-in answers as macOS does.
-printf '#!/bin/bash\necho "gateway: 192.0.2.1"; echo "interface: en0"\n' > "$folder/bin/route"
-printf '#!/bin/bash\n[[ ! -e "$FAKE/no-internet" ]]\n' > "$folder/bin/curl"
-printf '#!/bin/bash\n[[ "${*: -1}" == 192.0.2.9 ]] || exit "$(cat "$FAKE/ping-home")"\nexit "$(cat "$FAKE/ping-public")"\n' > "$folder/bin/ping"
-printf '#!/bin/bash\n[[ "$*" != *api.github.com* ]] || exit "$(cat "$FAKE/nc-public")"\n[[ "${*: -1}" == 80 ]] && { cat "$FAKE/nc-home"; ! grep -q failed "$FAKE/nc-home"; exit; } || { echo "nc: connectx to x port 22 (tcp) failed: Operation timed out"; exit 1; }\n' > "$folder/bin/nc"
-printf '#!/bin/bash\ncat "$FAKE/own"\n' > "$folder/bin/ifconfig"
-printf '#!/bin/bash\ncat "$FAKE/answers"\n' > "$folder/bin/ping6"
-chmod +x "$folder/bin/"*
-silent() {
-    rm -f "${FAKE:?}/no-internet"
-    echo 2 > "$FAKE/ping-home"
-    echo 0 | tee "$FAKE/ping-public" > "$FAKE/nc-public"
-    echo "nc: connectx to 192.0.2.1 port 80 (tcp) failed: Operation timed out" > "$FAKE/nc-home"
-    echo "inet6 fe80::1%en0 prefixlen 64" > "$FAKE/own"
-    echo "16 bytes from fe80::1%en0, icmp_seq=0 hlim=64 time=0.1 ms" > "$FAKE/answers"
+echo "- Inside, the image gets the runner, the mark, and Gatekeeper back"
+mkdir -p "$folder/applications/Xcode_27.3.app/Contents/Developer"
+tar czf "$folder/runner.tar.gz" -C "$HOME/ospark-runner" run.sh
+right="$(shasum -a 256 < "$folder/runner.tar.gz" | cut -d ' ' -f 1)"
+# Usage: prepares [CHECKSUM]
+prepares() {
+    rm -rf "${HOME:?}/ospark-runner"
+    rm -f "${FAKE:?}/rights" "${HOME:?}/ospark-runner.tar.gz"
+    guest take < "$folder/runner.tar.gz" || fail "it does not take the runner"
+    guest prepare "${1:-$right}" 1.1.1.1 9.9.9.9
 }
-closed=(closed 1 1 1 "22 80" 192.0.2.9 192.0.2.7)
-silent
+echo 27.3 > "$FAKE/macos"
+echo "assessments disabled" > "$FAKE/gatekeeper"
+if prepares "$sum"; then fail "it takes a runner with another checksum"; fi
+echo 26.4 > "$FAKE/macos"
+if prepares; then fail "it takes another macOS"; fi
+echo 27.3 > "$FAKE/macos"
+touch "$FAKE/no-gatekeeper"
+if prepares; then fail "it goes on without Gatekeeper"; fi
+grep -q "Gatekeeper could not be turned on" "$folder/output" || fail "it does not say that Gatekeeper is off"
+! grep -q "tee" "$FAKE/rights" || fail "an image without Gatekeeper gets the mark"
+rm "${FAKE:?}/no-gatekeeper"
+prepares || fail "the image is not prepared"
+[[ -x "$HOME/ospark-runner/run.sh" ]] || fail "the runner is not there"
+expected="-n true
+-n spctl --global-enable
+-n networksetup -setdnsservers Ethernet 1.1.1.1 9.9.9.9
+-n networksetup -setdnsservers Wi-Fi 2 1.1.1.1 9.9.9.9
+-n mkdir -p /usr/local/bin $folder
+-n tee $mark"
+[[ "$(< "$FAKE/rights")" == "$expected" ]] || fail "it changes something else, or in another order: $(< "$FAKE/rights")"
+
+echo "- The network counts as closed only if the same questions get an answer elsewhere"
+printf '#!/bin/bash\ncat "$FAKE/answers"\nexit "$(cat "$FAKE/ping6-ends")"\n' > "$folder/bin/ping6"
+chmod +x "$folder/bin/ping6"
+echo 192.168.64.1 > "$FAKE/gateway"
+silence() {
+    rm -f "${FAKE:?}/no-internet" "${FAKE:?}/nc-fails" "${FAKE:?}/nc-public"
+    echo "192.0.2.9 ping" > "$FAKE/answering"
+    printf '\tinet6 fe80::1%%en0 prefixlen 64\n\tinet6 fd00::5 prefixlen 64\n' > "$FAKE/networks"
+    # With its first lines, as macOS prints them.
+    printf 'PING6(56=40+8+8 bytes) fe80::1%%en0 --> ff02::1%%en0\n16 bytes from fe80::1%%en0, icmp_seq=0 hlim=64 time=0.1 ms\n' > "$FAKE/answers"
+    echo 0 > "$FAKE/ping6-ends"
+}
+silence
 guest "${closed[@]}" || fail "a closed network counts as open"
 # Tart gives a path without the folders of ping, route and shutdown.
 env PATH=/bin:/usr/bin bash -c "$(sed -n 's/^export PATH=/PATH=/p' "$folder/scripts/guest.sh"); command -v ping && command -v route && command -v shutdown" > /dev/null ||
     fail "it does not find the programs of macOS"
-: | tee "$FAKE/own" > "$FAKE/answers"
+printf '\tinet 192.168.64.5 netmask 0xffffff00\n' > "$FAKE/networks"
+echo 2 > "$FAKE/ping6-ends"
 guest "${closed[@]}" || fail "a closed network without IPv6 counts as open"
-# Usage: open FILE CONTENT TEXT
+# Usage: open TEXT
 open() {
-    silent
-    echo "$2" > "$FAKE/$1"
-    if guest "${closed[@]}"; then fail "it counts as closed: $1 $2"; fi
-    grep -qF "$3" "$folder/output" || fail "it did not say: $3"
-    ! grep -q "192\.0\.2\." "$folder/output" || fail "it printed an address: $1 $2"
+    if guest "${closed[@]}"; then fail "it counts as closed, and should have said: $1"; fi
+    grep -qF "$1" "$folder/output" || fail "it did not say: $1"
+    ! grep -qE "192\.168\.|fe80::" "$folder/output" || fail "it printed an address: $1"
+    silence
 }
-open no-internet yes "GitHub cannot be reached"
-open ping-home 0 "or ping did not work: 0"
-open ping-home 68 "or ping did not work: 68"
-open ping-public 2 "A ping to the internet gets no answer"
-open nc-public 1 "nc does not reach the internet"
-open nc-home "nc: connectx to 192.0.2.1 port 80 (tcp) failed: Connection refused" "at port 80, or nc did not work: Connection refused"
-open nc-home "Connection to 192.0.2.1 port 80 [tcp/*] succeeded!" "at port 80, or nc did not work: it answers"
-open nc-home "" "at port 80"
-open answers "16 bytes from fe80::2%en0, icmp_seq=0 hlim=64 time=0.1 ms" "with IPv6"
-open answers "" "does not even answer itself"
+silence
+# One address and one way at a time: the gateway, the router and the other address of the host.
+for address in 192.168.64.1 192.168.77.1 192.168.77.7; do
+    echo "$address ping" >> "$FAKE/answering"; open "something answers a ping"
+    for port in 22 80; do
+        echo "$address $port" >> "$FAKE/answering"; open "something answers at port $port"
+        echo "$address $port refused" >> "$FAKE/answering"; open "something answers at port $port"
+    done
+done
+touch "$FAKE/no-internet"; open "GitHub cannot be reached"
+: > "$FAKE/answering"; open "A ping to the internet gets no answer"
+echo 1 > "$FAKE/nc-public"; open "nc does not reach the internet"
+touch "$FAKE/nc-fails"; open "The try at port 22 did not work, so nothing is proven: something else"
+printf '16 bytes from fe80::2%%en0, icmp_seq=0 hlim=64 time=0.1 ms\n' >> "$FAKE/answers"; open "with IPv6"
+: > "$FAKE/answers"; open "does not even answer itself"
+echo 2 > "$FAKE/ping6-ends"; open "The ping with IPv6 did not work"
+# This stand-in works for the internet, and fails at home.
+printf '#!/bin/bash\n[[ "${*: -1}" == 192.0.2.9 ]] || exit 68\n' > "$folder/bin/ping"
+open "The ping to the host or the home network did not work, so nothing is proven: 68"
 
 echo "The virtual Mac is started, closed off and removed as it should be, with stand-ins"

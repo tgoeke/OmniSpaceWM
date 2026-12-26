@@ -18,15 +18,19 @@
 # VIRTUAL_MAC_NETWORK_LIMIT  Until it reaches the internet. Default: 1m
 # VIRTUAL_MAC_WEB_LIMIT      For one question to the internet in that time. Default: 10s
 # VIRTUAL_MAC_PROBE_LIMIT    For each try to reach this Mac or the router from inside. Default: 3s
-# VIRTUAL_MAC_PORTS          The ports that are tried there, besides a ping. Default: 22 80 443 445 5900
+# VIRTUAL_MAC_PORTS          The ports that are tried there, besides a ping. Default: 22 53 80 443 445 5900
+# VIRTUAL_MAC_RETRY          Inside, between two questions to the internet, or two tries to shut down. Default: 1s
 # VIRTUAL_MAC_PUBLIC         An address on the internet that answers a ping. Default: 1.1.1.1
 # VIRTUAL_MAC_PICKUP_LIMIT   Until GitHub gives it the job. Default: 5m
 # VIRTUAL_MAC_JOB_LIMIT      For the job, which has a limit of its own in check.yml. Default: 40m
 # VIRTUAL_MAC_RESULT_LIMIT   Until GitHub shows the result. Default: 2m
 # VIRTUAL_MAC_STOP_LIMIT     For shutting down, before it is switched off. Default: 30s
+# VIRTUAL_MAC_DELETE_LIMIT   For deleting it, because Tart needs a moment after it ended. Default: 1m
 # VIRTUAL_MAC_PAUSE          Between two questions. Default: 5s
 # VIRTUAL_MAC_REMOVE_TRIES, VIRTUAL_MAC_REMOVE_PAUSE   How often to try to remove the registration, and the time between.
 #                            Default: 20, 15s
+# VIRTUAL_MAC_ABSENT_TRIES   If GitHub never answered the registration, so often in a row it must be missing in the list.
+#                            Default: 3
 # Only for `prepare`:
 # VIRTUAL_MAC_SOURCE         The downloaded image. Default: ghcr.io/cirruslabs/macos-golden-gate-xcode:27.3
 # VIRTUAL_MAC_DIGEST         What the downloaded image must be, because its makers can change what the name means.
@@ -59,7 +63,7 @@ tart="$folder/tools/tart.app/Contents/MacOS/tart"
 export TART_HOME="$folder/tart"
 # Tart would otherwise delete images by itself when space is short.
 export TART_NO_AUTO_PRUNE=1
-copy="" guest="" job="" before=()
+copy="" guest="" job="" part="" before=()
 
 fail() {
     echo "FAILED: $1" >&2
@@ -93,41 +97,67 @@ web_limit="$(seconds WEB_LIMIT 10s)"
 probe_limit="$(seconds PROBE_LIMIT 3s)"
 pickup_limit="$(seconds PICKUP_LIMIT 5m)"
 job_limit="$(seconds JOB_LIMIT 40m)"
+retry="$(seconds RETRY 1s)"
 result_limit="$(seconds RESULT_LIMIT 2m)"
 stop_limit="$(seconds STOP_LIMIT 30s)"
+delete_limit="$(seconds DELETE_LIMIT 1m)"
 prepare_limit="$(seconds PREPARE_LIMIT 10m)"
 pause="$(seconds PAUSE 5s)"
 remove_tries="$(number REMOVE_TRIES 20)"
+absent_tries="$(number ABSENT_TRIES 3)"
+((absent_tries <= remove_tries)) || fail "VIRTUAL_MAC_ABSENT_TRIES must not be more than VIRTUAL_MAC_REMOVE_TRIES."
 remove_pause="$(seconds REMOVE_PAUSE 15s)"
 free_space="$(number FREE_SPACE 200)"
 cpus="$(number CPUS 6)"
 memory="$(number MEMORY 16384)"
 part_size="$(($(number PART 10) * 1000000))"
-read -r -a ports <<< "${VIRTUAL_MAC_PORTS:-22 80 443 445 5900}"
+read -r -a ports <<< "${VIRTUAL_MAC_PORTS:-22 53 80 443 445 5900}"
 [[ ${#ports[@]} -gt 0 && "${ports[*]}" =~ ^[0-9\ ]+$ ]] || fail "VIRTUAL_MAC_PORTS must be numbers, not ${ports[*]:-empty}."
 public="${VIRTUAL_MAC_PUBLIC:-1.1.1.1}"
 [[ "$public" =~ ^[0-9.]+$ ]] || fail "VIRTUAL_MAC_PUBLIC must be an address, not $public."
-[[ "$repository" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || fail "VIRTUAL_MAC_REPOSITORY must be like owner/name."
+# Without these, Softnet lets only the internet through, and this Mac. The list names everything at home, and this Mac.
+blocked=@host,0.0.0.0/8,10.0.0.0/8,100.64.0.0/10,127.0.0.0/8,169.254.0.0/16,172.16.0.0/12,192.168.0.0/16,224.0.0.0/3
+if [[ -n "${VIRTUAL_MAC_BLOCK:-}" ]]; then
+    [[ "$VIRTUAL_MAC_BLOCK" =~ ^[0-9.]+/[0-9]+(,[0-9.]+/[0-9]+)*$ ]] || fail "VIRTUAL_MAC_BLOCK must be like 203.0.113.7/32,198.51.100.0/24."
+    blocked+=",$VIRTUAL_MAC_BLOCK"
+fi
+repository_form='^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
+[[ "$repository" =~ $repository_form ]] || fail "VIRTUAL_MAC_REPOSITORY must be like owner/name."
 # Capital letters would not match below, and a label of GitHub's own Macs must never lead here.
 [[ "$label" =~ ^[a-z0-9-]*virtual-mac$ ]] || fail "VIRTUAL_MAC_LABEL must be in small letters and end with virtual-mac."
 
-# Descriptor 9 is the lock. No program that could outlive this script may keep it.
-limited() { perl -e 'alarm shift; exec @ARGV' "$@" 9>&-; }
+# Ends a program after so many seconds, with status 124, and waits until it is gone. An alarm in the program itself is not
+# enough, because gh ignores it. A signal that this script ignores stays ignored.
+watchdog='
+    my ($limit, $late, $child) = (shift, 0, 0);
+    $SIG{ALRM} = sub { $late = 1; kill "KILL", $child if $child };
+    for my $signal (qw(INT TERM HUP)) { $SIG{$signal} = sub { kill "KILL", $child if $child } if ($SIG{$signal} // "") ne "IGNORE" }
+    defined($child = fork) or die "fork: $!";
+    if (!$child) { alarm 0; exec { $ARGV[0] } @ARGV or do { warn "$ARGV[0]: $!"; exit 127 } }
+    alarm $limit;
+    1 until waitpid($child, 0) == $child;
+    exit($late ? 124 : $? & 127 ? 128 + ($? & 127) : $? >> 8);'
+# Usage: limited SECONDS COMMAND ...   Descriptor 9 is the lock. No program that could outlive this script may keep it, except
+# for the one that copies. With wrap=exec, it takes the place of the shell, so that its number is the one to stop.
+limited() { ${wrap:-} perl -e "$watchdog" "$@" 9>&-; }
 api() { limited "$answer_limit" gh api "$@" < /dev/null; }
 # In the background, because a signal waits for a program in the foreground.
 nap() {
     sleep "$1" 9>&- &
     wait $! || true
 }
-alive() { [[ -n "$1" ]] && kill -0 "$1" 2> /dev/null; }
+# Usage: alive NUMBER   Only programs that this shell started and that still run. Another one can get the number of one that
+# ended.
+alive() { [[ -n "$1" ]] && grep -qx "$1" <<< "$(jobs -rp)"; }
 
 # The folder must be the right one, because things in it are deleted. A link could lead to another place.
 open_folder() {
     [[ "$folder" == /*/OmniSpaceWM-virtual-macs ]] || fail "VIRTUAL_MAC_FOLDER must be a full path that ends with OmniSpaceWM-virtual-macs."
     [[ -d "$folder" ]] || fail "$folder is missing. Is the drive connected? To check on GitHub's Macs again, remove the variable CHECK_RUNNER of the repository."
-    local part
-    for part in "$folder" "$copies" "$TART_HOME" "$TART_HOME/vms" "$folder/lock"; do
-        [[ ! -L "$part" ]] || fail "$part is a link, so nothing was changed."
+    # Tart itself deletes what it finds in tmp.
+    local path
+    for path in "$folder" "$copies" "$folder/lock" "$folder/download" "$TART_HOME" "$TART_HOME"/{vms,tmp,cache}; do
+        [[ ! -L "$path" ]] || fail "$path is a link, so nothing was changed."
     done
     [[ -x "$tart" ]] || fail "Tart is missing: $tart"
     mkdir -p "$copies"
@@ -156,7 +186,7 @@ check_softnet() {
         path="$(dirname "$path")"
     done
     [[ -u "$softnet" && -x "$softnet" ]] || fail "Softnet does not have its rights, so nothing was started. See docs/virtual-mac.md."
-    [[ "$(shasum -a 256 < "$softnet" | cut -d ' ' -f 1)" == "$softnet_checksum" ]] || fail "$softnet is not the version that was checked, so it is not used."
+    [[ "$(checksum "$softnet")" == "$softnet_checksum" ]] || fail "$softnet is not the version that was checked, so it is not used."
 }
 
 # --- What is left of a run, and only of a run ---
@@ -164,26 +194,62 @@ check_softnet() {
 # A copy is ours if its name fits, and this script wrote it down before making it.
 ours() { [[ "$1" =~ $pattern && -d "$copies/$1" && ! -L "$copies/$1" ]]; }
 
+# Our own virtual Mac ends before it is deleted, because Tart deletes none that runs.
+end_guest() {
+    local started=$SECONDS
+    while alive "$guest"; do
+        if ((SECONDS - started >= stop_limit)); then
+            kill -9 "$guest" 2> /dev/null || true
+            break
+        fi
+        nap "$pause"
+    done
+    [[ -z "$guest" ]] || wait "$guest" 2> /dev/null || true
+    guest=""
+}
+
 delete_copy() {
-    local name="$1" place="$TART_HOME/vms/$1"
+    local name="$1" place="$TART_HOME/vms/$1" started=$SECONDS said
     ours "$name" || { echo "FAILED: $name was not made here, so it is not deleted." >&2; return 1; }
     [[ ! -L "$place" ]] || { echo "FAILED: $place is a link, so it is not deleted." >&2; return 1; }
-    [[ -e "$place" ]] || return 0
     # Fails if it does not run any more.
-    limited $((stop_limit + answer_limit)) "$tart" stop "$name" --timeout "$stop_limit" > /dev/null 2>&1 < /dev/null || true
-    limited "$answer_limit" "$tart" delete "$name" < /dev/null || true
-    [[ ! -e "$place" ]] || { echo "FAILED: the virtual Mac $name could not be deleted." >&2; return 1; }
+    [[ ! -e "$place" ]] ||
+        limited $((stop_limit + answer_limit)) "$tart" stop "$name" --timeout "$stop_limit" > /dev/null 2>&1 < /dev/null || true
+    [[ "$name" != "$copy" ]] || end_guest
+    [[ -e "$place" ]] || return 0
+    while :; do
+        said="$(limited "$answer_limit" "$tart" delete "$name" < /dev/null 2>&1)" || true
+        [[ -e "$place" ]] || break
+        ((SECONDS - started < delete_limit)) || { echo "FAILED: the virtual Mac $name could not be deleted: $said" >&2; return 1; }
+        nap "$pause"
+    done
     say "The virtual Mac $name is deleted"
 }
 
 # GitHub removes the runner itself after its job. It keeps one that was stopped halfway until the run is cancelled.
+# The note says in which repository, and which number GitHub gave it, if the answer arrived.
 remove_runner() {
-    local name="$1" run try id has_job
+    local name="$1" run repository="" noted="" try id has_job absent=0
     [[ "$name" =~ $pattern ]] || return 1
     run="${BASH_REMATCH[1]}"
+    read -r repository noted < "$copies/$name/registered" || true
+    [[ "$repository" =~ $repository_form && "$noted" =~ ^[0-9]*$ ]] ||
+        { echo "FAILED: the note about the runner $name cannot be read, so it is not removed. By hand: Settings, Actions, Runners." >&2; return 1; }
     for ((try = 1; try <= remove_tries; try++)); do
         if id="$(api --paginate "repos/$repository/actions/runners?per_page=100" --jq ".runners[] | select(.name == \"$name\") | .id")"; then
-            [[ -n "$id" ]] || { say "The runner $name is not registered any more"; return 0; }
+            if [[ -z "$id" ]]; then
+                # Without an answer to the registration, GitHub could still be making it.
+                absent=$((absent + 1))
+                if [[ -n "$noted" ]] || ((absent >= absent_tries)); then
+                    say "The runner $name is not registered any more"
+                    return 0
+                fi
+                nap "$remove_pause"
+                continue
+            fi
+            absent=0
+            [[ -z "$noted" || "$id" == "$noted" ]] ||
+                { echo "FAILED: GitHub has another runner with the name $name, so it is not removed." >&2; return 1; }
             # Only if this runner has the job. A run that still waits stays as it is.
             has_job="$(api --paginate "repos/$repository/actions/runs/$run/jobs?per_page=100" \
                 --jq ".jobs[] | select(.status == \"in_progress\" and .runner_name == \"$name\") | .id")" || has_job=""
@@ -224,6 +290,11 @@ leftovers() {
         say "An earlier run ended without cleaning up: $name"
         remove "$name" || fail "Not everything of the earlier run could be removed, so nothing was started."
     done
+    for path in "$folder/download"/ospark-runner-part.*; do
+        [[ -f "$path" && ! -L "$path" ]] || continue
+        rm -f "${path:?}"
+        say "A download that was interrupted is deleted"
+    done
     for path in "$TART_HOME/vms"/ospark-check-*; do
         [[ ! -e "$path" ]] || say "Not deleted, because no run wrote it down: ${path##*/}"
     done
@@ -235,10 +306,13 @@ finish() {
     # A second Ctrl-C must not leave anything behind.
     trap '' INT TERM HUP
     set +e
+    [[ -z "$part" ]] || rm -f "${part:?}"
     if [[ -n "$copy" ]]; then
-        [[ -z "$job" ]] || kill "$job" 2> /dev/null
+        if alive "$job"; then
+            kill "$job"
+            wait "$job"
+        fi 2> /dev/null
         remove "$copy" || status=1
-        ! alive "$guest" || kill -9 "$guest" 2> /dev/null
     fi
     exit "$status"
 }
@@ -253,7 +327,8 @@ make_copy() {
     # Written down first, so that also a half-made copy is found again.
     mkdir "$copies/$name"
     copy="$name"
-    limited "$copy_limit" "$tart" clone "$2" "$copy" < /dev/null || fail "The image could not be copied."
+    # It keeps the lock, so that nothing is cleaned up while it still copies, even if this script is gone.
+    perl -e "$watchdog" "$copy_limit" "$tart" clone "$2" "$copy" < /dev/null || fail "The image could not be copied."
 }
 
 # Usage: start_copy OPTIONS OF TART   Starts it with the words in `before`. No window, sound or clipboard, and never a
@@ -279,6 +354,61 @@ inside() {
     limited "$limit" "$tart" exec -i "$copy" /bin/bash -c 'exec /bin/bash "$HOME/virtual-mac-guest.sh" "$@"' guest "$@"
 }
 
+# --- The network of this Mac ---
+
+# Every network that this Mac is in, also a VPN or one of other virtual machines, and the two addresses must be in the list.
+# Prints the interfaces that are not.
+outside() {
+    { /sbin/ifconfig && printf '%s:\n\tinet %s netmask 0xffffffff\n' router "$router" address "$own"; } | perl -e '
+        sub number { my $number = 0; $number = $number * 256 + $_ for split /\./, shift; $number }
+        my @blocked = map { m{^([0-9.]+)/([0-9]+)$} ? [split m{/}] : () } split /,/, shift;
+        my ($interface, $networks) = ("", 0);
+        while (<STDIN>) {
+            $interface = $1 if /^([^\s:]+):/;
+            next unless /^\s+inet ([0-9.]+)(?: --> ([0-9.]+))? netmask 0x([0-9a-f]{8})/;
+            my ($mask, @addresses) = (hex $3, grep defined, $1, $2);
+            $networks++;
+            for my $address (@addresses) {
+                my $first = number($address) & $mask;
+                my $last = $first | (~$mask & 0xffffffff);
+                print "$interface\n" unless grep {
+                    my ($start, $size) = (number($_->[0]), 2 ** (32 - $_->[1]));
+                    $start -= $start % $size;
+                    $start <= $first && $last < $start + $size;
+                } @blocked;
+            }
+        }
+        # Those two, and at least one more.
+        print "unknown\n" if $networks < 3;' "$blocked"
+}
+
+# Usage: answers ADDRESS   Asks from here what the virtual Mac asks from inside.
+answers() {
+    local port said
+    ! LC_ALL=C /sbin/ping -c 2 -t "$probe_limit" "$1" > /dev/null 2>&1 || return 0
+    for port in "${ports[@]}"; do
+        ! said="$(LC_ALL=C /usr/bin/nc -v -n -z -G "$probe_limit" "$1" "$port" 2>&1)" || return 0
+        [[ "$said" != *"Connection refused" ]] || return 0
+    done
+    return 1
+}
+
+# Sets router and own, which are never printed. The virtual Mac must get no answer from them, and that only means something if
+# they do answer.
+look_at_network() {
+    local wrong stealth
+    router="$(/sbin/route -n get default | awk '$1 == "gateway:" { print $2 }')"
+    own="$(/usr/sbin/ipconfig getifaddr "$(/sbin/route -n get default | awk '$1 == "interface:" { print $2 }')")" || own=""
+    [[ "$router" =~ ^[0-9.]+$ && "$own" =~ ^[0-9.]+$ ]] || fail "The addresses of this Mac and its router could not be read, so the closed network could not be tried."
+    wrong="$(outside)" || fail "The networks of this Mac could not be read."
+    [[ -z "$wrong" ]] || fail "The virtual Mac could reach a network of this Mac that is not in the list of blocked ones: $(sort -u <<< "$wrong" | xargs). Add it to VIRTUAL_MAC_BLOCK."
+    answers "$router" || fail "The router does not answer this Mac on any of the ways that are tried, so its silence inside would prove nothing. Set VIRTUAL_MAC_PORTS to a port on which it answers."
+    answers "$own" || fail "This Mac does not answer at its own address, so its silence inside would prove nothing. Does a firewall block it?"
+    # Asking itself, a Mac answers even then.
+    stealth="$(/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode)" || stealth="unknown"
+    [[ "$stealth" == *"is off"* ]] || fail "The firewall of this Mac could be in stealth mode, in which it answers nobody, so its silence inside would prove nothing. It says: $stealth"
+}
+
 # --- The run on GitHub ---
 
 # Every waiting job that GitHub could give to our runner, as "RUN JOB". One without a label counts too, to be safe.
@@ -298,7 +428,7 @@ waiting_jobs() {
     done
 }
 
-# Sets run, waiting_job and commit to those of the one waiting check, or stops.
+# Sets run, attempt, waiting_job and commit to those of the one waiting check, or stops.
 choose_run() {
     local waiting facts wrong place
     waiting="$(waiting_jobs)"
@@ -314,6 +444,8 @@ choose_run() {
         elif .actor.login != .repository.owner.login or .triggering_actor.login != .repository.owner.login then "it was not started by the owner"
         else "nothing" end' <<< "$facts")" || fail "The description of run $run could not be read."
     [[ "$wrong" == nothing ]] || fail "Run $run is refused: $wrong. No virtual Mac gets it."
+    attempt="$(jq -r .run_attempt <<< "$facts")"
+    [[ "$attempt" =~ ^[0-9]+$ ]] || fail "Run $run does not say which attempt it is."
     commit="$(jq -r .head_sha <<< "$facts")"
     [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "Run $run has no commit."
     place="$(api "repos/$repository/compare/$branch...$commit" --jq .status)" || fail "GitHub did not confirm that commit ${commit:0:9} is on the branch $branch."
@@ -321,6 +453,8 @@ choose_run() {
 }
 
 # --- The commands ---
+
+checksum() { shasum -a 256 < "$1" | cut -d ' ' -f 1; }
 
 prepare() {
     local archive="$folder/download/actions-runner-osx-arm64-$runner_version.tar.gz" dns started image size sent said
@@ -336,11 +470,14 @@ prepare() {
     if [[ ! -e "$archive" ]]; then
         say "Downloading GitHub's runner $runner_version"
         mkdir -p "$folder/download"
-        limited "$prepare_limit" curl -fsSL -o "$archive.part" \
+        part="$(mktemp "$folder/download/ospark-runner-part.XXXXXX")"
+        limited "$prepare_limit" curl -fsSL -o "$part" \
             "https://github.com/actions/runner/releases/download/v$runner_version/${archive##*/}" || fail "The runner could not be downloaded."
-        mv "$archive.part" "$archive"
+        [[ "$(checksum "$part")" == "$runner_checksum" ]] || fail "The download of the runner has another checksum, so it is not used."
+        mv "$part" "$archive"
+        part=""
     fi
-    [[ "$(shasum -a 256 < "$archive" | cut -d ' ' -f 1)" == "$runner_checksum" ]] || fail "The runner has another checksum, so it is not used: $archive"
+    [[ "$(checksum "$archive")" == "$runner_checksum" ]] || fail "The runner has another checksum, so it is not used. Look at it, and delete it: $archive"
 
     say "Copying the downloaded image"
     make_copy 0 "$image"
@@ -374,62 +511,71 @@ prepare() {
 }
 
 check() {
-    local blocked router own expected config response started picked=no state result url problem=""
+    local router own expected config response number started picked=no state status=0 result url problem=""
     [[ -d "$TART_HOME/vms/$base" ]] || fail "There is no prepared image. See docs/virtual-mac.md."
     choose_run
     url="https://github.com/$repository/actions/runs/$run"
     say "Run $run checks commit ${commit:0:9}, which the owner pushed: $url"
-    # Only to try them from inside. They are never printed.
-    router="$(/sbin/route -n get default | awk '$1 == "gateway:" { print $2 }')"
-    own="$(/usr/sbin/ipconfig getifaddr "$(/sbin/route -n get default | awk '$1 == "interface:" { print $2 }')")" || own=""
-    [[ "$router" =~ ^[0-9.]+$ && "$own" =~ ^[0-9.]+$ ]] || fail "The addresses of this Mac and its router could not be read, so the closed network could not be tried."
+    look_at_network
 
     say "Copying the image, and starting it without a window"
     make_copy "$run" "$base"
-    # Without these, Softnet lets only the internet through, and this Mac. The list names everything at home, and this Mac.
-    blocked=@host,0.0.0.0/8,10.0.0.0/8,100.64.0.0/10,127.0.0.0/8,169.254.0.0/16,172.16.0.0/12,192.168.0.0/16,224.0.0.0/3
-    [[ -z "${VIRTUAL_MAC_BLOCK:-}" ]] || blocked+=",$VIRTUAL_MAC_BLOCK"
     # Tart looks for softnet on PATH.
     before=(env "PATH=$(dirname "$softnet"):/usr/bin:/bin:/usr/sbin:/sbin")
     start_copy --net-softnet "--net-softnet-block=$blocked"
     # This Mac's address there, its other one, and the router: each with a ping and every port. Two more tries go to the internet.
     inside $((network_limit + answer_limit + (3 * (1 + ${#ports[@]}) + 2) * probe_limit)) \
-        closed "$network_limit" "$web_limit" "$probe_limit" "${ports[*]}" "$public" "$router" "$own" < /dev/null ||
+        closed "$network_limit" "$web_limit" "$probe_limit" "$retry" "${ports[*]}" "$public" "$router" "$own" < /dev/null ||
         fail "The network of the virtual Mac is not as it should be, so it gets no job."
 
     # Again, because something else could wait by now.
-    expected="$run $waiting_job $commit"
+    expected="$run $attempt $waiting_job $commit"
     choose_run
-    [[ "$run $waiting_job $commit" == "$expected" ]] || fail "Another run waits now. Start again."
+    [[ "$run $attempt $waiting_job $commit" == "$expected" ]] || fail "Another run waits now. Start again."
     say "Registering a runner for one job"
     # Before the question, so that also a registration without an answer is found again.
-    touch "$copies/$copy/registered"
-    # Only variables and pipes have the answer, because every program can read the arguments of another one.
+    echo "$repository" > "$copies/$copy/registered"
+    # Only variables and pipes have the answer, because every program can read the arguments of another one. bash and gh must
+    # not show it either, whatever was turned on before.
+    { set +xv; } 2> /dev/null
+    unset GH_DEBUG DEBUG
     # Every repository has the group 1.
     response="$(jq -n --arg name "$copy" --arg label "$label" '{name: $name, runner_group_id: 1, labels: [$label], work_folder: "_work"}' |
         limited "$answer_limit" gh api -X POST "repos/$repository/actions/runners/generate-jitconfig" --input -)" || fail "GitHub did not register the runner."
+    number="$(printf '%s' "$response" | jq -r .runner.id)" || number=""
+    [[ "$number" =~ ^[0-9]+$ ]] || fail "GitHub gave the runner no number."
+    echo "$repository $number" > "$copies/$copy/registered"
     config="$(printf '%s' "$response" | jq -r .encoded_jit_config)" || config=""
     [[ "$config" =~ ^[A-Za-z0-9+/=]+$ && "$config" != null ]] || fail "GitHub gave no registration."
-    printf '%s\n' "$config" | inside $((pickup_limit + job_limit)) run "$repository" "$run" "$commit" "$branch" 9>&- &
+    # The limit here is only the last resort. The two below count from the moments that they are for.
+    { wrap=exec inside $((pickup_limit + job_limit + 2 * answer_limit)) run "$repository" "$run" "$attempt" check "$commit" "$branch" "$retry"; } \
+        < <(printf '%s\n' "$config") 9>&- &
     job=$!
     unset response config
 
     started=$SECONDS
     while alive "$job"; do
         nap "$pause"
-        alive "$guest" || fail "The virtual Mac stopped before the check ended."
-        [[ $picked == no ]] || continue
+        if ! alive "$guest" && alive "$job"; then fail "The virtual Mac stopped before the check ended."; fi
+        if [[ $picked == yes ]]; then
+            ((SECONDS - started < job_limit)) || fail "The job took longer than VIRTUAL_MAC_JOB_LIMIT, so it was stopped."
+            continue
+        fi
         # A question without an answer is asked again.
         state="$(api "repos/$repository/actions/jobs/$waiting_job" --jq '"\(.status) \(.runner_name)"' 2> /dev/null)" || state=""
         if [[ "$state" == "in_progress $copy" || "$state" == "completed $copy" ]]; then
             picked=yes
+            started=$SECONDS
             say "The check runs in the virtual Mac"
         elif ((SECONDS - started >= pickup_limit)); then
             fail "GitHub did not give the job to the virtual Mac in time."
         fi
     done
-    wait "$job" || problem="The runner ended with status $?. "
+    wait "$job" || status=$?
     job=""
+    [[ $status != 3 ]] || fail "GitHub gave the virtual Mac another job, which it refused. Look at the runs on GitHub, and cancel what should not be there."
+    [[ $status == 0 ]] || problem="The runner here ended with status $status. "
+    alive "$guest" || problem+="The virtual Mac stopped by itself. "
 
     started=$SECONDS
     while :; do
@@ -438,7 +584,9 @@ check() {
         ((SECONDS - started < result_limit)) || fail "GitHub shows no result. $problem$url"
         nap "$pause"
     done
+    [[ "$result" == *" $copy" ]] || fail "Another machine did this check, not the virtual Mac. $problem$url"
     [[ "$result" == "completed success $copy" ]] || fail "The check did not pass: $(cut -d ' ' -f 2 <<< "$result"). $problem$url"
+    [[ -z "$problem" ]] || fail "GitHub says that the check passed, but something went wrong here. $problem$url"
     echo "The check passed: $url"
 }
 
