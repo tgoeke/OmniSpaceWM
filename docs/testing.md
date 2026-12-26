@@ -32,7 +32,7 @@ After every push to the `ospark` branch, GitHub runs `make check` on a clean Mac
 
 GitHub's macOS can be older than yours, so a green mark says nothing about behavior that is new in a later version. The first step of each run prints its version.
 
-A run can also fail after about 15 minutes with "The job was not acquired by Runner of type hosted". Then GitHub had no Mac free and tested nothing. Run it again.
+A run can also fail after about 15 minutes with "The job was not acquired by Runner of type hosted". Then GitHub had no Mac free and tested nothing. Run it again. The owner can also let this check run in a [virtual Mac](virtual-mac.md) on their own Mac. It does the same steps, and counts as GitHub below.
 
 | Check | GitHub | Your Own Mac |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ The last step, "List what did not run", names every skipped test with its reason
 @Test(.disabled(if: isGitHubRunner(), "It needs a real display"))
 ```
 
-This is the only way that `make check` accepts, with the reason in one line of text. Besides it, only `arguments:` and `.timeLimit(.minutes(…))` may follow `@Test`. `Test.cancel`, `XCTSkip` and every other condition are refused, because the list could miss them, or a test could be skipped on your own Mac too. There the test still runs, even in a GitHub runner that you installed yourself.
+This is the only way that `make check` accepts, with the reason in one line of text. Besides it, only `arguments:` and `.timeLimit(.minutes(…))` may follow `@Test`. `Test.cancel`, `XCTSkip` and every other condition are refused, because the list could miss them, or a test could be skipped on your own Mac too. There the test still runs, even in a GitHub runner that you installed yourself, except in the [virtual Mac](virtual-mac.md).
 
 ## Make the Package
 
@@ -76,9 +76,9 @@ This builds an installer package with `gather-windows`, the license and the [ins
 - **The package goes to** `/usr/local/bin` and `/usr/local/share/doc/gather-windows`. It does not touch a copy in `~/.local/bin`.
 - **For the people who get it,** [`INSTALL.md`](../INSTALL.md) is the full page, and [`Installer/release-notes.md`](../Installer/release-notes.md) the template for the notes of a release. Before a release, write there what is new. The rest is filled in when the [release is made](releasing.md).
 
-`make check` compares the commands in `INSTALL.md` with the program. It also builds two versions from a copy of the folder, in `.build/package-check`, and looks into them without installing them. Only GitHub installs, updates and removes them, in a step of [`check.yml`](../.github/workflows/check.yml). No script in this repository installs anything or changes what macOS trusts.
+`make check` compares the commands in `INSTALL.md` with the program. It also builds two versions from a copy of the folder, in `.build/package-check`, and looks into them without installing them. Only a Mac that is thrown away installs, updates and removes them, in a step of [`check.yml`](../.github/workflows/check.yml). No script in this repository does that on your Mac, or changes what it trusts.
 
-`make check-signing` needs the package of `make check`. It uses a temporary keychain and no key of yours, and leaves your list of keychains alone. `make check` also tries the other scripts of a release, with stand-ins for GitHub and Apple.
+`make check-signing` needs the package of `make check`. It uses a temporary keychain and no key of yours, and leaves your list of keychains alone. `make check` also tries the other scripts of a release and those of the [virtual Mac](virtual-mac.md), with stand-ins for GitHub, Apple and the virtual Mac.
 
 ## Build the Tools for Live Checks
 

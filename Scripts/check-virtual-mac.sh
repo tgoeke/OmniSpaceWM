@@ -10,7 +10,7 @@ export VIRTUAL_MAC_REPOSITORY=owner/tools VIRTUAL_MAC_FREE_SPACE=1 VIRTUAL_MAC_P
     VIRTUAL_MAC_REMOVE_TRIES=3 VIRTUAL_MAC_PICKUP_LIMIT=20s VIRTUAL_MAC_START_LIMIT=20s VIRTUAL_MAC_ANSWER_LIMIT=20s
 # The developer could have set these.
 unset VIRTUAL_MAC_LABEL VIRTUAL_MAC_BLOCK VIRTUAL_MAC_SOURCE VIRTUAL_MAC_CPUS VIRTUAL_MAC_MEMORY VIRTUAL_MAC_DNS VIRTUAL_MAC_RUNNER \
-    VIRTUAL_MAC_COPY_LIMIT VIRTUAL_MAC_JOB_LIMIT VIRTUAL_MAC_RESULT_LIMIT VIRTUAL_MAC_NETWORK_LIMIT VIRTUAL_MAC_STOP_LIMIT VIRTUAL_MAC_PREPARE_LIMIT
+    VIRTUAL_MAC_WEB_LIMIT VIRTUAL_MAC_PROBE_LIMIT VIRTUAL_MAC_PORTS VIRTUAL_MAC_PUBLIC VIRTUAL_MAC_DIGEST VIRTUAL_MAC_COPY_LIMIT VIRTUAL_MAC_JOB_LIMIT VIRTUAL_MAC_RESULT_LIMIT VIRTUAL_MAC_NETWORK_LIMIT VIRTUAL_MAC_STOP_LIMIT VIRTUAL_MAC_PREPARE_LIMIT
 drive="$VIRTUAL_MAC_FOLDER"
 vms="$drive/tart/vms"
 
@@ -99,6 +99,7 @@ case "$command" in
         mkdir "$vms/$2"
         [[ ! -e "$FAKE/half-copy" ]] || exit 1
         echo "copy" > "$vms/$2/disk" ;;
+    fqn) echo "${1%:*}@$(cat "$FAKE/digest")" ;;
     set) ;;
     run)
         command -v softnet > "$FAKE/softnet" || true
@@ -106,7 +107,7 @@ case "$command" in
         echo yes > "$vms/$name/running"
         touch "$FAKE/started"
         # Until it is stopped or deleted, but not forever.
-        for ((i = 0; i < 600; i++)); do runs || exit 0; sleep 0.1; done ;;
+        for ((i = 0; i < 600; i++)); do runs || exit "$(cat "$FAKE/ends" 2> /dev/null || echo 0)"; sleep 0.1; done ;;
     exec)
         shift
         runs
@@ -264,9 +265,11 @@ ln -s "$folder/rights" "$folder/rights-link"
 VIRTUAL_MAC_SOFTNET="$folder/rights-link/softnet" refuses "is a link"
 # Without a stand-in for the owner of the files.
 script=Scripts/virtual-mac.sh refuses "Somebody else than the administrator can change"
-VIRTUAL_MAC_FREE_SPACE=999999999 refuses "GB free"
+VIRTUAL_MAC_FREE_SPACE=999999999 refuses "GiB free"
 for name in FREE_SPACE CPUS REMOVE_TRIES; do (export "VIRTUAL_MAC_$name=0"; refuses "VIRTUAL_MAC_$name must be a number"); done
-for name in ANSWER_LIMIT JOB_LIMIT PAUSE; do (export "VIRTUAL_MAC_$name=0s"; refuses "VIRTUAL_MAC_$name must be like 30m"); done
+VIRTUAL_MAC_PORTS="22 x" refuses "VIRTUAL_MAC_PORTS must be numbers"
+VIRTUAL_MAC_PUBLIC=router refuses "VIRTUAL_MAC_PUBLIC must be an address"
+for name in ANSWER_LIMIT JOB_LIMIT PROBE_LIMIT PAUSE; do (export "VIRTUAL_MAC_$name=0s"; refuses "VIRTUAL_MAC_$name must be like 30m"); done
 VIRTUAL_MAC_LABEL=xcode-27 refuses "VIRTUAL_MAC_LABEL must"
 VIRTUAL_MAC_FOLDER="$folder/unplugged/OmniSpaceWM-virtual-macs" refuses "Is the drive connected?"
 VIRTUAL_MAC_FOLDER="$folder/drive" refuses "must be a full path that ends with OmniSpaceWM-virtual-macs"
@@ -316,7 +319,8 @@ left="$(ls "$drive/copies")"
 # With the pattern, but nobody wrote it down.
 other="$vms/ospark-check-7-01234567"
 mkdir "$other"
-"$script" clean > "$folder/output" 2>&1 || fail "the clean-up failed"
+# Also without Softnet.
+VIRTUAL_MAC_SOFTNET="$folder/rights/none/softnet" "$script" clean > "$folder/output" 2>&1 || fail "the clean-up failed"
 grep -q "An earlier run ended without cleaning up: $left" "$folder/output" || fail "it did not name what was left"
 grep -q "Not deleted, because no run wrote it down: ospark-check-7-01234567" "$folder/output" || fail "it did not name the other one"
 [[ -d "$other" ]] || fail "it deleted one that nobody wrote down"
@@ -357,6 +361,12 @@ grep -q "is a link, so it is not deleted" "$folder/output" || fail "it does not 
 [[ "$(< "$folder/elsewhere/disk")" == keep && -L "$link" ]] || fail "it deleted through a link"
 unlink "$link"
 rmdir "${note:?}"
+mv "$drive/lock" "$folder/lock"
+ln -s "$folder/elsewhere/disk" "$drive/lock"
+refuses "is a link, so nothing was changed" clean
+[[ "$(< "$folder/elsewhere/disk")" == keep ]] || fail "it wrote through a link"
+unlink "$drive/lock"
+mv "$folder/lock" "$drive/lock"
 mv "$vms" "$folder/vms"
 ln -s "$folder/vms" "$vms"
 refuses "is a link, so nothing was changed" clean
@@ -376,13 +386,24 @@ prepare() { "$script" prepare > "$folder/output" 2>&1 < /dev/null; }
 if prepare; then fail "it prepares without the downloaded image"; fi
 grep -q "is not downloaded" "$folder/output" || fail "it does not say that the image is missing"
 echo ghcr.io/cirruslabs/macos-golden-gate-xcode:27.3 > "$FAKE/downloaded"
+sed -nE 's/^source_digest=.*-(sha256:[0-9a-f]+)}"$/\1/p' Scripts/virtual-mac.sh > "$FAKE/digest"
+[[ -s "$FAKE/digest" ]] || fail "the script has no digest"
 if VIRTUAL_MAC_RUNNER_CHECKSUM="$sum" prepare; then fail "it takes a runner with another checksum"; fi
 grep -q "another checksum" "$folder/output" || fail "it does not name the checksum"
+echo "sha256:$sum" > "$FAKE/digest"
+if prepare; then fail "it takes another image with the same name"; fi
+grep -q "is not the image that was checked" "$folder/output" || fail "it does not say that the image is another one"
 ! grep -q "tart clone" "$FAKE/calls" || fail "it copied before it checked"
+sed -nE 's/^source_digest=.*-(sha256:[0-9a-f]+)}"$/\1/p' Scripts/virtual-mac.sh > "$FAKE/digest"
 echo 1 > "$FAKE/prepares"
 if prepare; then fail "an image that is not ready counts"; fi
 [[ "$(ls "$vms")" == of-the-owner && -z "$(ls "$drive/copies")" ]] || fail "it left an image that is not ready"
 echo 0 > "$FAKE/prepares"
+echo 1 > "$FAKE/ends"
+if prepare; then fail "an image that crashed at the end counts"; fi
+grep -q "did not end as it should" "$folder/output" || fail "it does not say that the end was wrong"
+[[ "$(ls "$vms")" == of-the-owner && -z "$(ls "$drive/copies")" ]] || fail "it left an image that crashed"
+echo 0 > "$FAKE/ends"
 prepare || fail "the image was not prepared"
 [[ "$(ls "$vms" | xargs)" == "of-the-owner ospark-base" && "$(< "$vms/ospark-base/disk")" == $'copy\nchanged' ]] || fail "there is no prepared image"
 [[ -z "$(ls "$drive/copies")" ]] || fail "a note is left"
@@ -410,7 +431,7 @@ chmod +x "$HOME/ospark-runner/run.sh"
 touch "$mark"
 guest() { bash "$folder/scripts/guest.sh" "$@" > "$folder/output" 2>&1; }
 echo 0 > "$FAKE/virtual"
-for command in "prepare x" shutdown "closed 1 192.0.2.1" "run owner/tools 100 $commit ospark"; do
+for command in "prepare x" shutdown "closed 1 1 1 22 192.0.2.9 192.0.2.1" "run owner/tools 100 $commit ospark"; do
     if guest $command < /dev/null; then fail "it runs on a real Mac: $command"; fi
     grep -q "only for inside the virtual Mac" "$folder/output" || fail "it does not say why: $command"
 done
@@ -428,5 +449,46 @@ if guest "${job[@]}" < /dev/null; then fail "it starts without a registration"; 
 unlink "$mark"
 if guest "${job[@]}" <<< "$SECRET"; then fail "it starts in an image without the mark"; fi
 grep -q "was not prepared" "$folder/output" || fail "it does not say why"
+
+echo "- The network counts as closed only if the same questions get an answer elsewhere"
+# Home is 192.0.2.1 and .7, and the internet .9. Each stand-in answers as macOS does.
+printf '#!/bin/bash\necho "gateway: 192.0.2.1"; echo "interface: en0"\n' > "$folder/bin/route"
+printf '#!/bin/bash\n[[ ! -e "$FAKE/no-internet" ]]\n' > "$folder/bin/curl"
+printf '#!/bin/bash\n[[ "${*: -1}" == 192.0.2.9 ]] || exit "$(cat "$FAKE/ping-home")"\nexit "$(cat "$FAKE/ping-public")"\n' > "$folder/bin/ping"
+printf '#!/bin/bash\n[[ "$*" != *api.github.com* ]] || exit "$(cat "$FAKE/nc-public")"\n[[ "${*: -1}" == 80 ]] && { cat "$FAKE/nc-home"; ! grep -q failed "$FAKE/nc-home"; exit; } || { echo "nc: connectx to x port 22 (tcp) failed: Operation timed out"; exit 1; }\n' > "$folder/bin/nc"
+printf '#!/bin/bash\ncat "$FAKE/own"\n' > "$folder/bin/ifconfig"
+printf '#!/bin/bash\ncat "$FAKE/answers"\n' > "$folder/bin/ping6"
+chmod +x "$folder/bin/"*
+silent() {
+    rm -f "${FAKE:?}/no-internet"
+    echo 2 > "$FAKE/ping-home"
+    echo 0 | tee "$FAKE/ping-public" > "$FAKE/nc-public"
+    echo "nc: connectx to 192.0.2.1 port 80 (tcp) failed: Operation timed out" > "$FAKE/nc-home"
+    echo "inet6 fe80::1%en0 prefixlen 64" > "$FAKE/own"
+    echo "16 bytes from fe80::1%en0, icmp_seq=0 hlim=64 time=0.1 ms" > "$FAKE/answers"
+}
+closed=(closed 1 1 1 "22 80" 192.0.2.9 192.0.2.7)
+silent
+guest "${closed[@]}" || fail "a closed network counts as open"
+: | tee "$FAKE/own" > "$FAKE/answers"
+guest "${closed[@]}" || fail "a closed network without IPv6 counts as open"
+# Usage: open FILE CONTENT TEXT
+open() {
+    silent
+    echo "$2" > "$FAKE/$1"
+    if guest "${closed[@]}"; then fail "it counts as closed: $1 $2"; fi
+    grep -qF "$3" "$folder/output" || fail "it did not say: $3"
+    ! grep -q "192\.0\.2\." "$folder/output" || fail "it printed an address: $1 $2"
+}
+open no-internet yes "GitHub cannot be reached"
+open ping-home 0 "or ping did not work: 0"
+open ping-home 68 "or ping did not work: 68"
+open ping-public 2 "A ping to the internet gets no answer"
+open nc-public 1 "nc does not reach the internet"
+open nc-home "nc: connectx to 192.0.2.1 port 80 (tcp) failed: Connection refused" "at port 80, or nc did not work: Connection refused"
+open nc-home "Connection to 192.0.2.1 port 80 [tcp/*] succeeded!" "at port 80, or nc did not work: it answers"
+open nc-home "" "at port 80"
+open answers "16 bytes from fe80::2%en0, icmp_seq=0 hlim=64 time=0.1 ms" "with IPv6"
+open answers "" "does not even answer itself"
 
 echo "The virtual Mac is started, closed off and removed as it should be, with stand-ins"

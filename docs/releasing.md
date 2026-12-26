@@ -1,6 +1,6 @@
 # Make a Release
 
-How a version of `gather-windows` becomes a signed package on the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases). GitHub does the work in [`tools-release.yml`](../.github/workflows/tools-release.yml), the owner approves the signing, and only the owner publishes.
+How a version of `gather-windows` becomes a signed package on the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases). GitHub does the work in [`tools-release.yml`](../.github/workflows/tools-release.yml), the owner approves the signing, and only the owner publishes. All of it runs on GitHub's machines, also if the checks of pushes run in a [virtual Mac](virtual-mac.md).
 
 - [Steps](#steps)
 - [What Happens on GitHub](#what-happens-on-github)

@@ -11,11 +11,15 @@
 # VIRTUAL_MAC_LABEL          The value of the repository variable CHECK_RUNNER. Default: ospark-virtual-mac
 # VIRTUAL_MAC_SOFTNET        The program that closes the network. Default: /usr/local/libexec/omnispacewm/softnet
 # VIRTUAL_MAC_BLOCK          More addresses to block, as a comma-separated list like 203.0.113.7/32. Default: none
-# VIRTUAL_MAC_FREE_SPACE     In GB. With less, nothing starts. Default: 200
+# VIRTUAL_MAC_FREE_SPACE     In GiB. With less, nothing starts. Default: 200
 # VIRTUAL_MAC_ANSWER_LIMIT   For each answer of GitHub or Tart. Default: 1m
 # VIRTUAL_MAC_COPY_LIMIT     For copying the image. Default: 5m
 # VIRTUAL_MAC_START_LIMIT    Until the virtual Mac answers. Default: 5m
 # VIRTUAL_MAC_NETWORK_LIMIT  Until it reaches the internet. Default: 1m
+# VIRTUAL_MAC_WEB_LIMIT      For one question to the internet in that time. Default: 10s
+# VIRTUAL_MAC_PROBE_LIMIT    For each try to reach this Mac or the router from inside. Default: 3s
+# VIRTUAL_MAC_PORTS          The ports that are tried there, besides a ping. Default: 22 80 443 445 5900
+# VIRTUAL_MAC_PUBLIC         An address on the internet that answers a ping. Default: 1.1.1.1
 # VIRTUAL_MAC_PICKUP_LIMIT   Until GitHub gives it the job. Default: 5m
 # VIRTUAL_MAC_JOB_LIMIT      For the job, which has a limit of its own in check.yml. Default: 40m
 # VIRTUAL_MAC_RESULT_LIMIT   Until GitHub shows the result. Default: 2m
@@ -25,7 +29,9 @@
 #                            Default: 20, 15s
 # Only for `prepare`:
 # VIRTUAL_MAC_SOURCE         The downloaded image. Default: ghcr.io/cirruslabs/macos-golden-gate-xcode:27.3
-# VIRTUAL_MAC_CPUS, VIRTUAL_MAC_MEMORY   Processors, and memory in MB. Default: 6, 16384
+# VIRTUAL_MAC_DIGEST         What the downloaded image must be, because its makers can change what the name means.
+#                            Default: see below
+# VIRTUAL_MAC_CPUS, VIRTUAL_MAC_MEMORY   Processors, and memory in MiB. Default: 6, 16384
 # VIRTUAL_MAC_DNS            Name servers on the internet, because it may not ask this Mac. Default: 1.1.1.1 9.9.9.9
 # VIRTUAL_MAC_RUNNER, VIRTUAL_MAC_RUNNER_CHECKSUM   Version and SHA-256 of GitHub's runner. Default: see below
 # VIRTUAL_MAC_PREPARE_LIMIT  For the changes inside. Default: 10m
@@ -41,6 +47,7 @@ softnet_checksum=2ea5572268f814317bc3944d1352032f1f4dafe00bfe453eefc64e9dc32627a
 runner_version="${VIRTUAL_MAC_RUNNER:-2.339.1}"
 runner_checksum="${VIRTUAL_MAC_RUNNER_CHECKSUM:-7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962}"
 source_image="${VIRTUAL_MAC_SOURCE:-ghcr.io/cirruslabs/macos-golden-gate-xcode:27.3}"
+source_digest="${VIRTUAL_MAC_DIGEST:-sha256:94b7a957fc748b3e0a8c70a13f51bd81500cd7114b08669525b50446275fc896}"
 base=ospark-base
 branch=ospark
 # Only a copy with such a name is ever deleted: the number of the run, or 0 while preparing, and a random part.
@@ -80,6 +87,8 @@ answer_limit="$(seconds ANSWER_LIMIT 1m)"
 copy_limit="$(seconds COPY_LIMIT 5m)"
 start_limit="$(seconds START_LIMIT 5m)"
 network_limit="$(seconds NETWORK_LIMIT 1m)"
+web_limit="$(seconds WEB_LIMIT 10s)"
+probe_limit="$(seconds PROBE_LIMIT 3s)"
 pickup_limit="$(seconds PICKUP_LIMIT 5m)"
 job_limit="$(seconds JOB_LIMIT 40m)"
 result_limit="$(seconds RESULT_LIMIT 2m)"
@@ -91,6 +100,10 @@ remove_pause="$(seconds REMOVE_PAUSE 15s)"
 free_space="$(number FREE_SPACE 200)"
 cpus="$(number CPUS 6)"
 memory="$(number MEMORY 16384)"
+read -r -a ports <<< "${VIRTUAL_MAC_PORTS:-22 80 443 445 5900}"
+[[ ${#ports[@]} -gt 0 && "${ports[*]}" =~ ^[0-9\ ]+$ ]] || fail "VIRTUAL_MAC_PORTS must be numbers, not ${ports[*]:-empty}."
+public="${VIRTUAL_MAC_PUBLIC:-1.1.1.1}"
+[[ "$public" =~ ^[0-9.]+$ ]] || fail "VIRTUAL_MAC_PUBLIC must be an address, not $public."
 [[ "$repository" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || fail "VIRTUAL_MAC_REPOSITORY must be like owner/name."
 # Capital letters would not match below, and a label of GitHub's own Macs must never lead here.
 [[ "$label" =~ ^[a-z0-9-]*virtual-mac$ ]] || fail "VIRTUAL_MAC_LABEL must be in small letters and end with virtual-mac."
@@ -110,13 +123,13 @@ open_folder() {
     [[ "$folder" == /*/OmniSpaceWM-virtual-macs ]] || fail "VIRTUAL_MAC_FOLDER must be a full path that ends with OmniSpaceWM-virtual-macs."
     [[ -d "$folder" ]] || fail "$folder is missing. Is the drive connected? To check on GitHub's Macs again, remove the variable CHECK_RUNNER of the repository."
     local part
-    for part in "$folder" "$copies" "$TART_HOME" "$TART_HOME/vms"; do
+    for part in "$folder" "$copies" "$TART_HOME" "$TART_HOME/vms" "$folder/lock"; do
         [[ ! -L "$part" ]] || fail "$part is a link, so nothing was changed."
     done
     [[ -x "$tart" ]] || fail "Tart is missing: $tart"
     mkdir -p "$copies"
     # macOS releases the lock when this script ends, also after a crash.
-    exec 9> "$folder/lock"
+    exec 9>> "$folder/lock"
     /usr/bin/lockf -s -t 0 9 || fail "Another run uses the virtual Mac now. Nothing was changed."
 }
 
@@ -124,7 +137,7 @@ enough_space() {
     local free
     free="$(/bin/df -g "$folder" | awk 'NR == 2 { print $4 }')"
     [[ "$free" =~ ^[0-9]+$ ]] || fail "The free space of the drive could not be read."
-    ((free >= free_space)) || fail "The drive has $free GB free, and VIRTUAL_MAC_FREE_SPACE wants $free_space GB."
+    ((free >= free_space)) || fail "The drive has $free GiB free, and VIRTUAL_MAC_FREE_SPACE wants $free_space GiB."
 }
 
 # Softnet starts with administrator rights, so nobody else may be able to replace it.
@@ -307,13 +320,16 @@ choose_run() {
 # --- The commands ---
 
 prepare() {
-    local archive="$folder/download/actions-runner-osx-arm64-$runner_version.tar.gz" dns started
+    local archive="$folder/download/actions-runner-osx-arm64-$runner_version.tar.gz" dns started image
     [[ "$runner_version" =~ ^[0-9.]+$ && "$runner_checksum" =~ ^[0-9a-f]{64}$ ]] || fail "The version or checksum of the runner is not one."
     read -r -a dns <<< "${VIRTUAL_MAC_DNS:-1.1.1.1 9.9.9.9}"
     [[ ! -e "$TART_HOME/vms/$base" ]] || fail "There is a prepared image already. docs/virtual-mac.md says how to replace it."
     # Otherwise Tart would download it, which takes hours.
     limited "$answer_limit" "$tart" list --source oci --format json < /dev/null |
         jq -e --arg name "$source_image" 'any(.[]; .Name == $name)' > /dev/null || fail "$source_image is not downloaded. See docs/virtual-mac.md."
+    [[ "$source_digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "VIRTUAL_MAC_DIGEST must be like sha256:…"
+    image="$(limited "$answer_limit" "$tart" fqn "$source_image" < /dev/null)" || image=""
+    [[ "$image" == *"@$source_digest" ]] || fail "$source_image is not the image that was checked, so it is not used: ${image:-unknown}"
     if [[ ! -e "$archive" ]]; then
         say "Downloading GitHub's runner $runner_version"
         mkdir -p "$folder/download"
@@ -324,7 +340,7 @@ prepare() {
     [[ "$(shasum -a 256 < "$archive" | cut -d ' ' -f 1)" == "$runner_checksum" ]] || fail "The runner has another checksum, so it is not used: $archive"
 
     say "Copying the downloaded image"
-    make_copy 0 "$source_image"
+    make_copy 0 "$image"
     limited "$answer_limit" "$tart" set "$copy" --cpu "$cpus" --memory "$memory" < /dev/null || fail "Processors and memory could not be set."
     say "Starting it without a window, and without any network"
     # A cable that ends nowhere: Tart gets one end of a socket, and nothing reads the other.
@@ -339,6 +355,8 @@ prepare() {
         ((SECONDS - started < start_limit)) || fail "The virtual Mac did not shut down in time."
         nap "$pause"
     done
+    # One that crashed while it shut down must not become the image.
+    wait "$guest" || fail "The virtual Mac did not end as it should: $?. The image was not made."
     limited "$answer_limit" "$tart" rename "$copy" "$base" < /dev/null || fail "The prepared image could not get its name."
     # Nothing has the name of the copy any more. This removes its note.
     remove "$copy"
@@ -365,7 +383,9 @@ check() {
     # Tart looks for softnet on PATH.
     before=(env "PATH=$(dirname "$softnet"):/usr/bin:/bin:/usr/sbin:/sbin")
     start_copy --net-softnet "--net-softnet-block=$blocked"
-    inside $((network_limit + answer_limit)) closed "$network_limit" "$router" "$own" < /dev/null ||
+    # This Mac's address there, its other one, and the router: each with a ping and every port. Two more tries go to the internet.
+    inside $((network_limit + answer_limit + (3 * (1 + ${#ports[@]}) + 2) * probe_limit)) \
+        closed "$network_limit" "$web_limit" "$probe_limit" "${ports[*]}" "$public" "$router" "$own" < /dev/null ||
         fail "The network of the virtual Mac is not as it should be, so it gets no job."
 
     # Again, because something else could wait by now.
@@ -416,10 +436,11 @@ check() {
 command="${1:-}"
 [[ $# == 1 && "$command" =~ ^(check|prepare|clean)$ ]] || fail "Usage: virtual-mac.sh check|prepare|clean"
 open_folder
-[[ "$command" != check ]] || check_softnet
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
+# Also without Softnet, which only a check needs.
 leftovers
+[[ "$command" != check ]] || check_softnet
 [[ "$command" == clean ]] || { enough_space; "$command"; }

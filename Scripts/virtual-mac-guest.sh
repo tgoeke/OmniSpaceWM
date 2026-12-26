@@ -2,7 +2,9 @@
 # Runs inside the virtual Mac of docs/virtual-mac.md, and nowhere else. virtual-mac.sh sends it there and starts it.
 # Usage: virtual-mac-guest.sh prepare CHECKSUM DNS ...              puts GitHub's runner, which it reads, and the mark there
 #        virtual-mac-guest.sh shutdown
-#        virtual-mac-guest.sh closed SECONDS ADDRESS ...            says whether it reaches the internet, and no ADDRESS
+#        virtual-mac-guest.sh closed LIMIT WEB PROBE PORTS PUBLIC ADDRESS ...
+#            says whether it reaches the internet, and no ADDRESS. LIMIT is for the internet to answer, WEB for one
+#            question to it, and PROBE for each try, in seconds. PORTS is like "22 80". PUBLIC must answer a ping.
 #        virtual-mac-guest.sh run REPOSITORY RUN COMMIT BRANCH      reads a registration, and does this one job
 set -euo pipefail
 
@@ -29,6 +31,9 @@ prepare() {
     rm "$archive"
     # As on GitHub's Macs. Without it, a script cannot make macOS trust the root of the test in check.yml.
     sudo -n security authorizationdb write com.apple.trust-settings.admin allow
+    # The makers of the image turned Gatekeeper off, and GitHub does not.
+    sudo -n spctl --global-enable
+    [[ "$(spctl --status 2>&1)" == "assessments enabled" ]] || fail "Gatekeeper could not be turned on."
     # The virtual Mac may not ask the host, which macOS would do by default.
     services="$(networksetup -listallnetworkservices | tail -n +2)"
     while IFS= read -r service; do
@@ -41,20 +46,37 @@ prepare() {
 }
 
 closed() {
-    local limit="$1" started=$SECONDS address
-    shift
+    local limit="$1" web="$2" probe="$3" ports="$4" public="$5" started=$SECONDS address port answer status interface own others
+    shift 5
     [[ $# -ge 1 ]] || fail "There is no address to try."
     # Any answer counts. The first seconds go by without a network.
-    until curl -s --max-time 10 -o /dev/null https://api.github.com; do
+    until curl -s --max-time "$web" -o /dev/null https://api.github.com; do
         ((SECONDS - started < limit)) || fail "GitHub cannot be reached from the virtual Mac."
         sleep 1
     done
+    # Silence only counts if the same question gets an answer elsewhere.
+    ping -c 2 -t "$probe" "$public" > /dev/null 2>&1 || fail "A ping to the internet gets no answer, so silence at home would prove nothing."
+    nc -z -G "$probe" api.github.com 443 > /dev/null 2>&1 || fail "nc does not reach the internet, so silence at home would prove nothing."
     # The gateway is the host, under the address that it has in this network.
     for address in "$(route -n get default | awk '$1 == "gateway:" { print $2 }')" "$@"; do
         [[ "$address" =~ ^[0-9.]+$ ]] || fail "An address to try is not one."
-        ! ping -c 2 -t 4 "$address" > /dev/null 2>&1 || fail "The virtual Mac reaches the host or the home network."
+        # 2 means that it was sent and nothing came back. Any other number is an answer, or a fault of ping.
+        status=0
+        ping -c 2 -t "$probe" "$address" > /dev/null 2>&1 || status=$?
+        [[ $status == 2 ]] || fail "The virtual Mac reaches the host or the home network, or ping did not work: $status."
+        for port in $ports; do
+            # A refusal is an answer too.
+            ! answer="$(nc -v -n -z -G "$probe" "$address" "$port" 2>&1)" || answer="it answers"
+            [[ "$answer" == *"timed out"* ]] || fail "The virtual Mac reaches the host or the home network at port $port, or nc did not work: ${answer##*: }"
+        done
     done
-    echo "- It reaches GitHub, and neither the host nor the router"
+    # With IPv6, every device in the same network answers to one address. The virtual Mac's own answer does not count.
+    interface="$(route -n get default | awk '$1 == "interface:" { print $2 }')"
+    own="$(ifconfig "$interface" | awk '$1 == "inet6" { print $2 }')"
+    others="$(ping6 -c 2 "ff02::1%$interface" 2> /dev/null | sed -nE 's/^[0-9]+ bytes from ([^ ,]+).*/\1/p' || true)"
+    [[ -z "$own" || -n "$others" ]] || fail "The virtual Mac does not even answer itself with IPv6, so silence would prove nothing."
+    [[ -z "$(grep -vxF "${own:-none}" <<< "$others" | xargs)" ]] || fail "The virtual Mac reaches the host or the home network with IPv6."
+    echo "- It reaches GitHub, and neither the host nor the router. Nothing answers with IPv6"
 }
 
 run() {
