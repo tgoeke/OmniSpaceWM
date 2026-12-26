@@ -171,8 +171,7 @@ open_keychain() {
 sign() {
     local what="$1" package="$2" signed="$3" machine="${4-none}" timestamp=--timestamp
     # The test can also run in our virtual Mac, but a release is signed only on GitHub's own machine.
-    [[ "$machine/${GITHUB_ACTIONS:-}/${RUNNER_ENVIRONMENT:-}" == github-hosted/true/github-hosted ]] ||
-        { [[ "${GITHUB_JOB:-}" != sign ]] && { [[ "$machine" == none ]] || "$scripts/throwaway-mac.sh" "$machine"; }; } ||
+    { [[ "${GITHUB_JOB:-}" != sign || "$machine" == github-hosted ]] && { [[ "$machine" == none ]] || "$scripts/throwaway-mac.sh" "$machine"; }; } ||
         fail "This needs github-hosted, and GitHub's own machine."
     [[ "${SIGN_WITHOUT_TIMESTAMP:-}" != yes ]] || timestamp=--timestamp=none
     local signing_pause trustd_pause attempt="$folder/attempt/file"

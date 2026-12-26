@@ -47,9 +47,10 @@ jobs:
         # As in Scripts/throwaway-mac.sh, which is not there yet. A release is built only on GitHub's own machine.
         run: |
           mark="/Library/Application Support/works.summitcode.omnispacewm/throwaway-virtual-mac"
-          [[ "$MACHINE" == github-hosted ]] ||
-            [[ -z "$RELEASE" && "$MACHINE" == self-hosted && "$(/usr/sbin/sysctl -n kern.hv_vmm_present)" == 1 && -f "$mark" ]] ||
-            { echo "::error::This runner is not one of GitHub's, and not our virtual Mac for a push: $MACHINE"; exit 1; }
+          virtual="$(/usr/sbin/sysctl -n kern.hv_vmm_present)" || virtual="no answer"
+          [[ "$virtual" == 1 && "$MACHINE" == github-hosted ]] ||
+            [[ "$virtual" == 1 && -z "$RELEASE" && "$MACHINE" == self-hosted && -f "$mark" ]] ||
+            { echo "::error::This runner is not one of GitHub's, and not our virtual Mac for a push: $MACHINE, and kern.hv_vmm_present is $virtual"; exit 1; }
 
       - name: Require Xcode 27.3 and macOS 27, and show the versions
         run: |

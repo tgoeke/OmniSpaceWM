@@ -1,26 +1,30 @@
 import Darwin
 import Foundation
 
-/// GitHub's own machines have both values. The virtual Mac of docs/virtual-mac.md, which does the same job, has the second
-/// form of them.
+/// GitHub's own machines, and the virtual Mac of docs/virtual-mac.md, which does the same job. Both are virtual machines, so a
+/// real Mac is never one of them. `Scripts/throwaway-mac.sh` asks the same.
 public func isGitHubRunner(
-    _ environment: [String: String] = ProcessInfo.processInfo.environment, virtualMac: Bool = isThrowawayVirtualMac()
+    _ environment: [String: String] = ProcessInfo.processInfo.environment, virtualMachine: Bool = isVirtualMachine(),
+    marked: Bool = hasThrowawayMark()
 ) -> Bool {
-    guard environment["GITHUB_ACTIONS"] == "true" else { return false }
+    guard virtualMachine, environment["GITHUB_ACTIONS"] == "true" else { return false }
     return switch environment["RUNNER_ENVIRONMENT"] {
     case "github-hosted": true
-    case "self-hosted": virtualMac
+    case "self-hosted": marked
     default: false
     }
 }
 
-/// The mark is in the prepared image, and macOS itself says whether it runs in a virtual machine.
-/// `Scripts/throwaway-mac.sh` asks the same.
-public func isThrowawayVirtualMac(
-    mark: String = "/Library/Application Support/works.summitcode.omnispacewm/throwaway-virtual-mac"
-) -> Bool {
+/// What macOS itself says.
+public func isVirtualMachine() -> Bool {
     var present: Int32 = 0
     var size = MemoryLayout<Int32>.size
-    guard sysctlbyname("kern.hv_vmm_present", &present, &size, nil, 0) == 0, present == 1 else { return false }
-    return FileManager.default.fileExists(atPath: mark)
+    return sysctlbyname("kern.hv_vmm_present", &present, &size, nil, 0) == 0 && present == 1
+}
+
+/// The mark is in the prepared image.
+public func hasThrowawayMark(
+    at path: String = "/Library/Application Support/works.summitcode.omnispacewm/throwaway-virtual-mac"
+) -> Bool {
+    FileManager.default.fileExists(atPath: path)
 }

@@ -283,8 +283,9 @@ unset UNRELATED_TOKEN
 
 echo "- The list of keychains changes only on a machine that is thrown away, and only if it could be read"
 # Whatever the environment claims, no script may do these. Only check.yml does, and the script for the inside of the virtual
-# Mac, which check-virtual-mac.sh tries.
+# Mac, which check-virtual-mac.sh tries with stand-ins.
 ! grep -rnE --exclude=check-release-scripts.sh --exclude=check-workflows.rb --exclude=check-gather-options.sh --exclude=virtual-mac-guest.sh \
+    --exclude=check-virtual-mac.sh \
     '^[^#]*(sudo|add-trusted-cert|security (add-certificates|trust-settings-import|authorizationdb))' Scripts Makefile ||
     fail "a script changes what macOS trusts, or uses sudo"
 source Scripts/keychain-list.sh
@@ -313,13 +314,14 @@ allowed() {
     stops "The certificates or their password are missing" as "$1" "$2" "${program[@]}" "$3"
 }
 refused() {
-    ! as "$1" "$2" "$pretended/Scripts/throwaway-mac.sh" "$3" || fail "not refused: $*"
+    stops "This Mac is not thrown away" as "$1" "$2" "$pretended/Scripts/throwaway-mac.sh" "$3"
     stops "full is only for" as "$1" "$2" "$signing" full "$3" "$folder/none" "$folder/none"
     stops "GitHub's own machine" as "$1" "$2" "${program[@]}" "$3"
 }
 for place in "0 none" "0 mark" "1 none" "1 mark"; do
     kind $place
-    allowed true github-hosted github-hosted
+    # Three words say that it is GitHub's, but only macOS knows whether it is a real Mac.
+    if [[ "$place" == "1 "* ]]; then allowed true github-hosted github-hosted; else refused true github-hosted github-hosted; fi
     refused "" github-hosted github-hosted
     refused true self-hosted github-hosted
     refused true github-hosted self-hosted
@@ -328,17 +330,26 @@ for place in "0 none" "0 mark" "1 none" "1 mark"; do
     if [[ "$place" == "1 mark" ]]; then allowed true self-hosted self-hosted; else refused true self-hosted self-hosted; fi
     # A release is never signed in our virtual Mac.
     job=sign stops "GitHub's own machine" as true self-hosted "${program[@]}" self-hosted
+    # And no real Mac signs one, but GitHub's machine does.
+    said="GitHub's own machine"
+    [[ "$place" != "1 "* ]] || said="The certificates or their password are missing"
+    job=sign stops "$said" as true github-hosted "${program[@]}" github-hosted
 done
+kind 0 mark
+stops "kern.hv_vmm_present is 0, and the mark is there" as true self-hosted "$pretended/Scripts/throwaway-mac.sh" self-hosted
 # The scripts themselves, unless this really is a virtual machine.
 if [[ "$($question)" == 0 ]]; then
-    ! as true self-hosted Scripts/throwaway-mac.sh self-hosted || fail "this Mac counts as one that is thrown away"
-    stops "full is only for" as true self-hosted Scripts/check-signing.sh full self-hosted "$folder/none" "$folder/none"
-    stops "GitHub's own machine" as true self-hosted Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" self-hosted
+    for machine in self-hosted github-hosted; do
+        stops "kern.hv_vmm_present is 0" as true $machine Scripts/throwaway-mac.sh $machine
+        stops "full is only for" as true $machine Scripts/check-signing.sh full $machine "$folder/none" "$folder/none"
+        stops "GitHub's own machine" as true $machine Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" $machine
+    done
 fi
 mkdir "$folder/others"
 touch "$folder/others/"{root,root-key,intermediate,leaf,Application,Installer,mine}
+kind 1 none
 stops "Run make check first" env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted \
-    Scripts/check-signing.sh full github-hosted "$folder/others" "$folder/none"
+    "$signing" full github-hosted "$folder/others" "$folder/none"
 [[ -e "$folder/others/mine" ]] || fail "it deleted a folder that it did not make"
 stops "GitHub's own machine" env -u NOTARYTOOL -u STAPLER GITHUB_JOB=sign Scripts/sign-package.sh sign "$folder/none" "$folder/none.pkg"
 # Usage: reads STATUS TEXT   With a stand-in for `security`.
@@ -411,11 +422,14 @@ broken check 's/jobs.check.outputs.checksum/jobs.check.outputs.version/' "the ou
 broken check 's|^( +)(./Scripts/check-package-contents.sh .*)|\1sudo installer -pkg "$package" -target /; \2|' "the commands of the installation are in another order"
 broken check '/throwaway-mac.sh.*Trust is/d' "the signing is not tried in full"
 broken check '/throwaway-mac.sh.*Packages are/d' "something is installed before the question"
+broken check 's/"\$virtual" == 1 \&\& "\$MACHINE" == g/"$MACHINE" == g/' "does not start with the question about the machine"
 broken check 's/-z "\$RELEASE" \&\& //' "does not start with the question about the machine"
 broken check 's/RELEASE: .*/RELEASE: ""/' "does not start with the question about the machine"
-broken check "s/inputs.release \&\& 'xcode-27' \|\| //" "a job uses another Mac"
-broken tools-release 's/runs-on: xcode-27/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another Mac"
-broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ${{ vars.CHECK_RUNNER }}/' "something else uses the variable"
+broken check "s/inputs.release \&\& 'xcode-27' \|\| //" "a job uses another machine"
+broken tools-release 's/runs-on: xcode-27/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
+broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
+broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ubuntu-latest/' "a job uses another machine"
+broken tools-release 's/STAPLE_TRIES: 5/&\n      OTHER: ${{ vars.CHECK_RUNNER }}/' "something else names the virtual Mac"
 broken check 's/retention-days: 7/retention-days: 1/' "kept longer"
 broken check 's/id: source/id: other/' "not read right after the checkout"
 broken check 's/^( +)make package$/\1true/' "not kept right after its installation passed"
@@ -432,6 +446,16 @@ steps[install], steps[keep] = steps[keep], steps[install]
 File.write(ARGV[0], YAML.dump(file))
 SWAP
 stops "not kept right after its installation passed" workflows "$folder/workflows"
+# Usage: another RUNS-ON TEXT   A workflow that nobody knows yet.
+another() {
+    rm -rf "${folder:?}/workflows"
+    cp -R .github/workflows "$folder/workflows"
+    printf 'name: Other\non: push\njobs:\n  other:\n    %s\n    steps: []\n' "$1" > "$folder/workflows/other.yml"
+    stops "$2" workflows "$folder/workflows"
+}
+for runs_on in ospark-virtual-mac "[self-hosted, ospark-virtual-mac]" '${{ vars.CHECK_RUNNER }}'; do another "runs-on: $runs_on" "something else names the virtual Mac"; done
+for runs_on in self-hosted "[macOS, ARM64]" '${{ vars.OTHER }}'; do another "runs-on: $runs_on" "other.yml uses a machine that is not known here"; done
+another "uses: other/tools/.github/workflows/check.yml@main" "other.yml uses a machine that is not known here"
 for name in canary ci draft-pr greetings release website; do
     rm -rf "${folder:?}/workflows"
     cp -R .github/workflows "$folder/workflows"
@@ -457,7 +481,11 @@ machine_step() { env MACHINE="$1" RELEASE="${2:-}" bash -eo pipefail "$folder/ma
 for place in "0 none" "0 mark" "1 none" "1 mark"; do
     kind $place
     for tag in "" tools-v1.2.3; do
-        machine_step github-hosted "$tag" || fail "it refuses GitHub's machine"
+        if [[ "$place" == "1 "* ]]; then
+            machine_step github-hosted "$tag" || fail "it refuses GitHub's machine"
+        else
+            stops "kern.hv_vmm_present is 0" machine_step github-hosted "$tag"
+        fi
         stops "This runner is not one of GitHub's" machine_step "" "$tag"
         if [[ "$place$tag" == "1 mark" ]]; then
             machine_step self-hosted "$tag" || fail "it refuses the virtual Mac"
