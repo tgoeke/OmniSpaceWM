@@ -10,7 +10,7 @@ export VIRTUAL_MAC_REPOSITORY=owner/tools VIRTUAL_MAC_FREE_SPACE=1 VIRTUAL_MAC_P
     VIRTUAL_MAC_REMOVE_TRIES=3 VIRTUAL_MAC_PICKUP_LIMIT=20s VIRTUAL_MAC_START_LIMIT=20s VIRTUAL_MAC_ANSWER_LIMIT=20s
 # The developer could have set these.
 unset VIRTUAL_MAC_LABEL VIRTUAL_MAC_BLOCK VIRTUAL_MAC_SOURCE VIRTUAL_MAC_CPUS VIRTUAL_MAC_MEMORY VIRTUAL_MAC_DNS VIRTUAL_MAC_RUNNER \
-    VIRTUAL_MAC_WEB_LIMIT VIRTUAL_MAC_PROBE_LIMIT VIRTUAL_MAC_PORTS VIRTUAL_MAC_PUBLIC VIRTUAL_MAC_DIGEST VIRTUAL_MAC_COPY_LIMIT VIRTUAL_MAC_JOB_LIMIT VIRTUAL_MAC_RESULT_LIMIT VIRTUAL_MAC_NETWORK_LIMIT VIRTUAL_MAC_STOP_LIMIT VIRTUAL_MAC_PREPARE_LIMIT
+    VIRTUAL_MAC_WEB_LIMIT VIRTUAL_MAC_PROBE_LIMIT VIRTUAL_MAC_PORTS VIRTUAL_MAC_PUBLIC VIRTUAL_MAC_DIGEST VIRTUAL_MAC_COPY_LIMIT VIRTUAL_MAC_JOB_LIMIT VIRTUAL_MAC_RESULT_LIMIT VIRTUAL_MAC_NETWORK_LIMIT VIRTUAL_MAC_STOP_LIMIT VIRTUAL_MAC_PREPARE_LIMIT VIRTUAL_MAC_PART
 drive="$VIRTUAL_MAC_FOLDER"
 vms="$drive/tart/vms"
 
@@ -115,7 +115,8 @@ case "$command" in
         if [[ "$3" == cat* ]]; then cat > "$vms/$name/script"; exit; fi
         [[ "$4" == guest ]]
         case "$5" in
-            prepare) cat > "$FAKE/received-runner"; echo "changed" >> "$vms/$name/disk"; exit "$(cat "$FAKE/prepares" 2> /dev/null || echo 0)" ;;
+            take) cat >> "$FAKE/received-runner" ;;
+            prepare) echo "changed" >> "$vms/$name/disk"; exit "$(cat "$FAKE/prepares" 2> /dev/null || echo 0)" ;;
             shutdown) echo no > "$vms/$name/running" ;;
             closed) [[ ! -e "$FAKE/open" ]] ;;
             run)
@@ -378,7 +379,7 @@ echo "- The image is prepared from the downloaded one, without a network"
 reset
 export VIRTUAL_MAC_RUNNER=1.2.3 VIRTUAL_MAC_RUNNER_CHECKSUM
 archive="$drive/download/actions-runner-osx-arm64-1.2.3.tar.gz"
-echo "a runner" > "$archive"
+head -c 2500000 /dev/urandom > "$archive"
 VIRTUAL_MAC_RUNNER_CHECKSUM="$(shasum -a 256 < "$archive" | cut -d ' ' -f 1)"
 refuses "There is a prepared image already" prepare
 mv "$vms/ospark-base" "$folder/base"
@@ -404,10 +405,12 @@ if prepare; then fail "an image that crashed at the end counts"; fi
 grep -q "did not end as it should" "$folder/output" || fail "it does not say that the end was wrong"
 [[ "$(ls "$vms")" == of-the-owner && -z "$(ls "$drive/copies")" ]] || fail "it left an image that crashed"
 echo 0 > "$FAKE/ends"
-prepare || fail "the image was not prepared"
+: | tee "$FAKE/received-runner" > "$FAKE/calls"
+VIRTUAL_MAC_PART=1 prepare || fail "the image was not prepared"
 [[ "$(ls "$vms" | xargs)" == "of-the-owner ospark-base" && "$(< "$vms/ospark-base/disk")" == $'copy\nchanged' ]] || fail "there is no prepared image"
 [[ -z "$(ls "$drive/copies")" ]] || fail "a note is left"
-cmp "$archive" "$FAKE/received-runner"
+cmp "$archive" "$FAKE/received-runner" || fail "the runner did not arrive in one piece"
+[[ "$(grep -c " guest take" "$FAKE/calls")" == 3 ]] || fail "the runner was not sent in parts"
 started="$(grep "^tart run" "$FAKE/calls" | tail -1)"
 [[ "$started" =~ \ --net-fd=[0-9]+$ && "$started" != *softnet* && "$started" == *--no-graphics* ]] || fail "it prepares with a network: $started"
 mv "$vms/ospark-base" "$folder/prepared"
@@ -431,7 +434,7 @@ chmod +x "$HOME/ospark-runner/run.sh"
 touch "$mark"
 guest() { bash "$folder/scripts/guest.sh" "$@" > "$folder/output" 2>&1; }
 echo 0 > "$FAKE/virtual"
-for command in "prepare x" shutdown "closed 1 1 1 22 192.0.2.9 192.0.2.1" "run owner/tools 100 $commit ospark"; do
+for command in take "prepare x" shutdown "closed 1 1 1 22 192.0.2.9 192.0.2.1" "run owner/tools 100 $commit ospark"; do
     if guest $command < /dev/null; then fail "it runs on a real Mac: $command"; fi
     grep -q "only for inside the virtual Mac" "$folder/output" || fail "it does not say why: $command"
 done
@@ -470,6 +473,9 @@ silent() {
 closed=(closed 1 1 1 "22 80" 192.0.2.9 192.0.2.7)
 silent
 guest "${closed[@]}" || fail "a closed network counts as open"
+# Tart gives a path without the folders of ping, route and shutdown.
+env PATH=/bin:/usr/bin bash -c "$(sed -n 's/^export PATH=/PATH=/p' "$folder/scripts/guest.sh"); command -v ping && command -v route && command -v shutdown" > /dev/null ||
+    fail "it does not find the programs of macOS"
 : | tee "$FAKE/own" > "$FAKE/answers"
 guest "${closed[@]}" || fail "a closed network without IPv6 counts as open"
 # Usage: open FILE CONTENT TEXT

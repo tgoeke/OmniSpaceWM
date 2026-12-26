@@ -34,6 +34,8 @@
 # VIRTUAL_MAC_CPUS, VIRTUAL_MAC_MEMORY   Processors, and memory in MiB. Default: 6, 16384
 # VIRTUAL_MAC_DNS            Name servers on the internet, because it may not ask this Mac. Default: 1.1.1.1 9.9.9.9
 # VIRTUAL_MAC_RUNNER, VIRTUAL_MAC_RUNNER_CHECKSUM   Version and SHA-256 of GitHub's runner. Default: see below
+# VIRTUAL_MAC_PART           In MB. The runner is sent in such parts, because the channel of Tart breaks if it gets 87 MB at
+#                            once. Default: 10
 # VIRTUAL_MAC_PREPARE_LIMIT  For the changes inside. Default: 10m
 set -euo pipefail
 umask 077
@@ -100,6 +102,7 @@ remove_pause="$(seconds REMOVE_PAUSE 15s)"
 free_space="$(number FREE_SPACE 200)"
 cpus="$(number CPUS 6)"
 memory="$(number MEMORY 16384)"
+part_size="$(($(number PART 10) * 1000000))"
 read -r -a ports <<< "${VIRTUAL_MAC_PORTS:-22 80 443 445 5900}"
 [[ ${#ports[@]} -gt 0 && "${ports[*]}" =~ ^[0-9\ ]+$ ]] || fail "VIRTUAL_MAC_PORTS must be numbers, not ${ports[*]:-empty}."
 public="${VIRTUAL_MAC_PUBLIC:-1.1.1.1}"
@@ -320,7 +323,7 @@ choose_run() {
 # --- The commands ---
 
 prepare() {
-    local archive="$folder/download/actions-runner-osx-arm64-$runner_version.tar.gz" dns started image
+    local archive="$folder/download/actions-runner-osx-arm64-$runner_version.tar.gz" dns started image size sent said
     [[ "$runner_version" =~ ^[0-9.]+$ && "$runner_checksum" =~ ^[0-9a-f]{64}$ ]] || fail "The version or checksum of the runner is not one."
     read -r -a dns <<< "${VIRTUAL_MAC_DNS:-1.1.1.1 9.9.9.9}"
     [[ ! -e "$TART_HOME/vms/$base" ]] || fail "There is a prepared image already. docs/virtual-mac.md says how to replace it."
@@ -348,11 +351,17 @@ prepare() {
         for ($one, $other) { fcntl($_, F_SETFD, 0) or die "fcntl: $!" } exec @ARGV, "--net-fd=" . fileno($one)')
     start_copy
     say "Preparing it"
-    inside "$prepare_limit" prepare "$runner_checksum" "${dns[@]}" < "$archive" || fail "The image could not be prepared."
-    inside "$answer_limit" shutdown < /dev/null > /dev/null 2>&1 || true
+    size="$(wc -c < "$archive")"
+    for ((sent = 0; sent < size; sent += part_size)); do
+        perl -e 'open(my $f, "<:raw", $ARGV[0]) or die; seek($f, $ARGV[1], 0); read($f, my $part, $ARGV[2]); binmode STDOUT; print $part' \
+            "$archive" "$sent" "$part_size" | inside "$answer_limit" take || fail "The runner could not be sent."
+    done
+    inside "$prepare_limit" prepare "$runner_checksum" "${dns[@]}" < /dev/null || fail "The image could not be prepared."
+    # The end of the channel is no fault here. What it said is shown if the virtual Mac goes on.
+    said="$(inside "$answer_limit" shutdown < /dev/null 2>&1)" || true
     started=$SECONDS
     while alive "$guest"; do
-        ((SECONDS - started < start_limit)) || fail "The virtual Mac did not shut down in time."
+        ((SECONDS - started < start_limit)) || fail "The virtual Mac did not shut down in time: $said"
         nap "$pause"
     done
     # One that crashed while it shut down must not become the image.

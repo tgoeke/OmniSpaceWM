@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs inside the virtual Mac of docs/virtual-mac.md, and nowhere else. virtual-mac.sh sends it there and starts it.
-# Usage: virtual-mac-guest.sh prepare CHECKSUM DNS ...              puts GitHub's runner, which it reads, and the mark there
+# Usage: virtual-mac-guest.sh take                                  adds what it reads to the archive of GitHub's runner
+#        virtual-mac-guest.sh prepare CHECKSUM DNS ...              unpacks that archive, and puts the mark there
 #        virtual-mac-guest.sh shutdown
 #        virtual-mac-guest.sh closed LIMIT WEB PROBE PORTS PUBLIC ADDRESS ...
 #            says whether it reaches the internet, and no ADDRESS. LIMIT is for the internet to answer, WEB for one
@@ -14,23 +15,25 @@ fail() {
 }
 # On a real Mac nothing below may happen, whatever else is true.
 [[ "$(/usr/sbin/sysctl -n kern.hv_vmm_present)" == 1 ]] || fail "This is only for inside the virtual Mac."
+# Tart starts this without the folders of ping, route and shutdown.
+export PATH="$PATH:/usr/sbin:/sbin"
 mark="/Library/Application Support/works.summitcode.omnispacewm/throwaway-virtual-mac"
 runner="$HOME/ospark-runner"
+archive="$HOME/ospark-runner.tar.gz"
+
+take() { cat >> "$archive"; }
 
 prepare() {
-    local checksum="$1" archive="$HOME/runner.tar.gz" macos service services
+    local checksum="$1" macos service services
     shift
     macos="$(sw_vers -productVersion)"
     [[ "${macos%%.*}" == 27 ]] || fail "The image has macOS $macos, and check.yml wants 27."
     [[ -d /Applications/Xcode_27.3.app/Contents/Developer ]] || fail "The image has no /Applications/Xcode_27.3.app: $(ls -d /Applications/Xcode*)"
     sudo -n true || fail "sudo asks for a password, and nobody could answer."
-    cat > "$archive"
     echo "$checksum  $archive" | shasum -a 256 -c - || fail "The runner did not arrive as it was sent."
     mkdir "$runner"
     tar xzf "$archive" -C "$runner"
     rm "$archive"
-    # As on GitHub's Macs. Without it, a script cannot make macOS trust the root of the test in check.yml.
-    sudo -n security authorizationdb write com.apple.trust-settings.admin allow
     # The makers of the image turned Gatekeeper off, and GitHub does not.
     sudo -n spctl --global-enable
     [[ "$(spctl --status 2>&1)" == "assessments enabled" ]] || fail "Gatekeeper could not be turned on."
@@ -101,7 +104,7 @@ HOOK
 }
 
 command="${1:-}"
-[[ "$command" =~ ^(prepare|shutdown|closed|run)$ ]] || fail "Unknown command: $command"
+[[ "$command" =~ ^(take|prepare|shutdown|closed|run)$ ]] || fail "Unknown command: $command"
 shift
 if [[ "$command" == shutdown ]]; then
     sync

@@ -92,7 +92,7 @@ It goes on the internal drive, in a folder that only an administrator can change
 ./Scripts/virtual-mac.sh prepare
 ```
 
-This copies the downloaded image and starts the copy without a window or any network. It adds GitHub's runner program, a mark by which the scripts recognize it, public name servers, and the permission to trust the certificates of the test. It also turns on Gatekeeper, which the makers of the image had turned off. Nothing personal goes into it. The copy becomes `ospark-base`, which every check starts from.
+This copies the downloaded image and starts the copy without a window or any network. It adds GitHub's runner program, a mark by which the scripts recognize it, and public name servers. It also turns on Gatekeeper, which the makers of the image had turned off. Nothing personal goes into it. The copy becomes `ospark-base`, which every check starts from.
 
 ### 4. GitHub
 
