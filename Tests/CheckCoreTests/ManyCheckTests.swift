@@ -214,14 +214,14 @@ import Testing
               \(name): 90
             [Skipped: 7 minimized, 0 fullscreen, 0 hidden]
             MSG: 1104
-            Moved 2 windows, but they're not fully visible:
+            Moved 2 windows, but they're not fully visible or have the wrong size:
               \(name): 2
             ERR: 1006
             Could not move 4 windows:
               Mail: 1
               \(name): 3
             ERR: 1007
-            60 windows did not move in time. Run this again:
+            60 windows may not have moved in time. Run this again:
               \(name): 60
             ERR: 1008
             2 applications did not answer (Mail, \(name)). ERR: 1009
@@ -232,7 +232,7 @@ import Testing
         let run = Run(output: output, status: 1, seconds: 8)
         #expect(run.unfinishedTestWindows == 71)
         #expect(run.reasonsNotToCountTestWindows(["Mail", name]) == ["a test application that did not answer"])
-        let one = "Moved one window, but it's not fully visible:\n  \(name): 1\n[Skipped: 0 minimized, 0 fullscreen, 0 hidden]\nERR: 1006"
+        let one = "Moved one window, but it's not fully visible or has the wrong size:\n  \(name): 1\n[Skipped: 0 minimized, 0 fullscreen, 0 hidden]\nERR: 1006"
         #expect(Run(output: one, status: 1, seconds: 8).unfinishedTestWindows == 1)
         let silent = "One application did not answer (\(name)). ERR: 1009"
         #expect(Run(output: silent, status: 1, seconds: 8).unfinishedTestWindows == 0)
@@ -289,7 +289,7 @@ import Testing
             case "count": run.output.replace("200", with: "201")
             case "list": run.output = run.output.replacing("Would move", with: "Moved").replacing("MSG: 1103", with: "MSG: 1104")
             // Neither is a reason to know of fewer.
-            case "dialog": run.output = one + "\nCould not move one application dialog (\(TestAppKind.windows.name)). ERR: 1013"
+            case "dialog": run.output = one + "\nCould not move one application dialog or panel (\(TestAppKind.windows.name)). ERR: 1013"
             case "another": run.output = one + "\nOne application did not answer (\(TestAppKind.frozen.name)). ERR: 1009"
             default: run.status = 0
             }

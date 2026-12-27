@@ -123,11 +123,11 @@ import Testing
         #expect(Messages.hiddenAndReturned(1).line == "One window was hidden and returned. The displays are as before. MSG: 2101")
         #expect(Messages.returned(4) == "4 windows returned. MSG: 2102")
         #expect(Messages.notReturnedByRestore(["Notes"])
-            == "One application window did not return. Quit the application (Notes), then run \"parktest restore\" again. ERR: 2049")
+            == "One application window did not return (Notes). Wait until the application responds, then run \"parktest restore\" again. ERR: 2049")
         #expect(Messages.notReturnedByRestore(["Notes", "Notes"])
-            == "2 application windows did not return. Quit the application (Notes), then run \"parktest restore\" again. ERR: 2049")
+            == "2 application windows did not return (Notes). Wait until the application responds, then run \"parktest restore\" again. ERR: 2049")
         #expect(Messages.notReturnedByRestore(["Notes", "Mail"])
-            == "2 application windows did not return. Quit the applications (Mail, Notes), then run \"parktest restore\" again. ERR: 2049")
+            == "2 application windows did not return (Mail, Notes). Wait until the applications respond, then run \"parktest restore\" again. ERR: 2049")
         #expect(Messages.notReturned(["Notes", "Mail"]) == "2 application windows did not return (Mail, Notes). "
             + "Run \"parktest restore\", then \"gather-windows\" if they are still missing. ERR: 2048")
         #expect(Messages.movedByOwner(["Notes", "Mail"])
@@ -162,24 +162,24 @@ import Testing
         }
         #expect(text([notes]) == [
             "Moved one window to the main display:", "  Notes: 1", "[Skipped: 2 minimized, 0 fullscreen, 1 hidden]", "MSG: 1104",
-            "Moved one window, but it's not fully visible:", "  Notes: 1", "ERR: 1006",
+            "Moved one window, but it's not fully visible or has the wrong size:", "  Notes: 1", "ERR: 1006",
             "Could not move one window:", "  Notes: 1", "ERR: 1007",
-            "One window did not move in time. Run this again:", "  Notes: 1", "ERR: 1008",
+            "One window may not have moved in time. Run this again:", "  Notes: 1", "ERR: 1008",
             "One application did not answer (Notes). ERR: 1009",
             "Could not move one application window (Notes). Quit and reopen the application. ERR: 1011",
             "One application window (Notes) is still out of reach. Quit and reopen the application. ERR: 1012",
-            "Could not move one application dialog (Notes). ERR: 1013",
+            "Could not move one application dialog or panel (Notes). ERR: 1013",
             "One application window (Notes) is now out of reach. Run the command again. ERR: 1014",
         ])
         #expect(text([notes, notes]) == [
             "Moved 2 windows to the main display:", "  Notes: 2", "[Skipped: 2 minimized, 0 fullscreen, 1 hidden]", "MSG: 1104",
-            "Moved 2 windows, but they're not fully visible:", "  Notes: 2", "ERR: 1006",
+            "Moved 2 windows, but they're not fully visible or have the wrong size:", "  Notes: 2", "ERR: 1006",
             "Could not move 2 windows:", "  Notes: 2", "ERR: 1007",
-            "2 windows did not move in time. Run this again:", "  Notes: 2", "ERR: 1008",
+            "2 windows may not have moved in time. Run this again:", "  Notes: 2", "ERR: 1008",
             "2 applications did not answer (Mail, Notes). ERR: 1009",
             "Could not move 2 application windows (Notes). Quit and reopen the application. ERR: 1011",
             "2 application windows (Notes) are still out of reach. Quit and reopen the application. ERR: 1012",
-            "Could not move 2 application dialogs (Notes). ERR: 1013",
+            "Could not move 2 application dialogs or panels (Notes). ERR: 1013",
             "2 application windows (Notes) are now out of reach. Run the command again. ERR: 1014",
         ])
         // Quitting would lose the places that parktest saved.

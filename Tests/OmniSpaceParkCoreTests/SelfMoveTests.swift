@@ -80,7 +80,7 @@ import Testing
         return Outcome(mac: mac, report: report, log: log)
     }
 
-    private let blame = ["did not return", "Still saved", "Quit the application"]
+    private let blame = ["did not return", "Still saved", "Wait until the application"]
 
     @Test(arguments: [false, true], [5, 2])
     func isLeftWhereItIsInView(_ isRestore: Bool, _ most: Int) throws {
@@ -155,7 +155,7 @@ import Testing
         // Each request that gets no answer takes five seconds, so there is none in the extra rounds of `restore`.
         if isRestore { #expect(requests(3, to: inside.origin, outcome.mac) == 2) }
         let names = isRestore
-            ? "One application window did not return. Quit the application (Safari), then run \"parktest restore\" again. ERR: 2049"
+            ? "One application window did not return (Safari). Wait until the application responds, then run \"parktest restore\" again. ERR: 2049"
             : "One application window did not return (Safari). Run"
         #expect(outcome.report.logText.contains(names), "\(outcome.report.logText)")
         #expect(outcome.lines(with: "back by itself") == [line()])

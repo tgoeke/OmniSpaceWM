@@ -255,7 +255,7 @@ import Testing
         "No windows out of reach on the visible Spaces. [Skipped: 1 minimized, 0 fullscreen, 0 hidden]",
         "[Skipped: 1 minimized, 0 fullscreen, 0 hidden] MSG: 1101",
         "Could not move one application window (Notes). Private ERR: 1011", "Private is still out of reach.",
-        "Private windows did not move in time. Run this again:", "[Skipped: 1 minimized, 0 fullscreen, 0 hidden] Private",
+        "Private windows may not have moved in time. Run this again:", "[Skipped: 1 minimized, 0 fullscreen, 0 hidden] Private",
         "Private [Skipped: 1 minimized, 0 fullscreen, 0 hidden]", "Terminal may not control one application (Private). ERR: 1010",
     ])
     func c8_knowsNothingElse(_ line: String) { #expect(!known.contains(line)) }

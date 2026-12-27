@@ -38,7 +38,7 @@ extension Messages {
 
     // MARK: Nothing was started
 
-    static let lastTestNotFinished = coded(.lastTestNotFinished, "The last test did not finish. Run \"parktest restore\" first.")
+    static let lastTestNotFinished = coded(.lastTestNotFinished, "Window positions of an earlier test are still saved. Run \"parktest restore\" first.")
     static let anotherParktest = coded(.anotherParktest, "Another parktest is running. Wait until it ends.")
     static let noLock = coded(.noLock, "It is not known whether another parktest is running, because the lock file could not be opened.")
     static func quitFirst(_ manager: WindowManager) -> String {
@@ -155,8 +155,8 @@ extension Messages {
             + "\"gather-windows\" if \(isOrAre(names)) still missing.")
     }
     static func notReturnedByRestore(_ names: [String]) -> String {
-        coded(.notReturnedByRestore, "\(windows(names)) did not return. Quit the \(plural("application", Set(names).count)) "
-            + "(\(list(names))), then run \"parktest restore\" again.")
+        coded(.notReturnedByRestore, "\(windows(names)) did not return (\(list(names))). Wait until the "
+            + "\(Set(names).count == 1 ? "application responds" : "applications respond"), then run \"parktest restore\" again.")
     }
     static func notReturnedHidden(_ names: [String], isAgain: Bool) -> String {
         coded(.notReturnedHidden, "\(windows(names)) did not return, because \(isOrAre(names)) minimized or hidden "
@@ -238,7 +238,7 @@ extension Messages {
 
     static func savedByAnother(_ path: String) -> Notice {
         Notice(
-            text: coded(.savedByAnother, "Another program changed the saved window positions file."),
+            text: coded(.savedByAnother, "The saved window positions file was changed or could not be checked. Run \"parktest restore\"."),
             details: ["The file was changed, replaced or moved, so it was left as it is: \(path)"])
     }
     static func savedNotDeleted(_ path: String) -> Notice {

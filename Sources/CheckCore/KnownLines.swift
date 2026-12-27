@@ -52,7 +52,7 @@ struct KnownLines {
         "  @: !",
         "MSG: {1103|1104}",
         "No windows out of reach on the visible Spaces. [Skipped: * minimized, * fullscreen, * hidden] MSG: 1101",
-        "Every window is already on {the main display|the largest visible display}. "
+        "Every standard window is already on {the main display|the largest visible display}. "
             + "[Skipped: * minimized, * fullscreen, * hidden] MSG: 1102",
         "[Skipped: * minimized, * fullscreen, * hidden]",
         // Nothing was done
@@ -68,16 +68,16 @@ struct KnownLines {
         "macOS did not answer. Nothing was moved. ERR: 1004",
         // Something may be left
         "The displays may have changed. Run the command again. ERR: 1005",
-        "Moved {one window, but it's|+ windows, but they're} not fully visible:",
+        "Moved {one window, but it's not fully visible or has|+ windows, but they're not fully visible or have} the wrong size:",
         "Could not move {one window|+ windows}:",
-        "{One window|+ windows} did not move in time. Run this again:",
+        "{One window|+ windows} may not have moved in time. Run this again:",
         "ERR: {1006|1007|1008}",
         "{One application did not answer (@)|+ applications did not answer (^)}. ERR: 1009",
         "{@|The application that runs this command} may not control {one application (@)|+ applications (^)}. ERR: 1010",
         "Could not move {one application window|+ application windows} (@). \(reopen) ERR: 1011",
         "{One application window (@) is|+ application windows (@) are} still out of reach. \(reopen) "
             + "ERR: 1012",
-        "Could not move {one application dialog|+ application dialogs} (@). ERR: 1013",
+        "Could not move {one application dialog or panel|+ application dialogs or panels} (@). ERR: 1013",
         "{One application window (@) is|+ application windows (@) are} now out of reach. Run the command again. ERR: 1014",
         "{One application window|+ application windows} (@) may have moved. ERR: 1020",
         "Some windows could not be checked. Run the command again. ERR: 1015",
@@ -100,7 +100,7 @@ struct KnownLines {
     /// Those that `parktest apps` can print, and its details, which it prints only if there is no log.
     private static let parktest = [
         // Before and during a test
-        "The last test did not finish. Run \"parktest restore\" first. ERR: 2001",
+        "Window positions of an earlier test are still saved. Run \"parktest restore\" first. ERR: 2001",
         "Another parktest is running. Wait until it ends. ERR: 2002",
         "It is not known whether another parktest is running, because the lock file could not be opened. ERR: 2003",
         "{OmniSpaceWM|OmniWM} is running. Quit it first. ERR: 2004",
@@ -151,7 +151,7 @@ struct KnownLines {
         "The parking display took longer than expected to disappear. ERR: 2075",
         "macOS gave the parking display the wrong name (@). ERR: 2056",
         "The displays changed or the Mac slept at the end. Run \"parktest restore\" to return every window. ERR: 2059",
-        "Another program changed the saved window positions file. ERR: 2062",
+        "The saved window positions file was changed or could not be checked. Run \"parktest restore\". ERR: 2062",
         "The saved window positions could not be deleted. Delete this file: @ ERR: 2063",
         "The saved window positions could not be updated. The next \"parktest restore\" will return every window again. ERR: 2064",
         "A test window may still be open. Quit its application (@), then run \"parktest restore\". ERR: 2065",

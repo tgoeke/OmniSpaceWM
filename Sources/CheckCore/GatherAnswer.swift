@@ -136,10 +136,12 @@ struct GatherAnswer {
         message(.moved, "Moved one window to \(display):", "Moved # windows to \(display):"),
         message(.wouldMove, "Would move one window to \(display):", "Would move # windows to \(display):"),
         message(
-            .notFullyVisible, "Moved one window, but it's not fully visible:", "Moved # windows, but they're not fully visible:"),
+            .notFullyVisible, "Moved one window, but it's not fully visible or has the wrong size:",
+            "Moved # windows, but they're not fully visible or have the wrong size:"),
         message(.notMoved, "Could not move one window:", "Could not move # windows:"),
         message(
-            .notInTime, "One window did not move in time\\. Run this again:", "# windows did not move in time\\. Run this again:"),
+            .notInTime, "One window may not have moved in time\\. Run this again:",
+            "# windows may not have moved in time\\. Run this again:"),
     ]
 
     private static func code(behind list: List) -> String {
@@ -183,8 +185,8 @@ struct GatherAnswer {
             .stillOutOfReach, "One application window \\((.+)\\) is still out of reach\\. \(reopen)",
             "# application windows \\((.+)\\) are still out of reach\\. \(reopen)", " ERR: 1012"),
         message(
-            .dialog, "Could not move one application dialog \\((.+)\\)\\.",
-            "Could not move # application dialogs \\((.+)\\)\\.", " ERR: 1013"),
+            .dialog, "Could not move one application dialog or panel \\((.+)\\)\\.",
+            "Could not move # application dialogs or panels \\((.+)\\)\\.", " ERR: 1013"),
         message(
             .nowOutOfReach, "One application window \\((.+)\\) is now out of reach\\. \(again)",
             "# application windows \\((.+)\\) are now out of reach\\. \(again)", " ERR: 1014"),
@@ -198,7 +200,7 @@ struct GatherAnswer {
     private static let alone = Pattern(counts)
     private static let summaries = [
         alone, Pattern("No windows out of reach on the visible Spaces\\. \(counts) MSG: 1101"),
-        Pattern("Every window is already on \(display)\\. \(counts) MSG: 1102"),
+        Pattern("Every standard window is already on \(display)\\. \(counts) MSG: 1102"),
     ]
 
     private static func start(_ line: Substring) -> (List, String, Int)? {

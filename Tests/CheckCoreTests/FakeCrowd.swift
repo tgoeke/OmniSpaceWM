@@ -227,7 +227,7 @@ enum CrowdFault: CaseIterable, Sendable {
         var lines = moved.isEmpty ? [] : ["Moved \(windows(moved.count)) to the main display:", "  \(name): \(moved.count)", "MSG: 1104"]
         if left > 0, fault != .losesAWindow {
             let named = fault == .namesTooFew ? left - 1 : left
-            lines += ["\(named == 1 ? "One window" : "\(named) windows") did not move in time. Run this again:", "  \(name): \(named)", "ERR: 1008"]
+            lines += ["\(named == 1 ? "One window" : "\(named) windows") may not have moved in time. Run this again:", "  \(name): \(named)", "ERR: 1008"]
         }
         if silent > 0 {
             lines.append("\(silent == 1 ? "One application" : "\(silent) applications") did not answer (\(name)). ERR: 1009")

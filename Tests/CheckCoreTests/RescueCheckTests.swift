@@ -431,7 +431,7 @@ import Testing
             2 applications did not answer (Mail, Music). ERR: 1009
             Could not move one application window (Safari (Beta)). Quit and reopen the application. ERR: 1011
             2 application windows (Preview) are still out of reach. Quit and reopen the application. ERR: 1012
-            Could not move one application dialog (Slack). ERR: 1013
+            Could not move one application dialog or panel (Slack). ERR: 1013
             One application window (Xcode) is now out of reach. Run the command again. ERR: 1014
             """
         let run = Run(output: output, status: 1, seconds: 1)
@@ -527,7 +527,7 @@ import Testing
         "One application did not answer (Notes). MSG: 1104", "One application did not answer (Notes). ERR: 1010",
         "One application did not answer (Notes).", "One application did not answer (Notes). ERR: 1009 Private",
         "1 applications did not answer (Notes). ERR: 1009", "2 application windows (Notes) is now out of reach. Run the command again. ERR: 1014",
-        "Could not move one application dialog (Notes). ERR: 1011",
+        "Could not move one application dialog or panel (Notes). ERR: 1011",
     ])
     func aLineWithAnotherNumberIsNoProblem(_ line: String) { #expect(answer(line).problems.isEmpty) }
 
@@ -544,9 +544,9 @@ import Testing
 
     @Test func onlyTheRealFormsOfTheCountsCount() {
         let counts = "[Skipped: 2 minimized, 0 fullscreen, 1 hidden]"
-        for line in [counts, "Every window is already on the main display. \(counts) MSG: 1102"] { #expect(answer(line).skipped?.hidden == 1) }
+        for line in [counts, "Every standard window is already on the main display. \(counts) MSG: 1102"] { #expect(answer(line).skipped?.hidden == 1) }
         for line in [
-            "\(counts) MSG: 1101", "Every window is already on the main display. \(counts) MSG: 1101",
+            "\(counts) MSG: 1101", "Every standard window is already on the main display. \(counts) MSG: 1101",
             "No windows out of reach on the visible Spaces. \(counts)", "Private \(counts)",
         ] { #expect(answer(line).skipped == nil) }
     }

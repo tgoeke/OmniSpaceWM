@@ -518,7 +518,7 @@ import Testing
             before = identity(path)
         }
         let report = restore(mac)
-        #expect(report.status == 1 && report.text.contains("Another program changed the saved window positions file. ERR: 2062"), "\(report.logText)")
+        #expect(report.status == 1 && report.text.contains("The saved window positions file was changed or could not be checked. Run \"parktest restore\". ERR: 2062"), "\(report.logText)")
         #expect(!report.logText.contains("Still saved"))
         confirmNoAdviceToDelete(report)
         #expect(before != [] && identity(path) == before && names == ["parktest-positions.json"])
@@ -531,7 +531,7 @@ import Testing
         let (path, moved) = (folder.file, root.path + "/moved.json")
         mac.after(.seconds(1)) { rename(path, moved) }
         let report = restore(mac)
-        #expect(report.status == 1 && report.text.contains("Another program changed the saved window positions file. ERR: 2062") && !report.logText.contains("Still saved"), "\(report.logText)")
+        #expect(report.status == 1 && report.text.contains("The saved window positions file was changed or could not be checked. Run \"parktest restore\". ERR: 2062") && !report.logText.contains("Still saved"), "\(report.logText)")
         #expect(names == [] && FileManager.default.fileExists(atPath: moved))
         // It was moved on purpose, so the next one starts anew.
         #expect(restore(mac).status == 0)

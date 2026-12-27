@@ -442,7 +442,7 @@ import Testing
             written = try? number()
         }
         let report = try run()
-        #expect(report.status == 1 && report.logText.contains("Another program changed the saved window positions file. ERR: 2062"), "\(report.logText)")
+        #expect(report.status == 1 && report.logText.contains("The saved window positions file was changed or could not be checked. Run \"parktest restore\". ERR: 2062"), "\(report.logText)")
         #expect(report.lines[0] == "The window positions could not be saved, so no window was moved. ERR: 2021")
         #expect(mac.creations == 0 && mac.movedWindows.isEmpty)
         #expect(try Data(contentsOf: file) == other && written != nil && number() == written)
@@ -1210,7 +1210,7 @@ import Testing
         crashed.frozenUntil = [notes.pid: .seconds(30)]
         let report = restore(crashed)
         #expect(report.status == 1 && report.lines == [
-            "One application window did not return. Quit the application (Notes), then run \"parktest restore\" again. ERR: 2049",
+            "One application window did not return (Notes). Wait until the application responds, then run \"parktest restore\" again. ERR: 2049",
             Messages.gatherHint,
         ])
         #expect(report.details.contains("Still saved: Notes"))

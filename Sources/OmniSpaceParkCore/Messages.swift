@@ -9,7 +9,7 @@ public enum Messages {
         coded(.nothingLost, "No windows out of reach on the visible Spaces. \(skipped)")
     }
     static func allAreThere(on display: String, _ skipped: String) -> String {
-        coded(.allAreThere, "Every window is already on \(display). \(skipped)")
+        coded(.allAreThere, "Every standard window is already on \(display). \(skipped)")
     }
     // A list and the line of its code follow the next two.
     static func moved(_ count: Int, to display: String) -> String { "Moved \(windows(count)) to \(display):" }
@@ -43,11 +43,11 @@ public enum Messages {
     // MARK: A list and the line of its code follow
 
     static func notFullyVisible(_ count: Int) -> String {
-        "Moved \(windows(count)), but \(count == 1 ? "it's" : "they're") not fully visible:"
+        "Moved \(windows(count)), but \(count == 1 ? "it's" : "they're") not fully visible or \(count == 1 ? "has" : "have") the wrong size:"
     }
     static func notMoved(_ count: Int) -> String { "Could not move \(windows(count)):" }
     static func notInTime(_ count: Int) -> String {
-        "\(number(count, "One")) \(plural("window", count)) did not move in time. Run this again:"
+        "\(number(count, "One")) \(plural("window", count)) may not have moved in time. Run this again:"
     }
 
     // MARK: Something may be left
@@ -71,7 +71,7 @@ public enum Messages {
         coded(.stillOutOfReach, "\(outOfReach(count, of: name, "still")) \(reopen(mayBeSaved))")
     }
     static func dialog(_ count: Int, of name: String) -> String {
-        coded(.dialog, "Could not move \(number(count, "one")) application \(plural("dialog", count)) (\(name)).")
+        coded(.dialog, "Could not move \(number(count, "one")) application \(plural("dialog", count)) or \(plural("panel", count)) (\(name)).")
     }
     static func nowOutOfReach(_ count: Int, of name: String) -> String {
         coded(.nowOutOfReach, "\(outOfReach(count, of: name, "now")) Run the command again.")
