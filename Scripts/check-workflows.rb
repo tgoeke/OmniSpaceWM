@@ -65,6 +65,8 @@ wrong("an action is not fixed to a commit") unless actions.all? { |name| name =~
 # Only the check of a push can go to our virtual Mac. A release is tested, built and signed on GitHub's own.
 wrong("a job uses another machine") unless sign["runs-on"] == "macos-26-intel" && draft["runs-on"] == "ubuntu-24.04" &&
   testing["runs-on"] == "${{ inputs.release && 'xcode-27' || vars.CHECK_RUNNER || 'xcode-27' }}"
+# The Xcode of the tests is not on the machine that signs, and that would show only after the approval.
+wrong("the signing asks for an Xcode of its own") if sign.to_s.include?("DEVELOPER_DIR") || release.fetch("env", {}).to_s.include?("DEVELOPER_DIR")
 # In every workflow, so that no other one can reach the virtual Mac: by its label, the variable, or a machine that is not known here.
 every = Dir.children(folder).map { |name| [name, YAML.load_file(File.join(folder, name))] }
 named = every.map { |name, file| [name, file.to_s.scan(/CHECK_RUNNER|ospark-virtual-mac/).length] }.reject { |_, count| count.zero? }

@@ -427,6 +427,7 @@ broken check 's/-z "\$RELEASE" \&\& //' "does not start with the question about 
 broken check 's/RELEASE: .*/RELEASE: ""/' "does not start with the question about the machine"
 broken check "s/inputs.release \&\& 'xcode-27' \|\| //" "a job uses another machine"
 broken tools-release 's/runs-on: macos-26-intel/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
+broken tools-release 's|^( +)SIGNING_FOLDER: .*|&\n\1DEVELOPER_DIR: /Applications/Xcode_27.3.app|' "the signing asks for an Xcode of its own"
 broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
 broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ubuntu-latest/' "a job uses another machine"
 broken tools-release 's/STAPLE_TRIES: 5/&\n      OTHER: ${{ vars.CHECK_RUNNER }}/' "something else names the virtual Mac"

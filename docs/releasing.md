@@ -27,7 +27,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
    - **It is on `ospark`.** Open the [commits of that branch](https://github.com/tgoeke/OmniSpaceWM/commits/ospark) and find it there. Look at what changed since the last release, above all in `.github` and `Scripts`.
    - **Its check on `ospark`** is green, and so is the first job of this run.
 
-   Then look at the [Actions page](https://github.com/tgoeke/OmniSpaceWM/actions): **no other run may be waiting for a Mac.** The signing needs one too. If none is free within about 15 minutes, GitHub stops the job, and you have to approve again.
+   The signing needs an Intel Mac of GitHub. They are usually free, also while a check waits for one with Apple silicon. If none comes within about 15 minutes, GitHub stops the job, and you have to approve again.
 
    **To approve,** open the run and click **Review deployments**. Select `release-signing`, then click **Approve and deploy**. If anything was different, click **Reject** instead. Approve within seven days, because GitHub deletes the tested package after that.
 5. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
@@ -100,6 +100,8 @@ No failure publishes anything. The message in the run says what is wrong.
 | The version has a release already | Make a new version. A published file is never replaced |
 | No Mac was free, or the network failed | **Re-run failed jobs:** the signing within seven days, and you approve it again. The last job within a day |
 | The program or the package could not be signed | The script already tried twice, because Apple's time server can be away for a moment. Read the message, then run the failed jobs again |
+| The signing stops responding, or its log is missing | Others have reported that GitHub's Intel Macs with macOS 26 freeze now and then. Cancel the run, then choose **Re-run failed jobs** and approve again. Nothing was published |
+| A check after the signing failed, such as "After signing" or "The finished package" | Running it again uses the same scripts. Delete the tag, correct the cause on `ospark` and set the tag again. The version is still free, because nothing was published |
 | Apple refused the package | Its log is in the run. Correct the cause, and make a new version |
 | GitHub finds no package to download | The tested one is deleted after seven days, the signed one after one. Delete an unfinished draft, then choose **Re-run all jobs** |
 | The tag moved or the branch was rewritten during the run | Delete an unfinished draft. Find out who did it, then make a new version |
