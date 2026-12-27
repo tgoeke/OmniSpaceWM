@@ -161,14 +161,14 @@ struct GatherAnswer {
     private static func row(_ line: Substring, in list: List?) -> Row? {
         guard line.hasPrefix("  ") else { return nil }
         let colon = line.lastIndex(of: ":") ?? line.endIndex
-        let count = Int(line[colon...].dropFirst(2)).flatMap { line[colon...] == ": \($0)" && $0 <= mostCount ? $0 : nil }
+        let count = Int(line[colon...].dropFirst(2)).flatMap { line[colon...] == ": \($0)" && countRange.contains($0) ? $0 : nil }
         return Row(list: list, name: String(line[..<colon].dropFirst(2)), count: count)
     }
 
     // MARK: The messages
 
     /// No real count is higher, and no sum of those that are not can be too large.
-    private static let mostCount = 999_999
+    private static let countRange = 0...999_999
     private static let several = "([2-9]|[1-9][0-9]{1,5})"
     private static let display = "(?:the main display|the largest visible display)"
     private static let again = "Run the command again\\."
