@@ -6,6 +6,11 @@ public protocol SnapshotTaking: Sendable {
     func take() -> Snapshot
 }
 
+extension Snapshot {
+    static func lacksEverythingFromApp(_ unavailable: [String]) -> Bool { ["windows", "displays", "workspaces"].allSatisfy(unavailable.contains) }
+    var lacksEverythingFromApp: Bool { Self.lacksEverythingFromApp(unavailable) }
+}
+
 /// Queries OmniSpaceWM and Core Graphics at the same time and joins the results by window number.
 public struct Snapshotter: SnapshotTaking {
     let locator: any OmniSpaceLocating

@@ -225,7 +225,8 @@ import Testing
             ([outage(t - 5 * hour, "app_not_running"), snapshot(t, unavailable: noApp)], .appNotRunning),
             ([outage(t - 5 * hour, "app_not_running"), outage(t, "transport_failure"), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
             ([outage(t - 5 * hour, "app_not_running"), outage(t - 4 * hour, "recorder_stopped"), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
-            ([snapshot(t, unavailable: noApp), outage(t + 50, "app_not_running"), outage(t + 99, "recorder_stopped")], .appNotRunning),
+            ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), outage(t + 99, "recorder_stopped")], .appNotRunning),
+            ([outage(t, "app_not_running"), snapshot(t, unavailable: ["windows"])], .appDidNotAnswer),
             ([outage(t - 5 * hour, "app_not_running"), outage(t - 4 * hour, "app_not_running", from: t - 5 * hour), snapshot(t, unavailable: noApp)],
              .appDidNotAnswer),
             ([outage(t - 5 * hour, "app_not_running"), snapshot(t - 4 * hour), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
@@ -252,11 +253,14 @@ import Testing
     }
 
     /// The unreadable line stands before, inside or behind the only record.
-    @Test(arguments: [(["start", "bad"], MissingData.unreadable), (["bad", "old"], .notRecording), (["old", "bad"], .unreadable), (["bad", "start"], .unreadable)])
+    @Test(arguments: [(["start", "bad"], MissingData.unreadable), (["bad", "old"], .notRecording), (["old", "bad"], .unreadable), (["bad", "start"], .unreadable),
+                      (["other today"], .unreadable), (["other"], .notRecording)])
     func knowsWhenTheRecordingIsUnreadable(lines: [String], reason: MissingData) throws {
         let folder = try TemporaryFolder(), now: Int64 = 100_000_000
         try FileManager.default.createDirectory(at: folder.journal, withIntermediateDirectories: true)
-        let text = lines.map { $0 == "bad" ? "cut off" : #"{"kind":"start","schema":2,"t":\#($0 == "start" ? now : 1000)}"# }.joined(separator: "\n")
+        let known = ["bad": "cut off", "start": #"{"kind":"start","schema":2,"t":\#(now)}"#, "old": #"{"kind":"start","schema":2,"t":1000}"#,
+                     "other": #"{"schema":3,"t":1000}"#, "other today": #"{"schema":3,"t":\#(now)}"#]
+        let text = lines.compactMap { known[$0] }.joined(separator: "\n")
         try Data(text.utf8).write(to: folder.current)
         #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: now).text == Messages.notEnoughData(reason))
     }

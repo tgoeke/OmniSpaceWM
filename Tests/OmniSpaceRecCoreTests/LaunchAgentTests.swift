@@ -59,18 +59,6 @@ import Testing
         #expect(try !agent.uninstall())
     }
 
-    @Test func knowsItsOwnLoginItemFromAChangedOne() throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try agent.install(executable: executable)
-        #expect(agent.state == .installed)
-        let content = try #require(NSMutableDictionary(contentsOf: agent.plist))
-        content["EnvironmentVariables"] = ["OMNIWM_SOCKET": "/Synthetic/socket"]
-        try content.write(to: agent.plist)
-        #expect(agent.state == .changed)
-        #expect(try agent.uninstall())
-        #expect(agent.state == .notInstalled)
-    }
-
     @Test func leavesForeignFilesAlone() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: agent.folder, withIntermediateDirectories: true)

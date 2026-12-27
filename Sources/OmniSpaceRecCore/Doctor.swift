@@ -17,7 +17,7 @@ public enum Doctor {
     public static func examine(directory: URL, hours: Double, now: Int64) throws -> (report: DoctorReport, text: String) {
         guard hours > 0, hours <= maxHours else { throw DoctorError.invalidHours }
         var replay = Replay(from: now - Int64(hours * 3_600_000), to: now)
-        let skipped = try JournalReader.forEach(in: directory, onSkip: { replay.hasSkippedInPeriod = true }) { replay.consume($0) }
+        let skipped = try JournalReader.forEach(in: directory, onSkip: { replay.skip($0) }) { replay.consume($0) }
         let report = replay.finish(skipped)
         let text = switch report.exitStatus {
         case 0: report.coversMostOfThePeriod ? Messages.noLayoutProblems(hours: hours) : Messages.noLayoutProblemsInRecordedTime
@@ -42,7 +42,7 @@ private struct Replay {
         var windowChanges = 0
         var workspaceSwitches = 0
         var displayChanged = false
-        /// Why OmniSpaceWM gave no answer, if the recorder knew.
+        /// Why OmniSpaceWM gave no answer at all, if the recorder had written it by then.
         var appFailure: OmniSpaceFailure?
         var lacksApp: Bool {
             if case .inconclusive(let reason) = status { ["unavailable_displays", "unavailable_windows", "unavailable_workspaces"].contains(reason) } else { false }
@@ -69,7 +69,7 @@ private struct Replay {
     /// The time of the last record of all, whether or not it is in the period.
     var lastRecordOfAll: Int64?
     var isStopped = false
-    /// Lines were skipped behind the last record before the period.
+    /// Lines of the period were skipped. One without a time counts if no record from before the period follows it.
     var hasSkippedInPeriod = false
     var outage = Outage()
     var appFailure: OmniSpaceFailure?
@@ -78,6 +78,8 @@ private struct Replay {
 
     func inPeriod(_ t: Int64) -> Bool { from <= t && t <= to }
 
+    mutating func skip(_ t: Int64?) { if t.map(inPeriod) ?? true { hasSkippedInPeriod = true } }
+
     mutating func consume(_ r: Record) {
         lastRecordOfAll = max(lastRecordOfAll ?? r.t, r.t)
         isStopped = r.kind == .gap && r.reason == "recorder_stopped"
@@ -85,11 +87,6 @@ private struct Replay {
         if r.kind == .start || r.kind == .gap {
             outage.consume(r)
             appFailure = outage.reason
-            // The first snapshot can come before the record of the outage.
-            for i in observations.indices.reversed() {
-                guard observations[i].lacksApp, observations[i].appFailure == nil else { break }
-                observations[i].appFailure = appFailure
-            }
         }
         if inPeriod(r.t) {
             firstRecord = min(firstRecord ?? r.t, r.t)
@@ -149,7 +146,7 @@ private struct Replay {
             for i in open.indices { open[i].lastSeen = max(open[i].lastSeen, s.startedAt) }
         }
 
-        if Set(s.unavailable).isDisjoint(with: ["windows", "displays", "workspaces"]) { appFailure = nil }
+        if !s.lacksEverythingFromApp { appFailure = nil }
         guard inPeriod(s.startedAt) else { return }
         inconclusiveWindows += result.inconclusiveWindows
         if result.status == .evaluated,

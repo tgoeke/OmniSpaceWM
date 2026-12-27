@@ -5,8 +5,8 @@ public struct Status: Equatable, Sendable {
     /// An observation older than this means that recording has stalled: the recorder writes at least every 60 seconds.
     static let staleAfterMs: Int64 = 180_000
 
-    /// The folder is the one that the login item records into.
-    var isUsualFolder: Bool
+    /// The folder comes from `OSREC_LOG_DIR`, which the login item ignores.
+    var isOwnFolder: Bool
     public var recorderPid: Int32?
     public var agent: LaunchAgent.State
     public var loginItem: String
@@ -21,13 +21,9 @@ public struct Status: Equatable, Sendable {
     /// Why the journal cannot be read.
     public var journalError: JournalError?
 
-    public static func collect(directory: URL, agent: LaunchAgent, locator: any OmniSpaceLocating, client: OmniSpaceClient, now: Int64) -> Status {
-        collect(directory: directory, isUsualFolder: Journal.isUsualFolder(directory), agent: agent, locator: locator, client: client, now: now)
-    }
-
-    static func collect(directory: URL, isUsualFolder: Bool, agent: LaunchAgent, locator: any OmniSpaceLocating, client: OmniSpaceClient, now: Int64) -> Status {
+    public static func collect(directory: URL, isOwnFolder: Bool, agent: LaunchAgent, locator: any OmniSpaceLocating, client: OmniSpaceClient, now: Int64) -> Status {
         let app = locator.locate().map(client.version) ?? .failure(.notRunning)
-        var status = Status(isUsualFolder: isUsualFolder, recorderPid: RecorderLock.holder(directory: directory), agent: agent.state,
+        var status = Status(isOwnFolder: isOwnFolder, recorderPid: RecorderLock.holder(directory: directory), agent: agent.state,
                             loginItem: agent.plist.path, app: app)
         var outage = Outage()
         do {
@@ -37,6 +33,7 @@ public struct Status: Equatable, Sendable {
                 status.lastObservationAge = max(0, now - record.t)
                 status.lastMissing = record.snapshot?.unavailable ?? record.diff?.unavailable ?? []
             }.total
+            if status.recorderPid == nil { try Journal.check(directory) }
             status.outage = outage.reason
         } catch { status.journalError = error as? JournalError ?? .system(operation: "read", code: EIO) }
         return status
@@ -53,27 +50,22 @@ public struct Status: Equatable, Sendable {
     public var text: String {
         if let journalError { return journalError.description }
         if recorderPid == nil {
-            guard isUsualFolder else { return Messages.ownFolderNotUsed }
+            if isOwnFolder { return Messages.ownFolderNotUsed }
             return switch agent {
-            case .notInstalled, .installed: Messages.recorderNotRunning
-            case .changed: Messages.recorderNotRunningChangedItem
+            case .notInstalled: Messages.recorderNotRunning
+            case .installed: Messages.recorderNotRunningWithItem
             case .foreign: Messages.recorderNotRunning(foreignItem: loginItem)
             }
         }
         if isStale { return Messages.nothingRecorded(isUnreadable: skippedLines > 0) }
-        switch app {
-        case .failure(.notRunning):
-            if !lastMissing.contains("coreGraphics") {
-                return skippedLines > 0 ? Messages.linesUnreadable(skippedLines, withoutApp: true) : Messages.recordingWithoutApp
-            }
-        // This asks from here, and the recorder may reach OmniSpaceWM although this does not.
-        case .failure(let failure):
-            if lastMissing.contains("windows") { return Messages.noWindows(failure) }
-            if lastMissing.isEmpty { return Messages.checkNotAnswered(failure) }
-        case .success: break
+        if case .failure(.notRunning) = app, !lastMissing.contains("coreGraphics") {
+            return skippedLines > 0 ? Messages.linesUnreadable(skippedLines, withoutApp: true) : Messages.recordingWithoutApp
         }
+        // Only the recorder knows why it got no answer. This check can fail for another reason.
+        if let outage, outage != .notRunning, Snapshot.lacksEverythingFromApp(lastMissing) { return Messages.noWindows(outage) }
         if !lastMissing.isEmpty { return Messages.lastRecordingIncomplete(lastMissing) }
-        if let outage { return outage == .invalidArguments ? Messages.appDoesNotFit : Messages.changesNotReported }
+        if case .failure(let failure) = app { return Messages.checkNotAnswered(failure) }
+        if outage != nil { return Messages.changesNotReported }
         return skippedLines > 0 ? Messages.linesUnreadable(skippedLines) : Messages.recording
     }
 }

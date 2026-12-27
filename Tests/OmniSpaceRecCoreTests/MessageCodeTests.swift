@@ -15,7 +15,7 @@ import Testing
             "3024 loginItemNotWritten", "3025 loginItemNotRemoved", "3026 recorderNotStarted", "3027 recorderNotStopped",
             "3028 recorderNotChecked", "3029 oldRecorderInstalled", "3030 oldLoginItemChanged", "3031 oldRecorderRunning",
             "3032 oldRecorderNotChecked", "3033 variablesIgnored", "3034 ownPathUnknown", "3035 unexpectedError",
-            "3036 recorderNotRunningChangedItem", "3037 ownFolderNotUsed", "3038 checkNotAnswered", "3039 changesNotReported",
+            "3036 recorderNotRunningWithItem", "3037 ownFolderNotUsed", "3038 checkNotAnswered", "3039 changesNotReported",
             "3040 linesUnreadable", "3041 wrongUsage",
             "3101 recordingWithoutApp", "3102 noLayoutProblems", "3103 recording", "3104 marked", "3105 installed",
             "3106 uninstalled", "3107 wasNotInstalled",
@@ -89,7 +89,7 @@ import Testing
             OldRecorderError.unknownFile(NSHomeDirectory() + "/Library/LaunchAgents/old.plist", stop: "launchctl bootout gui/501/old").description,
             OldRecorderError.running(42).description, OldRecorderError.unclear.description,
             Messages.variablesIgnored(["OSREC_LOG_DIR"]), Messages.ownPathUnknown, Messages.unexpectedError,
-            Messages.recorderNotRunningChangedItem, Messages.ownFolderNotUsed, Messages.checkNotAnswered(.timedOut),
+            Messages.recorderNotRunningWithItem, Messages.ownFolderNotUsed, Messages.checkNotAnswered(.timedOut),
             Messages.changesNotReported, Messages.linesUnreadable(2), Messages.commandUnknown,
             Messages.recordingWithoutApp, Messages.noLayoutProblems(hours: 24), Messages.recording, Messages.marked,
             Messages.installed, Messages.uninstalled, Messages.wasNotInstalled,
@@ -111,10 +111,9 @@ import Testing
         #expect(problems([.leaked: [1, 2], .stranded: [1], .missing: [1, 2], .wrongDisplay: [1, 2], .uncoveredDisplay: [1, 2]])
             == "9 layout problems in the last 24 hours: 2 hidden windows in view, 1 lost window, 2 missing windows, "
             + "2 on the wrong display, 2 displays without a workspace. ERR: 3002")
-        #expect(problems([.stranded: [1, 1]]) == "2 layout problems in the last 24 hours: 1 window lost twice. ERR: 3002")
         #expect(problems([.leaked: [1, 1, 1], .stranded: [1, 1, 2], .missing: [1, 1], .wrongDisplay: [1, 1], .uncoveredDisplay: [1, 1]])
-            == "12 layout problems in the last 24 hours: 1 hidden window in view 3 times, 2 windows lost 3 times in total, "
-            + "1 window missing twice, 1 window on the wrong display twice, 1 display without a workspace twice. ERR: 3002")
+            == "12 layout problems in the last 24 hours: 3 cases of a hidden window in view, 3 cases of a lost window, "
+            + "2 cases of a missing window, 2 cases of a window on the wrong display, 2 cases of a display without a workspace. ERR: 3002")
         #expect(Messages.linesUnreadable(1) == "Recording, but one line of the recordings is unreadable. ERR: 3040")
         #expect(Messages.linesUnreadable(2, withoutApp: true)
             == "Recording. OmniSpaceWM is not running, and 2 lines of the recordings are unreadable. ERR: 3040")

@@ -17,17 +17,17 @@ public enum Messages {
         for kind in AnomalyKind.allCases {
             let found = problems.filter { $0.kind == kind }
             guard !found.isEmpty else { continue }
-            let subjects = Set(found.map { $0.windowId.map(String.init) ?? $0.display ?? "" }).count
-            let windows = plural("window", subjects), isRepeated = subjects < found.count
+            let count = found.count, isRepeated = Set(found.map { $0.windowId.map(String.init) ?? $0.display ?? "" }).count < count
+            // Window numbers are used again, so a repeated one says nothing about whether it was the same window.
+            let windows = plural("window", isRepeated ? 1 : count)
             let text = switch kind {
             case .leaked: "hidden \(windows) in view"
-            case .stranded: isRepeated ? "\(windows) lost" : "lost \(windows)"
-            case .missing: isRepeated ? "\(windows) missing" : "missing \(windows)"
+            case .stranded: "lost \(windows)"
+            case .missing: "missing \(windows)"
             case .wrongDisplay: parts.isEmpty || isRepeated ? "\(windows) on the wrong display" : "on the wrong display"
-            case .uncoveredDisplay: "\(plural("display", subjects)) without a workspace"
+            case .uncoveredDisplay: "\(plural("display", isRepeated ? 1 : count)) without a workspace"
             }
-            let times = subjects > 1 ? " \(found.count) times in total" : found.count == 2 ? " twice" : " \(found.count) times"
-            parts.append("\(subjects) \(text)\(isRepeated ? times : "")")
+            parts.append("\(count) \(isRepeated ? "cases of a " : "")\(text)")
         }
         let total = problems.count
         return coded(.layoutProblems, "\(total == 1 ? "One" : "\(total)") layout \(plural("problem", total)) in \(period(hours)): "
@@ -43,9 +43,8 @@ public enum Messages {
         coded(.recorderNotRunningForeignItem, "The recorder is not running, and its login item (\(short(path))) is not from osrec. "
             + #"Move that file to another folder, then run "osrec install"."#)
     }
-    /// `install` would undo the changes.
-    static let recorderNotRunningChangedItem = coded(.recorderNotRunningChangedItem,
-        "The recorder is not running, and its login item was changed. Log out and in again to start it.")
+    /// Not `install`, which would undo changes to the login item.
+    static let recorderNotRunningWithItem = coded(.recorderNotRunningWithItem, "The recorder is not running. Log out and in again to start it.")
     static let ownFolderNotUsed = coded(.ownFolderNotUsed,
         #"No recorder uses the folder in OSREC_LOG_DIR. Run "osrec run" to record there, or unset it to check the usual folder."#)
     static func nothingRecorded(isUnreadable: Bool) -> String {

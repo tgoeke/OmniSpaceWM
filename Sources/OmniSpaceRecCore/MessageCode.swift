@@ -36,7 +36,7 @@ enum MessageCode: Int, CaseIterable, Sendable {
     case variablesIgnored = 3033
     case ownPathUnknown = 3034
     case unexpectedError = 3035
-    case recorderNotRunningChangedItem = 3036
+    case recorderNotRunningWithItem = 3036
     case ownFolderNotUsed = 3037
     case checkNotAnswered = 3038
     case changesNotReported = 3039

@@ -116,7 +116,7 @@ do {
         exit(report.exitStatus)
     case "status":
         expectNoArguments()
-        let status = Status.collect(directory: directory, agent: LaunchAgent(folder: LaunchAgent.defaultFolder()), locator: RunningAppLocator(),
+        let status = Status.collect(directory: directory, isOwnFolder: Journal.ownDirectory() != nil, agent: LaunchAgent(folder: LaunchAgent.defaultFolder()), locator: RunningAppLocator(),
                                     client: OmniSpaceClient(timeoutMs: 2000), now: SystemClock.wallMs())
         print(status.text)
         exit(status.isHealthy ? 0 : 1)
@@ -124,8 +124,7 @@ do {
         expectNoArguments()
         guard let path = executablePath() else { fail(Messages.ownPathUnknown) }
         try LaunchAgent(folder: LaunchAgent.defaultFolder()).install(executable: path)
-        // The recorder starts by itself, and would refuse such a folder each time.
-        print(Journal.problem(in: Journal.usualDirectory())?.description ?? Messages.installed)
+        print(Messages.installed)
         let ignored = ["OSREC_LOG_DIR", "OSREC_OSCTL", "OMNIWM_SOCKET"].filter { ProcessInfo.processInfo.environment[$0] != nil }
         if !ignored.isEmpty { print(Messages.variablesIgnored(ignored)) }
     case "uninstall":

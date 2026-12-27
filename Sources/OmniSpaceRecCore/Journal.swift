@@ -57,32 +57,22 @@ public final class Journal: Sendable {
         _ = try Self.openDirectory(directory, create: true)
     }
 
-    /// Whether this is the folder that the login item records into, however the path is written.
-    static func isUsualFolder(_ url: URL) -> Bool { isInLogs(url.path, sharedFolderName + "/osrec") }
+    /// `OSREC_LOG_DIR`, or nil.
+    public static func ownDirectory() -> URL? {
+        ProcessInfo.processInfo.environment["OSREC_LOG_DIR"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+    }
 
     /// `OSREC_LOG_DIR`, or `~/Library/Logs/omnispacewm/osrec`.
     public static func defaultDirectory() -> URL {
-        if let path = ProcessInfo.processInfo.environment["OSREC_LOG_DIR"], !path.isEmpty {
-            return URL(fileURLWithPath: path, isDirectory: true)
-        }
-        return usualDirectory()
+        ownDirectory() ?? FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/\(sharedFolderName)/osrec", isDirectory: true)
     }
 
-    /// Where the login item records, whatever `OSREC_LOG_DIR` says.
-    public static func usualDirectory() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/\(sharedFolderName)/osrec", isDirectory: true)
-    }
-
-    /// Why a recorder would refuse this folder, or nil. Creates nothing. A missing folder is fine.
-    public static func problem(in directory: URL) -> JournalError? {
-        do {
-            try refuseOldFormat(in: directory)
-            guard let dir = try JournalReader.existing({ try openDirectory(directory, create: false) }) else { return nil }
-            for name in [lockName, RecorderLock.name] {
-                _ = try JournalReader.existing { try openFile(name, in: dir, flags: O_RDONLY) }
-            }
-            return nil
-        } catch { return error as? JournalError ?? .system(operation: "read", code: EIO) }
+    /// Fails if a recorder would refuse what is in this folder. Creates nothing.
+    static func check(_ directory: URL) throws {
+        try refuseOldFormat(in: directory)
+        guard let dir = try JournalReader.existing({ try openDirectory(directory, create: false) }) else { return }
+        _ = try JournalReader.existing { try openFile(RecorderLock.name, in: dir, flags: O_RDWR) }
     }
 
     public func append(_ records: [Record]) throws -> AppendResult {
