@@ -100,7 +100,7 @@ xcrun swift build -c release
 **It opens nothing** and gives exit status `2` if:
 
 - OmniSpaceWM, OmniWM or a test application is running
-- the terminal has no [permission](gather-windows.md#permissions) to control other applications, or `gather-windows --dry-run` names one that it may not control
+- the terminal has no [permission](gather-windows.md#permissions) to control other applications, or `gather-windows --dry-run` says that it may not control some
 - one of your own windows is out of reach, because the rescue would move it. This is checked again before each rescue, both in the macOS window list and with `gather-windows --dry-run`
 - one of your own windows is wholly outside every display, even if macOS does not list it as on screen. Closed and minimized windows, windows of hidden applications, windows of applications without a Dock icon, transparent windows and windows smaller than 100 by 50 points are left out. The check asks macOS whether a window is open, with a private function that only reads. It does not matter which Space the window is on.
 - `gather-windows --dry-run` names an application that did not answer, or that has a window it cannot move. Wait until it answers

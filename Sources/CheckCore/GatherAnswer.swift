@@ -45,8 +45,10 @@ struct GatherAnswer {
     private(set) var didMacOSAnswer = true
     private(set) var mayDisplaysHaveChanged = false
     private(set) var wereAllWindowsChecked = true
+    /// How many applications the terminal may not control, besides those that are named. Each can be a test application.
+    private(set) var forbiddenApplications = 0
     /// False if a list does not have as many windows as its first line says, or does not end with its number, or if the
-    /// first one does not say what was skipped. Also if a list of applications to allow is not whole. Then it is not certain what the command would move.
+    /// first one does not say what was skipped. Also if the lines about applications that the terminal may not control are not whole. Then it is not certain what the command would move.
     private(set) var areListsComplete = true
     var isOfADryRun: Bool { areListsComplete && rows.allSatisfy { $0.list == .wouldMove } }
     var isOfARealRun: Bool { areListsComplete && !rows.contains { $0.list == .wouldMove } }
@@ -57,7 +59,17 @@ struct GatherAnswer {
         /// The list of the applications to allow: the two lines of which one must follow, none after it came, and how
         /// many applications it has named.
         var toAllow: (isOne: Bool, ends: [String], names: Int)?
+        /// Those without names, and the lines that must still follow.
+        var forbidden: (count: Int, ends: [String])?
         for line in output.split(separator: "\n") {
+            if let (count, ends) = forbidden {
+                if ends.count == 2 ? line.hasPrefix(ends[0]) && line.hasSuffix(ends[1]) : line == ends[0] {
+                    if ends.count == 1 { forbiddenApplications += count }
+                    forbidden = ends.count == 1 ? nil : (count, [Self.forbiddenCode])
+                    continue
+                }
+                (areListsComplete, forbidden) = (false, nil)
+            }
             if let (isOne, ends, names) = toAllow {
                 if !ends.isEmpty, line.hasPrefix("  "), !isOne || names == 0 {
                     problems.append(Problem(cause: .mayNotControl, applications: nil, text: String(line.dropFirst(2)), windows: 0))
@@ -97,6 +109,11 @@ struct GatherAnswer {
                 areListsComplete = false
             } else if let (isOne, ends) = Self.startsApplicationsToAllow(line) {
                 toAllow = (isOne, ends, 0)
+            } else if let count = Self.forbiddenCount(line) {
+                let them = count == 1 ? "it" : "them"
+                forbidden = (count, [
+                    "To include \(them), add \(them) for ", " in System Settings > Privacy & Security > System & App Protection Override and set \(them) to Always.",
+                ])
             } else if let start = Self.start(line) {
                 if !hasList, skipped != nil { areListsComplete = false }
                 (list, hasList) = (start, true)
@@ -114,7 +131,7 @@ struct GatherAnswer {
                 }
             }
         }
-        if list != nil || toAllow != nil { areListsComplete = false }
+        if list != nil || toAllow != nil || forbidden != nil { areListsComplete = false }
     }
 
     private static func row(_ line: Substring, in list: List?) -> Row? {
@@ -159,7 +176,15 @@ struct GatherAnswer {
     }
 
     private static let permissionCode = "ERR: 1001"
-    private static let codes = Set(starts.map { code(behind: $0.0) } + [permissionCode])
+    private static let forbiddenCode = "ERR: 1010"
+    private static let codes = Set(starts.map { code(behind: $0.0) } + [permissionCode, forbiddenCode])
+
+    private static let oneForbidden = Pattern("(?:No windows out of reach were found, but one|One) application could not be checked\\.")
+    private static let moreForbidden = Pattern("(?:No windows out of reach were found, but )?\(several) applications could not be checked\\.")
+
+    private static func forbiddenCount(_ line: Substring) -> Int? {
+        oneForbidden.groups(in: line) != nil ? 1 : moreForbidden.groups(in: line)?.first.flatMap(Int.init)
+    }
 
     private static let toAllowOne = Pattern("(.+) needs permission to move the windows of this application:")
     private static let toAllowSeveral = Pattern("(.+) needs permission to move the windows of these applications:")
@@ -180,9 +205,6 @@ struct GatherAnswer {
     private static let applications: [(Cause, Pattern, Pattern)] = [
         message(
             .noAnswer, "One application did not answer \\((.+)\\)\\.", "# applications did not answer \\((.+)\\)\\.", " ERR: 1009"),
-        message(
-            .mayNotControl, ".+ may not control one application \\((.+)\\)\\.", ".+ may not control # applications \\((.+)\\)\\.",
-            " ERR: 1010"),
     ]
 
     private static let windows: [(Cause, Pattern, Pattern)] = [

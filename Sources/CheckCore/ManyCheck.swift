@@ -874,7 +874,7 @@ extension Run {
         let processes = answer.problems.filter { causes.contains($0.cause) }.map { problem in
             let names = problem.names(among: known)
             return names.contains(TestAppKind.windows.name) ? (problem.applications ?? 1) - names.count + 1 : 0
-        }.reduce(0, +)
+        }.reduce(causes.contains(.mayNotControl) ? answer.forbiddenApplications : 0, +)
         return Dictionary(grouping: windows, by: \.pid).values.map(\.count).sorted(by: >).prefix(processes).reduce(0, +)
     }
 
@@ -898,6 +898,7 @@ extension Run {
         let causes = answer.problems.filter { $0.names(among: known).contains(TestAppKind.windows.name) }.map(\.cause)
         return (causes.contains(.noAnswer) ? ["a test application that did not answer"] : [])
             + (causes.contains(.mayNotControl) ? ["a test application that the terminal may not control"] : [])
+            + (answer.forbiddenApplications > 0 ? ["applications that the terminal may not control"] : [])
     }
 
     /// Why `gather-windows` can give 1 although no window is out of reach.

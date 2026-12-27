@@ -286,6 +286,39 @@ import Testing
         #expect(report.status == 1 && report.text.contains("did not answer (Helper)."))
     }
 
+    /// The lines of 1010.
+    private func unchecked(_ count: String, _ terminal: String = "Warp", found: Bool) -> [String] {
+        let them = count.lowercased() == "one" ? "it" : "them"
+        return [
+            (found ? "" : "No windows out of reach were found, but ") + "\(count) application\(them == "it" ? "" : "s") could not be checked.",
+            "To include \(them), add \(them) for \(terminal) in System Settings > Privacy & Security > System & App Protection Override "
+                + "and set \(them) to Always.",
+            "ERR: 1010",
+        ]
+    }
+
+    @Test func c12_saysHowManyApplicationsCouldNotBeChecked() throws {
+        let other = app(3, "Mail")
+        let cases: [([Int32: FakeMac.Behavior], String)] = [([2: .forbidden], "one"), ([2: .forbidden, 3: .silentlyForbidden], "2")]
+        for (behaviors, count) in cases {
+            for terminal in ["Warp", nil] {
+                let mac = FakeMac(applications: [notes, safari, other], behaviors: behaviors, terminalName: terminal)
+                mac.add(notes, inView)
+                for arguments in [[], ["--dry-run"]] {
+                    let report = try gather(arguments, on: mac)
+                    #expect(report.status == 1 && report.lines == unchecked(count, terminal ?? "your terminal application", found: false), "\(report.text)")
+                }
+                mac.add(notes, lost)
+                let report = try gather(on: mac)
+                let lines = ["Moved one window to the main display:", "  Notes: 1", noneSkipped, "MSG: 1104"]
+                #expect(report.lines == lines + unchecked(count == "one" ? "One" : "2", terminal ?? "your terminal application", found: true), "\(report.text)")
+            }
+        }
+        // Before macOS 27.3, the permission is for all, so it has gone during the run.
+        let old = try gather(on: FakeMac(behaviors: [2: .forbidden], canNameApplications: false))
+        #expect(old.status == 1 && old.lines.count == 1 && old.lines[0].contains("Device Control and Data Access"), "\(old.text)")
+    }
+
     /// Somebody chose only some applications for the terminal.
     @Test func c12_saysWhichApplicationsTheTerminalMayNotControl() throws {
         let helper = app(3, "Helper", background: true)
@@ -309,7 +342,7 @@ import Testing
             // Its window is in view, so only `--all` would move it.
             mac.add(helper, inView)
             let dryRun = try gather(["--dry-run"], on: mac)
-            #expect(dryRun.lines.contains("\(start) may not control one application (Helper). ERR: 1010") && dryRun.lines.contains("  Safari"))
+            #expect(dryRun.lines.suffix(3) == unchecked("One", terminal ?? "your terminal application", found: true)[...] && dryRun.lines.contains("  Safari"))
             let all = try gather(["--dry-run", "--all"], on: mac)
             #expect(all.status == 1 && all.lines == [
                 "\(start) needs permission to move the windows of these applications:", "  Helper", "  Safari",
@@ -328,7 +361,7 @@ import Testing
         let report = try gather(on: mac)
         #expect(report.lines.contains("  Notes: 1") && Set(mac.checked) == ["Safari", "Mail"], "\(report.text)")
         #expect(report.lines.contains("One application did not answer (Mail). ERR: 1009"))
-        #expect(report.lines.contains("Warp may not control one application (Safari). ERR: 1010"))
+        #expect(report.lines.suffix(3) == unchecked("One", found: true)[...])
         mac.add(safari, lost)
         #expect(try gather(on: mac).lines.contains("  Safari"))
         // Nothing can be checked before macOS 27.3 or without a bundle ID.
@@ -348,8 +381,7 @@ import Testing
         #expect(report.status == 1)
         #expect(report.lines.starts(with: [
             "One application did not answer (Notes). ERR: 1009",
-            "Warp may not control one application (Safari). ERR: 1010",
-        ]), "\(report.text)")
+        ] + unchecked("one", found: false)), "\(report.text)")
     }
 
     @Test(arguments: [[], ["--dry-run"], ["--force", "--all"]])
@@ -429,7 +461,7 @@ import Testing
                 "Warp needs permission to move the windows of these applications:", "  Notes", "  Notes",
             ]), "\(report.text)")
             #expect(mac.openings == 1)
-            #expect(report.text.contains("Warp may not control one application (Tool). ERR: 1010") == isTrusted)
+            #expect(report.lines.suffix(3).elementsEqual(unchecked("One", found: true)) == isTrusted)
         }
         let mac = FakeMac(applications: [none], isTrusted: false)
         mac.add(none, lost)
@@ -510,7 +542,6 @@ import Testing
         let names: [Int32: String] = [1: "Notizen", 2: "Safari Browser"]
         let mac = FakeMac(behaviors: [2: .forbidden], namesInSettings: names)
         mac.add(notes, lost)
-        #expect(try gather(["--dry-run"], on: mac).lines.contains("Warp may not control one application (Safari Browser). ERR: 1010"))
         mac.add(safari, lost)
         let lines = try gather(on: mac).lines
         #expect(lines.contains("  Notes: 1") && lines.contains("  Safari Browser"), "\(lines)")

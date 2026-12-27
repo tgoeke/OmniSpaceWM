@@ -78,8 +78,8 @@ public struct Gather: Sendable {
         lookAgain(at: mac, changes, seen, &findings)
         findings.mayBeSaved = mayBeSaved
         if !findings.forbidden.isEmpty {
-            findings.terminal = mac.terminalName
-            findings.namesInSettings = namesInSettings(of: Array(findings.forbidden), on: mac)
+            (findings.terminal, findings.canNameApplications) = (mac.terminalName, mac.canNameApplications)
+            findings.namesInSettings = namesInSettings(of: findings.toAllow, on: mac)
         }
         findings.listIsOpen = openList(for: findings.toAllow, isTrusted: true, on: mac)
         return Report(findings, options: options, targetIsMain: target.isMain)

@@ -142,10 +142,10 @@ import Testing
         findings.unchecked = [notes(1), notes(2), notes(2)]
         func first() -> String { Report(findings, options: GatherOptions(), targetIsMain: true).lines[0] }
         #expect(first() == "2 applications did not answer (Notes). ERR: 1009")
-        (findings.forbidden, findings.terminal) = ([notes(1), notes(2)], "Terminal")
-        #expect(first() == "Terminal may not control 2 applications (Notes). ERR: 1010")
+        findings.forbidden = [notes(1), notes(2)]
+        #expect(first() == "No windows out of reach were found, but 2 applications could not be checked.")
         findings.unchecked = [notes(1), notes(1)]
-        #expect(first() == "Terminal may not control one application (Notes). ERR: 1010")
+        #expect(first() == "No windows out of reach were found, but one application could not be checked.")
     }
 
     /// The texts that the owner chose, for several windows too.

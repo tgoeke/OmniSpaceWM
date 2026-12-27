@@ -77,9 +77,10 @@ import Testing
             let answer = GatherAnswer(Report(findings, options: options, targetIsMain: count == 1).text)
             #expect(answer.rows.map(\.list) == [first, .notFullyVisible, .notMoved, .notInTime])
             #expect(answer.rows.allSatisfy { $0.name == "Notes" && $0.count == count } && answer.areListsComplete)
-            #expect(answer.problems.map(\.cause) == [.noAnswer, .mayNotControl, .mayHaveMoved, .notReported, .stillOutOfReach, .dialog, .nowOutOfReach])
-            #expect(answer.problems.map(\.windows) == [0, 0, count, count, count, count, count])
-            #expect(answer.problems.map { $0.names(among: ["Notes", "Mail (Beta)"]) } == [["Notes"], ["Mail (Beta)"]] + Array(repeating: ["Notes"], count: 5))
+            #expect(answer.problems.map(\.cause) == [.noAnswer, .mayHaveMoved, .notReported, .stillOutOfReach, .dialog, .nowOutOfReach])
+            #expect(answer.forbiddenApplications == 1)
+            #expect(answer.problems.map(\.windows) == [0, count, count, count, count, count])
+            #expect(answer.problems.map { $0.names(among: ["Notes", "Mail (Beta)"]) } == Array(repeating: ["Notes"], count: 6))
             #expect(answer.mayDisplaysHaveChanged && !answer.wereAllWindowsChecked && answer.didMacOSAnswer)
             #expect(answer.skipped.map { [$0.minimized, $0.fullscreen, $0.hidden] } == [3, 2, 1])
         }
@@ -261,7 +262,8 @@ import Testing
         "[Skipped: 1 minimized, 0 fullscreen, 0 hidden] MSG: 1101",
         "Could not move one application window (Notes). Private ERR: 1011", "Private is still out of reach.",
         "Private windows may not have moved in time. Run this again:", "[Skipped: 1 minimized, 0 fullscreen, 0 hidden] Private",
-        "Private [Skipped: 1 minimized, 0 fullscreen, 0 hidden]", "Terminal may not control one application (Private). ERR: 1010",
+        "Private [Skipped: 1 minimized, 0 fullscreen, 0 hidden]", "Private applications could not be checked.",
+        "To include it, add it for Private in System Settings > Privacy & Security > System & App Protection Override and set it to Always.",
     ])
     func c8_knowsNothingElse(_ line: String) { #expect(!known.contains(line)) }
 

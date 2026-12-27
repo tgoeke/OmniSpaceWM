@@ -171,8 +171,8 @@ import Testing
         ("Some windows could not be checked. Run the command again. ERR: 1015", "windows that could not be checked"),
         ("The displays may have changed. Run the command again. ERR: 1005", "because of displays that changed"),
         ("One application did not answer (Notes). ERR: 1009", "a problem with Notes"),
-        ("Terminal may not control one application (Notes). ERR: 1010", "no permission to control Notes"),
-        ("Terminal may not control 2 applications (Notes, Ospark Test Windows). ERR: 1010", "a test application that the terminal may not control"),
+        ("2 applications could not be checked.\nTo include them, add them for Terminal in System Settings > Privacy & Security > "
+            + "System & App Protection Override and set them to Always.\nERR: 1010", "applications that the terminal may not control"),
         ("One application window (Notes) is now out of reach. Run the command again. ERR: 1014", "a problem with Notes"),
     ])
     func c2_acceptsAKnownReasonOnceEveryWindowIsBack(warning: String, reason: String) throws {

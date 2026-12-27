@@ -89,7 +89,7 @@ extension Desk {
         if answer.mayDisplaysHaveChanged {
             throw CannotCheck(reason: "gather-windows found that the displays may have changed.")
         }
-        if answer.problems.contains(where: { $0.cause == .mayNotControl }) {
+        if answer.forbiddenApplications > 0 || answer.problems.contains(where: { $0.cause == .mayNotControl }) {
             throw CannotCheck(reason: "The terminal may control only some applications, and this check needs all of them.")
         }
         let known = try applicationNames()

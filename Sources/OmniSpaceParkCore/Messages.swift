@@ -74,10 +74,17 @@ public enum Messages {
         let count = processes(applications)
         return coded(.noAnswer, "\(number(count, "One")) \(plural("application", count)) did not answer (\(list(applications))).")
     }
-    static func mayNotControl(_ applications: [Application], _ terminal: String?) -> String {
+    /// From macOS 27.3. Without names, because there can be many. `windowsWereFound`: other lines say which.
+    static func mayNotControl(_ applications: [Application], _ terminal: String?, windowsWereFound: Bool) -> [String] {
         let count = processes(applications)
-        return coded(.mayNotControl, "\(terminal ?? unknownTerminal) may not control \(number(count, "one")) "
-            + "\(plural("application", count)) (\(list(applications))).")
+        let them = count == 1 ? "it" : "them"
+        return [
+            (windowsWereFound ? number(count, "One") : "No windows out of reach were found, but \(number(count, "one"))")
+                + " \(plural("application", count)) could not be checked.",
+            "To include \(them), add \(them) for \(terminal ?? "your terminal application") in System Settings > Privacy & Security > "
+                + "System & App Protection Override and set \(them) to Always.",
+            MessageCode.mayNotControl.text,
+        ]
     }
     static func notReported(_ count: Int, of name: String, mayBeSaved: Bool) -> String {
         coded(.notReported, "Could not move \(number(count, "one")) application \(plural("window", count)) (\(name)). "

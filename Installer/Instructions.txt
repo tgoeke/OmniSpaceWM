@@ -34,8 +34,8 @@ macOS 27.3 or later:
 
    Choose Apps (recommended)
    Only the windows of the applications that you add can be moved. To add them,
-   click the i beside your terminal application, then +. Set each one to Always.
-   gather-windows lists the applications that you need to add.
+   click the i beside your terminal application, then +. You can select several
+   at once. Set each one to Always, because it starts as Ask First.
 
    Override System Protections
    The windows of all applications can be moved, and you do not need to add any.

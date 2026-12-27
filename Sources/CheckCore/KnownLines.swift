@@ -76,7 +76,11 @@ struct KnownLines {
         "{One window|+ windows} may not have moved in time. Run this again:",
         "ERR: {1006|1007|1008}",
         "{One application did not answer (@)|+ applications did not answer (^)}. ERR: 1009",
-        "{@|The application that runs this command} may not control {one application (@)|+ applications (^)}. ERR: 1010",
+        "{No windows out of reach were found, but one application|One application|No windows out of reach were found, but + applications|"
+            + "+ applications} could not be checked.",
+        "To include {it, add it|them, add them} for {@|your terminal application} in System Settings > Privacy & Security > "
+            + "System & App Protection Override and set {it|them} to Always.",
+        "ERR: 1010",
         "Could not move {one application window|+ application windows} (@). \(reopen) ERR: 1011",
         "{One application window (@) is|+ application windows (@) are} still out of reach. \(reopen) "
             + "ERR: 1012",

@@ -208,13 +208,23 @@ import Testing
         }
     }
 
+    private nonisolated static func forbidden(_ count: Int, first: String? = nil) -> String {
+        let them = count == 1 ? "it" : "them"
+        return [
+            first ?? "No windows out of reach were found, but \(count == 1 ? "one application" : "\(count) applications") could not be checked.",
+            "To include \(them), add \(them) for Warp in System Settings > Privacy & Security > System & App Protection Override and set "
+                + "\(them) to Always.",
+            "ERR: 1010",
+        ].joined(separator: "\n")
+    }
+
     /// For example if macOS did not answer it in time.
     @Test func c8_noRescueFollowsADryRunThatCouldNotRun() {
         for rescue in 1...3 {
             for (output, status, reason) in [
                 ("macOS did not answer. Nothing was moved. ERR: 1004", 2, "macOS did not answer gather-windows"),
                 ("No visible display was found. ERR: 1003\nNothing was moved.", 2, "gather-windows could not run"),
-                ("Warp may not control one application (Mail). ERR: 1010", 1, "may control only some applications"),
+                (Self.forbidden(1), 1, "may control only some applications"),
                 ("The displays may have changed. Run the command again. ERR: 1005", 1, "the displays may have changed"),
                 ("Some windows could not be checked. Run the command again. ERR: 1015", 1, "could not check some windows"),
             ] {
@@ -486,12 +496,12 @@ import Testing
         let lines = [
             "Moved one window to the main display:", "  Notes: 1", Self.counts, "MSG: 1104",
             "Warp needs permission to move the windows of these applications:", "  Mail (Beta)", "  Notes, Beta", "Add them \(Self.add)", "ERR: 1001",
-            "Warp may not control one application (Slack). ERR: 1010",
+            Self.forbidden(3, first: "3 applications could not be checked."),
         ]
         let found = GatherAnswer(lines.joined(separator: "\n"))
         #expect(found.areListsComplete && found.rows.map(\.name) == ["Notes"] && found.skipped?.hidden == 0)
-        #expect(found.problems.map(\.cause) == [.mayNotControl, .mayNotControl, .mayNotControl])
-        #expect(found.problems.flatMap { $0.names(among: []) } == ["Mail (Beta)", "Notes, Beta", "Slack"])
+        #expect(found.problems.map(\.cause) == [.mayNotControl, .mayNotControl] && found.forbiddenApplications == 3)
+        #expect(found.problems.flatMap { $0.names(among: []) } == ["Mail (Beta)", "Notes, Beta"])
         let one = ["Warp needs permission to move the windows of this application:", "  Mail", "Add it \(Self.add)", "ERR: 1001", Self.counts]
         #expect(GatherAnswer(one.joined(separator: "\n")).areListsComplete)
         // The terminal may already control others.
@@ -543,7 +553,14 @@ import Testing
     func aLineWithAnotherNumberIsNoProblem(_ line: String) { #expect(answer(line).problems.isEmpty) }
 
     @Test func aPermissionIsNoTimeout() {
-        #expect(answer("Warp may not control 2 applications (Mail, Notes). ERR: 1010").problems.map(\.cause) == [.mayNotControl])
+        for (text, count) in [(Self.forbidden(2), 2), (Self.forbidden(1), 1), (Self.forbidden(1, first: "One application could not be checked."), 1)] {
+            #expect(answer(text).forbiddenApplications == count && answer(text).areListsComplete && answer(text).problems.isEmpty)
+            let lines = text.split(separator: "\n").map(String.init)
+            for part in [[lines[0]], [lines[0], lines[1]], [lines[0], lines[2]], [lines[2]], [lines[0], lines[1], "ERR: 1001"]] {
+                let found = answer(part.joined(separator: "\n"))
+                #expect(!found.areListsComplete && found.forbiddenApplications == 0, "\(part)")
+            }
+        }
     }
 
     @Test func anApplicationNamedLikeAMessageSaysNothing() {

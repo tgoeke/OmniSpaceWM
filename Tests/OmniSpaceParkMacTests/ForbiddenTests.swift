@@ -16,8 +16,8 @@ import Testing
     func aWindowThatMayNotBeReadIsNotTakenForClosed(form: Form, option: String) throws {
         let report = try gather([option], on: ForbiddingMac(form, at: .list))
         #expect(report.status == 1)
-        #expect(report.lines.first == "Terminal may not control one application (Notes). ERR: 1010", "\(report.text)")
-        #expect(!report.text.contains("No windows out of reach") && !report.text.contains("Every window"))
+        #expect(report.text.contains("one application could not be checked.") && report.lines.last == "ERR: 1010", "\(report.text)")
+        #expect(!report.text.contains("No windows out of reach on") && !report.text.contains("Every window"))
     }
 
     /// Somebody takes the permission back during the run.
@@ -25,7 +25,8 @@ import Testing
     func aDenialWhileMovingIsNotTakenForATimeout(form: Form, moment: Moment) throws {
         let report = try gather([], on: ForbiddingMac(form, at: moment))
         #expect(report.status == 1)
-        #expect(report.lines.first == "Terminal may not control one application (Notes). ERR: 1010", "\(report.text)")
+        let first = moment == .list ? "No windows out of reach were found, but one application could not be checked." : "One application could not be checked."
+        #expect(report.lines.first == first && report.lines.contains("ERR: 1010"), "\(report.text)")
         #expect(!report.text.contains("in time") && !report.text.contains("Could not move"))
         // The window took the request, but nobody can say where it is.
         #expect(report.lines.contains("One application window (Notes) may have moved. ERR: 1020") == (moment == .lookAfterMoving))
@@ -37,7 +38,7 @@ import Testing
             let mac = ForbiddingMac(.wholeRequest, at: .list, onlyNumbers: .apiDisabled, isInView: true)
             let report = try gather(["--dry-run"], on: isLogged ? logged(mac) : mac)
             #expect(report.status == 1)
-            #expect(report.lines.first == "Terminal may not control one application (Notes). ERR: 1010", "\(report.text)")
+            #expect(report.lines.first == "No windows out of reach were found, but one application could not be checked.", "\(report.text)")
         }
     }
 

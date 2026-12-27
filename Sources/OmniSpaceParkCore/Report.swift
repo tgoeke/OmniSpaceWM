@@ -18,8 +18,10 @@ struct Findings: Sendable {
     /// Those that the terminal may not control, with a window that would be moved.
     var toAllow: [Application] = []
     var terminal: String?
-    /// For the messages about the permission.
+    /// Of those in `toAllow`.
     var namesInSettings: [Int32: String] = [:]
+    /// False before macOS 27.3. The permission is then for all applications, and can only go during the run.
+    var canNameApplications = true
     /// Whether macOS has just opened the list of the permission.
     var listIsOpen = false
     var leftBehind = LeftBehind()
@@ -30,6 +32,12 @@ struct Findings: Sendable {
     var displaysChanged = false
     /// Whether `parktest` may still need its saved positions.
     var mayBeSaved = false
+
+    /// Whether it found, moved or failed to move a window.
+    fileprivate var hasWindows: Bool {
+        lost > 0 || !leftBehind.isEmpty
+            || [toMove, moved, misfit, stuck, unconfirmed, mayHaveMoved, toAllow].contains { !$0.isEmpty }
+    }
 }
 
 public struct Report: Equatable, Sendable {
@@ -82,7 +90,11 @@ public struct Report: Equatable, Sendable {
         }
         let named = Set(findings.toAllow.map(\.bundleID))
         let forbidden = findings.unchecked.filter { findings.forbidden.contains($0) && !named.contains($0.bundleID) }
-        if !forbidden.isEmpty { lines.append(Messages.mayNotControl(forbidden.named(findings.namesInSettings), findings.terminal)) }
+        if !forbidden.isEmpty {
+            lines += findings.canNameApplications
+                ? Messages.mayNotControl(forbidden, findings.terminal, windowsWereFound: findings.hasWindows)
+                : [Messages.noPermission(findings.terminal, canNameApplications: false)]
+        }
         let mayBeSaved = findings.mayBeSaved
         let left: [([Application], (Int, String) -> String)] = [
             (findings.mayHaveMoved, Messages.mayHaveMoved),
@@ -100,7 +112,7 @@ public struct Report: Equatable, Sendable {
             || !findings.hasWindowList
         if lines.isEmpty {
             lines.append(options.all ? Messages.allAreThere(on: display, skipped) : Messages.nothingLost(skipped))
-        } else if !hasList {
+        } else if !hasList, forbidden.isEmpty {
             lines.append(skipped)
         }
 

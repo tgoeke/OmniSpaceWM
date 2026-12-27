@@ -50,8 +50,8 @@ Double-click the package and follow the steps. The following items are installed
 1. Open **System Settings > Privacy & Security > System & App Protection Override**.
 2. Click **+** and add your terminal application.
 3. Click **Choose Apps**.
-4. Click **ⓘ** beside your terminal application, then click **+** and add the applications whose windows you want to move. `gather-windows` lists the ones that you need to add.
-5. Set each application to **Always**. With **Ask First**, macOS asks you each time.
+4. Click **ⓘ** beside your terminal application, then click **+** and add the applications whose windows you want to move. You can select several at once.
+5. Set each application to **Always**. With **Ask First**, macOS asks about each application, and `gather-windows` ends before you can answer.
 
 To add more applications later, click **ⓘ** beside your terminal application. To allow all applications at once, choose **Override System Protections** instead of **Choose Apps**. This gives your terminal application full control of your Mac. See [Apple's description of this permission](https://support.apple.com/en-us/149699).
 
