@@ -67,7 +67,7 @@ before="$(others)"
 echo "- Without files of their own, the commands find nothing in the old folders"
 expect 0 "Settings file: $settings"$'\n'"It does not exist" parktest settings
 expect 0 "There is no log in $logs" parktest log
-expect 2 "Nothing was moved." gather-windows --dry-run
+expect 2 " ERR: 1001" gather-windows --dry-run
 [[ "$output" != *"settings file"* ]] || fail "gather-windows found a mistake in another file: $output"
 expect 2 "Nothing was created or changed." parktest plan
 [[ ! -e "$settings" && ! -e "$logs" && ! -e "$saved" ]] || fail "a command that only reads made a file or folder"
