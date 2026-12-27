@@ -39,15 +39,15 @@ Each message has a number, which is explained in [Message Codes](message-codes.m
 
 | Code | Description |
 | --- | --- |
-| `0` | No windows are lost, or all of them were moved |
-| `1` | A window is lost or could not be moved completely into view, a display changed, or some windows could not be checked |
+| `0` | No windows are lost, or all of them were moved. `--dry-run --all` can still list windows on other displays |
+| `1` | A lost window was found with `--dry-run`, a window could not be moved completely into view, a display changed, or some windows could not be checked |
 | `2` | The command could not run, for example because of an unknown option, a missing permission or a running window manager |
 
 ## Permissions
 
-Your terminal application needs permission to control other applications. If it is missing, `gather-windows` opens the correct list in System Settings. See [Permissions](../INSTALL.md#permissions) in the Installation Guide.
+Your terminal application needs permission to control other applications. If the permission is missing, running `gather-windows` in a terminal opens the correct list in System Settings. See [Permissions](../INSTALL.md#permissions) in the Installation Guide.
 
-Windows of applications that you have not allowed are not moved. The command lists the applications that you need to add.
+Windows of applications that you have not allowed are not moved. If macOS shows that one of them has a window to move, the command names the application.
 
 ## Which Windows Are Moved
 

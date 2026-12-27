@@ -4,13 +4,13 @@
 
 ## Before You Quit an Application
 
-**Save your work. If you have used `parktest`, first run `parktest restore` until it says `There is nothing to restore.`** Quitting the application or restarting the Mac loses the places that are still saved, and `parktest` can then return no window to them.
+**Save your work. If you have used `parktest`, first run `parktest restore`.** Quitting the application or restarting the Mac loses the places that are still saved, and `parktest` can then return no window to them. If a window does not come back, see [If a Window Does Not Return](parktest-restore.md#if-a-window-does-not-return).
 
 ## `gather-windows`
 
 | Code | Message | What It Means | What to Do |
 | --- | --- | --- | --- |
-| 1001 | `Terminal needs permission to control other applications. Allow it in System Settings > Privacy & Security > System & App Protection Override, then run the command again.` | macOS lets no program move windows without it. From macOS 27.3, the message lists the applications to add, if macOS shows that they have a window to move. On macOS 27.0 to 27.2, it names the list **Device Control and Data Access**. Applications have the same names as in System Settings, such as iTerm for iTerm2 | [Give the permission](../INSTALL.md#permissions). In a terminal, `gather-windows` opens the list, and the message then says what to click there. If other applications could not be checked either, only the log says so, with 1010 |
+| 1001 | `Terminal needs permission to control other applications. Allow it in System Settings > Privacy & Security > System & App Protection Override, then run the command again.` | macOS lets no program move windows without it. The message names your terminal application, if it is known, as System Settings does. From macOS 27.3, it also lists the applications to add, if macOS shows that they have a window to move | [Give the permission](../INSTALL.md#permissions) for your version of macOS. From macOS 27.3, set each application that it lists to **Always** |
 | 1002 | `OmniSpaceWM is running. Quit it first, or use --force.` | This window manager would move the windows again. OmniWM is refused too | Quit it, then run the command again |
 | 1003 | `No visible display was found.` | There is no display to move windows to | Wake or connect a display, then run the command again |
 | 1004 | `macOS did not answer. Nothing was moved.` | macOS took too long | Wait a moment and run the command again |
@@ -19,8 +19,8 @@
 | 1007 | `Could not move one window:` | The application did not move its window, or moved it back | Run the command again. If that does not help, [quit the application and open it again](#before-you-quit-an-application) |
 | 1008 | `One window may not have moved in time. Run this again:` | The application is slow. The window may have moved, or may still move | Wait a moment, then run the command again |
 | 1009 | `One application did not answer (Notes).` | Its windows could not be checked. It is frozen or busy. From macOS 27.3, one that your terminal may not control is in 1010 or 1001 instead. Two that run with the same name are listed once | Wait, then run the command again |
-| 1010 | `No windows out of reach were found, but one application could not be checked.` | Your terminal may not control it. The start of the sentence is left out if windows were found, and the whole message if 1001 lists applications. If macOS shows a window of the application out of reach, 1001 names it instead, unless System Settings cannot list it | If the missing window could belong to one that is not in the [list of the permission](../INSTALL.md#permissions), add it there. **Ask First** is not enough, because the command ends before you can answer. Otherwise nothing |
-| 1011 | `Could not move one application window (Notes). Quit and reopen the application.` | The window is out of reach, and the application does not tell other programs about it. If `parktest` still has saved places, the message says `Run "parktest restore" first.` instead | [Do what it says](#before-you-quit-an-application) |
+| 1010 | `No windows out of reach were found, but one application could not be checked.` | Your terminal may not control it. The start of the sentence is left out if windows were found. If 1001 lists applications, 1010 is only in the log | If a window is missing, add its application to the [list of the permission](../INSTALL.md#permissions), set it to **Always**, and run the command again. Otherwise nothing |
+| 1011 | `Could not move one application window (Notes). Quit and reopen the application.` | The window is out of reach, and the application does not tell other programs about it, or it cannot be added to the list of the permission. If `parktest` still has saved places, the message says `Run "parktest restore" first.` instead | [Do what it says](#before-you-quit-an-application) |
 | 1012 | `One application window (Notes) is still out of reach. Quit and reopen the application.` | It may be a sheet, a dialog attached to another window. A sheet follows its window. The second sentence can be the other one of 1011 | Bring the other windows back first. If this one does not follow, [do what the message says](#before-you-quit-an-application) |
 | 1013 | `Could not move one application dialog or panel (Notes).` | A dialog or panel is out of reach. The command does not move those | Switch to the application and press Escape, which closes many dialogs. If that does not help, [quit the application and open it again](#before-you-quit-an-application) |
 | 1014 | `One application window (Notes) is now out of reach. Run the command again.` | It went out of reach during the run | Do what it says |
@@ -70,13 +70,13 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2025 | `A display was moved during the test so the test stopped.` | You used the mouse or the keyboard at that time, so `parktest` did not put the display back | Correct any display that is named. Run the test again without touching anything |
 | 2026 | `A display could not be put back, so the test stopped.` | macOS refused | Correct any display that is named |
 | 2027 | `A display was connected, disconnected or changed, so the test stopped.` | The displays were not the same any more | Run the test again when the displays are steady |
-| 2028 | `The displays kept changing, so the test stopped.` | They never became steady | The same |
+| 2028 | `The displays kept changing, so the test stopped.` | They never became steady | Run the test again when the displays are steady |
 | 2029 | `macOS did not list the displays, so the test stopped.` | macOS took too long | Run the test again |
 | 2030 | `macOS did not create the parking display, so the test stopped.` | No window was hidden | Wait a minute, then run the test again |
-| 2031 | `The parking display did not appear, so the test stopped.` | No window was hidden | The same |
-| 2032 | `macOS gave the parking display wrong numbers, so the test stopped.` | `parktest` could not tell it from others | The same |
-| 2033 | `macOS did not put the parking display in its place, so the test stopped.` | No window was hidden | The same |
-| 2034 | `macOS mirrored the parking display, so the test stopped.` | No window was hidden | The same |
+| 2031 | `The parking display did not appear, so the test stopped.` | No window was hidden | Wait a minute, then run the test again |
+| 2032 | `macOS gave the parking display wrong numbers, so the test stopped.` | `parktest` could not tell it from others | Wait a minute, then run the test again |
+| 2033 | `macOS did not put the parking display in its place, so the test stopped.` | No window was hidden | Wait a minute, then run the test again |
+| 2034 | `macOS mirrored the parking display, so the test stopped.` | No window was hidden | Wait a minute, then run the test again |
 | 2035 | `The parking display moved or disappeared, so the test stopped.` | macOS can remove it during sleep | Run the test again |
 | 2036 | `No test window opened on LG Ultra HD, so the test stopped.` | macOS did not show it there in time | Run the test again |
 | 2037 | `Notes did not answer, so the test stopped.` | The application is frozen or busy, or your terminal may not control it | Wait until it answers, or [allow it](../INSTALL.md#permissions). Then run the test again |
@@ -116,7 +116,7 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2071 | `Earlier window positions can still be used. When there is no "parktest-positions.json" in the folder, give this file that name and run "parktest restore": …` | An earlier version of `parktest` renamed a good file | Do it before the Mac restarts |
 | 2072 | `Earlier window positions could not be checked. Run "parktest restore" again. If that does not help, put those windows back by hand and move this file to another folder: …` | An [earlier file](parktest-restore.md#if-the-saved-file-cannot-be-used) is damaged or cannot be read just now. Its windows were not returned | Do what it says |
 | 2073 | `Earlier window positions were just moved or deleted. Run "parktest restore" again.` | The file went away while `restore` looked at it. The log names it | Do what it says |
-| 2074 | `It is not known whether earlier window positions are left, because macOS gave error 5: …` | The folder could not be read | Look into it yourself |
+| 2074 | `It is not known whether earlier window positions are left, because macOS gave error 5: …` | The folder could not be read | Check that your account can open this folder, then run `parktest restore` again |
 | 2075 | `The parking display took longer than expected to disappear.` | It is gone now, but not within the time in `parking.displayDisappears` | Nothing |
 | 2101 | `4 windows were hidden and returned. The displays are as before.` | The test passed. The measurements are in the [log](parktest-logs.md) | Nothing |
 | 2102 | `4 windows returned.` | These windows are back | Nothing |

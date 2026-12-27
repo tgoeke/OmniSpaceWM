@@ -43,7 +43,7 @@ Double-click the package and follow the steps. The following items are installed
 
 ## Permissions
 
-`gather-windows` needs permission to move the windows of other applications. You give this permission to your terminal application. When you run `gather-windows` for the first time, it opens the correct list in System Settings.
+`gather-windows` needs permission to move the windows of other applications. You give this permission to your terminal application. If the permission is missing, running `gather-windows` in a terminal opens the correct list in System Settings.
 
 **macOS 27.3 or later**
 
