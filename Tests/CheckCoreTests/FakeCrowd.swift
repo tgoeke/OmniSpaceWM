@@ -69,7 +69,7 @@ enum CrowdFault: CaseIterable, Sendable {
     var warning: String?
     /// What to do right before a step, such as pressing Ctrl-C. "wait" comes with each wait.
     var before: (FakeCrowd, _ step: String) -> Void = { _, _ in }
-    /// Printed by both tools.
+    /// Printed by `parktest`.
     var extraLine: String?
     /// In the log of `parktest`, or printed if there is none.
     var extraDetail: String?
@@ -241,7 +241,6 @@ enum CrowdFault: CaseIterable, Sendable {
         if let warning { lines.append(warning) }
         lines = adding(nil, to: lines)
         if fault == .rescuePrintsATitle { lines.append(title) }
-        if let extraLine { lines.append(extraLine) }
         let isOne = fault == .saysOneWithEveryWindowBack || silent > 0 || warning != nil || left > 0 && ![.saysZeroWithWindowsLeft, .losesAWindow].contains(fault)
         return Run(output: lines.joined(separator: "\n"), status: isOne ? 1 : 0, seconds: left > 0 ? 8 : 3.21)
     }

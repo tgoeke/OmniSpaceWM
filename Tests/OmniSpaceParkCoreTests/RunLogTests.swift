@@ -436,7 +436,7 @@ final class MemoryLog: LogWriter {
     }
 
     /// Two requests for a window, then a look at the displays, and then something about the displays.
-    private func afterTwoRequests(looksBefore: Int = 0, start: Date = Date(), _ change: (FakeParkingMac) -> Void) throws -> MemoryLog {
+    private func afterTwoRequests(looksBefore: Int = 0, start: Date = Date(), waits: Bool = false, _ change: (FakeParkingMac) -> Void) throws -> MemoryLog {
         let (mac, log) = (FakeParkingMac(), MemoryLog())
         mac.add(1, notes, inside)
         let logged = LoggedParkingMac(mac, log: RunLog("x", of: Settings(), pid: mac.pid, to: log, start: start))
@@ -450,6 +450,7 @@ final class MemoryLog: LogWriter {
         for _ in 0..<looksBefore { _ = logged.readings() }
         mac.now += .milliseconds(1)
         change(mac)
+        if waits { logged.wait(.milliseconds(1)) }
         _ = logged.readings()
         return log
     }
@@ -477,6 +478,16 @@ final class MemoryLog: LogWriter {
             let line = try #require(awake.lines.first { $0.contains("The displays changed: ") })
             #expect(slept.lines.contains(line), "\(slept.text)")
             #expect(slept.text.contains("KNOWN CASE 4") == awake.text.contains("KNOWN CASE 4"))
+            // The lines are in the order of their times, also if the sleep is noticed by the wait before.
+            for waits in [false, true] {
+                let lines = try afterTwoRequests(waits: waits) { mac in
+                    change(mac)
+                    mac.sleep(for: .seconds(600))
+                }.lines
+                let changed = try #require(lines.firstIndex { $0.contains("The displays changed: ") })
+                let sleeping = try #require(lines.firstIndex { $0.contains("The Mac slept for 600.0 seconds") })
+                #expect(changed < sleeping, "\(lines)")
+            }
         }
     }
 

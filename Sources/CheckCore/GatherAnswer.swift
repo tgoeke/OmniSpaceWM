@@ -52,11 +52,11 @@ struct GatherAnswer {
     private(set) var wereAllWindowsChecked = true
     /// How many applications the terminal may not control, besides those that are named. Each can be a test application.
     private(set) var forbiddenApplications = 0
-    /// False if a list does not have as many windows as its first line says, or does not end with its number, or if
-    /// another than the first says what was skipped. Also if the lines about applications that the terminal may not
-    /// control are not whole, or if two parts of the answer never stand together. Then it is not certain what the command
-    /// would move.
+    /// False if any line is not known or not at its place, if a list does not add up, or if two parts of the answer never
+    /// stand together. Then it is not certain what the command did or would do.
     private(set) var areListsComplete = true
+    /// Whether it says that anything went wrong. Then the exit status must not be 0. A log that is missing does not count.
+    private(set) var reportsAProblem = false
     /// Whether it has at least one known result.
     private(set) var hasResult = false
     var namesApplicationsToAllow: Bool { problems.contains { $0.cause == .mayNotControl } }
@@ -66,18 +66,28 @@ struct GatherAnswer {
     init(_ output: String) {
         var list: (kind: List, code: String, left: Int)?
         var lists = 0
-        /// How often it says that there was nothing to do, which then is all it says, that a permission is missing, for
-        /// which one message is enough, and anything else about windows.
-        var (nothingToDo, permissions, others) = (0, 0, 0)
+        /// Each message can come once, and the ones that name an application once for each. All about the permission
+        /// count as one.
+        var messages: Set<String> = []
+        /// The messages that never stand beside another one: there was nothing to do, or macOS did not answer.
+        var isAlone = false
+        func note(_ message: String, isProblem: Bool = true) {
+            if !messages.insert(message).inserted { areListsComplete = false }
+            if isProblem { reportsAProblem = true }
+        }
         /// The list of the applications to allow: the two lines of which one must follow, none after it came, and how
         /// many applications it has named.
         var toAllow: (isOne: Bool, ends: [String], names: Int)?
         /// Those without names, and the lines that must still follow.
         var forbidden: (count: Int, ends: [String])?
+        var hasLogProblem = false
         for line in output.split(separator: "\n") {
             if let (count, ends) = forbidden {
                 if ends.count == 2 ? line.hasPrefix(ends[0]) && line.hasSuffix(ends[1]) : line == ends[0] {
-                    if ends.count == 1 { (forbiddenApplications, permissions) = (count, permissions + 1) }
+                    if ends.count == 1 {
+                        forbiddenApplications = count
+                        note(Self.permissionCode)
+                    }
                     forbidden = ends.count == 1 ? nil : (count, [Self.forbiddenCode])
                     continue
                 }
@@ -94,7 +104,8 @@ struct GatherAnswer {
                     continue
                 }
                 if ends.isEmpty, line == Self.permissionCode {
-                    (toAllow, permissions) = (nil, permissions + 1)
+                    toAllow = nil
+                    note(Self.permissionCode)
                     continue
                 }
                 (areListsComplete, toAllow) = (false, nil)
@@ -105,7 +116,8 @@ struct GatherAnswer {
                     continue
                 }
                 if left == 0, line == code {
-                    (list, others) = (nil, others + 1)
+                    list = nil
+                    note(code, isProblem: code.hasPrefix("ERR"))
                     continue
                 }
                 if left > 0, let row = Self.row(line, in: kind), let count = row.count, (1...left).contains(count) {
@@ -132,30 +144,45 @@ struct GatherAnswer {
                 (list, lists) = (start, lists + 1)
             } else if let problem = Self.problem(line) {
                 problems.append(problem)
-                others += 1
+                note("\(problem.cause) \(problem.windows > 0 ? problem.text : "")")
             } else if Self.permissionMissing.groups(in: line) != nil {
-                (isPermissionMissing, permissions) = (true, permissions + 1)
+                isPermissionMissing = true
+                note(Self.permissionCode)
             } else if Self.nothingToDo.contains(where: { $0.groups(in: line) != nil }) {
-                nothingToDo += 1
+                isAlone = true
+                note("nothing to do", isProblem: false)
             } else if let counts = Self.skipped(line, isAlone: false) {
                 if lists > 0 || skipped != nil { areListsComplete = false }
                 skipped = counts
-                if Self.skipped(line, isAlone: true) == nil { nothingToDo += 1 }
+                if Self.skipped(line, isAlone: true) == nil {
+                    isAlone = true
+                    note("nothing to do", isProblem: false)
+                }
+            } else if Self.aboutTheLog.groups(in: line) != nil {
+                if hasLogProblem { areListsComplete = false }
+                hasLogProblem = true
             } else {
                 switch line {
-                case "macOS did not answer. Nothing was moved. ERR: 1004": (didMacOSAnswer, hasResult) = (false, true)
-                case "The displays may have changed. Run the command again. ERR: 1005": (mayDisplaysHaveChanged, others) = (true, others + 1)
-                case "Some windows could not be checked. Run the command again. ERR: 1015": (wereAllWindowsChecked, others) = (false, others + 1)
-                default: break
+                case "macOS did not answer. Nothing was moved. ERR: 1004": 
+                    (didMacOSAnswer, isAlone) = (false, true)
+                    note("no answer")
+                case "The displays may have changed. Run the command again. ERR: 1005":
+                    mayDisplaysHaveChanged = true
+                    note("displays")
+                case "Some windows could not be checked. Run the command again. ERR: 1015":
+                    wereAllWindowsChecked = false
+                    note("not all")
+                default: areListsComplete = false
                 }
             }
         }
         if list != nil || toAllow != nil || forbidden != nil { areListsComplete = false }
-        if nothingToDo > 1 || nothingToDo == 1 && permissions + others > 0 || permissions > 1 { areListsComplete = false }
+        if isAlone, messages.count > 1 { areListsComplete = false }
         // The line is left out instead.
         if let skipped, skipped == (0, 0, 0) { areListsComplete = false }
-        if nothingToDo + permissions + others > 0 { hasResult = true }
-        if skipped == nil, nothingToDo + others > 0, areListsComplete, forbiddenApplications == 0 { skipped = (0, 0, 0) }
+        hasResult = !messages.isEmpty
+        let counts = didMacOSAnswer && forbiddenApplications == 0 && messages != [Self.permissionCode]
+        if skipped == nil, hasResult, counts, areListsComplete { skipped = (0, 0, 0) }
     }
 
     private static func row(_ line: Substring, in list: List?) -> Row? {
@@ -255,6 +282,9 @@ struct GatherAnswer {
             "# application windows \\((.+)\\) may have moved\\.", " ERR: 1020"),
     ]
 
+    /// At the end of a run, which does not change its result.
+    private static let aboutTheLog = Pattern("The log of this run is not complete: .+ ERR: 1016|The log could not be written in .+ ERR: 1017")
+
     private static let counts = "\\[Skipped: ([0-9]{1,6}) minimized, ([0-9]{1,6}) fullscreen, ([0-9]{1,6}) hidden\\]"
     private static let nothingToDo = [
         Pattern("No windows out of reach on the visible Spaces\\. MSG: 1101"),
@@ -317,4 +347,7 @@ struct Pattern: Sendable {
 
 extension Run {
     var answer: GatherAnswer { GatherAnswer(output) }
+    var isOfADryRun: Bool { answer.isOfADryRun && isStatusPossible }
+    var isOfARealRun: Bool { answer.isOfARealRun && isStatusPossible }
+    private var isStatusPossible: Bool { status != 0 || !answer.reportsAProblem }
 }

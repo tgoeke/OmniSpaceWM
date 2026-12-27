@@ -12,12 +12,15 @@ struct Findings: Sendable {
     var unconfirmed: [Application] = []
     /// The permission was taken back after the request to move, so nobody can say where they are.
     var mayHaveMoved: [Application] = []
+    /// The numbers of these windows.
+    var mayHaveMovedNumbers: Set<Int> = []
     var unchecked: [Application] = []
     /// Those that the terminal may not control. Each one that matters is in `unchecked` too.
     var forbidden: Set<Application> = []
     /// Those that the terminal may not control, with a window that would be moved.
     var toAllow: [Application] = []
-    /// Those that the terminal may not control and that nobody can add in System Settings, with a lost window.
+    /// Those that the terminal may not control and that nobody can add in System Settings, with a lost window that no other
+    /// message names.
     var cannotBeAllowed: [Application] = []
     /// Whether macOS shows a lost window of one in `unchecked`.
     var sawLostWindow = false

@@ -42,6 +42,8 @@ struct LeftBehind: Sendable {
     var dialogs: [Application] = []
     /// They were in reach, minimized, hidden or not open when the applications were asked.
     var lostMeanwhile: [Application] = []
+    /// The numbers of all these windows.
+    var numbers: Set<Int> = []
 
     var isEmpty: Bool { unreported.isEmpty && maybeSheets.isEmpty && dialogs.isEmpty && lostMeanwhile.isEmpty }
 
@@ -56,6 +58,7 @@ struct LeftBehind: Sendable {
             let parents = application.isHidden
                 ? [] : windows.filter { $0.kind != .minimized && !displays.reach($0.frame) }.map(\.frame)
             for window in list.unreported where isLost(window) {
+                numbers.insert(window.number)
                 // Windows parked at the same place are not sheets of each other.
                 let isOverParent = parents.contains { $0.intersects(window.frame) }
                     && !parents.contains { $0.isClose(to: window.frame) }
@@ -72,7 +75,10 @@ struct LeftBehind: Sendable {
                     dialogs.append(application)
                 } else if application.isHidden || window.kind == .minimized || displays.reach(window.frame) {
                     lostMeanwhile.append(application)
+                } else {
+                    continue
                 }
+                numbers.insert(listed.number)
                 // Any other one was out of reach before, so it is counted with the windows to move.
             }
         }

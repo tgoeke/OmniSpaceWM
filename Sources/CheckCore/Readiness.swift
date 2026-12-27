@@ -12,6 +12,15 @@ struct CannotCheck: Error {
     }
 }
 
+extension CannotCheck {
+    static func missingPermission(in answer: GatherAnswer) -> CannotCheck? {
+        !answer.hasMissingPermission ? nil : CannotCheck(
+            reason: answer.isPermissionMissing
+                ? "The terminal needs permission to control other applications. gather-windows says how to give it."
+                : "The terminal may control only some applications, and this check needs all of them.")
+    }
+}
+
 /// What every check that runs `gather-windows` must know first.
 extension Desk {
     func allWindows() throws(CannotCheck) -> [Window] {
@@ -89,12 +98,7 @@ extension Desk {
         if answer.mayDisplaysHaveChanged {
             throw CannotCheck(reason: "gather-windows found that the displays may have changed.")
         }
-        if answer.isPermissionMissing {
-            throw CannotCheck(reason: "The terminal needs permission to control other applications. gather-windows says how to give it.")
-        }
-        if answer.forbiddenApplications > 0 || answer.namesApplicationsToAllow {
-            throw CannotCheck(reason: "The terminal may control only some applications, and this check needs all of them.")
-        }
+        if let missing = CannotCheck.missingPermission(in: answer) { throw missing }
         let known = try applicationNames()
         let others = Set(answer.problems.flatMap { $0.names(among: known) }).subtracting(TestAppKind.allCases.map(\.name))
         if !others.isEmpty {

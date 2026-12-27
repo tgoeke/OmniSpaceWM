@@ -119,7 +119,7 @@ import TestAppCore
             .dryRun, listed == expected, nil,
             "listed \(listed.isEmpty ? "nothing" : listed.joined(separator: ", ")) and not "
                 + (expected.first ?? "nothing"))
-        if listed == expected, !answer.isOfADryRun { results.failed(.dryRun, "its list does not add up") }
+        if listed == expected, !look.isOfADryRun { results.failed(.dryRun, "its list does not add up") }
         let expectedStatus: Int32 = lost.isEmpty ? 0 : 1
         let when = !hasOpened ? "before any test window was open"
             : lost.isEmpty ? "with nothing lost and --dry-run" : "with a lost window and --dry-run"
@@ -222,7 +222,7 @@ import TestAppCore
         let before = try windows().filter { lost.contains($0.number) && (!$0.isOnScreen || screens.areOutOfReach($0.frame)) }
         let real = try run([], mayMove: lost)
         checkCounts(in: real)
-        if !real.answer.isOfARealRun { results.failed(.rescue, "its list does not add up") }
+        if !real.isOfARealRun { results.failed(.rescue, "its list does not add up") }
         let after = try windows()
         let back = before.filter { old in
             after.contains { $0.number == old.number && $0.isOnScreen && !screens.areOutOfReach($0.frame) }

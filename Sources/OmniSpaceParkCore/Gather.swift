@@ -110,16 +110,19 @@ public struct Gather: Sendable {
     /// fullscreen windows from others. Nobody can add an application without a bundle ID. macOS lists the windows
     /// without the permission.
     private func applicationsToAllow(among applications: [Application], _ windows: [ListedWindow], on mac: any MacReader) -> [Application] {
-        guard mac.canNameApplications, let target = mac.displays.target else { return [] }
+        guard mac.canNameApplications else { return [] }
         return applications.filter { application in
-            application.bundleID != nil && windows.contains { listed in
-                guard listed.pid == application.pid, listed.looksReal else { return false }
-                let window = AppWindow(id: 0, kind: .ordinary, frame: listed.frame)
-                let choice = Choice(
-                    window, inHiddenApplication: application.isHidden, displays: mac.displays, target: target, all: options.all)
-                return if case .move = choice { true } else { false }
-            }
+            application.bundleID != nil && windows.contains { isLost($0, of: application, on: mac) != nil }
         }
+    }
+
+    /// Nil if this run would not move it, as far as the list of macOS shows it.
+    private func isLost(_ listed: ListedWindow, of application: Application, on mac: any MacReader) -> Bool? {
+        guard let target = mac.displays.target, listed.pid == application.pid, listed.looksReal else { return nil }
+        let window = AppWindow(id: 0, kind: .ordinary, frame: listed.frame)
+        let choice = Choice(
+            window, inHiddenApplication: application.isHidden, displays: mac.displays, target: target, all: options.all)
+        return if case .move(let isLost) = choice { isLost } else { nil }
     }
 
     /// What the first look saw, to compare with the last one.
@@ -254,11 +257,14 @@ public struct Gather: Sendable {
 
         let forbidden = mac.applications.filter(findings.forbidden.contains)
         findings.toAllow = applicationsToAllow(among: forbidden, windows, on: mac)
-        let lost = windows.filter { $0.isLost(on: mac.displays) }.map(\.pid)
-        findings.sawLostWindow = findings.unchecked.contains { !$0.isHidden && lost.contains($0.pid) }
+        findings.sawLostWindow = findings.unchecked.contains { application in
+            windows.contains { isLost($0, of: application, on: mac) == true }
+        }
         guard mac.canNameApplications else { return }
-        findings.cannotBeAllowed = forbidden.filter { $0.bundleID == nil && !$0.isHidden }
-            .flatMap { application in lost.filter { $0 == application.pid }.map { _ in application } }
+        let named = findings.leftBehind.numbers.union(findings.mayHaveMovedNumbers)
+        findings.cannotBeAllowed = forbidden.filter { $0.bundleID == nil }.flatMap { application in
+            windows.filter { !named.contains($0.number) && isLost($0, of: application, on: mac) == true }.map { _ in application }
+        }
     }
 
     private var lastAnswer: Instant { max(min(start + limits.whole, .now + limits.request), .now + limits.lastLook) }
@@ -320,6 +326,7 @@ extension Findings {
                 unconfirmed.append(move.application)
             } else if wasChanged {
                 mayHaveMoved.append(move.application)
+                if let number = move.window.number { mayHaveMovedNumbers.insert(number) }
             }
         }
     }

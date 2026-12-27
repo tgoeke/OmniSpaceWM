@@ -25,6 +25,8 @@ final class FakeMac: Mac {
         case stuckWhenMoved
         /// Refuses each request to move, without an answer.
         case givesNoAnswerWhenMoved
+        /// The permission is taken back before the first move.
+        case forbiddenWhenMoved
         case ignoresMoves
         /// Is back where it was at the next look but one.
         case movesBack
@@ -100,6 +102,7 @@ final class FakeMac: Mac {
         var givesOnlyOneList = false
         var openings = 0
         var checked: [String] = []
+        var requestsBeforeCheck: [Int] = []
         var displaysChanged = false
         var displaysChangeBack = false
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
@@ -110,8 +113,13 @@ final class FakeMac: Mac {
     let canNameApplications: Bool
     /// The applications for which the permission was checked.
     var checked: [String] { state.withLock { $0.checked } }
+    /// How many requests to move a window came before each of these checks.
+    var requestsBeforeCheck: [Int] { state.withLock { $0.requestsBeforeCheck } }
     func mayControl(_ application: Application) -> Bool? {
-        state.withLock { $0.checked.append(application.name) }
+        state.withLock {
+            $0.checked.append(application.name)
+            $0.requestsBeforeCheck.append($0.requests.count)
+        }
         guard canNameApplications, application.bundleID != nil else { return nil }
         switch behaviors[application.pid] {
         case .silentlyForbidden, .slowlyForbidden: return false
@@ -348,6 +356,7 @@ final class FakeMac: Mac {
         }
         if behavior == .stuckWhenMoved { ice.wait() }
         if behavior == .givesNoAnswerWhenMoved { throw NoAnswer() }
+        if behavior == .forbiddenWhenMoved { throw NoAnswer(isForbidden: true) }
         defer {
             let change = state.withLock { state in
                 defer { state.afterFirstMove = nil }

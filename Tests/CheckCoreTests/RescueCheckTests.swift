@@ -78,7 +78,7 @@ import Testing
         (.saysOneWithNothingLost, [5]),
         (.acceptsAnything, [5]),
         (.dryRunSaysZeroWithALostWindow, [5]),
-        (.saysZeroWithAFrozenApplication, [5]),
+        (.saysZeroWithAFrozenApplication, [1, 5]),
         (.realRunSaysOneWithNothingLost, [5]),
         (.saysOneAfterARescue, [5]),
         (.unminimizes, [6]),
@@ -93,8 +93,8 @@ import Testing
         (.dryRunCountsNothingWithALostWindow, [6]),
         (.closesAWindowThatIsNotInView, [2]),
         (.dryRunClosesAWindowThatIsNotInView, [3]),
-        (.printsATitle, [7]),
-        (.printsTheTitleOfTheFrozenApplication, [7]),
+        (.printsATitle, [3, 7]),
+        (.printsTheTitleOfTheFrozenApplication, [3, 7]),
         (.printsATitleAsAnApplication, [7]),
         (.printsATitleForABadOption, [7]),
     ]
@@ -572,19 +572,44 @@ import Testing
         let named = "Warp needs permission to move the windows of this application:\n  Mail\n\(Self.add)\nERR: 1001"
         let (one, generic) = (Self.forbidden(1, first: "One application could not be checked."), Self.generic("Warp", "Device Control and Data Access"))
         let zeros = "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]"
+        let noAnswer = "macOS did not answer. Nothing was moved. ERR: 1004"
+        let silent = "One application did not answer (Notes). ERR: 1009"
+        let log = "The log could not be written in /folder ERR: 1017"
+        func lost(_ name: String) -> String { "One application window (\(name)) is now out of reach. Run the command again. ERR: 1014" }
         for lines in [
             ["\(nothing) MSG: 1101", list], [list, "\(nothing) MSG: 1101"], ["\(nothing) \(Self.counts) MSG: 1101", list],
             [list, "\(nothing) \(Self.counts) MSG: 1101"], ["\(nothing) MSG: 1101", "\(allThere) MSG: 1102"],
             ["\(nothing) MSG: 1101", "One application did not answer (Notes). ERR: 1009"], [one, "\(nothing) MSG: 1101"],
             [one, one], [named, one], [one, named], [named, named], [generic, one], [generic, generic], [named, generic],
+            // A line that is not known, or that has too high a number.
+            ["\(nothing) MSG: 1101", "Private"], [list, "Private"], ["\(nothing) MSG: 1101", "The defaults were used. ERR: 1018"],
+            ["\(nothing) MSG: 1101", "1000000 application windows (Notes) are now out of reach. Run the command again. ERR: 1014"],
+            // The same message twice, or "Nothing was moved" beside a window.
+            [list, list], [list.replacing("Would move", with: "Moved").replacing("1103", with: "1104"), noAnswer], [noAnswer, noAnswer],
+            [silent, silent], [lost("Notes"), lost("Notes")], [log, log],
             [zeros], ["\(nothing) \(zeros) MSG: 1101"], ["One application did not answer (Notes). ERR: 1009", zeros],
             [list.replacing("MSG", with: zeros + "\nMSG")], [], ["Private"], [Self.counts],
         ] {
             let found = GatherAnswer(lines.joined(separator: "\n"))
             #expect(!found.isOfADryRun && !found.isOfARealRun, "\(lines)")
         }
-        for lines in [["\(nothing) MSG: 1101"], ["\(allThere) \(Self.counts) MSG: 1102"], [list], [list, one], [list, named, Self.counts], [generic]] {
-            #expect(GatherAnswer(lines.joined(separator: "\n")).hasResult, "\(lines)")
+        for lines in [["\(nothing) MSG: 1101"], ["\(allThere) \(Self.counts) MSG: 1102"], [list], [list, one], [list, named], [generic], [noAnswer], [lost("Mail"), lost("Notes")], [list, log]] {
+            #expect(GatherAnswer(lines.joined(separator: "\n")).isOfADryRun, "\(lines)")
+        }
+    }
+
+    /// Whatever the problem is and whose window it is about. Only a missing log changes nothing.
+    @Test func theStatusZeroFitsOnlyAnAnswerWithoutAProblem() {
+        let moved = "Moved one window to the main display:\n  Ospark Test Windows: 1\nMSG: 1104"
+        for (line, isPossible) in [
+            ("Could not move one window:\n  Notes: 1\nERR: 1007", false), ("One application did not answer (Notes). ERR: 1009", false),
+            ("The displays may have changed. Run the command again. ERR: 1005", false), (Self.generic("Warp", "Device Control and Data Access"), false),
+            (Self.forbidden(1, first: "One application could not be checked."), false),
+            ("The log of this run is not complete: /folder/a.log ERR: 1016", true),
+        ] {
+            for status in [0, 1] as [Int32] {
+                #expect(Run(output: moved + "\n" + line, status: status, seconds: 1).isOfARealRun == (isPossible || status == 1), "\(line)")
+            }
         }
     }
 

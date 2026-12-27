@@ -505,6 +505,29 @@ import Testing
         let report = try gather(on: mac, limits: limits)
         #expect(report.lines.contains("  Notes: 1") && report.lines.contains("  Safari") && report.text.contains("ERR: 1001"), "\(report.text)")
         #expect(!report.text.contains("ERR: 1009"))
+        #expect(mac.requestsBeforeCheck.count == 1 && mac.requestsBeforeCheck.allSatisfy { $0 > 0 })
+    }
+
+    /// Each lost window counts once, although the application told only about one before the permission was taken back.
+    @Test func c12_countsEachWindowOfAnApplicationThatCannotBeAddedOnce() throws {
+        let tool = Application(pid: 4, name: "Tool", bundleID: nil, isHidden: false, isBackground: false)
+        let mac = FakeMac(applications: [tool], behaviors: [4: .forbiddenWhenMoved])
+        mac.add(tool, lost)
+        mac.add(tool, rect(5051, 900, 800, 600), reported: false)
+        let report = try gather(on: mac)
+        #expect(report.lines == ["Could not move 2 application windows (Tool). Quit and reopen the application. ERR: 1011"], "\(report.text)")
+    }
+
+    /// Nobody can drag it from there, so it is out of reach for an application with and without a bundle ID.
+    @Test func c12_aWindowBehindTheMenuBarIsOutOfReachToo() throws {
+        let place = rect(500, 2, 300, 25)
+        let tool = Application(pid: 4, name: "Tool", bundleID: nil, isHidden: false, isBackground: false)
+        for (application, text) in [(safari, "  Safari"), (tool, "Could not move one application window (Tool). Quit and reopen the application. ERR: 1011")] {
+            let mac = FakeMac(applications: [application], behaviors: [application.pid: .forbidden])
+            mac.add(application, place)
+            let report = try gather(on: mac)
+            #expect(report.lines.contains(text) && !report.logText.contains("No windows out of reach"), "\(report.text)")
+        }
     }
 
     /// A window can have moved already, so the result must not wait for a slow disk.

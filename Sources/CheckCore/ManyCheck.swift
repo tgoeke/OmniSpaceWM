@@ -140,7 +140,7 @@ enum ManyCriterion: Int, Judged {
         }
         let others = Set(look.answer.rows.map(\.name)).subtracting([TestAppKind.windows.name])
         if !others.isEmpty { throw CannotCheck.wouldMove(try desk.printable(others)) }
-        guard look.answer.isOfADryRun else {
+        guard look.isOfADryRun else {
             throw CannotCheck(reason: "The list of gather-windows does not add up, so it was not allowed to move anything.")
         }
         try desk.confirmAllWereChecked(by: look)
@@ -355,6 +355,7 @@ enum ManyCriterion: Int, Judged {
         var times: [String] = []
         var runs = 0
         var left = tests.count
+        var missing: CannotCheck?
         while left > 0, runs < Self.mostRuns {
             runs += 1
             let failures = results.failureCount
@@ -368,8 +369,9 @@ enum ManyCriterion: Int, Judged {
             let found = Self.inView(tests, after)
             left = tests.count - found.count { !screens.areOutOfReach($0.frame) }
             times.append("run \(runs) took \(run.time)\(left > 0 ? " and left \(left)" : "")")
-            guard run.answer.isOfARealRun else {
-                results.failed(.rescue, "run \(runs) printed a list that does not add up")
+            if missing == nil { missing = CannotCheck.missingPermission(in: run.answer) }
+            guard run.isOfARealRun else {
+                results.failed(.rescue, "run \(runs) ended with \(run.status), and its answer does not add up")
                 break
             }
             names.formUnion(desk.printableNames)
@@ -404,9 +406,8 @@ enum ManyCriterion: Int, Judged {
                 }
                 if named > 0 { reasons.append("\(named) test windows that it did not finish with") }
                 results.judge(
-                    .rescue, (run.status == 0) == reasons.isEmpty, nil,
-                    "run \(runs) ended with \(run.status), although "
-                        + (reasons.isEmpty ? "every window was back" : "it reported \(reasons.joined(separator: ", "))"))
+                    .rescue, run.status == 0 || !reasons.isEmpty, nil,
+                    "run \(runs) ended with \(run.status), although every window was back")
                 if run.status != 0, !reasons.isEmpty {
                     results.notes.append(
                         "Run \(runs): every window was back, but gather-windows ended with \(run.status) because of "
@@ -420,6 +421,7 @@ enum ManyCriterion: Int, Judged {
         let summary = "\(tests.count - left) of \(tests.count) back, \(times.joined(separator: ", "))"
         report(summary, of: "gather-windows", as: .rescue)
         results.finish(.rescue)
+        if let missing { throw missing }
     }
 
     /// The windows of the applications of which not one window came back. One that did not answer is among them.

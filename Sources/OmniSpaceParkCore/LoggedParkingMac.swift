@@ -26,6 +26,11 @@ public final class LoggedParkingMac: ParkingMac {
     private var waits: [(earlierEnd: Duration, start: Duration, end: Duration)] = []
     private var waitEnd: Duration
 
+    /// Events that wait for earlier ones: macOS can have reported a change of the displays before a sleep, and that is
+    /// read only after it.
+    private var held: [(event: RunEvent, time: Duration, wall: Duration)] = []
+    private var isHolding = false
+
     /// Two times that are closer together are the same.
     private static let sameTime = Duration.clockTolerance / 50
 
@@ -42,7 +47,34 @@ public final class LoggedParkingMac: ParkingMac {
     private func add(_ event: RunEvent, at time: Duration? = nil, onTheWall wall: Duration? = nil) {
         let awake = mac.awake
         let time = time ?? awake
-        log.add(event, at: time, onTheWall: wall ?? mac.now - (awake - time))
+        let wall = wall ?? mac.now - (awake - time)
+        if isHolding {
+            held.append((event, time, wall))
+        } else {
+            writeHeld()
+            log.add(event, at: time, onTheWall: wall)
+        }
+    }
+
+    /// In the order of their times.
+    private func writeHeld() {
+        let events = held.enumerated().sorted { ($0.element.wall, $0.offset) < ($1.element.wall, $1.offset) }.map(\.element)
+        held = []
+        var last = Duration.zero
+        for (event, time, wall) in events {
+            // Only the last look before the sleep is known, and the display changed after it.
+            let time = if case .sleep = event { max(time, last) } else { time }
+            log.add(event, at: time, onTheWall: wall)
+            last = max(last, time)
+        }
+    }
+
+    /// Only a sleep makes the events wait until the displays are read, or until any other event.
+    private func holdSleep(_ note: () -> Void) {
+        isHolding = true
+        note()
+        isHolding = false
+        if !held.contains(where: { if case .sleep = $0.event { true } else { false } }) { writeHeld() }
     }
 
     /// For what no call shows.
@@ -167,18 +199,21 @@ public final class LoggedParkingMac: ParkingMac {
     // MARK: Time, displays and the owner
 
     public func wait(_ duration: Duration) {
-        look()
+        holdSleep(look)
         let start = mac.awake
         mac.wait(duration)
         waits.append((waitEnd, start, mac.awake))
         waitEnd = mac.awake
-        look()
-        for time in mac.spaceChanges.dropFirst(seenSpaces) { add(.space(earliest: earliest(for: time)), at: time) }
+        holdSleep {
+            look()
+            for time in mac.spaceChanges.dropFirst(seenSpaces) { add(.space(earliest: earliest(for: time)), at: time) }
+        }
         seenSpaces = mac.spaceChanges.count
     }
 
     public func readings() -> [DisplayReading] {
         let readings = mac.readings()
+        isHolding = true
         look()
         for reading in readings {
             let time = min(mac.awake, reading.awake)
@@ -195,6 +230,7 @@ public final class LoggedParkingMac: ParkingMac {
             guard let displays, now.arrangement != displays.arrangement else { continue }
             add(.displays(now, before: displays, earliest: earliest(for: time)), at: time, onTheWall: reading.time)
         }
+        isHolding = false
         add(.lookedAtDisplays)
         waits = []
         return readings
@@ -234,10 +270,16 @@ public final class LoggedParkingMac: ParkingMac {
     public var terminalPid: Int32? { mac.terminalPid }
 
     // After an interruption, the saved positions stay as they are.
-    public func save(_ data: Data) -> SavedChange { log.beginEnding() ? mac.save(data) : .failed }
+    public func save(_ data: Data) -> SavedChange {
+        writeHeld()
+        return log.beginEnding() ? mac.save(data) : .failed
+    }
     public func isSaved(_ data: Data) -> Bool { mac.isSaved(data) }
     public func readSaved() throws(Unreadable) -> Data? { try mac.readSaved() }
-    public func deleteSaved() -> SavedChange { log.beginEnding() ? mac.deleteSaved() : .failed }
+    public func deleteSaved() -> SavedChange {
+        writeHeld()
+        return log.beginEnding() ? mac.deleteSaved() : .failed
+    }
     public func setSavedAside() -> (change: SavedChange, path: String) {
         log.beginEnding() ? mac.setSavedAside() : (.failed, savedPath)
     }

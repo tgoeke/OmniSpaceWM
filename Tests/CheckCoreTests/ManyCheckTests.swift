@@ -171,11 +171,6 @@ import Testing
         ("Some windows could not be checked. Run the command again. ERR: 1015", "windows that could not be checked"),
         ("The displays may have changed. Run the command again. ERR: 1005", "because of displays that changed"),
         ("One application did not answer (Notes). ERR: 1009", "a problem with Notes"),
-        ("Terminal needs permission to move the windows of this application:\n  Notes\nIn System Settings > Privacy & Security > "
-            + "System & App Protection Override, click ⓘ beside Terminal, add the application and set it to Always. "
-            + "Then run the command again.\nERR: 1001", "no permission to control Notes"),
-        ("2 applications could not be checked.\nTo include them, add them for Terminal in System Settings > Privacy & Security > "
-            + "System & App Protection Override and set them to Always.\nERR: 1010", "applications that the terminal may not control"),
         ("One application window (Notes) is now out of reach. Run the command again. ERR: 1014", "a problem with Notes"),
     ])
     func c2_acceptsAKnownReasonOnceEveryWindowIsBack(warning: String, reason: String) throws {
@@ -205,7 +200,23 @@ import Testing
         desk.warning = warning
         desk.changeRun = { run, arguments in if arguments.isEmpty { run.status = 0 } }
         let report = try check(desk)
-        #expect(report.status == 1 && report.lines.contains { $0.contains("run 1 ended with 0, although it reported ") }, "\(report.lines)")
+        #expect(report.status == 1 && report.lines.contains { $0.contains("run 1 ended with 0, and its answer does not add up") }, "\(report.lines)")
+    }
+
+    private nonisolated static let generic = "Terminal needs permission to control other applications. Allow it in System Settings > "
+        + "Privacy & Security > Device Control and Data Access, then run the command again. ERR: 1001"
+    private nonisolated static let unchecked = "2 applications could not be checked.\nTo include them, add them for Terminal in System Settings > "
+        + "Privacy & Security > System & App Protection Override and set them to Always.\nERR: 1010"
+
+    /// Also if every window is back.
+    @Test(arguments: [named, generic, unchecked]) func c2_nothingIsHiddenWithoutThePermission(warning: String) throws {
+        let desk = FakeCrowd()
+        desk.changeRun = { run, arguments in
+            if arguments.isEmpty { run = Run(output: run.output + "\n" + warning, status: 1, seconds: 3) }
+        }
+        let report = try check(desk)
+        #expect(!desk.steps.contains { $0.hasPrefix("parktest") } && desk.steps.contains("gather "), "\(desk.steps)")
+        #expect(report.status != 0 && report.lines.contains { $0.contains("The terminal ") }, "\(report.lines)")
     }
 
     @Test func c2_anEmptyDryRunIsNoAnswer() throws {
@@ -405,7 +416,7 @@ import Testing
             if arguments == [] { run.output = run.output.replacing("\nERR: 1008", with: "") }
         }
         let report = try check(desk)
-        #expect(numbers("FAILED", in: report).contains(2) && report.lines[1].contains("a list that does not add up"), "\(report.lines)")
+        #expect(numbers("FAILED", in: report).contains(2) && report.lines[1].contains("its answer does not add up"), "\(report.lines)")
         #expect(desk.steps.count { $0 == "gather " } == 1)
     }
 
@@ -474,10 +485,12 @@ import Testing
     @Test func c8_anUnknownLineIsNeverRepeated() throws {
         let desk = FakeCrowd()
         desk.extraLine = "Private budget draft"
+        desk.changeRun = { run, arguments in if arguments.isEmpty { run.output += "\nPrivate budget draft" } }
         desk.warning = "One application did not answer (Notes). ERR: 1009"
         let report = try check(desk)
         #expect(!(report.lines + desk.said).contains { $0.contains("budget") }, "\(report.lines)")
-        #expect(numbers("not run", in: report) == [8] && report.status == 2)
+        // The answer of gather-windows is then not understood, so the rescue counts as failed.
+        #expect(numbers("not run", in: report) == [8] && numbers("FAILED", in: report) == [2] && report.status == 1, "\(report.lines)")
         let line = try #require(report.lines.first { $0.contains(" 8. ") })
         // The dry run at the start and the one before the rescue come first.
         #expect(line.contains("run 3 printed 1 line") && line.contains("run 4 printed 1 line"), "\(line)")
@@ -490,7 +503,7 @@ import Testing
     nonisolated static let faults: [(CrowdFault, Set<Int>)] = [
         (.dryRunMovesTheOwnersWindow, [2, 5]), (.losesAWindow, [2]), (.saysZeroWithWindowsLeft, [2]), (.namesTooFew, [2]),
         (.neverFinishesTheRescue, [2]), (.resizes, [2]), (.movesTheOwnersWindow, [2, 5]), (.rescueNeverEnds, [2]),
-        (.saysOneWithEveryWindowBack, [2]), (.rescuePrintsATitle, [8]),
+        (.saysOneWithEveryWindowBack, [2]), (.rescuePrintsATitle, [2, 8]),
         (.leavesATestWindowOut, [3]), (.hidesOneLess, [3]), (.overlooksAWindow, [3]), (.leavesAPieceInView, [3]), (.showsAWindowForAMoment, [3]),
         (.hidesTooShortly, [3]), (.doesNotReturnATestWindow, [3]), (.returnsTwoPointsOff, [3]), (.returnsAnotherSize, [3]),
         (.doesNotReturnTheOwnersWindow, [3, 5]), (.parktestCrashes, [3, 5]), (.parktestEndsLate, [3]),
