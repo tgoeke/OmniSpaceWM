@@ -11,6 +11,8 @@ import Testing
 final class FakeMac: Mac {
     enum Behavior: Sendable {
         case normal
+        /// The permission is missing, but the request fails as if the application were frozen.
+        case silentlyForbidden
         /// Answers after the time limit of a request, as macOS does for a frozen application.
         case frozen
         /// The terminal may not control it.
@@ -93,6 +95,7 @@ final class FakeMac: Mac {
         var applications: [Application] = []
         var givesOnlyOneList = false
         var openings = 0
+        var checked: [String] = []
         var displaysChanged = false
         var displaysChangeBack = false
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
@@ -101,6 +104,14 @@ final class FakeMac: Mac {
 
     let isTrusted: Bool
     let canNameApplications: Bool
+    /// The applications for which the permission was checked.
+    var checked: [String] { state.withLock { $0.checked } }
+    func mayControl(_ application: Application) -> Bool? {
+        state.withLock { $0.checked.append(application.name) }
+        guard canNameApplications, application.bundleID != nil else { return nil }
+        if case .silentlyForbidden = behaviors[application.pid] { return false }
+        return true
+    }
     let terminalName: String?
     let namesInSettings: [Int32: String]
     func nameInSettings(of application: Application) -> String? { namesInSettings[application.pid] ?? application.name }
@@ -199,7 +210,7 @@ final class FakeMac: Mac {
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         if ended.contains(application.pid) { throw NoAnswer() }
         switch behaviors[application.pid] {
-        case .frozen: throw NoAnswer()
+        case .frozen, .silentlyForbidden: throw NoAnswer()
         case .forbidden: throw NoAnswer(isForbidden: true)
         case .neverAnswers: ice.wait()
         default: break

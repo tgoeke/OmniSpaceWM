@@ -156,7 +156,11 @@ public struct Gather: Sendable {
                     windows[index].number = try mac.number(of: windows[index].id)
                 }
                 return .success(windows)
-            } catch { return .failure(error) }
+            } catch {
+                // A missing permission can look like silence. Asked only now, because a rescue must not wait for it, and
+                // because only the request above makes macOS show its dialog for "Ask First".
+                return .failure(!error.isForbidden && mac.mayControl(application) == false ? NoAnswer(isForbidden: true) : error)
+            }
         }
         let reported = answers.compactMapValues { try? $0.get() }
         let answer = listedWindows(on: mac, until: lastAnswer)

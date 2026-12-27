@@ -17,6 +17,7 @@ struct InventedMac: Mac {
     let file: LogFile
     let isTrusted = true
     let canNameApplications = false
+    func mayControl(_ application: Application) -> Bool? { nil }
     let terminalName: String? = nil
     func nameInSettings(of application: Application) -> String? { nil }
     let displays: [Display] = []

@@ -54,6 +54,12 @@ public final class RunningMac: Mac {
 
     public var canNameApplications: Bool { if #available(macOS 27.3, *) { true } else { false } }
 
+    /// Without the option that asks the person. True for every application if the terminal controls the whole Mac.
+    public func mayControl(_ application: Application) -> Bool? {
+        guard #available(macOS 27.3, *), let id = application.bundleID else { return nil }
+        return AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionTargetBundleIdentifier as String: id] as CFDictionary)
+    }
+
     /// Read only for a message, because a slow disk must not hold up a rescue.
     public var terminalName: String? { terminalPid.flatMap(Self.nameInSettings) }
     public func nameInSettings(of application: Application) -> String? { Self.nameInSettings(of: application.pid) }

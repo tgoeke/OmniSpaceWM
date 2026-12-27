@@ -111,6 +111,7 @@ public final class LoggedMac: Mac {
     public var isTrusted: Bool { mac.isTrusted }
     public var canNameApplications: Bool { mac.canNameApplications }
     public func openPermissionList() -> Bool { mac.openPermissionList() }
+    public func mayControl(_ application: Application) -> Bool? { mac.mayControl(application) }
     public var terminalName: String? { mac.terminalName }
     public func nameInSettings(of application: Application) -> String? { mac.nameInSettings(of: application) }
     public var displays: [Display] { mac.displays }

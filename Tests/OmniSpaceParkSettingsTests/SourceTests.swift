@@ -168,10 +168,11 @@ import Testing
         #expect(try files(with: "timeSinceLastInput") == ["OmniSpaceParkMac/LastInput.swift", "OmniSpaceParkMac/RunningParkingMac.swift"])
     }
 
-    /// No test, no check and no other program may open System Settings, and nothing requests the permission.
+    /// No test, no check and no other program may open System Settings, and nothing makes macOS ask for the permission.
     @Test func onlyGatherWindowsOpensTheListAndOnlyAtATerminal() throws {
         func files(with text: String) throws -> [String] { try sources().filter { $0.text.contains(text) }.map(\.name).sorted() }
-        #expect(try files(with: "AXIsProcessTrustedWithOptions") == [] && files(with: "AXTrustedCheck") == [])
+        #expect(try files(with: "AXIsProcessTrustedWithOptions") == ["OmniSpaceParkMac/RunningMac.swift"])
+        #expect(try files(with: "TrustedCheckOptionPrompt") == [] && files(with: "TrustedCheckTargetAllApplications") == [])
         #expect(try files(with: "x-apple.systempreferences") == ["OmniSpaceParkMac/RunningMac.swift"])
         #expect(try files(with: "NSWorkspace.shared.open") == ["OmniSpaceParkMac/RunningMac.swift"])
         #expect(try files(with: ".openPermissionList(") == ["OmniSpaceParkCore/Gather.swift", "OmniSpaceParkCore/LoggedMac.swift"])

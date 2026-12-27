@@ -114,6 +114,8 @@ public protocol MacReader: Sendable {
     var isTrusted: Bool { get }
     /// Whether the terminal can be allowed to control only some applications, from macOS 27.3.
     var canNameApplications: Bool { get }
+    /// Whether macOS says that the terminal may control this application. Shows no dialog. Nil if macOS cannot say.
+    func mayControl(_ application: Application) -> Bool?
     /// The application that needs the permission, with its name in System Settings. Nil if it was not found.
     var terminalName: String? { get }
     /// Can differ from the name in the menu bar: iTerm2 is "iTerm" there. Reads the disk, so it can take long.

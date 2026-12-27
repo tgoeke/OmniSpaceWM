@@ -319,6 +319,30 @@ import Testing
         }
     }
 
+    /// macOS then says that the permission is missing. The application is still asked first, and only one without an answer
+    /// is checked.
+    @Test func c12_aMissingPermissionCanLookLikeSilence() throws {
+        let mail = app(3, "Mail")
+        let mac = FakeMac(applications: [notes, safari, mail], behaviors: [2: .silentlyForbidden, 3: .frozen])
+        mac.add(notes, lost)
+        let report = try gather(on: mac)
+        #expect(report.lines.contains("  Notes: 1") && Set(mac.checked) == ["Safari", "Mail"], "\(report.text)")
+        #expect(report.lines.contains("One application did not answer (Mail). ERR: 1009"))
+        #expect(report.lines.contains("Warp may not control one application (Safari). ERR: 1010"))
+        mac.add(safari, lost)
+        #expect(try gather(on: mac).lines.contains("  Safari"))
+        // Nothing can be checked before macOS 27.3 or without a bundle ID.
+        let old = FakeMac(behaviors: [2: .silentlyForbidden], canNameApplications: false)
+        #expect(try gather(on: old).text.contains("One application did not answer (Safari)."))
+        let tool = Application(pid: 4, name: "Tool", bundleID: nil, isHidden: false, isBackground: false)
+        let bare = FakeMac(applications: [tool], behaviors: [4: .silentlyForbidden])
+        #expect(try gather(on: bare).text.contains("One application did not answer (Tool)."))
+        // One that answers or refuses is not checked.
+        let clear = FakeMac(behaviors: [2: .forbidden])
+        _ = try gather(on: clear)
+        #expect(clear.checked == [])
+    }
+
     @Test func c12_tellsAForbiddenApplicationFromAFrozenOne() throws {
         let report = try gather(on: FakeMac(behaviors: [1: .frozen, 2: .forbidden]))
         #expect(report.status == 1)
