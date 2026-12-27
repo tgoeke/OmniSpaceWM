@@ -1039,14 +1039,14 @@ import Testing
     @Test func c7_theStepsSayWhichLinesMustPass() throws {
         let lines = try check(FakeCrowd()).lines
         #expect(lines.contains("parktest said:") && lines.contains("0 failed, 0 not run"))
-        #expect(lines.contains { $0.contains("Right moved during the test and was put back") && $0.contains("put back") })
+        #expect(lines.contains { $0.contains("Right moved during the test and was put back") })
         let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
         let steps = try String(contentsOf: project.appending(path: "docs/testing.md"), encoding: .utf8)
         for text in [
             "\n5. Go on only if every numbered line begins with `passed`, the count at the end is `0 failed, 0 not run`, "
                 + "and your windows are where they were. ",
-            "`parktest said:` that the U32J59x moved by 1920 points and was put back. That is no failure. "
+            "`parktest said:` that the U32J59x moved and was put back. That is no failure. "
                 + "Otherwise stop here and keep the output.\n6. Do the same with `--windows 100`, "
                 + "and check the same things.",
         ] {
