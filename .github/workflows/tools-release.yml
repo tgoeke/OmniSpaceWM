@@ -30,7 +30,9 @@ jobs:
     environment: release-signing
     # In minutes. The limits of all steps together, with the one that deletes the keys, and 5 minutes for GitHub itself.
     timeout-minutes: 101
-    runs-on: xcode-27
+    # Not macOS 27, because GitHub has too few of those Macs. Nothing is built or started here, only signed and checked
+    # with Apple's tools, from the Xcode that this machine uses by default.
+    runs-on: macos-26
     outputs:
       checksum: ${{ steps.signed.outputs.checksum }}
     env:
@@ -46,7 +48,6 @@ jobs:
       SIGNING_LIMIT: 45s
       SIGNING_PAUSE: 10s
       TRUSTD_PAUSE: 2s
-      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
       SIGNING_FOLDER: signing-keys
       PACKAGE: gather-windows-${{ needs.check.outputs.version }}.pkg
     steps:

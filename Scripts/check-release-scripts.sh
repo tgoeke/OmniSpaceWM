@@ -426,7 +426,7 @@ broken check 's/"\$virtual" == 1 \&\& "\$MACHINE" == g/"$MACHINE" == g/' "does n
 broken check 's/-z "\$RELEASE" \&\& //' "does not start with the question about the machine"
 broken check 's/RELEASE: .*/RELEASE: ""/' "does not start with the question about the machine"
 broken check "s/inputs.release \&\& 'xcode-27' \|\| //" "a job uses another machine"
-broken tools-release 's/runs-on: xcode-27/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
+broken tools-release 's/runs-on: macos-26/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
 broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
 broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ubuntu-latest/' "a job uses another machine"
 broken tools-release 's/STAPLE_TRIES: 5/&\n      OTHER: ${{ vars.CHECK_RUNNER }}/' "something else names the virtual Mac"

@@ -63,7 +63,7 @@ wrong("the token can do more") unless reads && !own && draft["permissions"] == {
 actions = [sign, draft, testing].flat_map { |job| job["steps"] }.map { |step| step["uses"] }.compact
 wrong("an action is not fixed to a commit") unless actions.all? { |name| name =~ /\Aactions\/[a-z-]+@[0-9a-f]{40}\z/ }
 # Only the check of a push can go to our virtual Mac. A release is tested, built and signed on GitHub's own.
-wrong("a job uses another machine") unless sign["runs-on"] == "xcode-27" && draft["runs-on"] == "ubuntu-24.04" &&
+wrong("a job uses another machine") unless sign["runs-on"] == "macos-26" && draft["runs-on"] == "ubuntu-24.04" &&
   testing["runs-on"] == "${{ inputs.release && 'xcode-27' || vars.CHECK_RUNNER || 'xcode-27' }}"
 # In every workflow, so that no other one can reach the virtual Mac: by its label, the variable, or a machine that is not known here.
 every = Dir.children(folder).map { |name| [name, YAML.load_file(File.join(folder, name))] }
@@ -72,7 +72,7 @@ wrong("something else names the virtual Mac, or the variable for it") unless nam
 every.each do |name, file|
   file["jobs"].each_value do |job|
     next if name == "check.yml" && job == testing
-    known = job.key?("uses") ? job["uses"] == "./.github/workflows/check.yml" : %w[xcode-27 ubuntu-24.04].include?(job["runs-on"])
+    known = job.key?("uses") ? job["uses"] == "./.github/workflows/check.yml" : %w[xcode-27 macos-26 ubuntu-24.04].include?(job["runs-on"])
     wrong("a job in #{name} uses a machine that is not known here") unless known
   end
 end
