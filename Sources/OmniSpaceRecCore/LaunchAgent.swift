@@ -7,21 +7,21 @@ public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
     case notExecutable(String)
     case cannotWrite(String)
     case cannotRemove(String)
-    case launchctl(action: String, status: Int32?)
+    /// With the exit status of launchctl, if it ended by itself.
+    case cannotStart(status: Int32?)
+    case cannotStop(status: Int32?)
     case unclear
 
     public var description: String {
         switch self {
-        case .foreignPlist(let path): "\(path) exists but was not written by osrec, so it was left alone"
-        case .foreignJob(let service): """
-            a login item named \(LaunchAgent.label) is loaded, but it does not run osrec, so it was left alone.
-            Look at it with 'launchctl print \(service)'
-            """
-        case .notExecutable(let path): "\(path) is not an executable file"
-        case .cannotWrite(let path): "cannot write \(path)"
-        case .cannotRemove(let path): "cannot remove \(path)"
-        case .unclear: "cannot tell whether osrec is loaded, because launchctl gave no clear answer. The login item was left as it is. Try again"
-        case .launchctl(let action, let status): "launchctl \(action) failed" + (status.map { " with status \($0)" } ?? "")
+        case .foreignPlist(let path): Messages.foreignLoginItem(path)
+        case .foreignJob(let service): Messages.foreignJob(service)
+        case .notExecutable(let path): Messages.notExecutable(path)
+        case .cannotWrite(let path): Messages.loginItemNotWritten(path)
+        case .cannotRemove(let path): Messages.loginItemNotRemoved(path)
+        case .unclear: Messages.recorderNotChecked
+        case .cannotStart(let status): Messages.recorderNotStarted(status)
+        case .cannotStop(let status): Messages.recorderNotStopped(status)
         }
     }
 }
@@ -29,7 +29,8 @@ public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
 /// The per-user LaunchAgent that runs `osrec run`. It runs the executable where it already is and copies nothing.
 public struct LaunchAgent: Sendable {
     public static let label = "works.summitcode.omnispacewm.osrec"
-    public enum State: String, Sendable { case notInstalled = "not installed", installed, foreign = "a different file is in its place" }
+    /// `foreign`: something else wrote the file.
+    public enum State: Sendable { case notInstalled, installed, foreign }
 
     let folder: URL
     let runner: any ProcessRunning
@@ -114,7 +115,7 @@ public struct LaunchAgent: Sendable {
             } else {
                 unlink(plist.path)
             }
-            throw LaunchAgentError.launchctl(action: "bootstrap", status: end.status)
+            throw LaunchAgentError.cannotStart(status: end.status)
         }
     }
 
@@ -164,7 +165,7 @@ public struct LaunchAgent: Sendable {
         guard let job = try loadedJob() else { return false }
         guard Self.runsOsrec(job) else { throw LaunchAgentError.foreignJob(service: service) }
         let end = launchctl(["bootout", service])
-        if end != .exited(0), try loadedJob() != nil { throw LaunchAgentError.launchctl(action: "bootout", status: end.status) }
+        if end != .exited(0), try loadedJob() != nil { throw LaunchAgentError.cannotStop(status: end.status) }
         return true
     }
 

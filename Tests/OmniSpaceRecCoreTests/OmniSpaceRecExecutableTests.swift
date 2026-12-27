@@ -77,7 +77,7 @@ import Testing
         let mark = try run(["mark", "--source", "test"], cli: fake)
         #expect(mark.status == 0)
         let second = try run(["run"], cli: fake)
-        #expect(second.status == 3 && second.text.contains("already running"))
+        #expect(second.status == 3 && second.text == Messages.alreadyRecording + "\n")
         let doctor = try run(["doctor", "--json"], cli: fake)
         #expect([0, 1, 2].contains(doctor.status))
 
@@ -123,7 +123,7 @@ import Testing
         #expect(oldPids.contains { error == .running($0) })
 
         let text = try await refusalToRun(variables: ["OSREC_LOG_DIR": other.path])
-        #expect(text.contains("under its old name"))
+        #expect(text.contains("ERR: 3031"))
         #expect(!FileManager.default.fileExists(atPath: other.path))
     }
 
@@ -133,7 +133,7 @@ import Testing
         let agents = logs.appendingPathComponent("Library/LaunchAgents"), plist = agents.appendingPathComponent(OldRecorder.label + ".plist")
         try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
         try Data("synthetic".utf8).write(to: plist)
-        #expect(try await refusalToRun(home: logs).contains(plist.path))
+        #expect(try await refusalToRun(home: logs).contains("ERR: 3030"))
         #expect(!FileManager.default.fileExists(atPath: logs.appendingPathComponent("Library/Logs").path))
     }
 
@@ -163,7 +163,7 @@ import Testing
         try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path + "/" + path)
         for command in ["mark", "doctor"] {
             let result = try run([command], cli: fake, home: logs, variables: variables)
-            #expect(result.status == 3 && result.text.contains("refusing to use the"))
+            #expect(result.status == 3 && result.text.contains("Use another folder."))
         }
         #expect(try files.attributesOfItem(atPath: folder.path + "/" + path)[.posixPermissions] as? Int == 0o755)
     }
@@ -189,7 +189,7 @@ import Testing
         #expect(!fake.calls.isEmpty && !fake.calls.contains("inherited a socket"))
         for command in ["run", "mark", "status"] {
             let result = try run([command], variables: ["OSREC_OSCTL": "/Synthetic/omniwmctl"])
-            #expect(result.status == 3 && result.text.contains("original OmniWM"))
+            #expect(result.status == 3 && result.text == Messages.onlyOmniSpaceWM + "\n")
         }
     }
 
@@ -208,7 +208,7 @@ import Testing
     @Test func marksWithEverythingStopped() throws {
         defer { try? FileManager.default.removeItem(at: logs) }
         let result = try run(["mark"], cli: try FakeCLI(mode: "down"))
-        #expect(result.status == 0 && result.text.contains("OmniSpaceWM windows"))
+        #expect(result.status == 0 && result.text == Messages.markIncomplete(["windows", "displays", "workspaces"]) + "\n")
         let mark = try records().first
         #expect(mark?.kind == .mark && mark?.missing?.contains("windows") == true)
     }
@@ -218,7 +218,7 @@ import Testing
         let started = SystemClock.uptimeMs()
         let result = try run(["mark"], cli: try FakeCLI(mode: "hung"))
         #expect(SystemClock.uptimeMs() - started < 1000)
-        #expect(result.status == 0 && result.text.contains("missing"))
+        #expect(result.status == 0 && result.text.contains("ERR: 3011"))
     }
 
     /// Without `OSREC_LOG_DIR`, in a temporary home folder that also holds recordings of the old recorder.
@@ -233,11 +233,12 @@ import Testing
 
         // Read first: only if the temporary home is really used may anything be written.
         let fake = try FakeCLI(), new = folder.appendingPathComponent("omnispacewm/osrec").path
-        let before = try run(["status"], cli: fake, home: logs)
-        try #require(before.text.contains(new + "/journal.jsonl") && before.text.contains("LaunchAgent:      not installed"))
+        let shared = ["OSREC_LOG_DIR": folder.appendingPathComponent("omnispacewm").path]
+        try #require(try run(["doctor"], cli: fake, home: logs, variables: shared).text == Messages.sharedLogFolder + "\n")
+        #expect(try run(["status"], cli: fake, home: logs).text == Messages.recorderNotRunning + "\n")
         #expect(!files.fileExists(atPath: folder.appendingPathComponent("omnispacewm").path))
         #expect(try run(["mark"], cli: fake, home: logs).status == 0)
-        #expect(try run(["doctor"], cli: fake, home: logs).text.contains("Markers: 1"))
+        #expect(try run(["doctor"], cli: fake, home: logs).status == 0)
         #expect(files.fileExists(atPath: new + "/journal.jsonl"))
 
         #expect(try String(contentsOf: journal, encoding: .utf8) == "old recording\n")
@@ -255,7 +256,8 @@ import Testing
             #expect(result.status == 0 && result.text.contains("Usage:"))
         }
         for arguments in [[], ["nonsense"], ["mark", "--source"], ["doctor", "--hours", "0"], ["doctor", "--hours"], ["status", "extra"]] {
-            #expect(try run(arguments).status == 3)
+            let result = try run(arguments)
+            #expect(result.status == 3 && result.text.hasSuffix(#" Run "osrec --help"."# + "\n"))
         }
         #expect(try run(["doctor"]).status == 2, "an empty journal is insufficient data")
         #expect(!FileManager.default.fileExists(atPath: logs.path), "reading must not create the folder")
@@ -312,15 +314,35 @@ import Testing
             Status.collect(directory: folder, agent: agent, locator: locator, client: OmniSpaceClient(timeoutMs: 10_000), now: now)
         }
         let stopped = status(NothingRunning(), now: 0)
-        #expect(!stopped.isHealthy && stopped.text.contains("not running") && stopped.text.contains("app_not_running"))
+        #expect(!stopped.isHealthy && stopped.text == Messages.recorderNotRunning)
 
         let lock = try RecorderLock(directory: folder)
         #expect(throws: RecorderDaemonError.self) { try RecorderLock(directory: folder) }
         _ = try Journal(directory: folder).append([Synthetic.record(Synthetic.snapshot(1000))])
         let fake = try FakeCLI()
         let running = status(fake, now: 6000)
-        #expect(running.isHealthy && running.recorderPid == getpid() && running.text.contains("0.9.6+abc1234"))
-        #expect(!status(fake, now: 1_000_000).isHealthy, "stale")
+        #expect(running.isHealthy && running.recorderPid == getpid() && running.text == Messages.recording)
+        let stale = status(fake, now: 1_000_000)
+        #expect(!stale.isHealthy && stale.text == Messages.nothingRecorded)
+        let withoutApp = status(NothingRunning(), now: 6000)
+        #expect(!withoutApp.isHealthy && withoutApp.text == Messages.recordingWithoutApp)
+        let unreachable = status(try FakeCLI(mode: "down"), now: 6000)
+        #expect(!unreachable.isHealthy && unreachable.text == Messages.noWindows(.transport))
+        _ = try Journal(directory: folder).append([Synthetic.record(Synthetic.snapshot(2000, unavailable: ["windows"]))])
+        let incomplete = status(fake, now: 6000)
+        #expect(!incomplete.isHealthy && incomplete.text == Messages.lastRecordingIncomplete(["windows"]))
         withExtendedLifetime(lock) {}
+    }
+
+    @Test func statusSaysWhichFileIsInTheWay() throws {
+        let folder = try TemporaryFolder()
+        let agent = LaunchAgent(folder: folder.root, runner: ScriptedRunner { _ in .exited(113) })
+        func text() -> String {
+            Status.collect(directory: folder.journal, agent: agent, locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10), now: 0).text
+        }
+        try Data("not ours".utf8).write(to: agent.plist)
+        #expect(text() == Messages.recorderNotRunning(foreignItem: agent.plist.path))
+        try FileManager.default.createSymbolicLink(at: folder.journal, withDestinationURL: folder.root)
+        #expect(text() == JournalError.unsafeFolder(folder.journal.lastPathComponent).description)
     }
 }

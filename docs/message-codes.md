@@ -1,0 +1,70 @@
+# Message Codes
+
+`ERR` marks a problem, and `MSG` any other message. The numbers and names inside the messages are examples. The recordings are in `~/Library/Logs/omnispacewm/osrec`. Nothing here deletes them.
+
+| Code | Message | What It Means | What to Do |
+| --- | --- | --- | --- |
+| 3001 | `Not enough data. OmniSpaceWM was not running.` | `doctor` had nothing to judge. The second sentence gives the reason. [The others](#not-enough-data) are below | Start what was not running, wait a few minutes, then run `osrec doctor` again |
+| 3002 | `3 layout problems in the last 24 hours: 2 lost windows, 1 on the wrong display.` | Each lasted at least 3 seconds. [Layout Problems](#layout-problems) explains the kinds | `osrec doctor --json` shows when, on which display and in which application |
+| 3003 | `The recorder is not running. Run "osrec install" to start it.` | Nothing is recorded. If you have just installed it or logged in, it may still be starting | Do what it says, with the `osrec` that you want to keep. If you changed the login item yourself, copy it first, because `install` writes it anew |
+| 3004 | `The recorder is not running, and its login item (~/Library/LaunchAgents/works.summitcode.omnispacewm.osrec.plist) is not from osrec. Move that file to another folder, then run "osrec install".` | Something else wrote or changed this file. `osrec` never replaces it | Look at the file, then do what the message says |
+| 3005 | `Nothing was recorded in the last 3 minutes. Wait a minute, then run "osrec status" again.` | The recorder runs, but has just started, the Mac has just woken up, or it cannot write | If the message stays, check for free disk space, then run `osrec install` to restart the recorder |
+| 3006 | `No windows are recorded because OmniSpaceWM does not answer. Turn on Settings > Advanced > Enable IPC.` | The setting is in OmniSpaceWM, and off by default. While it is on, any program under your account can control OmniSpaceWM and read window titles | Turn it on. The recorder connects by itself within 30 seconds. If it is on already, quit OmniSpaceWM and open it again |
+| 3007 | `No windows are recorded because OmniSpaceWM refused the connection. Quit and reopen it.` | OmniSpaceWM was probably updated while it was running | Do what it says |
+| 3008 | `No windows are recorded because OmniSpaceWM gave no usable answer (timed_out). Quit and reopen it.` | The [code](../README.md#when-omnispacewm-ipc-is-unavailable) says what failed | Do what it says. If the code is `cli_cannot_start`, install OmniSpaceWM again. If you set `OSREC_OSCTL`, check it |
+| 3009 | `osrec does not work with this version of OmniSpaceWM. Update osrec.` | OmniSpaceWM does not accept the questions of `osrec` | [Update](../README.md#update) `osrec` |
+| 3010 | `Some data was missing in the last recording (windows, displays). Wait a minute, then run "osrec status" again.` | OmniSpaceWM, or macOS for the window positions, gave no answer that time. It may have just started | Do what it says. If the message stays, quit OmniSpaceWM and open it again |
+| 3011 | `Marked, but some data is missing (windows, displays, workspaces).` | The marker was saved. OmniSpaceWM did not answer or was not running, so only what macOS knows about the windows was saved. If `window positions` is missing too, only the marker was | Run `osrec status` to see why |
+| 3012 | `Could not write the recording. osrec keeps trying.` | The disk may be full, or another program holds the file | Check for free disk space |
+| 3013 | `osrec is already recording.` | Only one recorder can run at a time, and it is probably the one that starts at login | Nothing. To record in a terminal instead, run `osrec uninstall` first |
+| 3014 | `osrec works only with OmniSpaceWM, not with OmniWM.` | `OSREC_OSCTL` leads to `omniwmctl`, the command of the original OmniWM | Remove `OSREC_OSCTL`, or set it to an `osctl` of OmniSpaceWM |
+| 3015 | `Could not use the log folder (osrec).` | It is a symbolic link, not a folder, or belongs to another user, so it is not safe to use. The message can also name a file in it | Move what has this name to another folder, then run the command again |
+| 3016 | `Other tools use this log folder too. Use another folder.` | `OSREC_LOG_DIR` leads to `~/Library/Logs/omnispacewm` itself. Nothing was changed | Remove `OSREC_LOG_DIR`, or set it to another folder |
+| 3017 | `This is the log folder of the old recorder. Use another folder.` | `OSREC_LOG_DIR` leads to it. Nothing was changed | Remove `OSREC_LOG_DIR`, or set it to another folder |
+| 3018 | `The log folder holds recordings of the old recorder, which could be lost. Use another folder.` | New recordings would replace them in time. Nothing was changed | Set `OSREC_LOG_DIR` to another folder. Recording at login ignores it, so for that, move the old recordings to another folder |
+| 3019 | `Another osrec is using the log folder. Run the command again.` | It did not finish within 5 seconds | Do what it says |
+| 3020 | `Could not read or write the recordings: No space left on device.` | macOS gave this reason | Solve it, for example by freeing disk space, then run the command again |
+| 3021 | `The login item (~/Library/LaunchAgents/works.summitcode.omnispacewm.osrec.plist) is not from osrec. Move that file to another folder, then run the command again.` | Something else wrote or changed this file. Nothing was changed | Look at the file, then do what the message says |
+| 3022 | `The loaded login item does not run osrec, so it was left alone. Look at it with "launchctl print gui/501/works.summitcode.omnispacewm.osrec".` | Another program has a login item with the name of ours. Nothing was changed | Find out what it is. If you do not need it, remove it, then run the command again |
+| 3023 | `The program (~/Downloads/osrec-new) is not an executable file named "osrec".` | Only such a file can start at login. Nothing was changed | Rename it to `osrec`, then run `install` again |
+| 3024 | `Could not write the login item (~/Library/LaunchAgents/works.summitcode.omnispacewm.osrec.plist).` | The folder is not writable, or the disk is full. A recorder that ran at login was stopped before | Check the folder and the disk space, then run `osrec install` again |
+| 3025 | `Could not remove the login item (~/Library/LaunchAgents/works.summitcode.omnispacewm.osrec.plist).` | The recorder was stopped, but starts again at the next login | Move this file to the Trash |
+| 3026 | `Could not start the recorder (launchctl status 5). Run the command again.` | macOS refused. An earlier login item was put back, and a new one was removed | Do what it says. If the message stays, log out and in again first |
+| 3027 | `Could not stop the recorder (launchctl status 5). Run the command again.` | macOS refused. The login item was not changed | Do what it says. If the message stays, log out and in again first |
+| 3028 | `Could not check whether osrec is running. Run the command again.` | macOS gave no clear answer. The login item was not changed | Do what it says |
+| 3029 | `The old recorder is still installed. Remove it with this command, then try again. Its recordings are kept:` | Two recorders must not run at once. The command follows the message. Nothing was started | Do what it says. Keep the old program, because only it can read the old recordings |
+| 3030 | `The login item of the old recorder was changed (~/Library/LaunchAgents/old.plist). Move that file to another folder, run "launchctl bootout gui/501/old", then try again.` | The old recorder did not write this file. The part about `launchctl` is there only if the login item is loaded. Nothing was started | Look at the file, then do what the message says |
+| 3031 | `The old recorder is running (process 42). Stop it, then run the command again.` | Two recorders must not run at once. Nothing was started | If you started it in a terminal, press Control-C there. If it starts at login, `osrec install` shows how to remove it |
+| 3032 | `Could not check whether the old recorder is running. Run the command again.` | macOS gave no clear answer. Nothing was started | Do what it says |
+| 3033 | `Recording at login does not use OSREC_LOG_DIR.` | You have set this variable, but the login item ignores it and records into the usual folder | Nothing, unless you need the variable. Then use `osrec run`, which records until Control-C |
+| 3034 | `Could not find where osrec is. Run it with its full path.` | macOS did not say where the program is, and the login item needs that | Do what it says |
+| 3035 | `An unexpected error occurred. Run the command again.` | This is a mistake in `osrec` | Do what it says. If the message stays, report it |
+| 3101 | `Recording. OmniSpaceWM is not running.` | The recorder waits. It connects by itself within 30 seconds after OmniSpaceWM starts | Start OmniSpaceWM |
+| 3102 | `No layout problems in the last 24 hours.` | This covers only the time that could be judged, which can be shorter | Nothing. `osrec doctor --json` shows how long that was, as `evaluatedMs` |
+| 3103 | `Recording.` | Everything works. A recorder that you started with `osrec run` counts too | Nothing |
+| 3104 | `Marked.` | The marker and the window layout were saved | Nothing |
+| 3105 | `Recording starts at login.` | It has also started now. It needs the program where it is, so moving or deleting that stops it | Run `osrec status` to check it |
+| 3106 | `Recording no longer starts at login. The recordings were kept.` | It has also stopped now | Nothing. To delete the recordings, see [Remove](../README.md#remove) |
+| 3107 | `osrec was not installed. The recordings were kept.` | There was no login item to remove | Nothing |
+
+## Layout Problems
+
+| Text | What It Means | Name in `--json` |
+| --- | --- | --- |
+| `1 hidden window in view` | A window that should be hidden is on a display | `leaked` |
+| `1 lost window` | A window that should be visible is on no display | `stranded` |
+| `1 missing window` | OmniSpaceWM shows a window that macOS does not know | `missing` |
+| `1 window on the wrong display` | Most of a tiled window is on another display than its workspace | `wrong_display` |
+| `1 display without a workspace` | A display shows no workspace | `uncovered_display` |
+
+## Not Enough Data
+
+| Reason | What It Means |
+| --- | --- |
+| `OmniSpaceWM was not running.` | The recorder had nothing to record |
+| `OmniSpaceWM did not answer.` | Run `osrec status` to see why |
+| `The screen was locked or off.` | Nothing is judged then |
+| `The displays or Spaces were changing.` | Nothing is judged then, or while Mission Control is open |
+| `The windows could not be read.` | macOS gave no list of windows, or OmniSpaceWM no display |
+| `The recording could not be read.` | It is damaged, or another version of `osrec` wrote it. It was left as it is |
+| `osrec was not recording.` | Run `osrec status` to see whether it records now |

@@ -36,8 +36,8 @@ import Testing
         let target = folder.root.appendingPathComponent("target")
         try Data("keep".utf8).write(to: target)
         try FileManager.default.createSymbolicLink(at: folder.journal.appendingPathComponent(name), withDestinationURL: target)
-        #expect(throws: JournalError.unsafePath(name)) { try journal.append([Synthetic.mark(1)]) }
-        #expect(throws: JournalError.unsafePath(name)) { try JournalReader.forEach(in: folder.journal) { _ in } }
+        #expect(throws: JournalError.unsafeFile(name)) { try journal.append([Synthetic.mark(1)]) }
+        #expect(throws: JournalError.unsafeFile(name)) { try JournalReader.forEach(in: folder.journal) { _ in } }
         #expect(try String(contentsOf: target, encoding: .utf8) == "keep")
     }
 
@@ -46,8 +46,8 @@ import Testing
         let target = folder.root.appendingPathComponent("target")
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: folder.journal, withDestinationURL: target)
-        #expect(throws: JournalError.unsafePath("the journal folder")) { try Journal(directory: folder.journal) }
-        #expect(throws: JournalError.unsafePath("the journal folder")) {
+        #expect(throws: JournalError.unsafeFolder(folder.journal.lastPathComponent)) { try Journal(directory: folder.journal) }
+        #expect(throws: JournalError.unsafeFolder(folder.journal.lastPathComponent)) {
             try Journal(directory: URL(fileURLWithPath: folder.journal.path + "/", isDirectory: true))
         }
     }
@@ -73,14 +73,14 @@ import Testing
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: shared, withDestinationURL: target)
         let logs = shared.appendingPathComponent("osrec")
-        #expect(throws: JournalError.unsafePath("the omnispacewm log folder")) { try Journal(directory: logs) }
-        #expect(throws: JournalError.unsafePath("the omnispacewm log folder")) { try JournalReader.forEach(in: logs) { _ in } }
+        #expect(throws: JournalError.unsafeFolder("omnispacewm")) { try Journal(directory: logs) }
+        #expect(throws: JournalError.unsafeFolder("omnispacewm")) { try JournalReader.forEach(in: logs) { _ in } }
         #expect(try FileManager.default.contentsOfDirectory(atPath: target.path).isEmpty)
     }
 
     /// `/` belongs to the system. It stands in for a shared folder that belongs to someone else.
     @Test func refusesASharedFolderOfAnotherUser() throws {
-        #expect(throws: JournalError.unsafePath("the omnispacewm log folder")) { try Journal.openSharedFolder("/") }
+        #expect(throws: JournalError.unsafeFolder("omnispacewm")) { try Journal.openSharedFolder("/") }
     }
 
     @Test func aMissingSharedFolderReadsAsEmptyAndIsNotCreated() throws {
@@ -93,7 +93,7 @@ import Testing
         let folder = try TemporaryFolder()
         let journal = try Journal(directory: folder.journal)
         #expect(mkfifo(folder.current.path, 0o600) == 0)
-        #expect(throws: JournalError.unsafePath("journal.jsonl")) { try journal.append([Synthetic.mark(1)]) }
+        #expect(throws: JournalError.unsafeFile("journal.jsonl")) { try journal.append([Synthetic.mark(1)]) }
     }
 
     @Test func keepsATruncatedLastLineFromDamagingTheNextRecord() throws {
@@ -157,14 +157,11 @@ import Testing
 
         let report = try Doctor.report(directory: folder.journal, hours: 1, now: now)
         #expect(report.exitStatus == 2 && report.skippedLines == 2 && report.gaps.isEmpty && report.firstRecord == nil)
-        #expect(report.text().contains("2 of the skipped lines are in another version of the recording format"))
-        func status() -> Status {
-            Status.collect(directory: folder.journal, agent: LaunchAgent(folder: folder.root, runner: ScriptedRunner { _ in .exited(1) }),
-                           locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10), now: now)
-        }
-        #expect(status().text.contains("Unreadable lines: 2, 2 of them in another version of the recording format"))
-        #expect(status().lastRecordAge == nil && status().lastGapReason == nil)
-
+        #expect(report.notes.contains { $0.contains("2 of the skipped lines are in another version of the recording format") })
+        #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: now).text == Messages.notEnoughData(.unreadable))
+        let status = Status.collect(directory: folder.journal, agent: LaunchAgent(folder: folder.root, runner: ScriptedRunner { _ in .exited(1) }),
+                                    locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10), now: now)
+        #expect(status.lastObservationAge == nil && status.journalError == nil)
     }
 
     @Test(arguments: ["journal.jsonl", "journal.1.jsonl"])

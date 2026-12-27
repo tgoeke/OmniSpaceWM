@@ -2,7 +2,7 @@ import Foundation
 
 public enum DoctorError: Error, Equatable, CustomStringConvertible {
     case invalidHours
-    public var description: String { "hours must be greater than 0 and at most \(Int(Doctor.maxHours))" }
+    public var description: String { #""--hours" needs a number above 0 and at most \#(Int(Doctor.maxHours)). Run "osrec --help"."# }
 }
 
 public enum Doctor {
@@ -10,10 +10,21 @@ public enum Doctor {
 
     /// Replays the journal and reports on the last `hours` before `now` (Unix milliseconds).
     public static func report(directory: URL, hours: Double, now: Int64) throws -> DoctorReport {
+        try examine(directory: directory, hours: hours, now: now).report
+    }
+
+    /// The report, and its result in one line.
+    public static func examine(directory: URL, hours: Double, now: Int64) throws -> (report: DoctorReport, text: String) {
         guard hours > 0, hours <= maxHours else { throw DoctorError.invalidHours }
         var replay = Replay(from: now - Int64(hours * 3_600_000), to: now)
         let skipped = try JournalReader.forEach(in: directory) { replay.consume($0) }
-        return replay.finish(skipped)
+        let report = replay.finish(skipped)
+        let text = switch report.exitStatus {
+        case 0: Messages.noLayoutProblems(hours: hours)
+        case 1: Messages.layoutProblems(report.counts, hours: hours)
+        default: Messages.notEnoughData(replay.missingData(skipped))
+        }
+        return (report, text)
     }
 }
 
@@ -50,24 +61,31 @@ private struct Replay {
     var lostDiffAt: Int64?
     var inconclusiveWindows = 0, unknownConditions = 0, unusableDiffs = 0
     var firstRecord: Int64?, lastRecord: Int64?
+    var hasRecords = false
+    /// Why the recorder last could not reach OmniSpaceWM. It writes this once per outage, which can be before the period.
+    var appFailure: OmniSpaceFailure?
 
     init(from: Int64, to: Int64) { (self.from, self.to) = (from, to) }
 
     func inPeriod(_ t: Int64) -> Bool { from <= t && t <= to }
 
     mutating func consume(_ r: Record) {
+        hasRecords = true
         if inPeriod(r.t) {
             firstRecord = min(firstRecord ?? r.t, r.t)
             lastRecord = max(lastRecord ?? r.t, r.t)
         }
         switch r.kind {
         case .start:
+            appFailure = nil
             // After a gap record, a restart soon afterwards leaves nothing else to report.
             if let cursor, cursor.status != nil || r.t - cursor.t > AnomalyEvaluator.maxSnapshotGapMs {
                 addGap(cursor.t, r.t, "recorder_restarted")
             }
             interrupt(at: r.t)
         case .gap:
+            if let failure = r.reason.flatMap(OmniSpaceFailure.init) { appFailure = failure }
+            if r.reason == "recorder_stopped" { appFailure = nil }
             guard let start = r.from, let end = r.to else { return }
             advance(to: start)
             addGap(start, end, r.reason ?? "unspecified")
@@ -197,6 +215,24 @@ private struct Replay {
             notes: notes(occurrences, skipped),
             exitStatus: !occurrences.isEmpty ? 1 : evaluated == 0 ? 2 : 0
         )
+    }
+
+    /// Why nothing could be judged. OmniSpaceWM comes first, because the user can start it.
+    func missingData(_ skipped: SkippedLines) -> MissingData {
+        let appSources = ["unavailable_displays", "unavailable_windows", "unavailable_workspaces"]
+        var suppression: String?, hasFailedSource = false
+        for observation in observations {
+            switch observation.status {
+            case .evaluated: break
+            case .suppressed(let reason): suppression = reason
+            case .inconclusive(let reason):
+                if appSources.contains(reason) { return appFailure == .notRunning ? .appNotRunning : .appDidNotAnswer }
+                hasFailedSource = true
+            }
+        }
+        if let suppression { return ["screen_locked", "displays_asleep"].contains(suppression) ? .screenOff : .changing }
+        if hasFailedSource { return .noWindows }
+        return unusableDiffs > 0 || (!hasRecords && skipped.total > 0) ? .unreadable : .notRecording
     }
 
     private func notes(_ occurrences: [DoctorReport.Occurrence], _ skipped: SkippedLines) -> [String] {

@@ -5,9 +5,7 @@ public struct MarkResult: Equatable, Sendable {
     public var missing: [String]
 
     public var text: String {
-        if missing.isEmpty { return "Marked." }
-        let names = ["windows": "OmniSpaceWM windows", "displays": "OmniSpaceWM displays", "workspaces": "OmniSpaceWM workspaces", "coreGraphics": "Core Graphics windows"]
-        return "Marked, but some evidence is missing: " + missing.map { names[$0] ?? $0 }.joined(separator: ", ") + "."
+        missing.isEmpty ? Messages.marked : Messages.markIncomplete(missing)
     }
 }
 

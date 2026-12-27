@@ -26,14 +26,14 @@ Environment:
   OSREC_OSCTL        osctl to use instead of the one in the running app
 """
 
-func printError(_ message: String) { FileHandle.standardError.write(Data("osrec: \(message)\n".utf8)) }
+func printError(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
 
 func fail(_ message: String) -> Never {
     printError(message)
     exit(3)
 }
 
-func usageError(_ message: String) -> Never { fail(message + "\nRun 'osrec --help' for usage.") }
+func usageError(_ message: String) -> Never { fail(message + #" Run "osrec --help"."#) }
 
 /// Shows osrec's own fixed messages. Other errors can contain arbitrary text, so they are not shown.
 func describe(_ error: any Error) -> String {
@@ -43,7 +43,7 @@ func describe(_ error: any Error) -> String {
     case let error as LaunchAgentError: error.description
     case let error as OldRecorderError: error.description
     case let error as RecorderDaemonError: error.description
-    default: "internal error"
+    default: Messages.unexpectedError
     }
 }
 
@@ -59,12 +59,12 @@ func executablePath() -> String? {
 
 signal(SIGPIPE, SIG_IGN)
 var arguments = Array(CommandLine.arguments.dropFirst())
-guard !arguments.isEmpty else { usageError("missing command") }
+guard !arguments.isEmpty else { usageError("The command is missing.") }
 let command = arguments.removeFirst()
 let directory = Journal.defaultDirectory()
 
 @MainActor func expectNoArguments() {
-    if !arguments.isEmpty { usageError("unexpected argument for '\(command)'") }
+    if !arguments.isEmpty { usageError(#"Unknown argument for "\#(command)"."#) }
 }
 
 if arguments == ["--help"] || arguments == ["-h"] {
@@ -73,7 +73,7 @@ if arguments == ["--help"] || arguments == ["-h"] {
 }
 
 if ["run", "mark", "status"].contains(command), RunningAppLocator().overridesWithOriginal {
-    fail("OSREC_OSCTL leads to omniwmctl, the command of the original OmniWM. osrec records only OmniSpaceWM")
+    fail(Messages.onlyOmniSpaceWM)
 }
 
 do {
@@ -101,19 +101,19 @@ do {
             switch arguments.removeFirst() {
             case "--json": json = true
             case "--hours":
-                guard let value = arguments.first.flatMap(Double.init), value.isFinite, value > 0 else { usageError("--hours needs a number above 0") }
+                guard let value = arguments.first.flatMap(Double.init) else { throw DoctorError.invalidHours }
                 hours = value
                 arguments.removeFirst()
-            default: usageError("unexpected argument for 'doctor'")
+            default: usageError(#"Unknown argument for "doctor"."#)
             }
         }
-        let report = try Doctor.report(directory: directory, hours: hours, now: SystemClock.wallMs())
+        let (report, text) = try Doctor.examine(directory: directory, hours: hours, now: SystemClock.wallMs())
         if json {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             print(String(decoding: try encoder.encode(report), as: UTF8.self))
         } else {
-            print(report.text())
+            print(text)
         }
         exit(report.exitStatus)
     case "status":
@@ -124,18 +124,16 @@ do {
         exit(status.isHealthy ? 0 : 1)
     case "install":
         expectNoArguments()
-        guard let path = executablePath() else { fail("cannot find this executable's path") }
-        let agent = LaunchAgent(folder: LaunchAgent.defaultFolder())
-        try agent.install(executable: path)
-        print("Installed \(agent.plist.path)\nIt runs \(path). Moving or deleting that file stops recording.")
-        for name in ["OSREC_LOG_DIR", "OSREC_OSCTL", "OMNIWM_SOCKET"] where ProcessInfo.processInfo.environment[name] != nil {
-            print("Note: \(name) is set here, but the agent does not use it.")
-        }
+        guard let path = executablePath() else { fail(Messages.ownPathUnknown) }
+        try LaunchAgent(folder: LaunchAgent.defaultFolder()).install(executable: path)
+        print(Messages.installed)
+        let ignored = ["OSREC_LOG_DIR", "OSREC_OSCTL", "OMNIWM_SOCKET"].filter { ProcessInfo.processInfo.environment[$0] != nil }
+        if !ignored.isEmpty { print(Messages.variablesIgnored(ignored)) }
     case "uninstall":
         expectNoArguments()
         let removed = try LaunchAgent(folder: LaunchAgent.defaultFolder()).uninstall()
-        print((removed ? "Removed the LaunchAgent." : "The LaunchAgent was not installed.") + " The journal in \(directory.path) was kept.")
+        print(removed ? Messages.uninstalled : Messages.wasNotInstalled)
     default:
-        usageError("unknown command")
+        usageError("Unknown command.")
     }
 } catch { fail(describe(error)) }

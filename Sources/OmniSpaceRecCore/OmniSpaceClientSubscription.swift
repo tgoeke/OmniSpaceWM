@@ -38,7 +38,7 @@ public final class SubscriptionSupervisor {
         while !cancel.isCancelled {
             let (failure, connectedFor) = autoreleasepool { connectOnce() }
             if cancel.isCancelled { return }
-            if failure == .invalidArguments { log("osctl rejected the subscription arguments; this is a bug in osrec") }
+            if failure == .invalidArguments { log(Messages.appDoesNotFit) }
             post(.disconnected(failure))
             sleep(backoff.delay(after: failure, connectedForMs: connectedFor))
         }

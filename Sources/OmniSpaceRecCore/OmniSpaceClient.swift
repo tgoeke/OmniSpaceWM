@@ -58,7 +58,7 @@ public struct RunningAppLocator: OmniSpaceLocating {
     }
 }
 
-/// Fixed reason codes. These are what the journal and the terminal show, never text from OmniSpaceWM.
+/// Fixed reason codes. The journal and the terminal show these, never text from OmniSpaceWM.
 public enum OmniSpaceFailure: String, Error, Sendable {
     case notRunning = "app_not_running"
     case rejected

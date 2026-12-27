@@ -10,7 +10,7 @@ enum OldRecorder {
     /// Fails if the old login item has a file or is loaded. `launchctl` runs that command and returns how it ended.
     static func refuseIfInstalled(folder: URL, domain: String, launchctl: ([String]) -> ProcessEnd) throws {
         let service = "\(domain)/\(label)", plist = folder.appendingPathComponent(label + ".plist")
-        guard let isLoaded = LaunchAgent.isLoaded(launchctl(["print", service])) else { throw OldRecorderError.unclear("launchctl") }
+        guard let isLoaded = LaunchAgent.isLoaded(launchctl(["print", service])) else { throw OldRecorderError.unclear }
         let bootout = "launchctl bootout \(service)"
         guard LaunchAgent.exists(plist) else {
             if isLoaded { throw OldRecorderError.installed(removal: bootout) }
@@ -25,7 +25,7 @@ enum OldRecorder {
 
     /// Fails if this user runs the old program, however it was started.
     static func refuseIfRunning(name: String = programName) throws {
-        guard let processes = processes() else { throw OldRecorderError.unclear("macOS") }
+        guard let processes = processes() else { throw OldRecorderError.unclear }
         if let pid = processes.first(where: { $0.name == name })?.pid { throw OldRecorderError.running(pid) }
     }
 
@@ -51,30 +51,14 @@ public enum OldRecorderError: Error, Equatable, CustomStringConvertible {
     case installed(removal: String)
     case unknownFile(String, stop: String?)
     case running(pid_t)
-    case unclear(String)
+    case unclear
 
     public var description: String {
         switch self {
-        case .installed(let removal): """
-            the recorder is still installed under its old name, and two recorders must not run at once. Nothing was started.
-            Remove the old one with:
-
-              \(removal)
-
-            Its recordings are kept. Then try again.
-            """
-        case .unknownFile(let path, let stop): """
-            there is a file in the place of the old recorder's login item, but the old recorder did not write it. Nothing was started.
-            Look at this file, and move it to another folder:
-
-              \(path)
-
-            """ + (stop.map { "The login item is also loaded. Stop it with:\n\n  \($0)\n\n" } ?? "") + "Then try again."
-        case .running(let pid): """
-            the recorder is already running under its old name (process \(pid)), and two recorders must not run at once.
-            If you started it in a terminal, press Control-C there. If it starts at login, 'osrec install' shows how to remove it.
-            """
-        case .unclear(let source): "cannot tell whether the old recorder is installed or running, because \(source) gave no clear answer. Nothing was started. Try again"
+        case .installed(let removal): Messages.oldRecorderInstalled(removal: removal)
+        case .unknownFile(let path, let stop): Messages.oldLoginItemChanged(path, stop: stop)
+        case .running(let pid): Messages.oldRecorderRunning(pid)
+        case .unclear: Messages.oldRecorderNotChecked
         }
     }
 }

@@ -9,9 +9,10 @@ public struct AppendResult: Equatable, Sendable {
     public var foreignWrite: Bool
 }
 
-/// Messages are fixed text. They never include journal content.
 public enum JournalError: Error, Equatable, CustomStringConvertible {
-    case unsafePath(String)
+    /// A symbolic link, something of the wrong type, or something of another owner.
+    case unsafeFolder(String)
+    case unsafeFile(String)
     case sharedFolder
     case oldFolder
     case oldFormat
@@ -20,12 +21,13 @@ public enum JournalError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .unsafePath(name): "refusing to use \(name): it is a symbolic link, has the wrong type, or has another owner"
-        case .sharedFolder: "refusing to use the \(Journal.sharedFolderName) log folder itself, because other tools share it. Use a folder inside it"
-        case .oldFolder: "refusing to use the log folder of the old recorder. Use another folder"
-        case .oldFormat: "refusing to write to the journal folder: it holds a recording in the old format, which could be lost. Use another folder"
-        case .lockTimeout: "timed out waiting for the journal lock"
-        case let .system(operation, code): "journal \(operation) failed: \(String(cString: strerror(code)))"
+        case let .unsafeFolder(name): Messages.unsafeLogFolder(name)
+        case let .unsafeFile(name): Messages.unsafeLogFile(name)
+        case .sharedFolder: Messages.sharedLogFolder
+        case .oldFolder: Messages.oldLogFolder
+        case .oldFormat: Messages.oldRecordings
+        case .lockTimeout: Messages.logFolderBusy
+        case let .system(_, code): Messages.recordingsError(code)
         }
     }
 }
@@ -149,20 +151,21 @@ public final class Journal: Sendable {
         defer { withExtendedLifetime(shared) {} }
         if create, mkdirat(base, path, 0o700) != 0, errno != EEXIST { throw JournalError.system(operation: "folder creation", code: errno) }
         let fd = openat(base, path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { throw openError("the journal folder") }
+        let unsafe = JournalError.unsafeFolder(url.lastPathComponent)
+        guard fd >= 0 else { throw openError(unsafe) }
         let dir = Descriptor(fd)
-        try secure(dir, type: S_IFDIR, mode: 0o700, name: "the journal folder")
+        try secure(dir, type: S_IFDIR, mode: 0o700, unsafe)
         return dir
     }
 
     static func openSharedFolder(_ path: String) throws -> Descriptor {
-        let name = "the \(sharedFolderName) log folder"
+        let unsafe = JournalError.unsafeFolder(sharedFolderName)
         let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { throw openError(name) }
+        guard fd >= 0 else { throw openError(unsafe) }
         let folder = Descriptor(fd)
         var info = stat()
         guard fstat(fd, &info) == 0 else { throw JournalError.system(operation: "stat", code: errno) }
-        guard info.st_uid == geteuid() else { throw JournalError.unsafePath(name) }
+        guard info.st_uid == geteuid() else { throw unsafe }
         return folder
     }
 
@@ -174,22 +177,22 @@ public final class Journal: Sendable {
             usleep(1_000)
             fd = openat(dir.raw, name, flags | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
         }
-        guard fd >= 0 else { throw openError(name) }
+        guard fd >= 0 else { throw openError(.unsafeFile(name)) }
         let file = Descriptor(fd)
-        try secure(file, type: S_IFREG, mode: 0o600, name: name)
+        try secure(file, type: S_IFREG, mode: 0o600, .unsafeFile(name))
         return file
     }
 
-    private static func openError(_ name: String) -> JournalError {
+    private static func openError(_ unsafe: JournalError) -> JournalError {
         let code = errno
         return code == ELOOP || code == ENOTDIR || code == EISDIR || code == ENXIO
-            ? .unsafePath(name) : .system(operation: "open", code: code)
+            ? unsafe : .system(operation: "open", code: code)
     }
 
-    private static func secure(_ file: Descriptor, type: mode_t, mode: mode_t, name: String) throws {
+    private static func secure(_ file: Descriptor, type: mode_t, mode: mode_t, _ unsafe: JournalError) throws {
         var info = stat()
         guard fstat(file.raw, &info) == 0 else { throw JournalError.system(operation: "stat", code: errno) }
-        guard info.st_mode & S_IFMT == type, info.st_uid == geteuid() else { throw JournalError.unsafePath(name) }
+        guard info.st_mode & S_IFMT == type, info.st_uid == geteuid() else { throw unsafe }
         if info.st_mode & 0o7777 != mode, fchmod(file.raw, mode) != 0 {
             throw JournalError.system(operation: "permission change", code: errno)
         }

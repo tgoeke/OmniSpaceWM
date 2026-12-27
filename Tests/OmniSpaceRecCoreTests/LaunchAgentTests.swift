@@ -113,7 +113,7 @@ import Testing
     @Test func undoesAFailedInstall() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         launchd.refuses.withLock { $0 = "bootstrap" }
-        #expect(throws: LaunchAgentError.launchctl(action: "bootstrap", status: 5)) { try agent.install(executable: executable) }
+        #expect(throws: LaunchAgentError.cannotStart(status: 5)) { try agent.install(executable: executable) }
         #expect(agent.state == .notInstalled)
         #expect(throws: LaunchAgentError.notExecutable("/nonexistent/osrec")) { try agent.install(executable: "/nonexistent/osrec") }
     }
@@ -122,7 +122,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         try agent.install(executable: executable)
         launchd.refuses.withLock { $0 = "bootout" }
-        #expect(throws: LaunchAgentError.launchctl(action: "bootout", status: 5)) { try agent.uninstall() }
+        #expect(throws: LaunchAgentError.cannotStop(status: 5)) { try agent.uninstall() }
         #expect(agent.state == .installed)
     }
 
@@ -217,10 +217,10 @@ import Testing
     @Test func refusesWithoutAClearAnswer() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         launchd.refuses.withLock { $0 = "print" }
-        #expect(try refusal() == .unclear("launchctl"))
+        #expect(try refusal() == .unclear)
         for end in [ProcessEnd.timedOut, .exited(112), .signaled, .failedToStart] {
             let agent = LaunchAgent(folder: agent.folder, runner: ScriptedRunner { _ in end }, userID: 501) {}
-            #expect(try refusal(agent) == .unclear("launchctl"))
+            #expect(try refusal(agent) == .unclear)
         }
     }
 

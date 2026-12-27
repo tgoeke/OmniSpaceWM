@@ -3,7 +3,7 @@ import Foundation
 
 public enum RecorderDaemonError: Error, CustomStringConvertible {
     case alreadyRunning
-    public var description: String { "another osrec recorder is already running" }
+    public var description: String { Messages.alreadyRecording }
 }
 
 /// Held by `run` for its whole life. The lock, not the file, shows that a recorder is running.

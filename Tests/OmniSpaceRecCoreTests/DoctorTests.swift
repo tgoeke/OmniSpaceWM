@@ -40,10 +40,9 @@ import Testing
         let marker = try #require(r.markers.first)
         #expect(marker.anomalies.count == 5)
         #expect(marker.windowChanges == 4 && marker.workspaceSwitches == 1 && marker.evaluatedSnapshots == 6)
-        let text = r.text()
-        for part in ["leaked: 1", "misplaced", "TYPE-C (2)", "example.synthetic.app103", "Skipped lines: 2", "app_unavailable", "hotkey"] {
-            #expect(text.contains(part), "\(part)")
-        }
+        #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: t + 51_000).text
+            == "5 layout problems in the last hour: 1 hidden window in view, 1 lost window, 1 missing window, 1 on the wrong display, "
+            + "1 display without a workspace. ERR: 3002")
         #expect(try JSONDecoder().decode(DoctorReport.self, from: JSONEncoder().encode(r)) == r)
     }
 
@@ -204,10 +203,42 @@ import Testing
         #expect(r.counts["leaked"] == 1 && r.evaluatedSnapshots == 1)
     }
 
-    @Test func textCannotControlTheTerminal() throws {
-        let text = try report([Synthetic.mark(1000, source: "a\u{1B}[31m\u{202E}b")], now: 2000).text()
-        #expect(text.contains("a[31mb"))
-        #expect(!text.contains("\u{1B}"))
+    @Test func saysWhyThereIsNotEnoughData() throws {
+        let t: Int64 = 100_000_000, hour: Int64 = 3_600_000
+        func outage(_ from: Int64, _ reason: String) -> Record {
+            var r = Synthetic.gap(from, from)
+            r.reason = reason
+            return r
+        }
+        func snapshot(_ at: Int64, unavailable: [String] = [], _ conditions: Conditions = Synthetic.clear) -> Record {
+            Synthetic.record(Synthetic.snapshot(at, conditions: conditions, unavailable: unavailable))
+        }
+        let noApp = ["windows", "displays", "workspaces"]
+        let cases: [([Record], MissingData)] = [
+            ([], .notRecording),
+            ([Synthetic.mark(t)], .notRecording),
+            ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp)], .appNotRunning),
+            ([outage(t - 5 * hour, "app_not_running"), snapshot(t, unavailable: noApp)], .appNotRunning),
+            ([outage(t - 5 * hour, "app_not_running"), outage(t, "transport_failure"), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
+            ([outage(t - 5 * hour, "app_not_running"), outage(t - 4 * hour, "recorder_stopped"), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
+            ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), snapshot(t + 9, Conditions(screenLocked: true))], .appNotRunning),
+            ([snapshot(t, Conditions(displaysAsleep: true))], .screenOff),
+            ([snapshot(t, Conditions(missionControl: true))], .changing),
+            ([snapshot(t, unavailable: ["coreGraphics"])], .noWindows),
+            ([Synthetic.diff(Synthetic.snapshot(t), Synthetic.snapshot(t + 1))], .unreadable),
+        ]
+        for (records, reason) in cases {
+            let folder = try TemporaryFolder()
+            _ = try Journal(directory: folder.journal).append(records)
+            let result = try Doctor.examine(directory: folder.journal, hours: 1, now: t + 1000)
+            #expect(result.report.exitStatus == 2 && result.text == Messages.notEnoughData(reason))
+        }
+    }
+
+    @Test func textHasNothingFromTheJournal() throws {
+        let folder = try TemporaryFolder()
+        _ = try Journal(directory: folder.journal).append([Synthetic.mark(1000, source: "a\u{1B}[31m\u{202E}b"), Synthetic.record(Synthetic.snapshot(1000))])
+        #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: 2000).text == Messages.noLayoutProblems(hours: 1))
     }
 
     @Test func normalWorkspaceSwitchesProduceNoAnomaly() throws {

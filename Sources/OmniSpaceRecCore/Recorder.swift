@@ -172,7 +172,7 @@ public final class Recorder {
             if result.foreignWrite || result.rotated { journaled = nil }
             return result
         } catch {
-            if !journalFailing { log("cannot write the journal; will keep trying") }
+            if !journalFailing { log(Messages.recordingNotWritten) }
             journalFailing = true
             journaled = nil
             return nil

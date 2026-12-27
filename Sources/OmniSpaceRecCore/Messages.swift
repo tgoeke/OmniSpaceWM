@@ -1,0 +1,156 @@
+import Darwin
+import Foundation
+
+/// Every text of `osrec`, except the usage, the usage errors and the version. They never include journal content or text from
+/// OmniSpaceWM. A changed text must also change in docs/message-codes.md, and the tests say so.
+public enum Messages {
+    // MARK: doctor
+
+    static func noLayoutProblems(hours: Double) -> String {
+        coded(.noLayoutProblems, "No layout problems in \(period(hours)).")
+    }
+    static func notEnoughData(_ reason: MissingData) -> String { coded(.notEnoughData, "Not enough data. \(reason.rawValue)") }
+    static func layoutProblems(_ counts: [String: Int], hours: Double) -> String {
+        var parts: [String] = []
+        for kind in AnomalyKind.allCases {
+            guard let count = counts[kind.rawValue], count > 0 else { continue }
+            let windows = plural("window", count)
+            let text = switch kind {
+            case .leaked: "hidden \(windows) in view"
+            case .stranded: "lost \(windows)"
+            case .missing: "missing \(windows)"
+            case .wrongDisplay: parts.isEmpty ? "\(windows) on the wrong display" : "on the wrong display"
+            case .uncoveredDisplay: "\(plural("display", count)) without a workspace"
+            }
+            parts.append("\(count) \(text)")
+        }
+        let total = counts.values.reduce(0, +)
+        return coded(.layoutProblems, "\(total == 1 ? "One" : "\(total)") layout \(plural("problem", total)) in \(period(hours)): "
+            + parts.joined(separator: ", ") + ".")
+    }
+
+    // MARK: status
+
+    static let recording = coded(.recording, "Recording.")
+    static let recordingWithoutApp = coded(.recordingWithoutApp, "Recording. OmniSpaceWM is not running.")
+    static let recorderNotRunning = coded(.recorderNotRunning, #"The recorder is not running. Run "osrec install" to start it."#)
+    static func recorderNotRunning(foreignItem path: String) -> String {
+        coded(.recorderNotRunningForeignItem, "The recorder is not running, and its login item (\(short(path))) is not from osrec. "
+            + #"Move that file to another folder, then run "osrec install"."#)
+    }
+    static let nothingRecorded = coded(.nothingRecorded, "Nothing was recorded in the last \(Status.staleAfterMs / 60_000) minutes. \(waitAndLook)")
+    static func lastRecordingIncomplete(_ missing: [String]) -> String {
+        coded(.lastRecordingIncomplete, "Some data was missing in the last recording (\(parts(missing))). \(waitAndLook)")
+    }
+    static func noWindows(_ failure: OmniSpaceFailure) -> String {
+        let start = "No windows are recorded because OmniSpaceWM"
+        return switch failure {
+        case .notRunning: recordingWithoutApp
+        case .transport: coded(.appDoesNotAnswer, "\(start) does not answer. Turn on Settings > Advanced > Enable IPC.")
+        case .protocolMismatch, .unauthorized: coded(.appRefuses, "\(start) refused the connection. Quit and reopen it.")
+        case .invalidArguments: appDoesNotFit
+        case .rejected, .internalError, .timedOut, .cancelled, .unreadableOutput, .outputTooLarge, .cannotStart, .crashed, .streamEnded:
+            coded(.appAnswerUnusable, "\(start) gave no usable answer (\(failure.rawValue)). Quit and reopen it.")
+        }
+    }
+
+    // MARK: mark and run
+
+    static let marked = coded(.marked, "Marked.")
+    static func markIncomplete(_ missing: [String]) -> String {
+        coded(.markIncomplete, "Marked, but some data is missing (\(parts(missing))).")
+    }
+    static let alreadyRecording = coded(.alreadyRecording, "osrec is already recording.")
+    static let recordingNotWritten = coded(.recordingNotWritten, "Could not write the recording. osrec keeps trying.")
+    static let appDoesNotFit = coded(.appDoesNotFit, "osrec does not work with this version of OmniSpaceWM. Update osrec.")
+    public static let onlyOmniSpaceWM = coded(.onlyOmniSpaceWM, "osrec works only with OmniSpaceWM, not with OmniWM.")
+
+    // MARK: The log folder
+
+    static func unsafeLogFolder(_ name: String) -> String { coded(.unsafeLogFolder, "Could not use the log folder (\(name)).") }
+    static func unsafeLogFile(_ name: String) -> String { coded(.unsafeLogFolder, "Could not use the log file (\(name)).") }
+    static let sharedLogFolder = coded(.sharedLogFolder, "Other tools use this log folder too. Use another folder.")
+    static let oldLogFolder = coded(.oldLogFolder, "This is the log folder of the old recorder. Use another folder.")
+    static let oldRecordings = coded(.oldRecordings,
+        "The log folder holds recordings of the old recorder, which could be lost. Use another folder.")
+    static let logFolderBusy = coded(.logFolderBusy, "Another osrec is using the log folder. Run the command again.")
+    static func recordingsError(_ code: Int32) -> String {
+        coded(.recordingsError, "Could not read or write the recordings: \(String(cString: strerror(code))).")
+    }
+
+    // MARK: install and uninstall
+
+    public static let installed = coded(.installed, "Recording starts at login.")
+    public static func variablesIgnored(_ names: [String]) -> String {
+        coded(.variablesIgnored, "Recording at login does not use \(names.joined(separator: ", ")).")
+    }
+    public static let uninstalled = coded(.uninstalled, "Recording no longer starts at login. The recordings were kept.")
+    public static let wasNotInstalled = coded(.wasNotInstalled, "osrec was not installed. The recordings were kept.")
+    static func foreignLoginItem(_ path: String) -> String {
+        coded(.foreignLoginItem, "The login item (\(short(path))) is not from osrec. Move that file to another folder, then run the command again.")
+    }
+    static func foreignJob(_ service: String) -> String {
+        coded(.foreignJob, #"The loaded login item does not run osrec, so it was left alone. Look at it with "launchctl print \#(service)"."#)
+    }
+    static func notExecutable(_ path: String) -> String {
+        coded(.notExecutable, #"The program (\#(short(path))) is not an executable file named "osrec"."#)
+    }
+    static func loginItemNotWritten(_ path: String) -> String { coded(.loginItemNotWritten, "Could not write the login item (\(short(path))).") }
+    static func loginItemNotRemoved(_ path: String) -> String { coded(.loginItemNotRemoved, "Could not remove the login item (\(short(path))).") }
+    static func recorderNotStarted(_ status: Int32?) -> String {
+        coded(.recorderNotStarted, "Could not start the recorder (\(launchctl(status))). Run the command again.")
+    }
+    static func recorderNotStopped(_ status: Int32?) -> String {
+        coded(.recorderNotStopped, "Could not stop the recorder (\(launchctl(status))). Run the command again.")
+    }
+    static let recorderNotChecked = coded(.recorderNotChecked, "Could not check whether osrec is running. Run the command again.")
+
+    // MARK: The old recorder
+
+    /// The command stands on a line of its own, because it can hold quotation marks.
+    static func oldRecorderInstalled(removal: String) -> String {
+        """
+        The old recorder is still installed. Remove it with this command, then try again. Its recordings are kept:
+          \(removal)
+          \(MessageCode.oldRecorderInstalled.text)
+        """
+    }
+    static func oldLoginItemChanged(_ path: String, stop: String?) -> String {
+        coded(.oldLoginItemChanged, "The login item of the old recorder was changed (\(short(path))). Move that file to another folder, "
+            + (stop.map { #"run "\#($0)", "# } ?? "") + "then try again.")
+    }
+    static func oldRecorderRunning(_ pid: pid_t) -> String {
+        coded(.oldRecorderRunning, "The old recorder is running (process \(pid)). Stop it, then run the command again.")
+    }
+    static let oldRecorderNotChecked = coded(.oldRecorderNotChecked,
+        "Could not check whether the old recorder is running. Run the command again.")
+
+    // MARK: Anything else
+
+    public static let ownPathUnknown = coded(.ownPathUnknown, "Could not find where osrec is. Run it with its full path.")
+    public static let unexpectedError = coded(.unexpectedError, "An unexpected error occurred. Run the command again.")
+
+    // MARK: Parts
+
+    private static let waitAndLook = #"Wait a minute, then run "osrec status" again."#
+
+    private static func coded(_ code: MessageCode, _ text: String) -> String { "\(text) \(code.text)" }
+    private static func plural(_ word: String, _ count: Int) -> String { count == 1 ? word : word + "s" }
+    private static func period(_ hours: Double) -> String { hours == 1 ? "the last hour" : "the last \(String(format: "%g", hours)) hours" }
+    private static func short(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
+    private static func launchctl(_ status: Int32?) -> String { status.map { "launchctl status \($0)" } ?? "launchctl did not finish" }
+    private static func parts(_ missing: [String]) -> String {
+        missing.map { $0 == "coreGraphics" ? "window positions" : $0 }.joined(separator: ", ")
+    }
+}
+
+/// Why `doctor` could judge nothing.
+enum MissingData: String, CaseIterable {
+    case appNotRunning = "OmniSpaceWM was not running."
+    case appDidNotAnswer = "OmniSpaceWM did not answer."
+    case screenOff = "The screen was locked or off."
+    case changing = "The displays or Spaces were changing."
+    case noWindows = "The windows could not be read."
+    case unreadable = "The recording could not be read."
+    case notRecording = "osrec was not recording."
+}
