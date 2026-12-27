@@ -112,12 +112,9 @@ gather-windows --all
 
 ## What the Messages Mean
 
-If a message has a number, look it up in [Message Codes](docs/message-codes.md). `ERR: 1007` is a problem, and `MSG: 1101` is not. These have none:
+If a message has a number, look it up in [Message Codes](docs/message-codes.md). `ERR: 1007` is a problem, and `MSG: 1101` is not.
 
-| Message | What to Do |
-| --- | --- |
-| `zsh: command not found: gather-windows` | Run `/usr/local/bin/gather-windows --dry-run`, or `~/.local/bin/gather-windows --dry-run` if you built it from source. If that works, use this longer name in every command, and keep what follows it, such as `--dry-run`. If it is not found either, install it again |
-| `gather-windows: unknown option --dryrun` | Copy the command from this page |
+**`zsh: command not found: gather-windows`** has no number. Run `/usr/local/bin/gather-windows --dry-run`, or `~/.local/bin/gather-windows --dry-run` if you built it from source. If that works, use this longer name in every command, and keep what follows it, such as `--dry-run`. If it is not found either, install it again.
 
 ## Take the Permission Back
 

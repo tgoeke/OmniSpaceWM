@@ -10,7 +10,7 @@ let command: ParkingCommand
 do {
     command = try ParkingCommand(Array(CommandLine.arguments.dropFirst()))
 } catch {
-    say("parktest: \(error)\n\(ParkingCommand.usage)", to: STDERR_FILENO)
+    say("\(Messages.badArguments("parktest", "\(error)"))\n\(ParkingCommand.usage)", to: STDERR_FILENO)
     exit(2)
 }
 

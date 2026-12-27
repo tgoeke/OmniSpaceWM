@@ -45,12 +45,14 @@ public enum Messages {
 
     static let displaysChanged = coded(.displaysChanged, "The displays may have changed. Run the command again.")
     static let notChecked = coded(.notChecked, "Some windows could not be checked. Run the command again.")
-    static func noAnswer(from names: [String]) -> String {
-        coded(.noAnswer, "\(number(names.count, "One")) \(plural("application", names.count)) did not answer (\(list(names))).")
+    static func noAnswer(from applications: [Application]) -> String {
+        let count = processes(applications)
+        return coded(.noAnswer, "\(number(count, "One")) \(plural("application", count)) did not answer (\(list(applications))).")
     }
-    static func mayNotControl(_ names: [String], _ terminal: String?) -> String {
-        coded(.mayNotControl, "\(terminal ?? unknownTerminal) may not control \(number(names.count, "one")) "
-            + "\(plural("application", names.count)) (\(list(names))).")
+    static func mayNotControl(_ applications: [Application], _ terminal: String?) -> String {
+        let count = processes(applications)
+        return coded(.mayNotControl, "\(terminal ?? unknownTerminal) may not control \(number(count, "one")) "
+            + "\(plural("application", count)) (\(list(applications))).")
     }
     static func notReported(_ count: Int, of name: String) -> String {
         coded(.notReported, "Could not move \(number(count, "one")) application \(plural("window", count)) (\(name)). \(reopen)")
@@ -71,6 +73,8 @@ public enum Messages {
     public static func log(_ text: String) -> String {
         coded(text.hasPrefix("There is no log") ? .noLog : .logIsNotComplete, text)
     }
+    /// The usage follows.
+    public static func badArguments(_ tool: String, _ mistake: String) -> String { coded(.badArguments, "\(tool): \(mistake)") }
     public static let defaultsWereUsed = coded(.settingsMistakes, "The defaults were used.")
 
     // MARK: Parts
@@ -81,7 +85,11 @@ public enum Messages {
     private static func number(_ count: Int, _ one: String) -> String { count == 1 ? one : "\(count)" }
     private static func plural(_ word: String, _ count: Int) -> String { count == 1 ? word : word + "s" }
     private static func windows(_ count: Int) -> String { "\(number(count, "one")) \(plural("window", count))" }
-    private static func list(_ names: [String]) -> String { names.joined(separator: ", ") }
+    /// Two running applications can have the same name, which is listed once.
+    private static func processes(_ applications: [Application]) -> Int { Set(applications.map(\.pid)).count }
+    private static func list(_ applications: [Application]) -> String {
+        Set(applications.map(\.name)).sorted().joined(separator: ", ")
+    }
     private static func outOfReach(_ count: Int, of name: String, _ when: String) -> String {
         "\(number(count, "One")) application \(plural("window", count)) (\(name)) \(count == 1 ? "is" : "are") \(when) out of reach."
     }

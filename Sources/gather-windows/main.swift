@@ -18,7 +18,7 @@ let options: GatherOptions
 do {
     options = try GatherOptions(Array(CommandLine.arguments.dropFirst()))
 } catch {
-    say("gather-windows: \(error)\n\(GatherOptions.usage)", to: STDERR_FILENO)
+    say("\(Messages.badArguments("gather-windows", "\(error)"))\n\(GatherOptions.usage)", to: STDERR_FILENO)
     exit(2)
 }
 if options.version {

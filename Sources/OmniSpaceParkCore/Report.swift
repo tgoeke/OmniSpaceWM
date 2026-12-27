@@ -50,9 +50,9 @@ public struct Report: Equatable, Sendable {
         ] where !applications.isEmpty {
             lines += [message(applications.count)] + perApplication(applications) + [code.line]
         }
-        let silent = Set(findings.unchecked.filter { !findings.forbidden.contains($0) }.map(\.name)).sorted()
+        let silent = findings.unchecked.filter { !findings.forbidden.contains($0) }
         if !silent.isEmpty { lines.append(Messages.noAnswer(from: silent)) }
-        let forbidden = Set(findings.unchecked.filter(findings.forbidden.contains).map(\.name)).sorted()
+        let forbidden = findings.unchecked.filter(findings.forbidden.contains)
         if !forbidden.isEmpty { lines.append(Messages.mayNotControl(forbidden, findings.terminal)) }
         for (applications, message) in [
             (findings.leftBehind.unreported, Messages.notReported), (findings.leftBehind.maybeSheets, Messages.stillOutOfReach),

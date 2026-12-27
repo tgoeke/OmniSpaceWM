@@ -12,7 +12,7 @@ refuses() {
     shift
     output="$(Scripts/without-windows.sh "$program" "$@" 2>/dev/null)" || status=$?
     errors="$(Scripts/without-windows.sh "$program" "$@" 2>&1 >/dev/null)" || true
-    if [[ $status -ne 2 || -n "$output" || "$errors" != "parktest: $expected"*"Usage:"* ]]; then
+    if [[ $status -ne 2 || -n "$output" || "$errors" != "parktest: $expected"*" ERR: 1019"$'\n'"Usage:"* ]]; then
         echo "FAILED: parktest $*: status $status, output: $output$errors" >&2
         exit 1
     fi

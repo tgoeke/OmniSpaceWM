@@ -18,7 +18,7 @@ refuses() {
     shift
     output="$(Scripts/without-windows.sh "$program" "$@" 2>/dev/null)" || status=$?
     errors="$(Scripts/without-windows.sh "$program" "$@" 2>&1 >/dev/null)" || true
-    if [[ $status -ne 2 || -n "$output" || "$errors" != "gather-windows: unknown option $bad"*"Usage:"* ]]; then
+    if [[ $status -ne 2 || -n "$output" || "$errors" != "gather-windows: unknown option $bad ERR: 1019"$'\n'"Usage:"* ]]; then
         echo "FAILED: gather-windows $*: status $status, output: $output$errors" >&2
         exit 1
     fi
@@ -45,10 +45,8 @@ done
 commands="$(sed -nE 's/^ *(gather-windows( .*)?)$/\1/p' INSTALL.md)"
 [[ "$commands" == *"gather-windows --dry-run"* ]] || { echo "FAILED: INSTALL.md has no commands" >&2; exit 1; }
 while read -r -a words; do refuses --no-such-option "${words[@]:1}" --no-such-option; done <<< "$commands"
-# Also in the text. The example of a typing mistake must stay one.
-while read -r option; do
-    if [[ "$option" == --dryrun ]]; then refuses "$option" "$option"; else refuses --no-such-option "$option" --no-such-option; fi
-done < <(grep -vE '^ *(spctl|shasum|sudo|codesign) ' INSTALL.md | grep -oE -e '--[a-z][a-z-]*' | sort -u)
+# Also in the text.
+while read -r option; do refuses --no-such-option "$option" --no-such-option; done < <(grep -vE '^ *(spctl|shasum|sudo|codesign) ' INSTALL.md | grep -oE -e '--[a-z][a-z-]*' | sort -u)
 removal() { sed -nE 's/^ *((sudo|codesign) .+)$/\1/p' "$1"; }
 [[ -n "$(removal INSTALL.md)" ]] && diff <(removal Installer/Instructions.txt) <(removal INSTALL.md) ||
     { echo "FAILED: INSTALL.md and Installer/Instructions.txt remove the package differently" >&2; exit 1; }
