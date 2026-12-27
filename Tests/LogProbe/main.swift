@@ -16,6 +16,7 @@ struct InventedMac: Mac {
     let requests: Int
     let file: LogFile
     let isTrusted = true
+    let canNameApplications = false
     let terminalName: String? = nil
     let displays: [Display] = []
     let applications: [Application] = []
@@ -25,6 +26,7 @@ struct InventedMac: Mac {
     func listedWindows() -> [ListedWindow]? { nil }
     func offScreenWindows() -> [OffScreenWindow]? { nil }
     func displaysHaveChanged() -> Bool { false }
+    func requestPermission(_ request: PermissionRequest) {}
     func isHidden(_ application: Application) throws(NoAnswer) -> Bool { false }
     func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? { nil }
     func frame(of window: Int) throws(NoAnswer) -> CGRect? { nil }

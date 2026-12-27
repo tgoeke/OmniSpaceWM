@@ -321,10 +321,48 @@ import Testing
         let report = try gather(arguments, on: mac)
         #expect(report.status == 2)
         #expect(report.lines == [
-            "Warp needs permission to control other applications. Allow it in System Settings > Privacy & Security. ERR: 1001",
+            "Warp needs permission to control other applications. Allow it in System Settings > Privacy & Security, then run the command again. ERR: 1001",
         ])
         #expect(mac.requests.isEmpty)
         #expect(try gather(on: FakeMac(isTrusted: false, terminalName: nil)).text.contains("application that runs"))
+    }
+
+    /// The permission may be missing for all applications, or for Safari only.
+    @Test func c12_requestsThePermissionOnlyForApplicationsThatNeedIt() throws {
+        func request(
+            _ arguments: [String] = [], isTrusted: Bool = false, canName: Bool = true, givesList: Bool = true, places: [CGRect] = [inView, lost],
+            isAtTerminal: Bool = true
+        ) throws -> PermissionRequest? {
+            let applications = [
+                Application(pid: 1, name: "Notes", bundleID: "com.example.notes", isHidden: false, isBackground: false),
+                Application(pid: 2, name: "Safari", bundleID: "com.example.safari", isHidden: false, isBackground: false),
+                Application(pid: 3, name: "Mail", bundleID: "com.example.mail", isHidden: false, isBackground: false),
+            ]
+            let mac = FakeMac(
+                applications: applications, behaviors: isTrusted ? [2: .forbidden] : [:], isTrusted: isTrusted, givesList: givesList,
+                canNameApplications: canName)
+            for (application, place) in zip(applications, places) { mac.add(application, place) }
+            let before = mac.requests
+            let report = try gather(["--dry-run"] + arguments, on: mac, isAtTerminal: isAtTerminal)
+            #expect(mac.requests == before && report.text.contains(isTrusted ? "ERR: 1010" : "ERR: 1001"), "\(report.text)")
+            return report.request
+        }
+        for isTrusted in [false, true] {
+            #expect(try request(isTrusted: isTrusted) == .applications(["com.example.safari"]))
+            #expect(try request(["--all"], isTrusted: isTrusted)
+                == .applications(isTrusted ? ["com.example.safari"] : ["com.example.notes", "com.example.safari"]))
+            // Nothing is lost, so nobody needs to allow anything.
+            #expect(try request(isTrusted: isTrusted, places: [inView, inView]) == nil)
+            // macOS decides then, but not a second time.
+            for (canName, givesList) in [(false, true), (true, false)] {
+                #expect(try request(isTrusted: isTrusted, canName: canName, givesList: givesList) == (isTrusted ? nil : .plain))
+            }
+            // A script, a check or another program reads the output.
+            for more in [[], ["--all"]] {
+                #expect(try request(more, isTrusted: isTrusted, isAtTerminal: false) == nil)
+                #expect(try request(more, isTrusted: isTrusted, canName: false, isAtTerminal: false) == nil)
+            }
+        }
     }
 
     @Test func c13_nothingToDo() throws {

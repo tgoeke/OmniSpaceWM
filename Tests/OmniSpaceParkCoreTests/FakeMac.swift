@@ -3,6 +3,7 @@ import Dispatch
 import Foundation
 import OmniSpaceParkSettings
 import Synchronization
+import Testing
 
 @testable import OmniSpaceParkCore
 
@@ -97,6 +98,7 @@ final class FakeMac: Mac {
     }
 
     let isTrusted: Bool
+    let canNameApplications: Bool
     let terminalName: String?
     let displays: [Display]
     let applications: [Application]
@@ -116,12 +118,13 @@ final class FakeMac: Mac {
         behaviors: [Int32: Behavior] = [:], isTrusted: Bool = true, terminalName: String? = "Warp",
         givesNumbers: Bool = true, numberTakes: Double = 0, givesList: Bool = true,
         givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0,
-        offScreenListTakes: Double = 0
+        offScreenListTakes: Double = 0, canNameApplications: Bool = true
     ) {
         self.displays = displays
         self.applications = applications
         self.behaviors = behaviors
         self.isTrusted = isTrusted
+        self.canNameApplications = canNameApplications
         self.terminalName = terminalName
         self.givesNumbers = givesNumbers
         self.numberTakes = numberTakes
@@ -240,6 +243,7 @@ final class FakeMac: Mac {
         }
     }
 
+    func requestPermission(_ request: PermissionRequest) { Issue.record("Only the program itself may do this") }
     func displaysHaveChanged() -> Bool {
         state.withLock {
             defer { if $0.displaysChangeBack { $0.displaysChanged = false } }
@@ -370,8 +374,8 @@ let elsewhere = rect(500, 300, 900, 700)
 
 let noneSkipped = "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]"
 
-func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, mayBeSaved: Bool = false) throws -> Report {
+func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, mayBeSaved: Bool = false, isAtTerminal: Bool = false) throws -> Report {
     var quick = Limits(Settings())
     quick.settle = .zero
-    return Gather(try GatherOptions(arguments), limits: limits ?? quick, start: .now, mayBeSaved: mayBeSaved).run(on: mac)
+    return Gather(try GatherOptions(arguments), limits: limits ?? quick, start: .now, mayBeSaved: mayBeSaved, isAtTerminal: isAtTerminal).run(on: mac)
 }

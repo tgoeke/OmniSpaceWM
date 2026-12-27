@@ -54,7 +54,7 @@ xcrun swift build -c release &&
 
 If Terminal says `command not found`, put `~/.local/bin/` before the name and **keep what follows it:** `~/.local/bin/gather-windows --dry-run`, `~/.local/bin/parktest restore`. Keep both commands in the same folder. Nothing starts at login or stays running.
 
-Your terminal needs a [permission](docs/gather-windows.md#the-permission) to control other applications. Without it, `gather-windows` says where to allow it.
+Your terminal needs a [permission](docs/gather-windows.md#the-permission) to control other applications. Without it, `gather-windows` requests it and says where to allow it.
 
 ## Try the Parking Display
 

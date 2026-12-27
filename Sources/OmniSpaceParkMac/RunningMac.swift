@@ -1,5 +1,5 @@
 import AppKit
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import OmniSpaceParkCore
 import OmniSpaceParkSettings
 import Synchronization
@@ -51,6 +51,21 @@ public final class RunningMac: Mac {
 
     public func isRunning(_ application: Application) -> Bool {
         kill(application.pid, 0) == 0 || errno == EPERM
+    }
+
+    // MARK: The permission
+
+    public var canNameApplications: Bool { if #available(macOS 27.3, *) { true } else { false } }
+
+    /// The only place that opens a dialog. macOS shows it in the name of the terminal, and leaves out the applications
+    /// that are allowed.
+    public func requestPermission(_ request: PermissionRequest) {
+        var options: [String: Any] = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
+        if case .applications(let ids) = request {
+            guard #available(macOS 27.3, *), !ids.isEmpty else { return }
+            options[kAXTrustedCheckOptionTargetBundleIdentifier as String] = ids
+        }
+        _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
 
     // MARK: Reading windows

@@ -96,6 +96,7 @@ private final class ForbiddingMac: Mac {
     }
 
     let isTrusted = true
+    let canNameApplications = true
     let terminalName: String? = "Terminal"
     let applications = [Application(pid: 1, name: "Notes", bundleID: nil, isHidden: false, isBackground: false)]
     let displays = [
@@ -144,4 +145,5 @@ private final class ForbiddingMac: Mac {
     func listedWindows() -> [ListedWindow]? { [] }
     func offScreenWindows() -> [OffScreenWindow]? { [] }
     func displaysHaveChanged() -> Bool { false }
+    func requestPermission(_ request: PermissionRequest) { Issue.record("Only the program itself may do this") }
 }

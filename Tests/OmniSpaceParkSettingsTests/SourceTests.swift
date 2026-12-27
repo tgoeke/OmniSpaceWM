@@ -168,6 +168,17 @@ import Testing
         #expect(try files(with: "timeSinceLastInput") == ["OmniSpaceParkMac/LastInput.swift", "OmniSpaceParkMac/RunningParkingMac.swift"])
     }
 
+    /// The request is a dialog of macOS, so no test, no check and no other program may cause one.
+    @Test func onlyGatherWindowsRequestsThePermissionAndOnlyAtATerminal() throws {
+        func files(with text: String) throws -> [String] { try sources().filter { $0.text.contains(text) }.map(\.name).sorted() }
+        #expect(try files(with: "kAXTrustedCheckOptionPrompt") == ["OmniSpaceParkMac/RunningMac.swift"])
+        #expect(try files(with: "AXTrustedCheckOptionPrompt\"") == [] && files(with: "kAXTrustedCheckTargetAllApplications") == [])
+        #expect(try files(with: ".requestPermission(") == ["OmniSpaceParkCore/LoggedMac.swift", "gather-windows/main.swift"])
+        let program = try #require(try sources().first { $0.name == "gather-windows/main.swift" }).text
+        #expect(program.contains("isAtTerminal: areTerminals([STDOUT_FILENO, STDERR_FILENO])"))
+        #expect(program.matches(of: /requestPermission/).count == 1 && program.contains("if let request = report.request { mac.requestPermission(request) }"))
+    }
+
     // MARK: The documents
 
     @Test func theDocumentListsEverySetting() throws {

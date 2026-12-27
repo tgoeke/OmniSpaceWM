@@ -27,6 +27,8 @@ struct Findings: Sendable {
 public struct Report: Equatable, Sendable {
     public let lines: [String]
     public let status: Int32
+    /// Only if a person can see the answer.
+    public internal(set) var request: PermissionRequest?
 
     public var text: String { lines.joined(separator: "\n") }
 

@@ -109,6 +109,8 @@ public final class LoggedMac: Mac {
     // MARK: Passed on only
 
     public var isTrusted: Bool { mac.isTrusted }
+    public var canNameApplications: Bool { mac.canNameApplications }
+    public func requestPermission(_ request: PermissionRequest) { mac.requestPermission(request) }
     public var terminalName: String? { mac.terminalName }
     public var displays: [Display] { mac.displays }
     public var applications: [Application] { mac.applications }

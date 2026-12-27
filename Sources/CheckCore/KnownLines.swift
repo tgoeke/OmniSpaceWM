@@ -57,7 +57,7 @@ struct KnownLines {
         "[Skipped: * minimized, * fullscreen, * hidden]",
         // Nothing was done
         "{@|The application that runs this command} needs permission to control other applications. Allow it in System "
-            + "Settings > Privacy & Security. ERR: 1001",
+            + "Settings > Privacy & Security, then run the command again. ERR: 1001",
         "{OmniSpaceWM|OmniWM} is running. Quit it first, or use --force. ERR: 1002",
         "No visible display was found. ERR: 1003",
         "Nothing was moved.",

@@ -34,17 +34,27 @@ public struct Gather: Sendable {
     let limits: Limits
     let start: ContinuousClock.Instant
     private let mayBeSaved: Bool
+    private let isAtTerminal: Bool
 
-    /// `mayBeSaved`: whether `parktest` may still need its saved positions.
-    public init(_ options: GatherOptions, limits: Limits, start: ContinuousClock.Instant, mayBeSaved: Bool = false) {
+    /// `mayBeSaved`: whether `parktest` may still need its saved positions. `isAtTerminal`: whether somebody can answer
+    /// a request for the permission.
+    public init(
+        _ options: GatherOptions, limits: Limits, start: ContinuousClock.Instant, mayBeSaved: Bool = false,
+        isAtTerminal: Bool = false
+    ) {
         self.options = options
         self.limits = limits
         self.start = start
         self.mayBeSaved = mayBeSaved
+        self.isAtTerminal = isAtTerminal
     }
 
     public func run(on mac: any Mac) -> Report {
-        guard mac.isTrusted else { return .noPermission(terminal: mac.terminalName) }
+        guard mac.isTrusted else {
+            var report = Report.noPermission(terminal: mac.terminalName)
+            report.request = request(on: mac, for: mac.applications)
+            return report
+        }
         let managers = mac.applications.windowManagers
         if !options.force, !managers.isEmpty { return .areRunning(managers) }
         guard let target = mac.displays.target else { return .noDisplay }
@@ -65,7 +75,23 @@ public struct Gather: Sendable {
         }
         lookAgain(at: mac, changes, seen, &findings)
         findings.mayBeSaved = mayBeSaved
-        return Report(findings, options: options, targetIsMain: target.isMain)
+        var report = Report(findings, options: options, targetIsMain: target.isMain)
+        report.request = request(on: mac, for: mac.applications.filter(findings.forbidden.contains))
+        return report
+    }
+
+    /// For those of these applications that have a window out of reach or, with `--all`, any ordinary one. Never for all
+    /// applications.
+    private func request(on mac: any MacReader, for applications: [Application]) -> PermissionRequest? {
+        guard isAtTerminal, !applications.isEmpty else { return nil }
+        // It would change nothing if the terminal may already control some applications.
+        let plain: PermissionRequest? = mac.isTrusted ? nil : .plain
+        guard mac.canNameApplications, mac.displays.target != nil, let listed = listedWindows(on: mac, until: lastAnswer)
+        else { return plain }
+        let pids = Set(listed.windows.filter { options.all ? $0.looksReal : $0.isLost(on: mac.displays) }.map(\.pid))
+        let wanted = applications.filter { pids.contains($0.pid) }
+        let ids = Set(wanted.compactMap(\.bundleID)).sorted()
+        return !ids.isEmpty ? .applications(ids) : wanted.isEmpty ? nil : plain
     }
 
     /// What the first look saw, to compare with the last one.

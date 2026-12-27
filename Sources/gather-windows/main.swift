@@ -69,12 +69,17 @@ Thread.detachNewThread {
 let mac = RunningMac(request: limits.request)
 Thread.detachNewThread {
     let logged = log.map { LoggedMac(mac, log: $0, start: start) }
-    let report = Gather(options, limits: limits, start: start, mayBeSaved: mayHaveSavedPositions()).run(on: logged ?? mac)
+    let gather = Gather(
+        options, limits: limits, start: start, mayBeSaved: mayHaveSavedPositions(),
+        isAtTerminal: areTerminals([STDOUT_FILENO, STDERR_FILENO]))
+    let report = gather.run(on: logged ?? mac)
     finished.withLock { $0 = report }
     say(report.text, to: report.status == 2 ? STDERR_FILENO : STDOUT_FILENO)
     if let mistakes { say(mistakes, to: STDERR_FILENO) }
     // Last, so that a slow disk does not delay the result.
     finishLog(report.text, status: report.status)
+    // After the result, because macOS could take long.
+    if let request = report.request { mac.requestPermission(request) }
     // Leaves threads behind that still wait for an application.
     _exit(report.status)
 }

@@ -22,7 +22,7 @@ public enum Messages {
 
     static func noPermission(_ terminal: String?) -> String {
         coded(.noPermission, "\(terminal ?? unknownTerminal) needs permission to control other applications. "
-            + "Allow it in System Settings > Privacy & Security.")
+            + "Allow it in System Settings > Privacy & Security, then run the command again.")
     }
     static func isRunning(_ manager: WindowManager) -> String {
         coded(.windowManagerIsRunning, "\(manager.rawValue) is running. Quit it first, or use --force.")

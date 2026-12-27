@@ -56,7 +56,7 @@ struct GatherAnswer {
         var hasList = false
         for line in output.split(separator: "\n") {
             if let (kind, code, left) = list {
-                if left == 0, skipped == nil, let counts = Self.skipped(line, alone: true) {
+                if left == 0, skipped == nil, let counts = Self.skipped(line, isAlone: true) {
                     skipped = counts
                     continue
                 }
@@ -81,7 +81,7 @@ struct GatherAnswer {
                 (list, hasList) = (start, true)
             } else if let problem = Self.problem(line) {
                 problems.append(problem)
-            } else if let counts = Self.skipped(line, alone: false) {
+            } else if let counts = Self.skipped(line, isAlone: false) {
                 if hasList || skipped != nil { areListsComplete = false }
                 skipped = counts
             } else {
@@ -162,8 +162,9 @@ struct GatherAnswer {
 
     private static let counts = "\\[Skipped: ([0-9]+) minimized, ([0-9]+) fullscreen, ([0-9]+) hidden\\]"
     /// Alone, or in one of the two sentences for a run that had nothing to do.
+    private static let alone = Pattern(counts)
     private static let summaries = [
-        Pattern(counts), Pattern("No windows out of reach on the visible Spaces\\. \(counts) MSG: 1101"),
+        alone, Pattern("No windows out of reach on the visible Spaces\\. \(counts) MSG: 1101"),
         Pattern("Every window is already on \(display)\\. \(counts) MSG: 1102"),
     ]
 
@@ -191,8 +192,8 @@ struct GatherAnswer {
         return nil
     }
 
-    private static func skipped(_ line: Substring, alone: Bool) -> (minimized: Int, fullscreen: Int, hidden: Int)? {
-        guard let found = summaries.prefix(alone ? 1 : summaries.count).lazy.compactMap({ $0.groups(in: line) }).first, let minimized = Int(found[0]),
+    private static func skipped(_ line: Substring, isAlone: Bool) -> (minimized: Int, fullscreen: Int, hidden: Int)? {
+        guard let found = (isAlone ? [alone] : summaries).lazy.compactMap({ $0.groups(in: line) }).first, let minimized = Int(found[0]),
             let fullscreen = Int(found[1]), let hidden = Int(found[2])
         else { return nil }
         return (minimized, fullscreen, hidden)
