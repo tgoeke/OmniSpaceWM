@@ -45,22 +45,22 @@ While windows are hidden, `parktest` looks at the displays and windows about 20 
 
 ## Sleep
 
-When the Mac wakes, displays can vanish and return for some seconds. `parktest` therefore judges and moves nothing until the displays have been unchanged for five seconds, or for 15 if one is missing or has moved, including the parking display. That holds even after Ctrl-C, which it carries out afterwards. Then it prints where each hidden window is. The Mac can also run for some minutes with its screens off, which does not count as waking.
+When the Mac wakes, displays can vanish and return for some seconds. `parktest` therefore judges and moves nothing until the displays have been unchanged for five seconds, or for 15 if one is missing or has moved, including the parking display. That holds even after Ctrl-C, which it carries out afterwards. Where each hidden window is then is in the [log](parktest-logs.md). The Mac can also run for some minutes with its screens off, which does not count as waking.
 
 | After Waking | What Happens |
 | --- | --- |
-| Everything is as before | The test goes on. Displays that were only missing for a moment are listed in the results, but do not change the exit status |
-| macOS removed the parking display | The output says so, and where each window went. The windows return and the test ends. The display is not created again |
+| Everything is as before | The test goes on. Displays that were only missing for a moment are only in the log |
+| macOS removed the parking display | The windows return and the test ends. The display is not created again |
 | A physical display is not as it was | The windows return and the test ends. A window goes to the main display if its own display is still missing, or if a part of its place was on a missing display. Its original place is then not saved any more |
-| The displays are not steady after two minutes | The output says so. The windows return to the displays that are there, and the test ends |
+| The displays are not steady after two minutes | The windows return to the displays that are there, and the test ends |
 
 `fights-back` and `reopens` measure times that sleep makes worthless, so they stop. So does any test if the Mac sleeps while the parking display is being added.
 
 ## If macOS Moves a Display
 
-`parktest` never saves a display setting, and never changes a resolution or refresh rate. Without `--put-back`, it never sets the position of a physical display. If one moves because of the parking display, the test stops before it hides a window and reports the move.
+`parktest` never saves a display setting, and never changes a resolution or refresh rate. Without `--put-back`, it never sets the position of a physical display. If one moves because of the parking display, the test stops before it hides a window.
 
-**If the output says that a display is not where it was,** correct it in System Settings > Displays before you run anything else. The output gives the original position. Once every display is where it was, you can run the test again with `--put-back`.
+**If the output says that a display is not as before,** correct it in System Settings > Displays before you run anything else. The log has the original position. Once every display is where it was, you can run the test again with `--put-back`.
 
 **`--put-back`** returns a display to exactly where it was if it moves while `parktest` adds, places or removes its own display. It puts nothing back:
 
@@ -78,15 +78,15 @@ The comparison at the end is not final if the parking display is still there, if
 
 **`fights-back`** moves the window to the parking display again each time it has moved back. It stops after ten moves or ten seconds, whichever comes first.
 
-- **The output** gives the time of each move and return, how often each side moved the window, as measured by `parktest` and as counted by Test Fighter, and where the window ended.
-- **A move did not arrive in time** if the window stayed where it was for one second and Test Fighter counted nothing. macOS or the application refused it, or carried it out later. No measurement can tell these apart, so the output says of every move after it that it can be an earlier one, arriving late.
+- **The output** says how often the window moved itself back and where it ended. The log also has the time of each move and return, and the count of Test Fighter.
+- **A move did not arrive in time** if the window stayed where it was for one second and Test Fighter counted nothing. macOS or the application refused it, or carried it out later. No measurement can tell these apart, so the log says of every move after it that it can be an earlier one, arriving late.
 - **A move is undone** if Test Fighter counted a return.
 - **Times** are measured by looking about 50 times a second.
 
 **`reopens`** hides the window, quits the application normally, so that it saves its position, and starts it again while the parking display is still there.
 
-- **The output** says which display the window opened on, and whether a physical display showed any of it, from the moment when macOS first listed it until one second after the application reported it. If the window moved in that time, the output gives its first and its last place.
-- **What it can miss:** looks are about 0.02 seconds apart, so a shorter flash can be missed. If macOS listed the window too late, the output says what was not measured.
+- **The output** says which display the window opened on. The log also says whether a physical display showed any of it, from the moment when macOS first listed it until one second after the application reported it. If the window moved in that time, the log gives its first and its last place.
+- **What it can miss:** looks are about 0.02 seconds apart, so a shorter flash can be missed. If macOS listed the window too late, the log says what was not measured.
 - **The saved position** of Test Reopener is deleted before the trial starts and after it ends, and no other setting of it.
 
 At the end, or after Ctrl-C or an error, the test application is closed first, and then the parking display is removed. If `parktest` itself is killed, the test application closes itself within two seconds. The saved position then stays until the next `reopens`, or until you [delete it](testing.md#test-applications).

@@ -26,7 +26,7 @@ Find your command:
   - `ospark-check` and every `parktest` command except `restore`, `settings` and `log`, so also `plan`, stop at once. They open and move nothing, and exit with `2`.
   - `gather-windows`, `parktest restore` and the test applications continue with **all** of the defaults. `gather-windows` names the mistakes after the rescue.
 - **`--hold`** wins over `parking.timeHidden`.
-- **Results name the changes:** `parktest`, `ospark-check rescue` and `ospark-check many` end their results with each changed setting that they use, so that recorded results can be compared.
+- **Results name the changes:** the log of `parktest` and the results of `ospark-check rescue` and `ospark-check many` end with each changed setting that they use, so that recorded results can be compared.
 
 ### Which Limits Must I Change Together?
 

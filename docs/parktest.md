@@ -16,7 +16,7 @@ More pages:
 This is also for a test that crashed or was killed. Do not touch the windows meanwhile.
 
 1. If the test still runs, press Ctrl-C once in its terminal, and wait until it ends. Its windows return first.
-2. If a window is missing then, run `parktest restore` and read its output. If you have just run it, read that output instead. It returns the windows that `apps` hid to their places. If it names a file that it could not use, see [If the Saved File Cannot Be Used](parktest-restore.md#if-the-saved-file-cannot-be-used).
+2. If a window is missing then, run `parktest restore`, which returns the windows that `apps` hid to their places. Do what its messages say. [Message Codes](message-codes.md#parktest) explains each by its number.
 3. If a window is still out of reach, save your work and run `gather-windows --dry-run`, which moves nothing. The next command has no undo, and makes a window smaller that is too large for the display: `gather-windows`. Its output says which display the windows went to, normally the main one, and what it could not move, such as dialogs.
 4. Run `parktest plan` to see the displays.
 
@@ -28,11 +28,11 @@ After a crash, macOS should remove the parking display and undo its display chan
 
 | Exit Status | Meaning |
 | --- | --- |
-| `0` | Every window is back, or was left in view because it kept moving itself, and every display is where it was, or there was nothing to restore. A file from before a restart of the Mac can still be there, and is only named |
+| `0` | Every window is back, or was left in view because it kept moving itself, and every display is where it was, or there was nothing to restore |
 | `1` | A window is not back, a display [is not where it was](parktest-behavior.md#if-macos-moves-a-display), the file could not be deleted or was changed, replaced or moved meanwhile, OmniSpaceWM or OmniWM was opened meanwhile, macOS did not list its folder, or there is still a file that was [set aside earlier](parktest-restore.md#if-the-saved-file-cannot-be-used) whose windows were not returned |
 | `2` | Nothing was moved: the file cannot be used, or `restore` could not run. This also applies if a file that was set aside earlier is still there |
 
-If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-restore.md). Read the output after a `0` too: it names every file from before a restart.
+If it is not `0` and the messages do not help, see [When `parktest restore` Cannot Return a Window](parktest-restore.md).
 
 ## Before You Start
 
@@ -87,7 +87,7 @@ parktest apps --apps "Notes,Finder"
 
 For the names, use the name that macOS shows in the menu bar, or the bundle ID. Capital letters do not matter. Visual Studio Code is called `Code`, and Brave is called `Brave Browser`. If a name is not open or fits more than one application, or an application has no ordinary window in view, `parktest` lists every problem and starts nothing.
 
-**`--all`** leaves minimized and fullscreen windows, dialogs, windows of hidden applications and windows on other Spaces where they are. The output counts, by application, the windows in view that it cannot hide, and those that show less than a usable piece on any display. If an application with a window in view does not answer, `parktest` names it and starts nothing.
+**`--all`** leaves minimized and fullscreen windows, dialogs, windows of hidden applications and windows on other Spaces where they are. `parktest` says which applications have windows in view that it cannot hide, or windows that are already out of reach. If an application with a window in view does not answer, it names it and starts nothing.
 
 **`fights-back` and `reopens`** do not work from the folder where you installed `parktest`, because the test applications they need are not installed. Build everything in the main folder of this repository. If you have used the `parktest` in `.build/release` before, first follow [Before You Update or Remove](parktest-restore.md#before-you-update-or-remove) with that one, because the build replaces it:
 
@@ -116,7 +116,15 @@ Read the result before you start the other one. If a display moved, first follow
 
 ## Results
 
-For `own` and `apps`, the output answers three questions with measurements:
+`parktest` prints only the outcome. If all went well, that is one line:
+
+```text
+4 windows were hidden and returned. The displays are as before. MSG: 2101
+```
+
+Otherwise it names what went wrong and what to do. [Message Codes](message-codes.md#parktest) explains each line by its number.
+
+The measurements are in the [log](parktest-logs.md), which `parktest log` prints. For `own` and `apps`, they answer three questions:
 
 1. Did each window stay where it was put and keep its size, also on the way back?
 2. Did it return to within 1 point of its place and size?
@@ -130,7 +138,6 @@ For `own` and `apps`, the output answers three questions with measurements:
 
 For `parktest restore`, use [its own table](#exit-status-of-restore). There, `0` can also mean that there was nothing to restore.
 
-- **Names:** the output has application and display names, never window titles.
+- **Names:** the output and the log have application and display names, never window titles.
 - **A window whose display changed during the test** goes where its display is now, or to the main display if its own is gone.
-- **If the display moves after the window is back,** for example when the parking display is removed, the window counts as returned if it is at its original position and its own display still shows all of it. The output then says that this can be another place on that display.
-- **The name of the parking display** is the one under which macOS listed it. If macOS gave none to `parktest`, look for **OmniSpaceWM Parking** in System Settings > Displays during the test.
+- **If the display moves after the window is back,** for example when the parking display is removed, the window counts as returned if it is at its original position and its own display still shows all of it. The log then says that this can be another place on that display.
