@@ -207,7 +207,7 @@ import TestAppCore
         guard let screen else { throw CannotCheck(reason: "No visible display was found.") }
         let place = CGRect(origin: screen.usable.origin, size: Self.freshSize).offsetBy(dx: 60, dy: 60)
         skipped[try open(.fullscreen, at: place)] = .fullscreen
-        _ = try rescue([])
+        results.expect(try rescue([]).real, status: 0, "with a fullscreen window")
         desk.closeAll()
         // The display goes back to its ordinary Space.
         desk.wait(settings.time(.checkFullscreenCloses))

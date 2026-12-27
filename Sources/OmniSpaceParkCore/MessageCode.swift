@@ -125,5 +125,9 @@ public enum MessageCode: Int, CaseIterable, Sendable {
     case alreadyOutOfReach = 2111
 
     var isProblem: Bool { rawValue % 1000 < 100 }
+    /// Whether a printed line ends with the number of a problem. A line with the name of an application begins with spaces.
+    static func isProblem(_ line: String) -> Bool {
+        !line.hasPrefix(" ") && allCases.contains { $0.isProblem && line.hasSuffix($0.text) }
+    }
     var text: String { "\(isProblem ? "ERR" : "MSG"): \(rawValue)" }
 }

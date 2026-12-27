@@ -351,9 +351,13 @@ import Testing
                 "\(start) needs permission to move the windows of these applications:", "  Helper", "  Safari",
                 "\(click) the applications and set them to Always. Then run the command again.", "ERR: 1001",
             ], "\(all.text)")
-            // What was skipped is said if there is something to say.
+            // The number ends the message, so what was skipped is said only in a list of windows.
             mac.add(notes, inView, kind: .minimized)
-            #expect(try gather(["--dry-run"], on: mac).lines == dryRun.lines + ["[Skipped: 1 minimized, 0 fullscreen, 0 hidden]"])
+            #expect(try gather(["--dry-run"], on: mac).lines == dryRun.lines)
+            mac.add(notes, lost)
+            #expect(try gather(["--dry-run"], on: mac).lines == [
+                "Would move one window to the main display:", "  Notes: 1", "[Skipped: 1 minimized, 0 fullscreen, 0 hidden]", "MSG: 1103",
+            ] + dryRun.lines)
         }
     }
 
@@ -516,6 +520,63 @@ import Testing
         mac.add(tool, rect(5051, 900, 800, 600), reported: false)
         let report = try gather(on: mac)
         #expect(report.lines == ["Could not move 2 application windows (Tool). Quit and reopen the application. ERR: 1011"], "\(report.text)")
+    }
+
+    private let tool = Application(pid: 4, name: "Tool", bundleID: nil, isHidden: false, isBackground: true)
+
+    /// The first window stays where it is, and the permission is taken back while the other one is read.
+    @Test(arguments: [true, false]) func c12_givesEachWindowOneResult(givesNumbers: Bool) throws {
+        func fake() -> FakeMac {
+            let mac = FakeMac(applications: [tool], behaviors: [4: .ignoresMovesThenForbidden], givesNumbers: givesNumbers)
+            mac.add(tool, lost)
+            return mac
+        }
+        let mayHaveMoved = "One application window (Tool) may have moved. ERR: 1020"
+        // 1010 would say to add it to the list.
+        let one = try gather(on: fake())
+        #expect(one.status == 1 && one.logText == mayHaveMoved, "\(one.logText)")
+        let mac = fake()
+        mac.add(tool, rect(5051, 900, 800, 600))
+        // Its place no longer says which window it is.
+        mac.beforeLastList { $0.change(1) { $0.frame.origin.y += 100 } }
+        let two = try gather(on: mac)
+        #expect(two.lines == ["Could not move one window:", "  Tool: 1", "ERR: 1007", mayHaveMoved], "\(two.text)")
+    }
+
+    @Test func c12_aWindowThatIsLostAgainWasNotMoved() throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.beforeLastList { $0.change(0) { $0.frame = lost } }
+        let report = try gather(on: mac)
+        #expect(report.status == 1)
+        #expect(report.lines == ["One application window (Notes) is now out of reach. Run the command again. ERR: 1014"], "\(report.text)")
+    }
+
+    /// It had no window at the first look.
+    @Test func c12_aWindowThatAHelperOpensBehindTheMenuBarIsAProblem() throws {
+        let mac = FakeMac(applications: [safari, tool], behaviors: [4: .forbidden])
+        mac.add(safari, lost)
+        mac.add(tool, rect(500, 2, 300, 25), listed: false)
+        mac.afterFirstMove { $0.change(1) { $0.isListed = true } }
+        let report = try gather(on: mac)
+        #expect(report.status == 1, "\(report.text)")
+        #expect(report.lines.last == "Could not move one application window (Tool). Quit and reopen the application. ERR: 1011", "\(report.text)")
+        // The same for one that cannot be checked.
+        let frozen = FakeMac(applications: [safari, tool], behaviors: [4: .frozen])
+        frozen.add(safari, lost)
+        frozen.add(tool, rect(500, 2, 300, 25), listed: false)
+        frozen.afterFirstMove { $0.change(1) { $0.isListed = true } }
+        #expect(try gather(on: frozen).lines.last == "One application did not answer (Tool). ERR: 1009")
+    }
+
+    /// Nobody can add it, so there is nothing to say as long as macOS shows no window to move.
+    @Test func c12_neverSaysToAddAnApplicationThatCannotBeAdded() throws {
+        let mac = FakeMac(applications: [notes, tool], behaviors: [4: .forbidden])
+        mac.add(tool, inView)
+        let report = try gather(on: mac)
+        #expect(report.status == 0 && report.logText == "No windows out of reach on the visible Spaces. MSG: 1101", "\(report.logText)")
+        let all = try gather(["--all"], on: mac)
+        #expect(all.status == 1 && all.logText == "Could not move one application window (Tool). Quit and reopen the application. ERR: 1011", "\(all.logText)")
     }
 
     /// Nobody can drag it from there, so it is out of reach for an application with and without a bundle ID.

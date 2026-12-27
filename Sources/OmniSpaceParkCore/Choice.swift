@@ -9,7 +9,7 @@ enum Choice: Equatable, Sendable {
     case move(isLost: Bool)
 
     init(_ window: AppWindow, inHiddenApplication: Bool, displays: [Display], target: Display, all: Bool) {
-        let isLost = !displays.reach(window.frame)
+        let isLost = displays.lose(window.frame)
         self = if window.kind == .other { .other }
             else if inHiddenApplication { .inHiddenApplication }
             else if window.kind == .minimized { .minimized }

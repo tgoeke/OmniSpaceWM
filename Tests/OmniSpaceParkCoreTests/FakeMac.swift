@@ -28,6 +28,8 @@ final class FakeMac: Mac {
         /// The permission is taken back before the first move.
         case forbiddenWhenMoved
         case ignoresMoves
+        /// The same, and the permission is taken back at the second look at the first window.
+        case ignoresMovesThenForbidden
         /// Is back where it was at the next look but one.
         case movesBack
         /// Is back where it was 20 milliseconds after each move.
@@ -107,6 +109,7 @@ final class FakeMac: Mac {
         var displaysChangeBack = false
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
+        var beforeLastList: (@Sendable (FakeMac) -> Void)?
     }
 
     let isTrusted: Bool
@@ -201,6 +204,8 @@ final class FakeMac: Mac {
     func beforeMoving(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.beforeMoving = change } }
     /// Runs once, as soon as a window was asked to move.
     func afterFirstMove(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterFirstMove = change } }
+    /// Runs once, after the windows were moved and before macOS lists them again.
+    func beforeLastList(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.beforeLastList = change } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
     func hide(_ application: Application) { set(application, hidden: true) }
     func show(_ application: Application) { set(application, hidden: false) }
@@ -252,6 +257,7 @@ final class FakeMac: Mac {
     func listedWindows() -> [ListedWindow]? {
         guard givesList, state.withLock({ !$0.givesOnlyOneList || $0.listReads == 0 }) else { return nil }
         if listTakes > 0 { Thread.sleep(forTimeInterval: listTakes) }
+        state.withLock { $0.listReads > 0 ? $0.beforeLastList : nil }?(self)
         defer {
             let change = state.withLock { state in
                 defer { state.beforeMoving = nil }
@@ -329,6 +335,8 @@ final class FakeMac: Mac {
             case .movesBackAndStopsAnswering where looks > 1:
                 state.windows[window].frame = state.windows[window].original
                 return .failure(NoAnswer())
+            case .ignoresMovesThenForbidden where window == 0 && looks > 1:
+                return .failure(NoAnswer(isForbidden: true))
             case .movesBackLater:
                 if let movedAt = state.windows[window].movedAt, .now - movedAt >= .milliseconds(20) {
                     state.windows[window].frame = state.windows[window].original
@@ -366,7 +374,7 @@ final class FakeMac: Mac {
         }
         state.withLock { state in
             switch behavior {
-            case .ignoresMoves: return
+            case .ignoresMoves, .ignoresMovesThenForbidden: return
             case .closesWhenMoved: state.windows[window].isClosed = true
             case .refusesUntilItFits:
                 let size = state.windows[window].frame.size

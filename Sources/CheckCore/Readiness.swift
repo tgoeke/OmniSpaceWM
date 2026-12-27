@@ -13,6 +13,12 @@ struct CannotCheck: Error {
 }
 
 extension CannotCheck {
+    static func noAnswer(from applications: Set<String>) -> CannotCheck {
+        CannotCheck(
+            reason: "gather-windows did not get an answer from, or cannot move a window of: "
+                + "\(applications.sorted().joined(separator: ", ")). Wait until it answers, then run this again.")
+    }
+
     static func missingPermission(in answer: GatherAnswer) -> CannotCheck? {
         !answer.hasMissingPermission ? nil : CannotCheck(
             reason: answer.isPermissionMissing
@@ -101,12 +107,7 @@ extension Desk {
         if let missing = CannotCheck.missingPermission(in: answer) { throw missing }
         let known = try applicationNames()
         let others = Set(answer.problems.flatMap { $0.names(among: known) }).subtracting(TestAppKind.allCases.map(\.name))
-        if !others.isEmpty {
-            throw CannotCheck(
-                reason: "gather-windows did not get an answer from, or cannot move a window of: "
-                    + "\(try printable(others).sorted().joined(separator: ", ")). "
-                    + "Wait until it answers, then run this again.")
-        }
+        if !others.isEmpty { throw CannotCheck.noAnswer(from: try printable(others)) }
         if !answer.wereAllWindowsChecked {
             throw CannotCheck(reason: "gather-windows could not check some windows.")
         }

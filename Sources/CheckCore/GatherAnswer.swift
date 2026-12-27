@@ -44,8 +44,10 @@ struct GatherAnswer {
     /// Whether it says that the permission is missing, without the name of an application.
     private(set) var isPermissionMissing = false
     /// Whether it says in any way that the terminal may not control something.
-    var hasMissingPermission: Bool { isPermissionMissing || forbiddenApplications > 0 || namesApplicationsToAllow }
-    /// Zeros if a result does not mention it. Nil if this is no result, or if 1010 took its place.
+    var hasMissingPermission: Bool {
+        isPermissionMissing || forbiddenApplications > 0 || problems.contains { [.mayNotControl, .mayHaveMoved].contains($0.cause) }
+    }
+    /// Zeros if a result does not mention it. Nil if this is no result, or if there is only a missing permission in its place.
     private(set) var skipped: (minimized: Int, fullscreen: Int, hidden: Int)?
     private(set) var didMacOSAnswer = true
     private(set) var mayDisplaysHaveChanged = false
@@ -178,11 +180,12 @@ struct GatherAnswer {
         }
         if list != nil || toAllow != nil || forbidden != nil { areListsComplete = false }
         if isAlone, messages.count > 1 { areListsComplete = false }
+        let hasPlaceForCounts = lists > 0 || !messages.contains(Self.permissionCode)
+        if skipped != nil, !hasPlaceForCounts { areListsComplete = false }
         // The line is left out instead.
         if let skipped, skipped == (0, 0, 0) { areListsComplete = false }
         hasResult = !messages.isEmpty
-        let counts = didMacOSAnswer && forbiddenApplications == 0 && messages != [Self.permissionCode]
-        if skipped == nil, hasResult, counts, areListsComplete { skipped = (0, 0, 0) }
+        if skipped == nil, hasResult, didMacOSAnswer, hasPlaceForCounts, areListsComplete { skipped = (0, 0, 0) }
     }
 
     private static func row(_ line: Substring, in list: List?) -> Row? {

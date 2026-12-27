@@ -46,6 +46,13 @@ import Testing
         #expect(desk.kinds.isEmpty)
     }
 
+    /// It printed the right result, and then crashed.
+    @Test func c5_theFullscreenRunMustEndWithZero() {
+        let desk = FakeDesk()
+        desk.changeRun = { run, arguments in if arguments.isEmpty, run.output.contains(" 1 fullscreen") { run.status = 134 } }
+        #expect(numbers("FAILED", in: check(desk, fullscreen: true)) == [5])
+    }
+
     /// Criterion 9. Each fault, and the checks that must notice it.
     nonisolated static let faults: [(Fault, Set<Int>)] = [
         (.movesNothing, [1, 4]),
@@ -509,7 +516,8 @@ import Testing
             "Every standard window is already on the largest visible display. MSG: 1102", "One application did not answer (Notes). ERR: 1009",
         ] {
             #expect(answer(line).areListsComplete && answer(line).skipped.map { [$0.minimized, $0.fullscreen, $0.hidden] } == [0, 0, 0], "\(line)")
-            #expect(answer(line, Self.forbidden(1, first: "One application could not be checked.")).skipped == nil)
+            let denied = answer(line, Self.forbidden(1, first: "One application could not be checked."))
+            #expect((denied.skipped == nil) == !line.contains("MSG: 1103"), "\(line)")
         }
         for line in [
             "", "Private", "macOS did not answer. Nothing was moved. ERR: 1004", "Would move one window to the main display:\n  Notes: 1",
@@ -532,8 +540,10 @@ import Testing
         #expect(found.areListsComplete && found.rows.map(\.name) == ["Notes"] && found.skipped?.hidden == 2)
         #expect(found.problems.map(\.cause) == [.mayNotControl, .mayNotControl] && found.hasMissingPermission)
         #expect(found.problems.flatMap { $0.names(among: []) } == ["Mail (Beta)", "Notes, Beta"])
-        let one = ["Warp needs permission to move the windows of this application:", "  Mail", Self.add, "ERR: 1001", Self.counts]
-        #expect(GatherAnswer(one.joined(separator: "\n")).areListsComplete)
+        let one = ["Warp needs permission to move the windows of this application:", "  Mail", Self.add, "ERR: 1001"]
+        #expect(GatherAnswer(one.joined(separator: "\n")).areListsComplete && GatherAnswer(one.joined(separator: "\n")).skipped == nil)
+        // The number ends the message.
+        #expect(!GatherAnswer((one + [Self.counts]).joined(separator: "\n")).areListsComplete)
         // The terminal may already control others.
         for (terminal, name) in [("Warp", "Warp"), ("The application that runs this command", "the application that runs this command")] {
             let click = Self.clickOne.replacing("Warp", with: name)

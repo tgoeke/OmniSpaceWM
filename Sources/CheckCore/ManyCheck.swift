@@ -369,7 +369,7 @@ enum ManyCriterion: Int, Judged {
             let found = Self.inView(tests, after)
             left = tests.count - found.count { !screens.areOutOfReach($0.frame) }
             times.append("run \(runs) took \(run.time)\(left > 0 ? " and left \(left)" : "")")
-            if missing == nil { missing = CannotCheck.missingPermission(in: run.answer) }
+            if missing == nil { missing = try whatMayBeDenied(by: run.answer) }
             guard run.isOfARealRun else {
                 results.failed(.rescue, "run \(runs) ended with \(run.status), and its answer does not add up")
                 break
@@ -406,7 +406,7 @@ enum ManyCriterion: Int, Judged {
                 }
                 if named > 0 { reasons.append("\(named) test windows that it did not finish with") }
                 results.judge(
-                    .rescue, run.status == 0 || !reasons.isEmpty, nil,
+                    .rescue, run.status == 0 || run.answer.reportsAProblem, nil,
                     "run \(runs) ended with \(run.status), although every window was back")
                 if run.status != 0, !reasons.isEmpty {
                     results.notes.append(
@@ -422,6 +422,18 @@ enum ManyCriterion: Int, Judged {
         report(summary, of: "gather-windows", as: .rescue)
         results.finish(.rescue)
         if let missing { throw missing }
+    }
+
+    /// 1009 and 1011 can also come from a missing permission, if nobody can allow the application. A test application can be
+    /// silent for a moment.
+    private func whatMayBeDenied(by answer: GatherAnswer) throws(CannotCheck) -> CannotCheck? {
+        if let missing = CannotCheck.missingPermission(in: answer) { return missing }
+        let known = try desk.applicationNames()
+        func names(_ cause: GatherAnswer.Cause) -> Set<String> {
+            Set(answer.problems.filter { $0.cause == cause }.flatMap { $0.names(among: known) })
+        }
+        let applications = names(.noAnswer).subtracting(TestAppKind.allCases.map(\.name)).union(names(.notReported))
+        return applications.isEmpty ? nil : CannotCheck.noAnswer(from: try desk.printable(applications))
     }
 
     /// The windows of the applications of which not one window came back. One that did not answer is among them.
@@ -896,7 +908,8 @@ extension Run {
 
     /// Without those that the terminal may not control, or only those.
     func applicationsWithProblems(_ known: Set<String>, areForbidden: Bool) -> Set<String> {
-        Set(answer.problems.filter { ($0.cause == .mayNotControl) == areForbidden }.flatMap { $0.names(among: known) })
+        let listed = areForbidden ? [] : answer.rows.filter { ![.moved, .wouldMove].contains($0.list) }.map(\.name)
+        return Set(answer.problems.filter { ($0.cause == .mayNotControl) == areForbidden }.flatMap { $0.names(among: known) } + listed)
     }
 
     /// `gather-windows` then does not know which windows a test application has.

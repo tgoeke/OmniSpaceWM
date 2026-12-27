@@ -170,8 +170,8 @@ import Testing
         ("One application did not answer (Ospark Test Windows). ERR: 1009", "a test application that did not answer"),
         ("Some windows could not be checked. Run the command again. ERR: 1015", "windows that could not be checked"),
         ("The displays may have changed. Run the command again. ERR: 1005", "because of displays that changed"),
-        ("One application did not answer (Notes). ERR: 1009", "a problem with Notes"),
         ("One application window (Notes) is now out of reach. Run the command again. ERR: 1014", "a problem with Notes"),
+        ("One window may not have moved in time. Run this again:\n  Notes: 1\nERR: 1008", "a problem with Notes"),
     ])
     func c2_acceptsAKnownReasonOnceEveryWindowIsBack(warning: String, reason: String) throws {
         let desk = FakeCrowd()
@@ -209,14 +209,18 @@ import Testing
         + "Privacy & Security > System & App Protection Override and set them to Always.\nERR: 1010"
 
     /// Also if every window is back.
-    @Test(arguments: [named, generic, unchecked]) func c2_nothingIsHiddenWithoutThePermission(warning: String) throws {
+    @Test(arguments: [
+        named, generic, unchecked, "One application window (Notes) may have moved. ERR: 1020",
+        "Could not move one application window (Notes). Quit and reopen the application. ERR: 1011",
+        "One application did not answer (Notes). ERR: 1009",
+    ]) func c2_nothingIsHiddenWithoutThePermission(warning: String) throws {
         let desk = FakeCrowd()
         desk.changeRun = { run, arguments in
             if arguments.isEmpty { run = Run(output: run.output + "\n" + warning, status: 1, seconds: 3) }
         }
         let report = try check(desk)
         #expect(!desk.steps.contains { $0.hasPrefix("parktest") } && desk.steps.contains("gather "), "\(desk.steps)")
-        #expect(report.status != 0 && report.lines.contains { $0.contains("The terminal ") }, "\(report.lines)")
+        #expect(report.status != 0 && report.lines.contains { $0.contains(["1009", "1011"].contains(warning.suffix(4)) ? "cannot move a window of: Notes" : "The terminal ") }, "\(report.lines)")
     }
 
     @Test func c2_anEmptyDryRunIsNoAnswer() throws {
@@ -486,7 +490,7 @@ import Testing
         let desk = FakeCrowd()
         desk.extraLine = "Private budget draft"
         desk.changeRun = { run, arguments in if arguments.isEmpty { run.output += "\nPrivate budget draft" } }
-        desk.warning = "One application did not answer (Notes). ERR: 1009"
+        desk.warning = "One application window (Notes) is now out of reach. Run the command again. ERR: 1014"
         let report = try check(desk)
         #expect(!(report.lines + desk.said).contains { $0.contains("budget") }, "\(report.lines)")
         // The answer of gather-windows is then not understood, so the rescue counts as failed.
@@ -494,7 +498,7 @@ import Testing
         let line = try #require(report.lines.first { $0.contains(" 8. ") })
         // The dry run at the start and the one before the rescue come first.
         #expect(line.contains("run 3 printed 1 line") && line.contains("run 4 printed 1 line"), "\(line)")
-        #expect(report.lines.contains { $0.contains("  One application did not answer (Notes). ERR: 1009") })
+        #expect(report.lines.contains { $0.contains("  One application window (Notes) is now out of reach. Run the command again. ERR: 1014") })
         #expect(report.lines.contains { $0.contains("Right moved and was put back") })
     }
 

@@ -18,6 +18,8 @@ public struct Application: Hashable, Sendable {
         self.isBackground = isBackground
     }
 
+    /// Whether it can be added to the list of the permission.
+    var canBeAllowed: Bool { bundleID != nil }
 }
 
 extension [Application] {

@@ -9,8 +9,8 @@ import Testing
 @Suite struct KnownLinesTests {
     private static let program = "/tools/gather-windows"
     private let known = KnownLines(names: ["Notes", "Mail (Beta)", "Main", "LG Ultra HD", program, "/saved.json"], lines: [])
-    private let notes = Application(pid: 1, name: "Notes", bundleID: nil, isHidden: false, isBackground: false)
-    private let mail = Application(pid: 2, name: "Mail (Beta)", bundleID: nil, isHidden: false, isBackground: false)
+    private let notes = Application(pid: 1, name: "Notes", bundleID: "notes", isHidden: false, isBackground: false)
+    private let mail = Application(pid: 2, name: "Mail (Beta)", bundleID: "mail", isHidden: false, isBackground: false)
     private let place = CGRect(x: -10.5, y: 20, width: 300, height: 200)
 
     private func unknown(_ lines: [String]) -> [String] {
@@ -20,10 +20,10 @@ import Testing
     @Test func c8_knowsWhatGatherWindowsPrints() {
         for applications in [[notes], [notes, notes, mail]] {
             var findings = Findings()
-            (findings.lost, findings.toMove, findings.moved, findings.misfit) = (1, applications, applications, applications)
-            (findings.stuck, findings.unconfirmed, findings.unchecked) = (applications, applications, applications)
-            (findings.leftBehind.unreported, findings.leftBehind.maybeSheets) = (applications, applications)
-            (findings.leftBehind.dialogs, findings.leftBehind.lostMeanwhile) = (applications, applications)
+            (findings.lost, findings[.toMove], findings[.moved], findings[.misfit]) = (1, applications, applications, applications)
+            (findings[.stuck], findings[.unconfirmed], findings.unchecked) = (applications, applications, applications)
+            (findings[.notReported], findings[.maybeSheet]) = (applications, applications)
+            (findings[.dialog], findings[.nowLost]) = (applications, applications)
             (findings.hasWindowList, findings.displaysChanged) = (false, true)
             #expect(unknown(Report(findings, options: GatherOptions(), targetIsMain: true).lines) == [])
             findings.forbidden = Set(applications)
@@ -64,12 +64,12 @@ import Testing
             Application(pid: Int32(pid), name: "Notes", bundleID: nil, isHidden: false, isBackground: false)
         }
         var findings = Findings()
-        (findings.lost, findings.toMove, findings.moved, findings.misfit) = (count, several, several, several)
-        (findings.stuck, findings.unconfirmed) = (several, several)
+        (findings.lost, findings[.toMove], findings[.moved], findings[.misfit]) = (count, several, several, several)
+        (findings[.stuck], findings[.unconfirmed]) = (several, several)
         findings.unchecked = several + [mail]
         (findings.forbidden, findings.terminal) = ([mail], "Terminal")
-        (findings.leftBehind.unreported, findings.leftBehind.maybeSheets) = (several, several)
-        (findings.leftBehind.dialogs, findings.leftBehind.lostMeanwhile, findings.mayHaveMoved) = (several, several, several)
+        (findings[.notReported], findings[.maybeSheet]) = (several, several)
+        (findings[.dialog], findings[.nowLost], findings[.mayHaveMoved]) = (several, several, several)
         (findings.hasWindowList, findings.displaysChanged) = (false, true)
         (findings.minimized, findings.fullscreen, findings.inHiddenApplications) = (3, 2, 1)
         var dryRun = GatherOptions()

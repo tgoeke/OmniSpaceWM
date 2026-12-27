@@ -48,26 +48,29 @@ import Testing
 
     /// Every message for one window of Notes, as the command prints it, with its code.
     private func examples() throws -> [(String, String)] {
-        let notes = [Application(pid: 1, name: "Notes", bundleID: nil, isHidden: false, isBackground: false)]
+        let notes = [Application(pid: 1, name: "Notes", bundleID: "notes", isHidden: false, isBackground: false)]
         func lines(_ arguments: [String] = [], _ change: (inout Findings) -> Void) throws -> [String] {
             var findings = Findings()
             (findings.minimized, findings.inHiddenApplications) = (2, 1)
             findings.terminal = "Terminal"
             change(&findings)
-            return Report(findings, options: try GatherOptions(arguments), targetIsMain: true).lines
+            let report = Report(findings, options: try GatherOptions(arguments), targetIsMain: true)
+            // The status follows from the messages.
+            #expect(report.status == (report.text.contains("ERR: ") ? 1 : 0), "\(report.text)")
+            return report.lines
         }
         let printed = try [
             Report.noPermission(terminal: "Terminal", canNameApplications: true).lines, Report.areRunning([.omniSpaceWM]).lines,
             Report.noDisplay.lines,
-            [Messages.noAnswerFromMacOS], lines { $0.displaysChanged = true }, lines { $0.misfit = notes },
-            lines { $0.stuck = notes }, lines { $0.unconfirmed = notes }, lines { $0.unchecked = notes },
-            lines { ($0.unchecked, $0.forbidden) = (notes, Set(notes)) }, lines { $0.leftBehind.unreported = notes },
-            lines { $0.leftBehind.maybeSheets = notes }, lines { $0.leftBehind.dialogs = notes },
-            lines { $0.leftBehind.lostMeanwhile = notes }, lines { $0.hasWindowList = false },
+            [Messages.noAnswerFromMacOS], lines { $0.displaysChanged = true }, lines { $0[.misfit] = notes },
+            lines { $0[.stuck] = notes }, lines { $0[.unconfirmed] = notes }, lines { $0.unchecked = notes },
+            lines { ($0.unchecked, $0.forbidden) = (notes, Set(notes)) }, lines { $0[.notReported] = notes },
+            lines { $0[.maybeSheet] = notes }, lines { $0[.dialog] = notes },
+            lines { $0[.nowLost] = notes }, lines { $0.hasWindowList = false },
             [Messages.log("The log of this run is not complete: …")],
             [Messages.log("The log could not be written in …")], [Messages.defaultsWereUsed],
-            [Messages.badArguments("gather-windows", "unknown option --dryrun")], lines { $0.mayHaveMoved = notes },
-            lines { _ in }, lines(["--all"]) { _ in }, lines(["--dry-run"]) { $0.toMove = notes }, lines { $0.moved = notes },
+            [Messages.badArguments("gather-windows", "unknown option --dryrun")], lines { $0[.mayHaveMoved] = notes },
+            lines { _ in }, lines(["--all"]) { _ in }, lines(["--dry-run"]) { $0[.toMove] = notes }, lines { $0[.moved] = notes },
         ]
         return printed.map { lines in
             let codes = lines.flatMap { $0.matches(of: /(?:ERR: 10|MSG: 11)[0-9]{2}$/) }.map { String($0.output.suffix(4)) }
@@ -137,7 +140,7 @@ import Testing
 
     /// Two running applications can have one name.
     @Test func countsApplicationsByProcess() {
-        func notes(_ pid: Int32) -> Application { Application(pid: pid, name: "Notes", bundleID: nil, isHidden: false, isBackground: false) }
+        func notes(_ pid: Int32) -> Application { Application(pid: pid, name: "Notes", bundleID: "notes", isHidden: false, isBackground: false) }
         var findings = Findings()
         findings.unchecked = [notes(1), notes(2), notes(2)]
         func first() -> String { Report(findings, options: GatherOptions(), targetIsMain: true).lines[0] }
@@ -154,10 +157,10 @@ import Testing
         let mail = Application(pid: 2, name: "Mail", bundleID: nil, isHidden: false, isBackground: false)
         func text(_ applications: [Application]) -> [String] {
             var findings = Findings()
-            (findings.moved, findings.misfit, findings.stuck, findings.unconfirmed) = (applications, applications, applications, applications)
+            (findings[.moved], findings[.misfit], findings[.stuck], findings[.unconfirmed]) = (applications, applications, applications, applications)
             findings.unchecked = Array(Set(applications)) + [mail].filter { _ in applications.count > 1 }
-            (findings.leftBehind.unreported, findings.leftBehind.maybeSheets) = (applications, applications)
-            (findings.leftBehind.dialogs, findings.leftBehind.lostMeanwhile) = (applications, applications)
+            (findings[.notReported], findings[.maybeSheet]) = (applications, applications)
+            (findings[.dialog], findings[.nowLost]) = (applications, applications)
             (findings.minimized, findings.inHiddenApplications) = (2, 1)
             return Report(findings, options: GatherOptions(), targetIsMain: true).lines
         }

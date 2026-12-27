@@ -50,6 +50,12 @@ public enum Reach {
 extension [Display] {
     public func reach(_ window: CGRect) -> Bool { contains { $0.reaches(window) } }
 
+    /// The only place that decides whether a window is out of reach. One that its application does not call ordinary, such
+    /// as a bar, can belong under the menu bar or the Dock.
+    func lose(_ window: CGRect, isOrdinary: Bool = true) -> Bool {
+        !reach(window) && (isOrdinary || !contains { !$0.isParking && window.isInside($0.frame) })
+    }
+
     /// Also true for a small window that lies across two displays, with less than a usable piece on each.
     func haveInView(_ window: CGRect) -> Bool { reach(window) || filter { !$0.isParking }.showAll(of: window) }
 
