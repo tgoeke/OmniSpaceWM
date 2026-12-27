@@ -37,7 +37,10 @@ import Testing
                 }
             }
         }
-        #expect(unknown(Report.noPermission(terminal: "Notes").lines + Report.noPermission(terminal: nil).lines) == [])
+        for canName in [true, false] {
+            let lines = ["Notes", nil].flatMap { Report.noPermission(terminal: $0, canNameApplications: canName).lines }
+            #expect(unknown(lines) == [])
+        }
         #expect(unknown(Report.areRunning(WindowManager.allCases).lines + Report.noDisplay.lines) == [])
         var all = GatherOptions()
         all.all = true

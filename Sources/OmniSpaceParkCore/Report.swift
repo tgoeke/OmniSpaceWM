@@ -36,8 +36,11 @@ public struct Report: Equatable, Sendable {
 
     public var text: String { lines.joined(separator: "\n") }
 
-    static func noPermission(terminal: String?, for applications: [Application] = []) -> Report {
-        Report(cannotRun: applications.isEmpty ? [Messages.noPermission(terminal)] : Messages.noPermission(terminal, for: applications))
+    static func noPermission(terminal: String?, for applications: [Application] = [], canNameApplications: Bool) -> Report {
+        Report(
+            cannotRun: applications.isEmpty
+                ? [Messages.noPermission(terminal, canNameApplications: canNameApplications)]
+                : Messages.noPermission(terminal, for: applications))
     }
     static func areRunning(_ managers: [WindowManager]) -> Report { Report(cannotRun: managers.map(Messages.isRunning)) }
     static let noDisplay = Report(cannotRun: [Messages.noDisplay, Messages.nothingWasMoved])

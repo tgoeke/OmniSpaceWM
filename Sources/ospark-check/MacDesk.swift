@@ -48,6 +48,7 @@ final class MacDesk: Desk {
     // MARK: Reading
 
     var isTrusted: Bool { AXIsProcessTrusted() }
+    var canNameApplications: Bool { if #available(macOS 27.3, *) { true } else { false } }
     var pointer: CGPoint { CGEvent(source: nil)?.location ?? .zero }
     var windowManagers: [WindowManager] { WindowManager.allCases.filter { isRunning($0.bundleIDs) } }
     var testApplicationIsRunning: Bool { isRunning(TestAppKind.allCases.map(\.bundleID)) }

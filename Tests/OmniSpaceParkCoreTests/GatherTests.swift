@@ -328,8 +328,6 @@ import Testing
 
     @Test(arguments: [[], ["--dry-run"], ["--force", "--all"]])
     func c12_explainsAMissingPermission(arguments: [String]) throws {
-        let short = "Warp needs permission to control other applications. Allow it in System Settings > Privacy & Security, "
-            + "then run the command again. ERR: 1001"
         // Before macOS 27.3, without a list of windows, without a display and with no window to move.
         for mac in [
             FakeMac(isTrusted: false, canNameApplications: false), FakeMac(isTrusted: false, givesList: false),
@@ -337,7 +335,10 @@ import Testing
         ] {
             mac.add(mac.applications[0], lost)
             let report = try gather(arguments, on: mac)
-            #expect(report.status == 2 && report.lines == [short] && mac.requests.isEmpty, "\(report.text)")
+            let list = mac.canNameApplications ? "System & App Protection Override" : "Device Control and Data Access"
+            let line = "Warp needs permission to control other applications. Allow it in System Settings > Privacy & Security > \(list), "
+                + "then run the command again. ERR: 1001"
+            #expect(report.status == 2 && report.lines == [line] && mac.requests.isEmpty, "\(report.text)")
         }
         let mac = FakeMac(isTrusted: false)
         mac.add(safari, lost)

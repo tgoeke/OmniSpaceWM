@@ -73,6 +73,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
         }
     }
     public var isTrusted: Bool { mac.isTrusted }
+    public var canNameApplications: Bool { mac.canNameApplications }
     public var terminalName: String? { mac.terminalName }
     public var terminalPid: Int32? { mac.terminalPid }
     public var canNumberWindows: Bool { canNumberAccessibilityWindows }

@@ -24,8 +24,8 @@ extension Desk {
         guard isTrusted else {
             throw CannotCheck(
                 reason: "The terminal needs permission to control other applications. Allow it in System Settings > "
-                    + "Privacy & Security > System & App Protection Override, then run this again. Before macOS 27.3, "
-                    + "the list is called Device Control and Data Access.")
+                    + "Privacy & Security > "
+                    + "\(canNameApplications ? "System & App Protection Override" : "Device Control and Data Access"), then run this again.")
         }
         guard !testApplicationIsRunning else {
             throw CannotCheck(reason: "A test application is already running. Close it first.")

@@ -57,7 +57,8 @@ struct KnownLines {
         "[Skipped: * minimized, * fullscreen, * hidden]",
         // Nothing was done
         "{@|The application that runs this command} needs permission to control other applications. Allow it in System "
-            + "Settings > Privacy & Security, then run the command again. ERR: 1001",
+            + "Settings > Privacy & Security > {System & App Protection Override|Device Control and Data Access}, then run the "
+            + "command again. ERR: 1001",
         "{@|The application that runs this command} needs permission to move the windows of {this application|these applications}:",
         "  @",
         "Add {it|them} in System Settings > Privacy & Security > System & App Protection Override, then run the command again.",

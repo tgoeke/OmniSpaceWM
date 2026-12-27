@@ -43,6 +43,7 @@ final class FakeParkingMac: ParkingMac {
     var missingDisplayParts: [String] = []
     var canNumberWindows = true
     var isTrusted = true
+    var canNameApplications = true
     var terminalName: String? = "Warp"
     var terminalPid: Int32? = 77
     var givesList = true

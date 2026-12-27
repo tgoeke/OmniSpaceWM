@@ -32,6 +32,8 @@ public enum TestWindow: String, Sendable {
     var windowManagers: [WindowManager] { get }
     /// Whether the terminal may control at least one other application.
     var isTrusted: Bool { get }
+    /// From macOS 27.3, where the list for that has another name.
+    var canNameApplications: Bool { get }
     var testApplicationIsRunning: Bool { get }
     /// The process of each running application with the name or bundle ID of a test application that this check did not
     /// start.

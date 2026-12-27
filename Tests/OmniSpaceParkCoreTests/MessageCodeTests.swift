@@ -57,7 +57,8 @@ import Testing
             return Report(findings, options: try GatherOptions(arguments), targetIsMain: true).lines
         }
         let printed = try [
-            Report.noPermission(terminal: "Terminal").lines, Report.areRunning([.omniSpaceWM]).lines, Report.noDisplay.lines,
+            Report.noPermission(terminal: "Terminal", canNameApplications: true).lines, Report.areRunning([.omniSpaceWM]).lines,
+            Report.noDisplay.lines,
             [Messages.noAnswerFromMacOS], lines { $0.displaysChanged = true }, lines { $0.misfit = notes },
             lines { $0.stuck = notes }, lines { $0.unconfirmed = notes }, lines { $0.unchecked = notes },
             lines { ($0.unchecked, $0.forbidden) = (notes, Set(notes)) }, lines { $0.leftBehind.unreported = notes },

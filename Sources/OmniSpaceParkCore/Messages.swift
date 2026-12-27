@@ -20,9 +20,11 @@ public enum Messages {
 
     // MARK: Nothing was done
 
-    static func noPermission(_ terminal: String?) -> String {
+    /// macOS 27.3 has another list in System Settings than the versions before it. The list "Accessibility" is a wrong one.
+    static func noPermission(_ terminal: String?, canNameApplications: Bool) -> String {
         coded(.noPermission, "\(terminal ?? unknownTerminal) needs permission to control other applications. "
-            + "Allow it in System Settings > Privacy & Security, then run the command again.")
+            + "Allow it in System Settings > Privacy & Security > "
+            + "\(canNameApplications ? "System & App Protection Override" : "Device Control and Data Access"), then run the command again.")
     }
     /// From macOS 27.3. The same number, because the same permission is missing. Two can have the same name.
     static func noPermission(_ terminal: String?, for applications: [Application]) -> [String] {

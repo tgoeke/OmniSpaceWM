@@ -21,6 +21,8 @@ public protocol ParkingMac: AnyObject {
     /// Whether macOS can give the number of another program's window.
     var canNumberWindows: Bool { get }
     var isTrusted: Bool { get }
+    /// As in `MacReader`.
+    var canNameApplications: Bool { get }
     var terminalName: String? { get }
     /// The process that owns the windows of the terminal.
     var terminalPid: Int32? { get }
@@ -153,7 +155,7 @@ extension ParkingMac {
     var accessProblems: [String] {
         var problems: [String] = []
         if !canNumberWindows { problems.append(Messages.noWindowNumbers) }
-        if !isTrusted { problems.append(Messages.noPermission(terminalName)) }
+        if !isTrusted { problems.append(Messages.noPermission(terminalName, canNameApplications: canNameApplications)) }
         return problems
     }
 

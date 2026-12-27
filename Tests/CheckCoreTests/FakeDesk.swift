@@ -45,6 +45,7 @@ final class FakeDesk: Desk {
 
     var fault: Fault?
     var isTrusted = true
+    var canNameApplications = true
     var windowManagers: [WindowManager] = []
     var testApplicationIsRunning = false
     /// In the real one, also an application without a window.

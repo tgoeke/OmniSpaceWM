@@ -53,9 +53,8 @@ public struct Gather: Sendable {
         guard mac.isTrusted else {
             let windows = mac.canNameApplications ? listedWindows(on: mac, until: lastAnswer)?.windows : nil
             let toAllow = applicationsToAllow(among: mac.applications, windows ?? [], on: mac)
-            var report = Report.noPermission(terminal: mac.terminalName, for: toAllow)
-            // Always, also for a dry run, so that macOS asks at the first run.
-            report.request = isAtTerminal ? .plain : nil
+            var report = Report.noPermission(terminal: mac.terminalName, for: toAllow, canNameApplications: mac.canNameApplications)
+            report.request = request(for: toAllow, isTrusted: false)
             return report
         }
         let managers = mac.applications.windowManagers
@@ -79,9 +78,17 @@ public struct Gather: Sendable {
         lookAgain(at: mac, changes, seen, &findings)
         findings.mayBeSaved = mayBeSaved
         var report = Report(findings, options: options, targetIsMain: target.isMain)
-        let ids = Set(findings.toAllow.compactMap(\.bundleID)).sorted()
-        if isAtTerminal, !options.dryRun, !ids.isEmpty { report.request = .applications(ids) }
+        report.request = request(for: findings.toAllow, isTrusted: true)
         return report
+    }
+
+    /// The only place that chooses between the two requests. If nothing is allowed yet, macOS always asks, also for a dry
+    /// run, so that it does at the first run.
+    private func request(for toAllow: [Application], isTrusted: Bool) -> PermissionRequest? {
+        guard isAtTerminal else { return nil }
+        guard isTrusted else { return .plain }
+        let ids = Set(toAllow.compactMap(\.bundleID)).sorted()
+        return options.dryRun || ids.isEmpty ? nil : .applications(ids)
     }
 
     /// Those with a window that this run would move, as far as the list of macOS shows it: it does not tell dialogs and

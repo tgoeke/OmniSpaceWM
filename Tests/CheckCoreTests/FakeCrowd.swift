@@ -25,6 +25,7 @@ enum CrowdFault: CaseIterable, Sendable {
     var fault: CrowdFault?
     var windowManagers: [WindowManager] = []
     var isTrusted = true
+    var canNameApplications = true
     var parktestHasSavedPositions: Bool? = false
     let restoreCommand = "'/my tools/parktest' restore"
     var alreadyRuns = false

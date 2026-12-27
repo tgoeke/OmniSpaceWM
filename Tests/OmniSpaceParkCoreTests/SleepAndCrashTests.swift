@@ -1289,11 +1289,13 @@ import Testing
 
     // MARK: 11 and other refusals
 
-    @Test func c11_explainsAMissingPermission() throws {
+    @Test(arguments: [(true, "System & App Protection Override"), (false, "Device Control and Data Access")])
+    func c11_explainsAMissingPermission(isNew: Bool, list: String) throws {
         let crashed = try crash()
-        crashed.isTrusted = false
+        (crashed.isTrusted, crashed.canNameApplications) = (false, isNew)
         let report = restore(crashed)
         #expect(report.isRefusal && report.lines[0].hasPrefix("Warp needs permission to control other applications"))
+        #expect(report.lines[0].contains("Privacy & Security > \(list), then run"))
         #expect(report.details.contains("The saved window positions were kept.") && report.lines.count == 1)
         #expect(crashed.actions.isEmpty && crashed.saved != nil)
     }

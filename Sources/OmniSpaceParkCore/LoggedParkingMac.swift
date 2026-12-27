@@ -229,6 +229,7 @@ public final class LoggedParkingMac: ParkingMac {
     public var missingDisplayParts: [String] { mac.missingDisplayParts }
     public var canNumberWindows: Bool { mac.canNumberWindows }
     public var isTrusted: Bool { mac.isTrusted }
+    public var canNameApplications: Bool { mac.canNameApplications }
     public var terminalName: String? { mac.terminalName }
     public var terminalPid: Int32? { mac.terminalPid }
 
