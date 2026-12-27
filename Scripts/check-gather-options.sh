@@ -33,7 +33,7 @@ for options in --version "--all --version"; do
     status=0
     read -r -a arguments <<< "$options"
     output="$(Scripts/without-windows.sh "$program" "${arguments[@]}" 2>&1)" || status=$?
-    if [[ $status -ne 0 || ! "$output" =~ ^gather-windows\ [0-9]+\.[0-9]+\.[0-9]+\ \(commit\ [^\)]+\)$ ]]; then
+    if [[ $status -ne 0 || ! "$output" =~ ^gather-windows\ [0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         echo "FAILED: gather-windows $options: status $status, output: $output" >&2
         exit 1
     fi

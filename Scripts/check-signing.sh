@@ -168,7 +168,7 @@ refuses "The Developer ID Installer certificate has expired." "$folder/expired.p
 content() { pkgutil --expand-full "$1" "$2"; }
 content "$tested" "$folder/content"
 says="$(Scripts/without-windows.sh "$folder/content/gather-windows.pkg/Payload/usr/local/bin/gather-windows" --version)"
-[[ "$says" =~ ^gather-windows\ ([0-9.]+)\ \(commit\ ([0-9a-f]{9})\)$ ]] || fail "the package to test says: $says"
+[[ "$says" =~ ^gather-windows\ [0-9.]+$ ]] || fail "the package to test says: $says"
 # macOS refuses every start of the program here, because a release must not run the file that it is about to publish.
 compare() { sandbox-exec -p '(version 1)(allow default)(deny process-exec (regex #"/gather-windows$"))' Scripts/compare-packages.sh "$@"; }
 

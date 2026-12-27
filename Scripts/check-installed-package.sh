@@ -44,7 +44,7 @@ else
     [[ "$(command -v gather-windows)" == "$program" ]] || fail "a terminal does not find $program"
     [[ "$receipts" == "$id" ]] || fail "other receipts: $receipts"
     [[ "$(pkgutil --pkg-info "$id")" == *$'\n'"version: $state"$'\n'* ]] || fail "the receipt has another version"
-    [[ "$("$program" --version)" == "gather-windows $state (commit "* ]] || fail "$("$program" --version) is installed"
+    [[ "$("$program" --version)" == "gather-windows $state" ]] || fail "$("$program" --version) is installed"
     [[ "$(stat -f '%Su %Sg %Lp' "$program")" == "root wheel 755" ]] || fail "$(stat -f '%Su %Sg %Lp %N' "$program")"
     [[ "$(ls -A "$documents" | tr '\n' ' ')" == "Instructions.txt LICENSE " ]] || fail "other documents"
 fi

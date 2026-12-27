@@ -19,7 +19,7 @@ text="$version (commit $commit)"
 if [[ $# -eq 0 ]]; then
     echo "$text"
 else
-    code="let sourceVersion = \"$text\""
+    code="let version = \"$version\""$'\n'"let builtFrom = \"$text\""
     # The same file again would make every build compile and link it again.
     [[ -e "$1" && "$(< "$1")" == "$code" ]] || echo "$code" > "$1"
 fi

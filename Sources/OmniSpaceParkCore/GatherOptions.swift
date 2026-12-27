@@ -5,7 +5,7 @@ public struct GatherOptions: Equatable, Sendable {
           --all      move every ordinary window to the main display, not only those out of reach
           --dry-run  list what would move, and move nothing
           --force    run even if OmniSpaceWM or OmniWM is running
-          --version  print the version and the source commit, and do nothing else
+          --version  print the version, and do nothing else
         """
 
     public struct Unknown: Error, Equatable, CustomStringConvertible {

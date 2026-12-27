@@ -22,7 +22,7 @@ do {
     exit(2)
 }
 if options.version {
-    say("gather-windows \(sourceVersion)")
+    say("gather-windows \(version)")
     exit(0)
 }
 
@@ -36,7 +36,7 @@ let limits = Limits(file.settings)
 let log = options.dryRun
     ? nil
     : RunLog(
-        options.logTitle, pid: getpid(), to: LogFile(tool: "gather-windows", patience: file.settings.time(.rescueLog)),
+        options.logTitle + ", " + builtFrom, pid: getpid(), to: LogFile(tool: "gather-windows", patience: file.settings.time(.rescueLog)),
         start: Date())
 /// Ctrl-C ends this at once, but the log says so.
 let interruptions = log.map { logInterruptions(in: $0) }

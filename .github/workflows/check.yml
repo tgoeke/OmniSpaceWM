@@ -172,7 +172,8 @@ jobs:
           sudo installer -pkg "$package" -target / 2>&1 | tee "$said"
           warns_nothing
           check "$version"
-          [[ "$(gather-windows --version)" == "gather-windows $version (commit ${COMMIT:0:9})" ]] || fail "$(gather-windows --version)"
+          from="$(./Scripts/built-from.sh /usr/local/bin/gather-windows)"
+          [[ "$from" == "$version (commit ${COMMIT:0:9})" ]] || fail "The installed program was built from $from"
 
           # The commands of the instructions, with a file that somebody added.
           diff - <(sed -nE 's/^ +((sudo|codesign) .+)$/\1/p' "$documents/Instructions.txt") <<'COMMANDS'

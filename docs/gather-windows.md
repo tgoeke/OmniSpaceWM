@@ -33,7 +33,7 @@ Run it without `--dry-run`, as `.build/release/gather-windows`, to move the wind
 | `--all` | Moves every ordinary window that is not already wholly on the main display. If there is no room left, one window can completely cover another |
 | `--dry-run` | Lists how many windows of each application would move, and moves nothing |
 | `--force` | Runs even if OmniSpaceWM or OmniWM is running |
-| `--version` | Prints the version and the source commit, and does nothing else. It also says if the program was built with uncommitted changes, or if the commit is unknown |
+| `--version` | Prints the version, and does nothing else. The source commit is in the first line of each log |
 
 | Exit Status | Meaning |
 | --- | --- |

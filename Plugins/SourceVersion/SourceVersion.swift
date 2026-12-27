@@ -1,6 +1,6 @@
 import PackagePlugin
 
-/// Gives `gather-windows --version` the version and the commit, before every build.
+/// Gives gather-windows its version, and the commit for its logs, before every build.
 @main struct SourceVersion: BuildToolPlugin {
     func createBuildCommands(context: PluginContext, target: Target) -> [Command] {
         let folder = context.pluginWorkDirectoryURL

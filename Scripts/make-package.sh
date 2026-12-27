@@ -42,9 +42,9 @@ codesign --force --sign - --options runtime --identifier works.summitcode.omnisp
 chmod -R u=rwX,go=rX "$folder/root"
 
 # The commit could have changed since the check.
-says="$(Scripts/without-windows.sh "$installed" --version)"
-if [[ "$says" != "gather-windows $source" ]]; then
-    echo "No package was made: the program says \"$says\", and not \"gather-windows $source\"." >&2
+says="$(Scripts/built-from.sh "$installed")"
+if [[ "$says" != "$source" ]]; then
+    echo "No package was made: the program was built from \"$says\", and not from \"$source\"." >&2
     exit 1
 fi
 

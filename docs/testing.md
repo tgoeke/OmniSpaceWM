@@ -54,7 +54,7 @@ This is the only way that `make check` accepts, with the reason in one line of t
 
 ## Make the Package
 
-**Commit your changes first.** With uncommitted changes, also new files, it stops and names them, because `gather-windows --version` prints the commit. The package is built from a new copy of that commit, in `.build/package-source`.
+**Commit your changes first.** With uncommitted changes, also new files, it stops and names them, because the program names its commit in its logs. The package is built from a new copy of that commit, in `.build/package-source`.
 
 ```sh
 make package

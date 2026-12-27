@@ -21,7 +21,7 @@ let package = Package(
         .executableTarget(
             name: "gather-windows", dependencies: ["OmniSpaceParkCore", "OmniSpaceParkMac", "OmniSpaceParkSettings"],
             swiftSettings: strict, plugins: ["SourceVersion"]),
-        // Reads VERSION and the commit before every build, for `gather-windows --version`.
+        // Reads VERSION and the commit before every build, for `gather-windows --version` and its logs.
         .plugin(name: "SourceVersion", capability: .buildTool()),
         .executableTarget(
             name: "parktest", dependencies: ["OmniSpaceParkCore", "OmniSpaceParkMac", "OmniSpaceParkSettings"],

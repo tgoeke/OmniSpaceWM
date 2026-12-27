@@ -78,7 +78,9 @@ echo "- A program that is built without a package names its source too, also aft
 says() {
     local output
     output="$("$guard" "$1" --version 2>&1)" || fail "--version: status $?"
-    [[ "$output" == "gather-windows $2" ]] || fail "--version printed: $output, and not: gather-windows $2"
+    [[ "$output" == "gather-windows ${2%% *}" ]] || fail "--version printed: $output, and not: gather-windows ${2%% *}"
+    output="$(Scripts/built-from.sh "$1")" || fail "the commit of the program"
+    [[ "$output" == "$2" ]] || fail "it was built from: $output, and not: $2"
 }
 build_copy() {
     xcrun swift build ${flags[@]+"${flags[@]}"} --package-path "$copy" -c release --product gather-windows \
