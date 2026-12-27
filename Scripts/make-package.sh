@@ -62,7 +62,11 @@ mkbom -i "$folder/list" "$folder/parts/Bom"
 sed -i '' -E "s/overwrite-permissions=\"true\"/overwrite-permissions=\"false\"/
     s/numberOfFiles=\"[0-9]+\"/numberOfFiles=\"$(($(wc -l < "$folder/list")))\"/" "$folder/parts/PackageInfo"
 pkgutil --flatten "$folder/parts" "$folder/gather-windows.pkg"
-productbuild --distribution "$checkout/Installer/distribution.xml" --package-path "$folder" "$folder/$package"
+mkdir "$folder/resources"
+cp "$checkout/Installer/Instructions.txt" "$folder/resources/"
+chmod 644 "$folder/resources/Instructions.txt"
+productbuild --distribution "$checkout/Installer/distribution.xml" --resources "$folder/resources" --package-path "$folder" \
+    "$folder/$package"
 mkdir -p .build/package
 mv -f "$folder/$package" .build/package/
 echo "Made .build/package/$package from commit ${source#*commit }" | tr -d ')'

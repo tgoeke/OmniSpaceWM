@@ -60,7 +60,7 @@ This is the only way that `make check` accepts, with the reason in one line of t
 make package
 ```
 
-This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say what to delete to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It has no install script, and refuses Intel processors and macOS before version 27.
+This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which Installer also shows on its Read Me page. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It has no install script, and refuses Intel processors and macOS before version 27.
 
 - **To see whether the installed program is the one that you built,** compare it with the one in the package that you installed, here version 0.1.0. It is the same if this prints nothing:
 
@@ -76,7 +76,7 @@ This builds an installer package with `gather-windows`, the license and the [ins
 - **The package goes to** `/usr/local/bin` and `/usr/local/share/doc/gather-windows`. It does not touch a copy in `~/.local/bin`.
 - **For the people who get it,** [`INSTALL.md`](../INSTALL.md) is the full page, and [`Installer/release-notes.md`](../Installer/release-notes.md) the template for the notes of a release. Before a release, write there what is new. The rest is filled in when the [release is made](releasing.md).
 
-`make check` compares the commands in `INSTALL.md` with the program. It also builds two versions from a copy of the folder, in `.build/package-check`, and looks into them without installing them. Only a Mac that is thrown away installs, updates and removes them, in a step of [`check.yml`](../.github/workflows/check.yml). No script in this repository does that on your Mac, or changes what it trusts.
+`make check` compares the commands in `INSTALL.md` with the program. It also builds two versions from a copy of the folder, in `.build/package-check`, and looks into them without installing them. Only a Mac that is thrown away installs and updates them, uninstalls them as `INSTALL.md` says and installs again, in a step of [`check.yml`](../.github/workflows/check.yml). No script in this repository does that on your Mac, or changes what it trusts.
 
 `make check-signing` needs the package of `make check`. It uses a temporary keychain and no key of yours, and leaves your list of keychains alone. `make check` also tries the other scripts of a release and those of the [virtual Mac](virtual-mac.md), with stand-ins for GitHub, Apple and the virtual Mac.
 
@@ -105,7 +105,7 @@ xcrun swift build -c release
 - one of your own windows is wholly outside every display, even if macOS does not list it as on screen. Closed and minimized windows, windows of hidden applications, windows of applications without a Dock icon, transparent windows and windows smaller than 100 by 50 points are left out. The check asks macOS whether a window is open, with a private function that only reads. It does not matter which Space the window is on.
 - `gather-windows --dry-run` names an application that did not answer, or that has a window it cannot move. Wait until it answers
 
-**Give the terminal full control for this check and for `many`,** with **Bypass System Protections**. If it may control only some applications, the check can notice that only partly: test applications that it may not control are not open yet at the start. Then test windows open, and the check can fail or end early.
+**Give the terminal full control for this check and for `many`,** with **Override System Protections**. If it may control only some applications, the check can notice that only partly: test applications that it may not control are not open yet at the start. Then test windows open, and the check can fail or end early.
 
 If the first `--dry-run` reports a problem without naming an application, nothing opens and the exit status is `1`, because that is a fault in `gather-windows`.
 
@@ -166,7 +166,7 @@ The check prints one line for each criterion, with the times, the windows that d
 - **If `gather-windows` ended with `1` or something was wrong,** its output follows, and so do the lines of `parktest` that report anything unusual. A display that macOS moved and `parktest` put back is listed there. That is no failure if it is back at the end.
 - **If macOS does not say how much memory it uses,** the line says "not measured", and the criterion counts as not run. So does criterion 3 if the check could not look often enough to measure the times.
 - **If a window is not where it was,** the results give its application, window number and process, and its old and new place and size, for example `Notes, window 981 of process 4242: 100,100 800 x 600 to 103,100 800 x 600`. The first two numbers are the distance from the left and the top edge of the main display. The check never moves your windows itself. If `gather-windows` moved one, put it back by hand. If `parktest` did not return one, run the `restore` command at the end of the results.
-- **Titles:** the check repeats only lines of the two tools that it knows, with names that come from macOS. Any other line could contain a title. It is counted but not shown, and criterion 8 is then not run. The [logs](parktest-logs.md) have the whole output. Criterion 8 also fails if a title of a test window is in that of `parktest`.
+- **Titles:** the check repeats only lines of the two tools that it knows, with names that come from macOS. Any other line could contain a title. It is counted but not shown, and criterion 8 is then not run. The [logs](parktest-logs.md) have the whole output. Criterion 8 also fails if a title of a test window is in that of `parktest`, and is not run if that log is not complete.
 
 ### Stop the Check
 

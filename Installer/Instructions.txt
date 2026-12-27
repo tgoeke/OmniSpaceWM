@@ -34,9 +34,9 @@ macOS 27.3 or later:
 
    Choose Apps (recommended)
    Only the windows of the applications that you add can be moved. Set each one
-   to At Any Time. gather-windows lists the applications that you need to add.
+   to Always. gather-windows lists the applications that you need to add.
 
-   Bypass System Protections
+   Override System Protections
    The windows of all applications can be moved, and you do not need to add any.
    However, your terminal application and every program that you run in it get
    full control of your Mac and access to all of your data.

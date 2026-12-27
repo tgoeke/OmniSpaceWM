@@ -1,6 +1,6 @@
 #!/bin/bash
 # Says whether the package was installed or removed as it should be. It only reads. The workflow on GitHub does the rest.
-# Usage: check-installed-package.sh before|VERSION|removed FILE   `before` writes FILE, and the others compare with it.
+# Usage: check-installed-package.sh before|VERSION|deleted|removed FILE   After `deleted`, the receipt is left. `before` writes FILE, and the others compare with it.
 set -euo pipefail
 state="$1"
 file="$2"
@@ -39,6 +39,8 @@ found="$(copies)" || fail "not every folder could be searched for copies"
 
 if [[ "$state" == before || "$state" == removed ]]; then
     [[ -z "$found" && -z "$receipts" && ! -e "$documents" ]] || fail "$state: there is a package: $found $receipts"
+elif [[ "$state" == deleted ]]; then
+    [[ -z "$found" && "$receipts" == "$id" && ! -e "$documents" ]] || fail "more than the receipt is left, or less: $found $receipts"
 else
     [[ "$found" == "$program" ]] || fail "not one copy: $found"
     [[ "$(command -v gather-windows)" == "$program" ]] || fail "a terminal does not find $program"

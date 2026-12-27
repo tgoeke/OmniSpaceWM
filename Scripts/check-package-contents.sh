@@ -45,7 +45,7 @@ gunzip -c "$parts/Payload" | cpio -itvn --quiet | awk '{ print $1, $3, $4, $NF }
 diff "$folder/expected" "$folder/list" || fail "the list of the package is not as expected"
 diff "$folder/expected" "$folder/payload" || fail "the files of the package are not as expected"
 [[ "$(cd "$content" && find . -type f ! -path './gather-windows.pkg/Payload/*' | sort | tr '\n' ' ')" == \
-    "./Distribution ./gather-windows.pkg/Bom ./gather-windows.pkg/PackageInfo " ]] || fail "the package has other parts"
+    "./Distribution ./Resources/Instructions.txt ./gather-windows.pkg/Bom ./gather-windows.pkg/PackageInfo " ]] || fail "the package has other parts"
 [[ "$(xmllint --xpath 'count(//scripts)' "$info")" == 0 ]] || fail "the package runs a script"
 documents="$content/gather-windows.pkg/Payload/usr/local/share/doc/gather-windows"
 cmp LICENSE "$documents/LICENSE" || fail "another license"
@@ -82,6 +82,9 @@ logs=("$home/Library/Logs/omnispacewm/ospark/"*)
 codesign --verify --strict "$program" || fail "macOS would not start the program"
 [[ "$(codesign -dv "$program" 2>&1)" == *"Identifier=$id"*"(adhoc,runtime)"* ]] ||
     fail "the program has another identifier, or not the limits of a signed release"
+requirement='identifier "works.summitcode.omnispacewm.gather-windows" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13]'
+[[ "$(tail -n 1 Scripts/is-released.sh)" == "exec codesign --verify -R='$requirement' \"\$1\"" ]] ||
+    fail "is-released.sh asks for another signature"
 # Only a release has the Developer ID, so check-signed-package.sh sees whether that one passes.
 for other in "$program" /bin/ls; do
     status=0
@@ -95,6 +98,9 @@ echo "- Another kind of Mac is refused, by rules that need no script"
 rules="$content/Distribution"
 # The messages of macOS start with the name of the product. The one for the processor has no reason, so the title has it.
 [[ "$(attribute '//title' "$rules")" == "gather-windows for Apple silicon" ]] || fail "the title does not name the processor"
+[[ "$(attribute '//readme/@file' "$rules") $(attribute '//readme/@mime-type' "$rules")" == "Instructions.txt text/plain" ]] ||
+    fail "Installer does not show the instructions"
+cmp Installer/Instructions.txt "$content/Resources/Instructions.txt" || fail "Installer shows other instructions"
 [[ "$(attribute '//options/@hostArchitectures' "$rules")" == arm64 ]] || fail "not only for Apple silicon"
 [[ "$(attribute '//volume-check/allowed-os-versions/os-version/@min' "$rules")" == 27.0 &&
     "$(xmllint --xpath 'count(//os-version)' "$rules")" == 1 ]] || fail "not only from macOS 27"
@@ -144,7 +150,7 @@ rm "$receipt"
 touch "$instructions"
 rule stops "another program and instructions that were left behind"
 touch "$receipt"
-rule "goes on" "an update of ours"
+rule "goes on" "a receipt and instructions, which count as an update whatever the program is"
 rm "$receipt" "$instructions" "$place"
 mkdir "$place"
 rule stops "a folder"

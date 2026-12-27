@@ -47,10 +47,10 @@ commands="$(sed -nE 's/^ *(gather-windows( .*)?)$/\1/p' INSTALL.md)"
 while read -r -a words; do refuses --no-such-option "${words[@]:1}" --no-such-option; done <<< "$commands"
 # Also in the text.
 while read -r option; do refuses --no-such-option "$option" --no-such-option; done < <(grep -vE '(^ *|`)(spctl|shasum|sudo|codesign) ' INSTALL.md | grep -oE -e '--[a-z][a-z-]*' | sort -u)
-for document in INSTALL.md Installer/Instructions.txt; do
-    for installed in /usr/local/bin/gather-windows /usr/local/share/doc/gather-windows; do
-        grep -qF "$installed" "$document" || { echo "FAILED: $document does not name $installed" >&2; exit 1; }
-    done
-done
+# check.yml deletes the same two on a Mac that is thrown away, and installs again.
+both=$'/usr/local/bin/gather-windows\n/usr/local/share/doc/gather-windows'
+[[ "$(sed -n '/^## Uninstalling$/,/^## Privacy$/s/^- `\(.*\)`$/\1/p' INSTALL.md)" == "$both" &&
+    "$(sed -n '/^UNINSTALLING$/,/^MORE INFORMATION$/s/^    //p' Installer/Instructions.txt)" == "$both" ]] ||
+    { echo "FAILED: the instructions do not name exactly what the package installs" >&2; exit 1; }
 
 echo "Bad options are refused by gather-windows, --version only prints the version, and INSTALL.md has the right commands"

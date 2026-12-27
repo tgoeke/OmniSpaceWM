@@ -23,7 +23,7 @@ Download the latest `gather-windows-….pkg` from the [Releases page](https://gi
 
 ### 2. Verify the Package
 
-Run these commands in your terminal application, followed by the path of the package:
+Add the path of the package to each command and run it in your terminal application:
 
 | Check | Command | Expected Result |
 | --- | --- | --- |
@@ -50,9 +50,9 @@ Double-click the package and follow the steps. The following items are installed
 1. Open **System Settings > Privacy & Security > System & App Protection Override**.
 2. Select your terminal application. If it is not listed, click **+** to add it.
 3. Click **Choose Apps** and add the applications whose windows you want to move. `gather-windows` lists the ones that you need to add.
-4. Set each application to **At Any Time**. With **Ask First**, macOS asks you each time.
+4. Set each application to **Always**. With **Ask First**, macOS asks you each time.
 
-To add more applications later, click **ⓘ** beside your terminal application. To allow all applications at once, choose **Bypass System Protections** instead of **Choose Apps**. This gives your terminal application full control of your Mac. See [Apple's description of this permission](https://support.apple.com/en-us/149699).
+To add more applications later, click **ⓘ** beside your terminal application. To allow all applications at once, choose **Override System Protections** instead of **Choose Apps**. This gives your terminal application full control of your Mac. See [Apple's description of this permission](https://support.apple.com/en-us/149699).
 
 **macOS 27.0 to 27.2**
 
@@ -106,7 +106,7 @@ For all options, see the [`gather-windows` Reference](docs/gather-windows.md).
 | --- | --- |
 | A message ends with a number, such as `ERR: 1007` | Look it up in [Message Codes](docs/message-codes.md) |
 | `command not found: gather-windows` | Make sure `/usr/local/bin` is in your `PATH` |
-| A window is still missing | Press **Control–Up Arrow** to see the windows on every Space. Switch to the Space with the window and run the command again |
+| A window is still missing | Press **Control–Up Arrow** to see all Spaces. Switch to the Space with the window and run the command again |
 | A window is still missing on the current Space | Switch to its application and choose **Window > Center** in the menu bar |
 | The permission has no effect | Quit your terminal application and open it again |
 | Installer reports that `gather-windows` already exists | Another file in `/usr/local/bin` has the same name. Move or delete it, then open the package again |
@@ -130,13 +130,13 @@ Delete the following file and folder:
 - `/usr/local/bin/gather-windows`
 - `/usr/local/share/doc/gather-windows`
 
-To delete the log files too, delete the folder `~/Library/Logs/omnispacewm/ospark`.
+To delete the log files too, delete the files with `gather-windows` in their names from `~/Library/Logs/omnispacewm/ospark`.
 
 If you built the tool yourself, see [Uninstalling](README.md#remove).
 
 ## Privacy
 
-`gather-windows` writes a log file on your Mac for each run, except with `--dry-run`. The log contains application names and window positions, but no window titles. No data leaves your Mac. For details, see [Log Files](docs/parktest-logs.md).
+`gather-windows` writes a log file on your Mac for each run that can move windows. The log contains application names and window positions, but no window titles. No data leaves your Mac. For details, see [Log Files](docs/parktest-logs.md).
 
 ## Support
 

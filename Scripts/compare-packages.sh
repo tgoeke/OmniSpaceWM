@@ -26,7 +26,7 @@ done
 for same in parts list payload; do
     diff "$folder/tested-$same" "$folder/signed-$same" || fail "the $same of the package changed."
 done
-for same in Distribution gather-windows.pkg/PackageInfo; do
+for same in Distribution Resources/Instructions.txt gather-windows.pkg/PackageInfo; do
     cmp "$folder/tested/$same" "$folder/signed/$same" || fail "$same changed."
 done
 lsbom -f -p fsc "$folder/signed/gather-windows.pkg/Bom" | while IFS=$'\t' read -r file size sum; do

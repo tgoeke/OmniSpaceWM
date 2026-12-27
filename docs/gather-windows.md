@@ -51,7 +51,7 @@ Windows of applications that you have not allowed are not moved. The command lis
 
 ## Which Windows Are Moved
 
-A window is lost if less than 100x100 points of it are visible on your displays, including extended displays such as Sidecar or AirPlay. For a window that is narrower or shorter than that, its full width or height must be visible. Areas behind the menu bar and the Dock do not count as visible.
+A window is lost if none of your displays shows at least 100x100 points of it. Extended displays such as Sidecar or AirPlay count too. For a window that is narrower or shorter than that, its full width or height must be visible. Areas behind the menu bar and the Dock do not count as visible.
 
 The following windows are not moved:
 
@@ -60,7 +60,6 @@ The following windows are not moved:
 | Minimized, fullscreen or hidden | Skipped and counted |
 | Dialogs and panels | Reported if they are lost |
 | On a Space that is not visible | Not checked. Switch to that Space and run the command again |
-| Transparent, or smaller than 40x20 points | Ignored |
 
 ## Window Placement
 
@@ -74,7 +73,7 @@ A run usually takes a few seconds. Changes that you make during this time have t
 
 | Change | Effect |
 | --- | --- |
-| You move a window | It stays where you put it |
+| You move a window | It normally stays where you put it |
 | You resize a window | Its size may be changed again |
 | You minimize or hide a window | It may be skipped |
 | You open an application | Its windows are not checked. Run the command again |
@@ -89,8 +88,6 @@ A run usually takes a few seconds. Changes that you make during this time have t
 | The application does not respond | Wait until it responds, then run the command again. If it stays frozen, force it to quit and reopen it |
 | Not all windows were moved in time | Run the command again. To allow more time, see [Settings](settings.md#which-limits-must-i-change-together) |
 | The application moves its window away again | Quit and reopen the application |
-| `ERR: 1011` | The application does not report this window to other programs, so it cannot be moved. Quit and reopen the application |
-| `ERR: 1012` | The window may be a dialog that is attached to another window. Move the other window first. If the dialog does not follow, quit and reopen the application |
 | A lost window is not found | Choose **Window > Center** in the menu bar of the application. If that does not help, quit and reopen the application |
 
 ## Limitations

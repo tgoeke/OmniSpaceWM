@@ -175,17 +175,18 @@ jobs:
           from="$(./Scripts/built-from.sh /usr/local/bin/gather-windows)"
           [[ "$from" == "$version (commit ${COMMIT:0:9})" ]] || fail "The installed program was built from $from"
 
-          # Removed file by file and with its receipt. A file that somebody added stays.
-          sudo touch "$documents/notes.txt"
           # This package has no Developer ID. check-signed-package.sh asks the same about a release.
           if ./Scripts/is-released.sh /usr/local/bin/gather-windows; then fail "A build without a Developer ID counts as the released program"; fi
-          sudo rm /usr/local/bin/gather-windows
-          sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
-          if sudo rmdir /usr/local/share/doc/gather-windows; then fail "A folder with a file of its own was removed"; fi
+
+          # Uninstalled as INSTALL.md says, which leaves the receipt. A new installation works.
+          uninstall() { sudo rm -r /usr/local/bin/gather-windows /usr/local/share/doc/gather-windows; }
+          uninstall
+          check deleted
+          sudo installer -pkg "$package" -target / 2>&1 | tee "$said"
+          warns_nothing
+          check "$version"
+          uninstall
           sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
-          [[ "$(ls -A "$documents")" == notes.txt ]] || fail "Not only the added file is left"
-          sudo rm "$documents/notes.txt"
-          sudo rmdir /usr/local/share/doc/gather-windows
           check removed
 
           # A program that no package installed. The installer stops and leaves it alone.
@@ -211,14 +212,10 @@ jobs:
           receipts="$(pkgutil --pkgs)" || fail "The receipts cannot be read"
           if grep gather-windows <<< "$receipts"; then fail "The stopped installation left a receipt"; fi
           remove_all
-          # Only the program and its folder were deleted, so the receipt is still there.
+          # Also if a receipt was left behind.
           sudo installer -pkg "$package" -target /
-          sudo rm -r /usr/local/bin/gather-windows "$documents"
+          uninstall
           stops
-          rm /usr/local/bin/gather-windows
-          sudo installer -pkg "$package" -target / 2>&1 | tee "$said"
-          warns_nothing
-          check "$version"
           remove_all
           trap - EXIT
           check removed
