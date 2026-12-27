@@ -49,6 +49,9 @@ import Testing
         #expect(unlink(aside) == 0)
         try write("damaged", to: "parktest-positions-unusable.json")
         #expect(!folder.mayBeOfUse(macStart: mac.macStart))
+        // Another version of parktest can still use its own file.
+        try write(#"{"version": 99}"#, to: "parktest-positions-unusable.json")
+        #expect(folder.mayBeOfUse(macStart: mac.macStart))
     }
 
     private func restore(_ mac: FakeParkingMac) -> ParkingReport {
@@ -367,7 +370,7 @@ import Testing
         let text = try oldText().replacing("\"apps\"", with: "\"\(command)\"")
         try write(text)
         let test = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
-        #expect(test.isRefusal && test.lines == [Messages.lastTestNotFinished] && test.logText.contains("damaged") && names == ["parktest-positions.json"])
+        #expect(test.isRefusal && test.lines == [Messages.savedDamagedBeforeTest] && names == ["parktest-positions.json"])
         let first = restore(mac)
         #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.logText)")
         #expect(try String(contentsOfFile: folder.path + "/" + (try #require(names.first)), encoding: .utf8) == text)

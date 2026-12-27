@@ -1707,6 +1707,17 @@ import Testing
         #expect(try run().status == 0)
     }
 
+    /// macOS announces it in time, and `parktest` reads that too late.
+    @Test func c13_theAnnouncementSaysWhenTheDisplayWent() throws {
+        mac.removes = false
+        mac.onRemove = { [mac] in
+            mac.lookTakes = .milliseconds(700)
+            mac.after(ParkingLimits(Settings()).leaving - .milliseconds(1)) { mac.unplug(FakeParkingMac.parkingID) }
+        }
+        let report = try run()
+        #expect(report.status == 0, "\(report.logText)")
+    }
+
     /// It goes too late, but while `parktest` still waits for the displays to be steady after sleep.
     @Test func c13_sleepDoesNotHideALateRemoval() throws {
         mac.removes = false

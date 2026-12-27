@@ -239,7 +239,7 @@ extension Messages {
     static func savedByAnother(_ path: String) -> Notice {
         Notice(
             text: coded(.savedByAnother, "The saved window positions file was changed or could not be checked. Run \"parktest restore\"."),
-            details: ["The file was changed, replaced or moved, so it was left as it is: \(path)"])
+            details: ["The file was changed, replaced or moved, or could not be checked, so it was left as it is: \(path)"])
     }
     static func savedNotDeleted(_ path: String) -> Notice {
         Notice(text: coded(.savedNotDeleted, "The saved window positions could not be deleted. Delete this file: \(path)"))
@@ -259,6 +259,8 @@ extension Messages {
             details: ["The file has version \(version), and this parktest uses version \(SavedWindows.currentVersion): \(path)"])
     }
     static let savedDamaged = coded(.savedDamaged, "The saved window positions are damaged. Put the windows back by hand.")
+    /// `restore` sets the file aside. Without that, no test starts.
+    static let savedDamagedBeforeTest = coded(.savedDamaged, "The saved window positions are damaged. Run \"parktest restore\" first.")
     static let savedBeforeRestart = coded(
         .savedBeforeRestart, "The Mac has restarted, so the saved window positions cannot be used. Put the windows back by hand.")
     static func notSetAside(_ path: String) -> String {

@@ -71,7 +71,7 @@ Thread.detachNewThread {
     let logged = log.map { LoggedMac(mac, log: $0, start: start) }
     let gather = Gather(
         options, limits: limits, start: start, mayBeSaved: mayHaveSavedPositions(),
-        isAtTerminal: areTerminals([STDOUT_FILENO, STDERR_FILENO]))
+        isAtTerminal: areTerminals([STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO]))
     let report = gather.run(on: logged ?? mac)
     finished.withLock { $0 = report }
     say(report.text, to: report.status == 2 ? STDERR_FILENO : STDOUT_FILENO)

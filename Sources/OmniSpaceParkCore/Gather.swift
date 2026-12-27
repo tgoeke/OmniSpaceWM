@@ -84,15 +84,15 @@ public struct Gather: Sendable {
         return report
     }
 
-    /// Those with a window that this run would move, as far as the list of macOS shows it: it does not tell a dialog from
-    /// other windows. Nobody can add an application without a bundle ID. macOS lists the windows without the permission.
+    /// Those with a window that this run would move, as far as the list of macOS shows it: it does not tell dialogs and
+    /// fullscreen windows from others. Nobody can add an application without a bundle ID. macOS lists the windows
+    /// without the permission.
     private func applicationsToAllow(among applications: [Application], _ windows: [ListedWindow], on mac: any MacReader) -> [Application] {
         guard mac.canNameApplications, let target = mac.displays.target else { return [] }
         return applications.filter { application in
             application.bundleID != nil && windows.contains { listed in
                 guard listed.pid == application.pid, listed.looksReal else { return false }
-                let isFullscreen = mac.displays.contains { !$0.isParking && $0.frame == listed.frame }
-                let window = AppWindow(id: 0, kind: isFullscreen ? .fullscreen : .ordinary, frame: listed.frame)
+                let window = AppWindow(id: 0, kind: .ordinary, frame: listed.frame)
                 let choice = Choice(
                     window, inHiddenApplication: application.isHidden, displays: mac.displays, target: target, all: options.all)
                 return if case .move = choice { true } else { false }

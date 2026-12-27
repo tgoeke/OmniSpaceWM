@@ -370,7 +370,7 @@ import Testing
         let underTheMenuBar = rect(100, 0, 300, 25)
         for (frame, isLost, wouldMove) in [
             (lost, true, true), (inView, false, true), (rect(100, 100, 800, 600), false, false), (underTheMenuBar, true, true),
-            (rect(3400, 200, 800, 600), false, true), (center.frame, false, false),
+            (rect(3400, 200, 800, 600), false, true), (center.frame, false, true),
         ] {
             #expect(try names(frame, []) == [isLost, isLost], "\(frame)")
             #expect(try names(frame, ["--all"]) == [wouldMove, wouldMove], "\(frame)")

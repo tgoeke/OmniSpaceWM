@@ -53,7 +53,7 @@ enum DisplayReader {
         var count: UInt32 = 0
         // Also lists mirrored displays.
         guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success else {
-            return DisplayReading(time: now, displays: nil)
+            return DisplayReading(time: now, awake: awake, displays: nil)
         }
         let displays = ids.prefix(Int(count)).map { id in
             let uuid = uuid(id)
@@ -75,7 +75,7 @@ enum DisplayReader {
             keys.formUnion(displays.sharedKeys)
             return keys
         }
-        return DisplayReading(time: now, displays: displays.tellingApart(known))
+        return DisplayReading(time: now, awake: awake, displays: displays.tellingApart(known))
     }
 
     @MainActor

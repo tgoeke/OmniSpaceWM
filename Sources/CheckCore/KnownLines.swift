@@ -101,6 +101,7 @@ struct KnownLines {
     private static let parktest = [
         // Before and during a test
         "Window positions of an earlier test are still saved. Run \"parktest restore\" first. ERR: 2001",
+        "The saved window positions are damaged. Run \"parktest restore\" first. ERR: 2068",
         "Another parktest is running. Wait until it ends. ERR: 2002",
         "It is not known whether another parktest is running, because the lock file could not be opened. ERR: 2003",
         "{OmniSpaceWM|OmniWM} is running. Quit it first. ERR: 2004",
@@ -177,7 +178,7 @@ struct KnownLines {
         "macOS put the parking display \(place).",
         "The saved positions are damaged.",
         "The Mac has restarted since the positions were saved.",
-        "The file was changed, replaced or moved, so it was left as it is: @",
+        "The file was changed, replaced or moved, or could not be checked, so it was left as it is: @",
         "The file has version #, and this parktest uses version #: @",
         "The place of each window that is not back is still saved.",
         "@ moved its window # back by itself # times, so it was left there. It is in view \(place).",

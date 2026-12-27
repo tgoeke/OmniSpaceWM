@@ -306,7 +306,7 @@ public final class ParkingTest {
         switch file {
         case .none: break
         case .unreadable, .otherVersion: reasons += [file.reasonToStay(at: mac.savedPath)].compactMap(\.self)
-        case .damaged: add(Messages.lastTestNotFinished, "The saved positions are damaged.")
+        case .damaged: add(Messages.savedDamagedBeforeTest)
         case .windows(let saved):
             switch saved.isFromBeforeRestart(mac.macStart) {
             case nil: add(Messages.noMacStart)
@@ -435,7 +435,8 @@ public final class ParkingTest {
             if displays.arrangement != last.arrangement { lastDifference = mac.awake }
             if displays.physical.arrangement != last.physical.arrangement { forgetSelfMoves() }
             last = displays
-            if removalStart != nil, goneAt == nil, isGone(displays) { goneAt = mac.awake }
+            // It can have been read earlier, when macOS announced the change.
+            if removalStart != nil, goneAt == nil, isGone(displays) { goneAt = reading.awake }
         }
         isCurrent = readings.last?.displays != nil
         if isChanged { acceptChange(last) }

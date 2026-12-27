@@ -254,7 +254,7 @@ public struct ParkingRestore {
         let shared = Set(saved.displays.compactMap(\.key.sharedKey))
         let places = saved.displays.map { (key: $0.key, frame: $0.frame) }
         return mac.readings().map {
-            DisplayReading(time: $0.time, displays: $0.displays?.tellingApart(shared).recognizing(places))
+            DisplayReading(time: $0.time, awake: $0.awake, displays: $0.displays?.tellingApart(shared).recognizing(places))
         }
     }
 

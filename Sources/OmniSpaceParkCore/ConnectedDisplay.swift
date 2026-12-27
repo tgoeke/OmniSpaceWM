@@ -81,11 +81,14 @@ public struct ConnectedDisplay: Equatable, Sendable {
 public struct DisplayReading: Equatable, Sendable {
     /// Since the program started.
     public var time: Duration
+    /// The same, without sleep.
+    public var awake: Duration
     /// Nil if macOS could not list them.
     public var displays: [ConnectedDisplay]?
 
-    public init(time: Duration, displays: [ConnectedDisplay]?) {
+    public init(time: Duration, awake: Duration, displays: [ConnectedDisplay]?) {
         self.time = time
+        self.awake = awake
         self.displays = displays
     }
 }

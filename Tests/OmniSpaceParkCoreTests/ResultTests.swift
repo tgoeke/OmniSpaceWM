@@ -42,7 +42,7 @@ import Testing
         let cases: [(String, String, Change)] = [
             ("2101", "0 out", { _ in }),
             // Refused
-            ("2001", "2 err", { $0.saved = Data("{}".utf8) }), ("2002", "2 err", { $0.lockResult = .busy }),
+            ("2068", "2 err", { $0.saved = Data() }), ("2002", "2 err", { $0.lockResult = .busy }),
             ("2004", "2 err", { $0.applications.append(app(8, "OmniWM", id: "com.barut.OmniWM")) }),
             ("1001", "2 err", { $0.isTrusted = false }), ("2006", "2 err", { $0.gatherWindows = nil }),
             ("2008", "2 err", { $0.canNumberWindows = false }), ("2017", "2 err", { $0.windowsByNumber[1]?.kind = .other }),

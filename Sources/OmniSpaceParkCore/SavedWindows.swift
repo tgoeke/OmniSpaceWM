@@ -165,7 +165,8 @@ public struct SetAsideFile: Equatable, Sendable {
     /// Also if that is not known.
     public func mayBeUsable(macStart: String?) -> Bool {
         guard !isGone, let data else { return !isGone }
-        return SavedWindows(data).map { $0.isFromBeforeRestart(macStart) != true } ?? false
+        // The version of parktest that wrote it may still use it.
+        return SavedWindows(data).map { $0.isFromBeforeRestart(macStart) != true } ?? (SavedWindows.otherVersion(in: data) != nil)
     }
 }
 

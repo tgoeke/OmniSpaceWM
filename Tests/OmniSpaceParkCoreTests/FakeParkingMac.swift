@@ -209,13 +209,13 @@ final class FakeParkingMac: ParkingMac {
     /// Announces the change, as macOS does.
     func change(_ id: UInt32, _ edit: (inout ConnectedDisplay) -> Void) {
         for index in displays.indices where displays[index].id == id { edit(&displays[index]) }
-        unread.append(DisplayReading(time: now, displays: displays))
+        unread.append(DisplayReading(time: now, awake: awake, displays: displays))
     }
 
     /// Announces that the display is gone.
     func unplug(_ id: UInt32) {
         displays.removeAll { $0.id == id }
-        unread.append(DisplayReading(time: now, displays: displays))
+        unread.append(DisplayReading(time: now, awake: awake, displays: displays))
     }
 
     func move(_ id: UInt32, to origin: CGPoint) { change(id) { $0.state.frame.origin = origin } }
@@ -330,9 +330,9 @@ final class FakeParkingMac: ParkingMac {
         onReadings()
         now += lookTakes
         // The same steps as for the real displays.
-        return (unread + [DisplayReading(time: now, displays: cannotListDisplays ? nil : displays)]).map { reading in
+        return (unread + [DisplayReading(time: now, awake: awake, displays: cannotListDisplays ? nil : displays)]).map { reading in
             sharedKeys.formUnion(reading.displays?.sharedKeys ?? [])
-            return DisplayReading(time: reading.time, displays: reading.displays?.tellingApart(sharedKeys))
+            return DisplayReading(time: reading.time, awake: reading.awake, displays: reading.displays?.tellingApart(sharedKeys))
         }
     }
 

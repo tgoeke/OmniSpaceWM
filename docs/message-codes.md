@@ -43,7 +43,7 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 
 | Code | Message | What It Means | What to Do |
 | --- | --- | --- | --- |
-| 2001 | `Window positions of an earlier test are still saved. Run "parktest restore" first.` | Places are still saved, also after a test that ended normally, or a file with saved places cannot be used. The [log](parktest-logs.md) says which | Do what it says |
+| 2001 | `Window positions of an earlier test are still saved. Run "parktest restore" first.` | Places are still saved, also after a test that ended normally, or they are from before a restart of the Mac. The [log](parktest-logs.md) says which | Do what it says |
 | 2002 | `Another parktest is running. Wait until it ends.` | Only one can run at a time | Wait, or press Ctrl-C once in its terminal |
 | 2003 | `It is not known whether another parktest is running, because the lock file could not be opened.` | Something is wrong with the temporary folder of macOS | Wait a moment and try again. If that does not help, [report it](../INSTALL.md#support) |
 | 2004 | `OmniSpaceWM is running. Quit it first.` | This window manager would move the windows. OmniWM is refused too | Quit it, then run the command again |
@@ -110,7 +110,7 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2065 | `A test window may still be open. Quit its application (parktest), then run "parktest restore".` | The saved places are needed until it is closed | Do what it says |
 | 2066 | `The saved window positions cannot be used, because it is not an ordinary file. Correct that, then run "parktest restore": …` | No test starts before that | If you cannot correct it, put the windows back by hand and move the file to another folder |
 | 2067 | `Another version of parktest saved the window positions. Run "parktest restore" with that version.` | This version cannot read them | Do it before the Mac restarts. Or put the windows back by hand and move [the file](parktest-restore.md#if-the-saved-file-cannot-be-used) to another folder |
-| 2068 | `The saved window positions are damaged. Put the windows back by hand.` | What is in the file is not complete or not correct | Do what it says |
+| 2068 | `The saved window positions are damaged. Put the windows back by hand.` | What is in the file is not complete or not correct. A test says `Run "parktest restore" first.` instead, because no test starts while the file is there | Do what it says |
 | 2069 | `The Mac has restarted, so the saved window positions cannot be used. Put the windows back by hand.` | After a restart, no program can tell which window is which | Do what it says |
 | 2070 | `The saved window positions could not be set aside. Move this file to another folder: …` | The file would hold up the next test | Do what it says |
 | 2071 | `Earlier window positions can still be used. When there is no "parktest-positions.json" in the folder, give this file that name and run "parktest restore": …` | An earlier version of `parktest` renamed a good file | Do it before the Mac restarts |

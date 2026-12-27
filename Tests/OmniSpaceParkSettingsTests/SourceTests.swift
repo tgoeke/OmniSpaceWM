@@ -175,7 +175,7 @@ import Testing
         #expect(try files(with: "AXTrustedCheckOptionPrompt\"") == [] && files(with: "kAXTrustedCheckTargetAllApplications") == [])
         #expect(try files(with: ".requestPermission(") == ["OmniSpaceParkCore/LoggedMac.swift", "gather-windows/main.swift"])
         let program = try #require(try sources().first { $0.name == "gather-windows/main.swift" }).text
-        #expect(program.contains("isAtTerminal: areTerminals([STDOUT_FILENO, STDERR_FILENO])"))
+        #expect(program.contains("isAtTerminal: areTerminals([STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO])"))
         #expect(program.matches(of: /requestPermission/).count == 1 && program.contains("if let request = report.request { mac.requestPermission(request) }"))
     }
 
