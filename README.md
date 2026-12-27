@@ -29,7 +29,7 @@ In this folder, run all of this at once. It stops at the first step that fails:
   ~/.local/bin/osrec install
 ```
 
-Then check it. If `OSREC_LOG_DIR` is set, `unset` it first:
+Check it. If `OSREC_LOG_DIR` is set, `unset` it first:
 
 ```sh
 ~/.local/bin/osrec status

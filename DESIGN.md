@@ -103,9 +103,10 @@ results 3101 to 3199. A number is never changed or reused. `docs/message-codes.m
 leave out. `MessageCodeTests` fails if the page and the program differ.
 
 `status` names only the first thing that is wrong: the log folder, the recorder, the age of its last snapshot, OmniSpaceWM, the
-sources missing from that snapshot, a recorded interruption of the subscription, then unreadable lines.
-The last two do not change its exit status. A message claims only what the program knows: `status` suggests `install` only without a login item, because it would undo changes to one, and
-it gives no reason for missing data, because the journal has none. `Outage` ignores an outage whose beginning is no longer in it.
+sources missing from that snapshot, a recorded interruption of the subscription, then unreadable lines. The last two do not
+change its exit status. A message claims only what the program knows: `status` suggests `install` only without a login item, because
+it would undo changes to one, and it gives no reason for missing data, because the journal has none. `Outage` ignores an outage
+whose beginning is no longer in it.
 
 `doctor` prints one line, and its full report only with `--json`. "No layout problems" names the whole period only if OmniSpaceWM was
 recorded, or evaluation was suppressed, for at least half of it. Problems are always given for the whole period.
