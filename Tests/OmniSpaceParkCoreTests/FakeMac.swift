@@ -91,6 +91,7 @@ final class FakeMac: Mac {
         var hiddenReads = 0
         var goesAwayAfterFirstList: Set<Int> = []
         var applications: [Application] = []
+        var givesOnlyOneList = false
         var displaysChanged = false
         var displaysChangeBack = false
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
@@ -170,6 +171,7 @@ final class FakeMac: Mac {
             }
         }
     }
+    func giveOnlyOneList() { state.withLock { $0.givesOnlyOneList = true } }
     func changeDisplays() { state.withLock { $0.displaysChanged = true } }
     /// They are back as they were after the first check.
     func changeDisplaysForAMoment() {
@@ -205,7 +207,7 @@ final class FakeMac: Mac {
     }
 
     func listedWindows() -> [ListedWindow]? {
-        guard givesList else { return nil }
+        guard givesList, state.withLock({ !$0.givesOnlyOneList || $0.listReads == 0 }) else { return nil }
         if listTakes > 0 { Thread.sleep(forTimeInterval: listTakes) }
         defer {
             let change = state.withLock { state in
@@ -351,7 +353,7 @@ func rect(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CG
 }
 
 func app(_ pid: Int32, _ name: String, id: String? = nil, hidden: Bool = false, background: Bool = false) -> Application {
-    Application(pid: pid, name: name, bundleID: id, isHidden: hidden, isBackground: background)
+    Application(pid: pid, name: name, bundleID: id ?? "com.example.\(name)", isHidden: hidden, isBackground: background)
 }
 
 let notes = app(1, "Notes")

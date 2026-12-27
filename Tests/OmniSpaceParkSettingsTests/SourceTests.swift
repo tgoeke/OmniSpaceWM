@@ -179,6 +179,23 @@ import Testing
         #expect(program.matches(of: /requestPermission/).count == 1 && program.contains("if let request = report.request { mac.requestPermission(request) }"))
     }
 
+    /// There, `gather-windows` could open the request. The one test with a terminal starts no program.
+    @Test func noTestOrScriptMakesATerminal() throws {
+        var found: [String] = []
+        for folder in ["Sources", "Tests", "Scripts", ".github"] {
+            for path in try FileManager.default.subpathsOfDirectory(atPath: Self.root.appending(path: folder).path) {
+                guard !path.hasSuffix("SourceTests.swift"),
+                    let text = try? String(contentsOf: Self.root.appending(path: folder).appending(path: path), encoding: .utf8)
+                else { continue }
+                if text.contains(/openpty|forkpty|posix_openpt|login_tty|bin\/script|\bscript -|\bexpect -|\bunbuffer\b|import pty/) {
+                    found.append(path)
+                    #expect(!text.contains("Process()") && !text.contains("posix_spawn"), "\(path)")
+                }
+            }
+        }
+        #expect(found == ["OmniSpaceParkMacTests/TerminalTests.swift"])
+    }
+
     // MARK: The documents
 
     @Test func theDocumentListsEverySetting() throws {

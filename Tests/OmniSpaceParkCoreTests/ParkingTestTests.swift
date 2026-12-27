@@ -1707,6 +1707,32 @@ import Testing
         #expect(try run().status == 0)
     }
 
+    /// It goes too late, but while `parktest` still waits for the displays to be steady after sleep.
+    @Test func c13_sleepDoesNotHideALateRemoval() throws {
+        mac.removes = false
+        let leaving = ParkingLimits(Settings()).leaving
+        mac.onRemove = { [mac] in
+            mac.after(leaving - .milliseconds(100)) { mac.sleep(for: .seconds(30)) }
+            mac.after(leaving + .seconds(31)) { mac.displays.removeAll { $0.id == FakeParkingMac.parkingID } }
+        }
+        let report = try run()
+        #expect(report.status == 1 && report.lines.contains(Messages.parkingDisplayLate), "\(report.logText)")
+    }
+
+    /// Gone in time, but there again at the last look.
+    @Test func c13_theLastLookFindsAParkingDisplayThatIsBack() throws {
+        mac.add(1, notes, rect(3280, 200, 160, 600))
+        let parking = try #require(mac.createdDisplay)
+        // Then parktest returns the window again, after it has seen the display go.
+        mac.onRemove = { [mac] in mac.windowsByNumber[1]?.frame.origin.x = 3200 }
+        mac.onMove = { [mac] _ in
+            guard mac.actions.contains(.remove), !mac.displays.contains(parking) else { return }
+            mac.displays.append(parking)
+        }
+        let report = try runApps("Notes")
+        #expect(report.status == 1 && report.lines.contains(Messages.parkingDisplayLeft), "\(report.logText)")
+    }
+
     /// Later than `parktest` waits for it, but before its last look.
     @Test func c13_saysNothingOfADisplayThatIsGoneAtTheEnd() throws {
         mac.add(1, notes, rect(3280, 200, 160, 600))

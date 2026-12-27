@@ -27,6 +27,8 @@ import Testing
         #expect(report.status == 1)
         #expect(report.lines.first == "Terminal may not control one application (Notes). ERR: 1010", "\(report.text)")
         #expect(!report.text.contains("in time") && !report.text.contains("Could not move"))
+        // The window took the request, but nobody can say where it is.
+        #expect(report.lines.contains("One application window (Notes) may have moved. ERR: 1020") == (moment == .lookAfterMoving))
     }
 
     /// The permission can go between reading a window and its number. The log passes the refusal on.

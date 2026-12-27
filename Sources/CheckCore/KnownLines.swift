@@ -79,6 +79,7 @@ struct KnownLines {
             + "ERR: 1012",
         "Could not move {one application dialog|+ application dialogs} (@). ERR: 1013",
         "{One application window (@) is|+ application windows (@) are} now out of reach. Run the command again. ERR: 1014",
+        "{One application window|+ application windows} (@) may have moved. ERR: 1020",
         "Some windows could not be checked. Run the command again. ERR: 1015",
         "The log of this run is not complete: @/~ ERR: 1016",
         "The log could not be written in @ ERR: 1017",

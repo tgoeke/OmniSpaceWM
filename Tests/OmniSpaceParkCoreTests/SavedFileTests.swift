@@ -34,6 +34,23 @@ import Testing
         return mac
     }
 
+    /// `gather-windows` then gives no advice to quit.
+    @Test func knowsWhetherAnyFileMayBeOfUse() throws {
+        #expect(!folder.mayBeOfUse(macStart: nil))
+        let mac = try crash()
+        #expect(folder.mayBeOfUse(macStart: mac.macStart))
+        // An earlier version set it aside, so there is no current file.
+        let aside = folder.path + "/parktest-positions-unusable.json"
+        #expect(rename(folder.file, aside) == 0)
+        #expect(folder.mayBeOfUse(macStart: mac.macStart) && folder.mayBeOfUse(macStart: nil))
+        #expect(!folder.mayBeOfUse(macStart: FakeParkingMac.nextStart))
+        chmod(aside, 0)
+        #expect(folder.mayBeOfUse(macStart: mac.macStart))
+        #expect(unlink(aside) == 0)
+        try write("damaged", to: "parktest-positions-unusable.json")
+        #expect(!folder.mayBeOfUse(macStart: mac.macStart))
+    }
+
     private func restore(_ mac: FakeParkingMac) -> ParkingReport {
         ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run()
     }

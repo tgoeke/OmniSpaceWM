@@ -22,6 +22,7 @@ public enum MessageCode: Int, CaseIterable, Sendable {
     case noLog = 1017
     case settingsMistakes = 1018
     case badArguments = 1019
+    case mayHaveMoved = 1020
 
     case nothingLost = 1101
     case allAreThere = 1102

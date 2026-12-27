@@ -33,6 +33,9 @@ final class Mover: Sendable {
     private let forbiddenOnes = Mutex<Set<Application>>([])
     /// Those that the terminal may not control any more.
     var forbidden: Set<Application> { forbiddenOnes.withLock { $0 } }
+    private let changedOnes = Mutex<Set<Int>>([])
+    /// The windows that took a request, whatever became of them.
+    var changed: Set<Int> { changedOnes.withLock { $0 } }
 
     init(
         mac: any Mac, changes: DisplayChanges, displays: [Display], target: Display, all: Bool, deadline: Instant,
@@ -134,19 +137,20 @@ final class Mover: Sendable {
 
     private func correct(_ move: Move, sizeToo: Bool) throws {
         if sizeToo {
-            try request { () throws(NoAnswer) in try mac.setSize(move.target.size, of: move.window.id) }
+            try request(move) { () throws(NoAnswer) in try mac.setSize(move.target.size, of: move.window.id) }
         }
         try setPosition(move)
     }
 
     private func setPosition(_ move: Move) throws {
-        try request { () throws(NoAnswer) in try mac.setPosition(move.target.origin, of: move.window.id) }
+        try request(move) { () throws(NoAnswer) in try mac.setPosition(move.target.origin, of: move.window.id) }
     }
 
     /// Without the check, a window could be sent to where a display was before, or get a size for it.
-    private func request(_ change: () throws(NoAnswer) -> Void) throws {
+    private func request(_ move: Move, _ change: () throws(NoAnswer) -> Void) throws {
         if changes.wereSeen() { throw DisplaysChanged() }
         try ask(change)
+        changedOnes.withLock { _ = $0.insert(move.window.id) }
     }
 
     private func readBack(_ move: Move) throws -> CGRect? {

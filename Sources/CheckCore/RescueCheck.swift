@@ -221,7 +221,13 @@ import TestAppCore
         let real = try run([], mayMove: lost)
         checkCounts(in: real)
         if !real.answer.isOfARealRun { results.failed(.rescue, "its list does not add up") }
-        return Pass(dryRun: dryRun, real: real, after: try windows())
+        let after = try windows()
+        let screens = desk.screens
+        let back = after.count { lost.contains($0.number) && $0.isOnScreen && !screens.areOutOfReach($0.frame) }
+        if real.listedTestWindows < back {
+            results.failed(.rescue, "\(back) windows came back, but it listed only \(real.listedTestWindows)")
+        }
+        return Pass(dryRun: dryRun, real: real, after: after)
     }
 
     private mutating func run(_ arguments: [String], mayMove: [Int] = []) throws(CannotCheck) -> Run {

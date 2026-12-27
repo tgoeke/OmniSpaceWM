@@ -5,9 +5,7 @@ import Synchronization
 import TestAppCore
 
 /// For `gather-windows`. True if macOS does not say.
-public func mayHaveSavedPositions() -> Bool {
-    if case .absent = SavedPlace(of: SavedFolder.standard.file) { false } else { true }
-}
+public func mayHaveSavedPositions() -> Bool { SavedFolder.standard.mayBeOfUse(macStart: Starts.mac) }
 
 /// Writes the saved positions, in a private folder. Only `LogFile` writes anything else. It replaces, moves and
 /// deletes only the file that it read or saved last.
@@ -53,6 +51,13 @@ final class SavedFolder: Sendable {
         case .present(let about): known.withLock { $0 } != Identity(about)
         case .unknown: true
         }
+    }
+
+    /// Whether a window may still get its place back, also from a file that an earlier version set aside.
+    func mayBeOfUse(macStart: String?) -> Bool {
+        guard case .absent = SavedPlace(of: file) else { return true }
+        guard let files = try? setAsideFiles() else { return true }
+        return files.contains { $0.mayBeUsable(macStart: macStart) }
     }
 
     // MARK: Saving and deleting

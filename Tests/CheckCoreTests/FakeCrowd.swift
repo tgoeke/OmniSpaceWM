@@ -326,7 +326,8 @@ enum CrowdFault: CaseIterable, Sendable {
         lines += [extraLine].compactMap(\.self)
         let details = ["Details:", "3. Did the physical displays stay where they were?", "  Main: yes"] + [extraDetail, logsATitle ? title : nil].compactMap(\.self)
         if !leavesALog { lines += details + ["The log could not be written in Main ERR: 1017"] }
-        let text = (["Result, with exit status \(status):"] + lines + details).joined(separator: "\n")
+        let text = (["ospark log 5e0c8a41: parktest apps, process 9", "Result, with exit status \(status):"] + lines + details)
+            .joined(separator: "\n") + "\n"
         let log: ParktestRun.Log = !leavesALog ? .missing : canReadTheLog ? .text(text) : .unreadable
         if isStopping { pressCtrlC() }
         return ParktestRun(

@@ -24,9 +24,9 @@ public enum Messages {
         coded(.noPermission, "\(terminal ?? unknownTerminal) needs permission to control other applications. "
             + "Allow it in System Settings > Privacy & Security, then run the command again.")
     }
-    /// From macOS 27.3. The same number, because the same permission is missing.
+    /// From macOS 27.3. The same number, because the same permission is missing. Two can have the same name.
     static func noPermission(_ terminal: String?, for applications: [Application]) -> [String] {
-        let names = Set(applications.map(\.name)).sorted()
+        let names = Dictionary(applications.map { ($0.bundleID, $0.name) }, uniquingKeysWith: { first, _ in first }).values.sorted()
         let isOne = names.count == 1
         return ["\(terminal ?? unknownTerminal) needs permission to move the windows of \(isOne ? "this application" : "these applications"):"]
             + names.map { "  \($0)" }
@@ -75,6 +75,10 @@ public enum Messages {
     }
     static func nowOutOfReach(_ count: Int, of name: String) -> String {
         coded(.nowOutOfReach, "\(outOfReach(count, of: name, "now")) Run the command again.")
+    }
+
+    static func mayHaveMoved(_ count: Int, of name: String) -> String {
+        coded(.mayHaveMoved, "\(number(count, "One")) application \(plural("window", count)) (\(name)) may have moved.")
     }
 
     // MARK: Beside the result

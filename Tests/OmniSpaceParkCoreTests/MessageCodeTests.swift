@@ -12,7 +12,7 @@ import Testing
             "1001 noPermission", "1002 windowManagerIsRunning", "1003 noDisplay", "1004 noAnswerFromMacOS", "1005 displaysChanged",
             "1006 notFullyVisible", "1007 notMoved", "1008 notFinished", "1009 noAnswer", "1010 mayNotControl", "1011 notReported",
             "1012 stillOutOfReach", "1013 dialog", "1014 nowOutOfReach", "1015 notChecked", "1016 logIsNotComplete", "1017 noLog",
-            "1018 settingsMistakes", "1019 badArguments", "1101 nothingLost", "1102 allAreThere", "1103 wouldMove", "1104 moved",
+            "1018 settingsMistakes", "1019 badArguments", "1020 mayHaveMoved", "1101 nothingLost", "1102 allAreThere", "1103 wouldMove", "1104 moved",
             "2001 lastTestNotFinished", "2002 anotherParktest", "2003 noLock", "2004 managerIsRunning", "2005 correctSettings",
             "2006 noGatherWindows", "2007 noParkingDisplay", "2008 noWindowNumbers", "2009 noTestApp", "2010 testAppIsRunning",
             "2011 positionNotDeleted", "2012 appNotOpen", "2013 appNotClear", "2014 appHasCopies", "2015 noWindowInView",
@@ -65,7 +65,7 @@ import Testing
             lines { $0.leftBehind.lostMeanwhile = notes }, lines { $0.hasWindowList = false },
             [Messages.log("The log of this run is not complete: …")],
             [Messages.log("The log could not be written in …")], [Messages.defaultsWereUsed],
-            [Messages.badArguments("gather-windows", "unknown option --dryrun")],
+            [Messages.badArguments("gather-windows", "unknown option --dryrun")], lines { $0.mayHaveMoved = notes },
             lines { _ in }, lines(["--all"]) { _ in }, lines(["--dry-run"]) { $0.toMove = notes }, lines { $0.moved = notes },
         ]
         return printed.map { lines in

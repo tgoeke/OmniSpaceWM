@@ -161,6 +161,12 @@ public struct SetAsideFile: Equatable, Sendable {
     /// Listed, but moved or deleted before it could be read.
     public let isGone: Bool
     public init(path: String, data: Data?, isGone: Bool = false) { (self.path, self.data, self.isGone) = (path, data, isGone) }
+
+    /// Also if that is not known.
+    public func mayBeUsable(macStart: String?) -> Bool {
+        guard !isGone, let data else { return !isGone }
+        return SavedWindows(data).map { $0.isFromBeforeRestart(macStart) != true } ?? false
+    }
 }
 
 enum SavedFile {

@@ -155,10 +155,10 @@ enum ManyCriterion: Int, Judged {
                 reason: "gather-windows would move \(listed) windows, but \(lost.count) test windows are out of reach, so it was "
                     + "not allowed to move anything.")
         }
-        guard look.status == (lost.isEmpty ? 0 : 1) else {
-            throw CannotCheck(
-                reason: lost.isEmpty ? "gather-windows found a problem. Run it with --dry-run to see it."
-                    : "gather-windows ended with \(look.status) with --dry-run, although windows are out of reach.")
+        let expected: Int32 = lost.isEmpty ? 0 : 1
+        guard look.status == expected else {
+            results.failed(.rescue, "a run with --dry-run ended with \(look.status) and not \(expected)")
+            throw CannotCheck(reason: "gather-windows gave a wrong exit status with --dry-run, so the check ended early.")
         }
         return lost
     }
@@ -380,6 +380,10 @@ enum ManyCriterion: Int, Judged {
             let known = names.union([TestAppKind.windows.name])
             let named = run.unfinishedTestWindows
             let excuses = run.reasonsNotToCountTestWindows(known)
+            let back = earlier.count { old in found.contains { $0.number == old.number && !screens.areOutOfReach($0.frame) } }
+            if excuses.isEmpty, run.listedTestWindows < back {
+                results.failed(.rescue, "run \(runs) brought back \(back) windows, but gather-windows listed only \(run.listedTestWindows)")
+            }
             if left > 0 {
                 if run.status == 0 {
                     results.failed(.rescue, "run \(runs) ended with 0, but left \(left) windows out of reach")
@@ -507,7 +511,9 @@ enum ManyCriterion: Int, Judged {
         toolRuns += 1
         if !run.outputIsComplete { results.couldNotRun(.titles, "the output of run \(toolRuns) did not arrive completely") }
         switch log {
-        case .text(let text): results.judge(.titles, !text.contains(title), nil, "a title is in the log of run \(toolRuns)")
+        case .text(let text):
+            results.judge(.titles, !text.contains(title), nil, "a title is in the log of run \(toolRuns)")
+            if !run.isWhole(log: text) { results.couldNotRun(.titles, "the log of run \(toolRuns) is not complete") }
         // parktest then prints its details, and says that it has no log.
         case .missing where run.output.split(separator: "\n").contains { $0.hasSuffix(" ERR: 1017") }: break
         case .missing, .unreadable: results.couldNotRun(.titles, "the log of run \(toolRuns) could not be read")
@@ -832,6 +838,20 @@ enum ManyCriterion: Int, Judged {
 }
 
 extension Run {
+    /// Whether this is the whole log of this run of `parktest`: its first line, and the result as the last part.
+    func isWhole(log: String) -> Bool {
+        log.hasPrefix("ospark log 5e0c8a41: parktest ") && log.hasSuffix("\n")
+            && log.contains("\nResult, with exit status \(status):\n")
+            && !output.split(separator: "\n").contains { $0.hasSuffix(" ERR: 1016") }
+    }
+
+    /// How many test windows a real run of `gather-windows` says it has tried to move.
+    var listedTestWindows: Int {
+        let name = TestAppKind.windows.name
+        return answer.rows.filter { $0.name == name && $0.list != .wouldMove }.compactMap(\.count).reduce(0, +)
+            + answer.problems.filter { $0.cause == .mayHaveMoved && $0.text == name }.map(\.windows).reduce(0, +)
+    }
+
     /// How many test windows `gather-windows` says it has not dealt with, in any of its ways to say so.
     var unfinishedTestWindows: Int {
         let name = TestAppKind.windows.name

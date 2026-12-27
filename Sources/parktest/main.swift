@@ -24,7 +24,7 @@ if command == .log {
 // ospark-check starts it too, with its own settings.
 let file = SettingsFile.fromStarter()
 if let answer = ParkingReport.withoutMac(command, settings: file) {
-    say(answer.text, to: command == .settings ? STDOUT_FILENO : STDERR_FILENO)
+    say(answer.text, to: answer.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
     exit(answer.status)
 }
 

@@ -109,6 +109,20 @@ import Testing
         #expect(desk.kinds.isEmpty)
     }
 
+    /// Both windows are back, but the run says that nothing was lost, or names one.
+    @Test(arguments: [false, true]) func c1_aRescueMustListWhatItBrought(namesOne: Bool) {
+        let desk = FakeDesk()
+        desk.changeRun = { run, arguments in
+            guard arguments.isEmpty, run.output.contains("Moved 2 windows") else { return }
+            let counts = run.output.split(separator: "\n").first { $0.hasPrefix("[Skipped: ") } ?? ""
+            run.output = namesOne
+                ? run.output.replacing("Moved 2 windows", with: "Moved one window").replacing(": 2\n", with: ": 1\n")
+                : "No windows out of reach on the visible Spaces. \(counts) MSG: 1101"
+        }
+        let report = check(desk)
+        #expect(numbers("FAILED", in: report) == [1], "\(report.lines)")
+    }
+
     @Test func c9_everyFaultIsTried() {
         #expect(Set(Self.faults.map(\.0)) == Set(Fault.allCases))
     }

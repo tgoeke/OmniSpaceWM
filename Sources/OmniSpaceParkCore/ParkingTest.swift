@@ -168,6 +168,9 @@ public final class ParkingTest {
     private var step: DisplayStep?
     /// When `parktest` began to add or remove its display.
     private var stepStart = Duration.zero
+    /// Nil if there was no parking display to remove.
+    private var removalStart: Duration?
+    private var goneAt: Duration?
     private var wasCreated = false
     /// How often the application of a window did not answer the request to return it.
     private var failures: [Int: Int] = [:]
@@ -272,7 +275,7 @@ public final class ParkingTest {
         returnWindows(movedWindows)
         closeTestApp()
         let before = lookAtWindows()
-        let isRemoved = removeDisplay()
+        removeDisplay()
         waitAfterSleep()
         returnAfterRemoval(before)
         lookAgain()
@@ -286,7 +289,7 @@ public final class ParkingTest {
                 stop: stop, windows: windows, areOwnWindows: isOwn, appTrial: appTrial, start: displays, end: end, isEndKnown: isCurrent,
                 notCompared: (isCurrent ? end.filter { !$0.hasMode } : displays).map(\.name),
                 shifts: watch.shifts,
-                removal: isRemoved ? .inTime : !isCurrent ? .unknown : isGone(last) ? .late : .stillThere, parking: parking,
+                removal: removal, parking: parking,
                 sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: changedSettings, ended: mac.now)
         ).adding(details: notHidden)
     }
@@ -432,6 +435,7 @@ public final class ParkingTest {
             if displays.arrangement != last.arrangement { lastDifference = mac.awake }
             if displays.physical.arrangement != last.physical.arrangement { forgetSelfMoves() }
             last = displays
+            if removalStart != nil, goneAt == nil, isGone(displays) { goneAt = mac.awake }
         }
         isCurrent = readings.last?.displays != nil
         if isChanged { acceptChange(last) }
@@ -673,13 +677,21 @@ public final class ParkingTest {
         !displays.contains(where: \.hasParkingNumbers) && parkingDisplay(in: displays) == nil
     }
 
-    /// Whether it was gone in time.
-    private func removeDisplay() -> Bool {
-        guard wasCreated else { return true }
+    /// The last look says whether it is still there, and the first look without it when it went.
+    private var removal: Removal {
+        if isCurrent, !isGone(last) { return .stillThere }
+        guard let removalStart else { return .inTime }
+        guard let goneAt else { return .unknown }
+        return goneAt - removalStart <= limits.leaving ? .inTime : .late
+    }
+
+    private func removeDisplay() {
+        guard wasCreated else { return }
         // Without a step of our own, a change until now was made by somebody else.
         observe()
         waitAfterSleep()
         (step, stepStart) = (.removing, mac.awake)
+        removalStart = mac.awake
         mac.removeParkingDisplay()
         _ = try? settle(within: limits.leaving) { isGone($0) && $0.physical.allSatisfy(\.hasMode) }
         waitAfterSleep()
@@ -691,7 +703,7 @@ public final class ParkingTest {
                 _ = try? settle(within: limits.goingBack) { $0.physical.arrangement == expected }
             }
         }
-        return isGone(observe())
+        observe()
     }
 
     // MARK: Windows

@@ -10,6 +10,8 @@ struct Findings: Sendable {
     var stuck: [Application] = []
     /// Not known where they are, because there was no answer in time.
     var unconfirmed: [Application] = []
+    /// The permission was taken back after the request to move, so nobody can say where they are.
+    var mayHaveMoved: [Application] = []
     var unchecked: [Application] = []
     /// Those that the terminal may not control. Each one that matters is in `unchecked` too.
     var forbidden: Set<Application> = []
@@ -69,10 +71,12 @@ public struct Report: Equatable, Sendable {
         let silent = findings.unchecked.filter { !findings.forbidden.contains($0) }
         if !silent.isEmpty { lines.append(Messages.noAnswer(from: silent)) }
         if !findings.toAllow.isEmpty { lines += Messages.noPermission(findings.terminal, for: findings.toAllow) }
-        let forbidden = findings.unchecked.filter { findings.forbidden.contains($0) && !findings.toAllow.contains($0) }
+        let named = Set(findings.toAllow.map(\.bundleID))
+        let forbidden = findings.unchecked.filter { findings.forbidden.contains($0) && !named.contains($0.bundleID) }
         if !forbidden.isEmpty { lines.append(Messages.mayNotControl(forbidden, findings.terminal)) }
         let mayBeSaved = findings.mayBeSaved
         let left: [([Application], (Int, String) -> String)] = [
+            (findings.mayHaveMoved, Messages.mayHaveMoved),
             (findings.leftBehind.unreported, { Messages.notReported($0, of: $1, mayBeSaved: mayBeSaved) }),
             (findings.leftBehind.maybeSheets, { Messages.stillOutOfReach($0, of: $1, mayBeSaved: mayBeSaved) }),
             (findings.leftBehind.dialogs, Messages.dialog), (findings.leftBehind.lostMeanwhile, Messages.nowOutOfReach),

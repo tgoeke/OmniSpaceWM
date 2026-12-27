@@ -31,10 +31,10 @@ struct ParkingResults {
 enum Removal {
     /// Also if there was none.
     case inTime
-    /// Gone at the last look, but not within the time for it.
+    /// Gone at the last look, but first seen so after the time for it.
     case late
     case stillThere
-    /// Not in time, and macOS did not list the displays at the end.
+    /// Never seen gone, and macOS did not list the displays at the end.
     case unknown
 
     var isDone: Bool { self == .inTime || self == .late }
@@ -46,7 +46,7 @@ public struct ParkingReport: Equatable, Sendable {
     /// Everything that was measured. Only the log has it, if there is one.
     public let details: [String]
     public let status: Int32
-    /// Nothing was started.
+    /// Nothing was started. The reasons go to the standard error.
     public let isRefusal: Bool
 
     public var text: String { lines.joined(separator: "\n") }
@@ -66,13 +66,18 @@ public struct ParkingReport: Equatable, Sendable {
         (self.lines, self.details, self.status, isRefusal) = (lines, details, status, report.isRefusal)
     }
 
+    /// A list with mistakes is still what was asked for.
+    private init(settings file: SettingsFile) {
+        (lines, details, status, isRefusal) = (file.list, [], file.problem == nil ? 0 : 2, false)
+    }
+
     static func refused(_ reasons: [String], _ details: [String] = []) -> ParkingReport {
         ParkingReport(lines: reasons, details: details, status: 2)
     }
 
     /// The whole answer of `parktest settings`, and of any command that a bad settings file stops.
     public static func withoutMac(_ command: ParkingCommand, settings file: SettingsFile) -> ParkingReport? {
-        if command == .settings { return ParkingReport(lines: file.list, status: file.problem == nil ? 0 : 2) }
+        if command == .settings { return ParkingReport(settings: file) }
         guard command != .restore, let problem = file.problem else { return nil }
         return refused([problem, Messages.correctSettings])
     }

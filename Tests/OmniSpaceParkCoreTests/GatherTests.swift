@@ -352,6 +352,63 @@ import Testing
         #expect(try gather(on: FakeMac(isTrusted: false, terminalName: nil)).text.contains("application that runs"))
     }
 
+    private func applicationsToAllow(_ arguments: [String] = [], on mac: FakeMac) throws -> [String] {
+        let lines = try gather(["--dry-run"] + arguments, on: mac).lines
+        guard let start = lines.firstIndex(where: { $0.contains(" to move the windows of ") }) else { return [] }
+        return Array(lines[(start + 1)...].prefix { $0.hasPrefix("  ") })
+    }
+
+    /// The same windows as with the permission, as far as the list of macOS tells them apart.
+    @Test func c12_namesOnlyApplicationsWithAWindowToMove() throws {
+        func names(_ frame: CGRect, _ arguments: [String], alpha: Double = 1) throws -> [Bool] {
+            try [true, false].map { isTrusted in
+                let mac = FakeMac(behaviors: isTrusted ? [1: .forbidden] : [:], isTrusted: isTrusted)
+                mac.add(notes, frame, alpha: alpha)
+                return try applicationsToAllow(arguments, on: mac) == ["  Notes"]
+            }
+        }
+        let underTheMenuBar = rect(100, 0, 300, 25)
+        for (frame, isLost, wouldMove) in [
+            (lost, true, true), (inView, false, true), (rect(100, 100, 800, 600), false, false), (underTheMenuBar, true, true),
+            (rect(3400, 200, 800, 600), false, true), (center.frame, false, false),
+        ] {
+            #expect(try names(frame, []) == [isLost, isLost], "\(frame)")
+            #expect(try names(frame, ["--all"]) == [wouldMove, wouldMove], "\(frame)")
+        }
+        #expect(try names(lost, [], alpha: 0) == [false, false])
+    }
+
+    /// The last list is missing, but the first one showed the window.
+    @Test func c12_namesAnApplicationFromTheFirstList() throws {
+        let mac = FakeMac(behaviors: [2: .forbidden])
+        mac.add(safari, lost)
+        mac.giveOnlyOneList()
+        let report = try gather(on: mac, isAtTerminal: true)
+        #expect(report.lines.contains("  Safari") && report.text.contains("ERR: 1015") && !report.text.contains("ERR: 1010"), "\(report.text)")
+        #expect(report.request == .applications(["com.example.Safari"]))
+    }
+
+    /// Two can have the same name, and one can run twice. An application without a bundle ID can be neither requested nor added.
+    @Test func c12_namesTheApplicationsThatAreRequested() throws {
+        let applications = [app(1, "Notes", id: "a"), app(2, "Notes", id: "b"), app(3, "Notes", id: "b")]
+        let none = Application(pid: 4, name: "Tool", bundleID: nil, isHidden: false, isBackground: false)
+        for isTrusted in [true, false] {
+            let mac = FakeMac(
+                applications: applications + [none],
+                behaviors: isTrusted ? [1: .forbidden, 2: .forbidden, 3: .forbidden, 4: .forbidden] : [:], isTrusted: isTrusted)
+            for application in applications + [none] { mac.add(application, lost) }
+            let report = try gather(on: mac, isAtTerminal: true)
+            #expect(report.lines.starts(with: [
+                "Warp needs permission to move the windows of these applications:", "  Notes", "  Notes",
+            ]), "\(report.text)")
+            #expect(report.request == (isTrusted ? .applications(["a", "b"]) : .plain))
+            #expect(report.text.contains("Warp may not control one application (Tool). ERR: 1010") == isTrusted)
+        }
+        let mac = FakeMac(applications: [none], isTrusted: false)
+        mac.add(none, lost)
+        #expect(try gather(on: mac).lines.first?.hasPrefix("Warp needs permission to control other applications.") == true)
+    }
+
     /// The permission may be missing for all applications, or for Safari only.
     @Test func c12_requestsThePermission() throws {
         func request(

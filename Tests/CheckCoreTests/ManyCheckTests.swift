@@ -295,7 +295,24 @@ import Testing
             }
         }
         let report = try check(desk)
-        #expect(!desk.steps.contains("gather ") && report.status == 2, "\(report.lines)")
+        // A wrong status is a fault of the command, whatever the list says.
+        #expect(!desk.steps.contains("gather ") && report.status == (fault == "status" ? 1 : 2), "\(report.lines)")
+        #expect(numbers("FAILED", in: report) == (fault == "status" ? [2] : []))
+    }
+
+    /// It says that nothing was lost, prints nothing, or lists one less than came back.
+    @Test(arguments: ["nothing lost", "nothing", "less"]) func c2_aRescueMustListWhatItBrought(_ fault: String) throws {
+        let desk = FakeCrowd()
+        desk.changeRun = { run, arguments in
+            guard arguments.isEmpty else { return }
+            switch fault {
+            case "nothing lost":
+                run.output = "No windows out of reach on the visible Spaces. [Skipped: 0 minimized, 0 fullscreen, 0 hidden] MSG: 1101"
+            case "nothing": run.output = ""
+            default: run.output.replace("200", with: "199")
+            }
+        }
+        #expect(numbers("FAILED", in: try check(desk)) == [2])
     }
 
     /// The real run would then find nothing to do, and pass.
@@ -495,6 +512,25 @@ import Testing
     @Test func c8_aLogThatNobodyCanReadProvesNothing() throws {
         let desk = FakeCrowd()
         desk.canReadTheLog = false
+        let report = try check(desk)
+        #expect(numbers("not run", in: report) == [8] && numbers("FAILED", in: report) == [], "\(report.lines)")
+    }
+
+    /// No first line, no result, the result of another run, or cut off in the middle of a line. Or `parktest` says so.
+    @Test(arguments: ["", "start", "end", "status", "cut", "1016"]) func c8_aLogThatIsNotWholeProvesNothing(_ part: String) throws {
+        let desk = FakeCrowd()
+        desk.changeParktest = { result in
+            guard case .text(var text) = result.log else { return }
+            switch part {
+            case "": text = ""
+            case "start": text.replace("ospark log", with: "log")
+            case "end": text = text.components(separatedBy: "Result,")[0]
+            case "status": text.replace("exit status 1", with: "exit status 0")
+            case "cut": text.removeLast()
+            default: result.run.output += "\nThe log of this run is not complete: Main ERR: 1016"
+            }
+            result.log = .text(text)
+        }
         let report = try check(desk)
         #expect(numbers("not run", in: report) == [8] && numbers("FAILED", in: report) == [], "\(report.lines)")
     }

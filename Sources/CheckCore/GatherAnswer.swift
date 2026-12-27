@@ -4,7 +4,7 @@ import Foundation
 /// any name, also one that looks like a part of a message.
 struct GatherAnswer {
     enum List { case moved, wouldMove, notFullyVisible, notMoved, notInTime }
-    enum Cause { case noAnswer, mayNotControl, notReported, stillOutOfReach, dialog, nowOutOfReach }
+    enum Cause { case noAnswer, mayNotControl, notReported, stillOutOfReach, dialog, nowOutOfReach, mayHaveMoved }
 
     /// "  Mail: 2". Nil if there is no number behind the name.
     struct Row {
@@ -188,6 +188,9 @@ struct GatherAnswer {
         message(
             .nowOutOfReach, "One application window \\((.+)\\) is now out of reach\\. \(again)",
             "# application windows \\((.+)\\) are now out of reach\\. \(again)", " ERR: 1014"),
+        message(
+            .mayHaveMoved, "One application window \\((.+)\\) may have moved\\.",
+            "# application windows \\((.+)\\) may have moved\\.", " ERR: 1020"),
     ]
 
     private static let counts = "\\[Skipped: ([0-9]+) minimized, ([0-9]+) fullscreen, ([0-9]+) hidden\\]"

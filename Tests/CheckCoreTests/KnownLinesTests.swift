@@ -62,7 +62,7 @@ import Testing
         findings.unchecked = several + [mail]
         (findings.forbidden, findings.terminal) = ([mail], "Terminal")
         (findings.leftBehind.unreported, findings.leftBehind.maybeSheets) = (several, several)
-        (findings.leftBehind.dialogs, findings.leftBehind.lostMeanwhile) = (several, several)
+        (findings.leftBehind.dialogs, findings.leftBehind.lostMeanwhile, findings.mayHaveMoved) = (several, several, several)
         (findings.hasWindowList, findings.displaysChanged) = (false, true)
         (findings.minimized, findings.fullscreen, findings.inHiddenApplications) = (3, 2, 1)
         var dryRun = GatherOptions()
@@ -72,9 +72,9 @@ import Testing
             let answer = GatherAnswer(Report(findings, options: options, targetIsMain: count == 1).text)
             #expect(answer.rows.map(\.list) == [first, .notFullyVisible, .notMoved, .notInTime])
             #expect(answer.rows.allSatisfy { $0.name == "Notes" && $0.count == count } && answer.areListsComplete)
-            #expect(answer.problems.map(\.cause) == [.noAnswer, .mayNotControl, .notReported, .stillOutOfReach, .dialog, .nowOutOfReach])
-            #expect(answer.problems.map(\.windows) == [0, 0, count, count, count, count])
-            #expect(answer.problems.map { $0.names(among: ["Notes", "Mail (Beta)"]) } == [["Notes"], ["Mail (Beta)"]] + Array(repeating: ["Notes"], count: 4))
+            #expect(answer.problems.map(\.cause) == [.noAnswer, .mayNotControl, .mayHaveMoved, .notReported, .stillOutOfReach, .dialog, .nowOutOfReach])
+            #expect(answer.problems.map(\.windows) == [0, 0, count, count, count, count, count])
+            #expect(answer.problems.map { $0.names(among: ["Notes", "Mail (Beta)"]) } == [["Notes"], ["Mail (Beta)"]] + Array(repeating: ["Notes"], count: 5))
             #expect(answer.mayDisplaysHaveChanged && !answer.wereAllWindowsChecked && answer.didMacOSAnswer)
             #expect(answer.skipped.map { [$0.minimized, $0.fullscreen, $0.hidden] } == [3, 2, 1])
         }
