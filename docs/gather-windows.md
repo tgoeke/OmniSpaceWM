@@ -45,7 +45,7 @@ Each message has a number, which is explained in [Message Codes](message-codes.m
 
 ## Permissions
 
-Your terminal application needs permission to control other applications. If the permission is missing, running `gather-windows` in a terminal opens the correct list in System Settings. See [Permissions](../INSTALL.md#permissions) in the Installation Guide.
+Your terminal application needs permission to control other applications. If your terminal application has no permission yet, running `gather-windows` opens the correct list in System Settings. See [Permissions](../INSTALL.md#permissions) in the Installation Guide.
 
 Windows of applications that you have not allowed are not moved. If macOS shows that one of them has a window to move, the command names the application.
 

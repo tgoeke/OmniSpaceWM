@@ -24,8 +24,9 @@ The command is installed in /usr/local/bin.
 PERMISSIONS
 
 gather-windows needs permission to move the windows of other applications. You
-give this permission to your terminal application. If the permission is missing,
-running gather-windows in a terminal opens the correct list in System Settings.
+give this permission to your terminal application. If your terminal application
+has no permission yet, running gather-windows opens the correct list in System
+Settings.
 
 macOS 27.3 or later:
 1. Open System Settings > Privacy & Security > System & App Protection Override.
