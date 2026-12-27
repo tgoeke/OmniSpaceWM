@@ -223,7 +223,9 @@ import Testing
         try Data("old".utf8).write(to: folder.appending(path: "1-parktest-1.log"))
         let script = "cd '\(folder.path)'; echo mine > 2-parktest-$$.log; echo other > 2-parktest-1.log; echo no > 2-gather-windows-$$.log"
         #expect(parktest(script, limit: .seconds(5), Children(settings), settings, logs: folder.path).log == "mine\n")
-        #expect(parktest("true", limit: .seconds(5), Children(settings), settings, logs: folder.path).log == "")
+        #expect(parktest("true", limit: .seconds(5), Children(settings), settings, logs: folder.path).log == nil)
+        let unreadable = "cd '\(folder.path)'; echo mine > 3-parktest-$$.log; chmod 000 3-parktest-$$.log"
+        #expect(parktest(unreadable, limit: .seconds(5), Children(settings), settings, logs: folder.path).log == nil)
     }
 
     @Test func c5_parktestIsAskedToStopAfterItsTime() throws {

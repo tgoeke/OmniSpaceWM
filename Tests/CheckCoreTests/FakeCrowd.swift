@@ -73,6 +73,8 @@ enum CrowdFault: CaseIterable, Sendable {
     /// In the log of `parktest`, or printed if there is none.
     var extraDetail: String?
     var leavesALog = true
+    /// It leaves one, and nobody can read it.
+    var canReadTheLog = true
     var logsATitle = false
     var macOSPullsBack = false
     var doesNotMove = false
@@ -310,8 +312,8 @@ enum CrowdFault: CaseIterable, Sendable {
         lines += ["Right moved during the test and was put back. Run \"parktest plan\" to check the displays. MSG: 2106"]
         lines += [extraLine].compactMap(\.self)
         let details = ["Details:", "3. Did the physical displays stay where they were?", "  Main: yes"] + [extraDetail, logsATitle ? title : nil].compactMap(\.self)
-        if !leavesALog { lines += details }
-        let log = leavesALog ? (["Result, with exit status \(status):"] + lines + details).joined(separator: "\n") : ""
+        if !leavesALog { lines += details + ["There is no log of this run, because it could not be written in Main ERR: 1017"] }
+        let log: String? = leavesALog && canReadTheLog ? (["Result, with exit status \(status):"] + lines + details).joined(separator: "\n") : nil
         if isStopping { pressCtrlC() }
         return ParktestRun(
             run: run(lines, status), wasAskedToStop: fault == .parktestIsSlow || fault == .parktestEndsLate,

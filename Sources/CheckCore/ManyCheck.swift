@@ -490,9 +490,14 @@ enum ManyCriterion: Int, Judged {
     private func note(_ windows: [Window]) { names.formUnion(windows.map(\.application)) }
 
     /// Whether the output may be shown, except for lines that are not known.
-    private func judgeTitles(in run: Run, log: String = "") -> Bool {
+    private func judgeTitles(in run: Run, log: String? = "") -> Bool {
         toolRuns += 1
-        results.judge(.titles, !log.contains(title), nil, "a title is in the log of run \(toolRuns)")
+        if let log {
+            results.judge(.titles, !log.contains(title), nil, "a title is in the log of run \(toolRuns)")
+        } else if !run.outputIsComplete || !run.output.split(separator: "\n").contains(where: { $0.hasSuffix(" ERR: 1017") }) {
+            // Without a log, parktest prints its details, and says that it has none.
+            results.couldNotRun(.titles, "the log of run \(toolRuns) could not be read")
+        }
         let isPrivate = !run.output.contains(title) && !run.output.contains("safe to close")
         results.judge(.titles, isPrivate, nil, "a title was printed by run \(toolRuns)")
         results.replace(.titles, "no title in the output of \(toolRuns) \(toolRuns == 1 ? "run" : "runs")")
@@ -562,7 +567,7 @@ enum ManyCriterion: Int, Judged {
         // Even after Ctrl-C, the windows must be back.
         desk.wait(settings.time(.checkPauseAfterRescue))
         look()
-        try judgeReturn(before.filter { wanted.contains($0.number) }, watch, "\(result.log)\n\(result.run.output)")
+        try judgeReturn(before.filter { wanted.contains($0.number) }, watch, "\(result.log ?? "")\n\(result.run.output)")
         try confirmNotStopped()
         try judgeHiding(result.run, watch, before)
         results.finish(.hide)
@@ -765,8 +770,12 @@ enum ManyCriterion: Int, Judged {
 
         switch desk.parktestHasSavedPositions {
         case false: break
-        case true: results.notes.append("parktest still has saved positions. Run:\n\(restoreCommand)")
-        case nil: results.notes.append("It is not known whether parktest still has saved positions. To see it, run:\n\(restoreCommand)")
+        case true:
+            results.failed(.leave, "parktest still has saved positions")
+            results.notes.append("To return what is still saved, run:\n\(restoreCommand)")
+        case nil:
+            results.couldNotRun(.leave, "it is not known whether parktest still has saved positions")
+            results.notes.append("To see whether parktest still has saved positions, run:\n\(restoreCommand)")
         }
         guard let windows = desk.windows() else { return results.couldNotRun(.leave, "macOS gave no window list") }
         let left = windows.count(where: \.isTest)

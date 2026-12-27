@@ -465,6 +465,21 @@ import Testing
         }
     }
 
+    @Test func c8_aLogThatNobodyCanReadProvesNothing() throws {
+        let desk = FakeCrowd()
+        desk.canReadTheLog = false
+        let report = try check(desk)
+        #expect(numbers("not run", in: report) == [8] && numbers("FAILED", in: report) == [], "\(report.lines)")
+    }
+
+    /// Every window is back, but the file would stop the next test.
+    @Test(arguments: [true, nil] as [Bool?]) func c5_savedPositionsAreNoPass(_ isSaved: Bool?) throws {
+        let desk = FakeCrowd()
+        desk.before = { desk, step in if step.hasPrefix("parktest ") { desk.parktestHasSavedPositions = isSaved } }
+        let report = try check(desk)
+        #expect(numbers(isSaved == true ? "FAILED" : "not run", in: report) == [5] && report.status != 0, "\(report.lines)")
+    }
+
     @Test func c8_aTitleInTheLogIsAFailure() throws {
         let desk = FakeCrowd()
         desk.logsATitle = true
@@ -798,7 +813,7 @@ import Testing
                 saved.restore()
                 saved.parktestHasSavedPositions = true
             }
-        }) == [4])
+        }) == [4, 5])
         let unknown = FakeCrowd()
         #expect(numbers("not run", in: try keepOpen(unknown) { wait in
             if wait == 10 { unknown.hideForACrash() }
@@ -807,7 +822,7 @@ import Testing
                 unknown.restore()
                 unknown.parktestHasSavedPositions = nil
             }
-        }) == [4])
+        }) == [4, 5])
     }
 
     /// On a line of its own, so that it can be pasted.

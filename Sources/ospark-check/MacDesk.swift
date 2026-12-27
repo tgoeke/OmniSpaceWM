@@ -360,8 +360,8 @@ extension ParktestRun {
             run: Run(
                 output: output.text, status: child.status, seconds: seconds, outputIsComplete: output.isComplete),
             wasAskedToStop: wasAskedToStop, stoppedLate: stoppedLate,
-            log: Self.logs(in: logs).subtracting(earlier).filter { $0.hasSuffix("-parktest-\(child.pid).log") }
-                .compactMap { try? String(contentsOfFile: "\(logs)/\($0)", encoding: .utf8) }.joined(separator: "\n"))
+            log: Self.logs(in: logs).subtracting(earlier).first { $0.hasSuffix("-parktest-\(child.pid).log") }
+                .flatMap { try? String(contentsOfFile: "\(logs)/\($0)", encoding: .utf8) })
     }
 
     private static func logs(in folder: String) -> Set<String> {
