@@ -45,19 +45,22 @@ struct GatherAnswer {
     private(set) var didMacOSAnswer = true
     private(set) var mayDisplaysHaveChanged = false
     private(set) var wereAllWindowsChecked = true
-    /// False if a list does not have as many windows as its first line says, or does not end with its number. Then it
-    /// is not certain what the command would move.
+    /// False if a list does not have as many windows as its first line says, or does not end with its number, or if the
+    /// first one does not say what was skipped. Then it is not certain what the command would move.
     private(set) var areListsComplete = true
     var isOfADryRun: Bool { areListsComplete && rows.allSatisfy { $0.list == .wouldMove } }
     var isOfARealRun: Bool { areListsComplete && !rows.contains { $0.list == .wouldMove } }
 
     init(_ output: String) {
         var list: (kind: List, code: String, left: Int)?
-        /// The number behind a list that is wrong, which is no application either.
-        var brokenCode: String?
+        var hasList = false
         for line in output.split(separator: "\n") {
             if let (kind, code, left) = list {
-                if left == 0, line == code {
+                if left == 0, skipped == nil, let counts = Self.skipped(line, alone: true) {
+                    skipped = counts
+                    continue
+                }
+                if left == 0, skipped != nil, line == code {
                     list = nil
                     continue
                 }
@@ -66,16 +69,20 @@ struct GatherAnswer {
                     list = (kind, code, left - count)
                     continue
                 }
-                (areListsComplete, brokenCode, list) = (false, code, nil)
+                (areListsComplete, list) = (false, nil)
             }
             if line.hasPrefix(" ") {
                 areListsComplete = false
-                if String(line) != brokenCode, let row = Self.row(line, in: nil) { rows.append(row) }
+                if let row = Self.row(line, in: nil) { rows.append(row) }
+            } else if Self.codes.contains(String(line)) {
+                areListsComplete = false
             } else if let start = Self.start(line) {
-                list = start
+                if !hasList, skipped != nil { areListsComplete = false }
+                (list, hasList) = (start, true)
             } else if let problem = Self.problem(line) {
                 problems.append(problem)
-            } else if let counts = Self.skipped(line) {
+            } else if let counts = Self.skipped(line, alone: false) {
+                if hasList || skipped != nil { areListsComplete = false }
                 skipped = counts
             } else {
                 switch line {
@@ -120,13 +127,15 @@ struct GatherAnswer {
 
     private static func code(behind list: List) -> String {
         switch list {
-        case .moved: "  MSG: 1104"
-        case .wouldMove: "  MSG: 1103"
-        case .notFullyVisible: "  ERR: 1006"
-        case .notMoved: "  ERR: 1007"
-        case .notInTime: "  ERR: 1008"
+        case .moved: "MSG: 1104"
+        case .wouldMove: "MSG: 1103"
+        case .notFullyVisible: "ERR: 1006"
+        case .notMoved: "ERR: 1007"
+        case .notInTime: "ERR: 1008"
         }
     }
+
+    private static let codes = Set(starts.map { code(behind: $0.0) })
 
     private static let applications: [(Cause, Pattern, Pattern)] = [
         message(
@@ -152,7 +161,7 @@ struct GatherAnswer {
     ]
 
     private static let counts = "\\[Skipped: ([0-9]+) minimized, ([0-9]+) fullscreen, ([0-9]+) hidden\\]"
-    /// Alone behind other lines, or in one of the two sentences for a run that had nothing to do.
+    /// Alone, or in one of the two sentences for a run that had nothing to do.
     private static let summaries = [
         Pattern(counts), Pattern("No windows out of reach on the visible Spaces\\. \(counts) MSG: 1101"),
         Pattern("Every window is already on \(display)\\. \(counts) MSG: 1102"),
@@ -182,8 +191,8 @@ struct GatherAnswer {
         return nil
     }
 
-    private static func skipped(_ line: Substring) -> (minimized: Int, fullscreen: Int, hidden: Int)? {
-        guard let found = summaries.lazy.compactMap({ $0.groups(in: line) }).first, let minimized = Int(found[0]),
+    private static func skipped(_ line: Substring, alone: Bool) -> (minimized: Int, fullscreen: Int, hidden: Int)? {
+        guard let found = summaries.prefix(alone ? 1 : summaries.count).lazy.compactMap({ $0.groups(in: line) }).first, let minimized = Int(found[0]),
             let fullscreen = Int(found[1]), let hidden = Int(found[2])
         else { return nil }
         return (minimized, fullscreen, hidden)

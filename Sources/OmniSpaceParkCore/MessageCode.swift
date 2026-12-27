@@ -125,6 +125,4 @@ public enum MessageCode: Int, CaseIterable, Sendable {
 
     var isProblem: Bool { rawValue % 1000 < 100 }
     var text: String { "\(isProblem ? "ERR" : "MSG"): \(rawValue)" }
-    /// For a line of its own, behind a list.
-    var line: String { "  \(text)" }
 }

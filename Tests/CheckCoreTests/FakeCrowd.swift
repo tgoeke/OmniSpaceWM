@@ -209,7 +209,7 @@ enum CrowdFault: CaseIterable, Sendable {
                 return Run(output: "No windows out of reach on the visible Spaces. \(skipped) MSG: 1101", status: 0, seconds: 0.5)
             }
             let first = "Would move \(windows(allLost.count + own.count)) to the main display:"
-            return Run(output: ([first] + all + ["  MSG: 1103", skipped]).joined(separator: "\n"), status: 1, seconds: 0.5)
+            return Run(output: ([first] + all + [skipped, "MSG: 1103"]).joined(separator: "\n"), status: 1, seconds: 0.5)
         }
         for window in own { change(window.number) { $0.frame.origin = CGPoint(x: 0, y: 30) } }
         if fault == .rescueNeverEnds { return Run(output: "", status: 137, seconds: 10, ended: false) }
@@ -224,17 +224,17 @@ enum CrowdFault: CaseIterable, Sendable {
         }
         if fault == .movesTheOwnersWindow { change(1) { $0.frame.origin.x += 3 } }
         let left = lost.count - moved.count
-        var lines = moved.isEmpty ? [] : ["Moved \(windows(moved.count)) to the main display:", "  \(name): \(moved.count)", "  MSG: 1104"]
+        var lines = moved.isEmpty ? [] : ["Moved \(windows(moved.count)) to the main display:", "  \(name): \(moved.count)", "MSG: 1104"]
         if left > 0, fault != .losesAWindow {
             let named = fault == .namesTooFew ? left - 1 : left
-            lines += ["\(named == 1 ? "One window" : "\(named) windows") did not move in time. Run this again:", "  \(name): \(named)", "  ERR: 1008"]
+            lines += ["\(named == 1 ? "One window" : "\(named) windows") did not move in time. Run this again:", "  \(name): \(named)", "ERR: 1008"]
         }
         if silent > 0 {
             lines.append("\(silent == 1 ? "One application" : "\(silent) applications") did not answer (\(name)). ERR: 1009")
             silentAtFirst = []
         }
         if let warning { lines.append(warning) }
-        lines.append(lines.isEmpty ? "No windows out of reach on the visible Spaces. \(skipped) MSG: 1101" : skipped)
+        lines = adding(skipped, to: lines)
         if fault == .rescuePrintsATitle { lines.append(title) }
         if let extraLine { lines.append(extraLine) }
         let isOne = fault == .saysOneWithEveryWindowBack || silent > 0 || warning != nil || left > 0 && ![.saysZeroWithWindowsLeft, .losesAWindow].contains(fault)

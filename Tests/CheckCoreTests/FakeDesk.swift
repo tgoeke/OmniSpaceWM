@@ -4,6 +4,14 @@ import TestAppCore
 
 @testable import CheckCore
 
+/// Before the number of the first list, or as the last line.
+func adding(_ counts: String, to lines: [String]) -> [String] {
+    guard !lines.isEmpty else { return ["No windows out of reach on the visible Spaces. \(counts) MSG: 1101"] }
+    var lines = lines
+    lines.insert(counts, at: lines.firstIndex { $0.hasPrefix("MSG: ") || $0.hasPrefix("ERR: ") } ?? lines.endIndex)
+    return lines
+}
+
 /// Ways in which a stand-in for `gather-windows` is wrong on purpose.
 enum Fault: CaseIterable, Sendable {
     case movesNothing, movesATestWindowInReach, movesTheOwnersWindow, resizes, resizesByAPoint, movesUnderTheMenuBar
@@ -184,7 +192,7 @@ final class FakeDesk: Desk {
         if total > 0 {
             let windows = total == 1 ? "one window" : "\(total) windows"
             lines += ["\(isDryRun ? "Would move" : "Moved") \(windows) to the main display:"] + rows
-                + ["  MSG: \(isDryRun ? 1103 : 1104)"]
+                + ["MSG: \(isDryRun ? 1103 : 1104)"]
         }
         if fault == .printsATitle, !title.isEmpty { lines.append("Found \(title)") }
         if fault == .printsATitleAsAnApplication, !title.isEmpty { lines.append("  \(title): 1") }
@@ -201,7 +209,7 @@ final class FakeDesk: Desk {
             && (isDryRun ? fault == .dryRunCountsNothingWithALostWindow : fault == .countsNothingWhenItRescues)
         if fault != .doesNotCount {
             let counts = countsNothing ? "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]" : counts
-            lines.append(lines.isEmpty ? "No windows out of reach on the visible Spaces. \(counts) MSG: 1101" : counts)
+            lines = adding(counts, to: lines)
         }
 
         var status: Int32 = isDryRun && !lost.isEmpty || hasFrozen || doesNotAnswer != nil ? 1 : 0

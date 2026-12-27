@@ -409,16 +409,16 @@ import Testing
             The displays may have changed. Run the command again. ERR: 1005
             Moved one window to the main display:
               Notes: 1
-              MSG: 1104
+            [Skipped: 3 minimized, 0 fullscreen, 12 hidden]
+            MSG: 1104
             Could not move 12 windows:
               Notes: 12
-              ERR: 1007
+            ERR: 1007
             2 applications did not answer (Mail, Music). ERR: 1009
             Could not move one application window (Safari (Beta)). Quit and reopen the application. ERR: 1011
             2 application windows (Preview) are still out of reach. Quit and reopen the application. ERR: 1012
             Could not move one application dialog (Slack). ERR: 1013
             One application window (Xcode) is now out of reach. Run the command again. ERR: 1014
-            [Skipped: 3 minimized, 0 fullscreen, 12 hidden]
             """
         let run = Run(output: output, status: 1, seconds: 1)
         let answer = run.answer
@@ -440,20 +440,33 @@ import Testing
         for (total, count, code) in [(1100, 1100, 1103), (1103, 1103, 1103), (1104, 1103, 1103)] {
             let rows = [("MSG", count)] + (total > count ? [("Notes", total - count)] : [])
             let found = GatherAnswer(
-                (["Would move \(total) windows to the main display:"] + rows.map { "  \($0.0): \($0.1)" } + ["  MSG: \(code)"])
+                (["Would move \(total) windows to the main display:"] + rows.map { "  \($0.0): \($0.1)" } + [Self.counts, "MSG: \(code)"])
                     .joined(separator: "\n"))
             #expect(found.rows.map(\.name) == rows.map(\.0) && found.areListsComplete)
         }
-        #expect(answer("Could not move 1007 windows:", "  ERR: 1007", "  ERR: 1007").rows.map(\.name) == ["ERR"])
+        #expect(answer("Could not move 1007 windows:", "  ERR: 1007", Self.counts, "ERR: 1007").rows.map(\.name) == ["ERR"])
     }
 
+    private nonisolated static let counts = "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]"
+
     @Test(arguments: [
-        ["  Notes: 2", "  MSG: 1103"], ["  Notes: 4", "  MSG: 1103"], ["  Notes: 3", "  MSG: 1104"], ["  Notes: 3"], [],
-        ["  Notes: 3", "  Mail: 1", "  MSG: 1103"], ["  Notes: Private", "  MSG: 1103"], ["  Notes:3", "  MSG: 1103"],
-        ["  Notes: 3", " MSG: 1103"], ["  Notes: 0", "  Mail: 3", "  MSG: 1103"],
+        ["  Notes: 2", counts, "MSG: 1103"], ["  Notes: 4", counts, "MSG: 1103"], ["  Notes: 3", counts, "MSG: 1104"],
+        ["  Notes: 3", counts], ["  Notes: 3"], [], ["  Notes: 3", "  Mail: 1", counts, "MSG: 1103"],
+        ["  Notes: Private", counts, "MSG: 1103"], ["  Notes:3", counts, "MSG: 1103"], ["  Notes: 3", counts, " MSG: 1103"],
+        ["  Notes: 0", "  Mail: 3", counts, "MSG: 1103"],
+        // What was skipped is missing, at another place or there twice, or the number is.
+        ["  Notes: 3", "MSG: 1103"], ["  Notes: 3", "MSG: 1103", counts], [counts, "  Notes: 3", "MSG: 1103"],
+        ["  Notes: 3", counts, counts, "MSG: 1103"], ["  Notes: 3", counts, "MSG: 1103", counts],
+        ["  Notes: 3", counts, "MSG: 1103", "MSG: 1103"], ["  Notes: 3", "\(counts) MSG: 1101", "MSG: 1103"],
     ])
     func aListThatDoesNotAddUpIsNoticed(_ lines: [String]) {
         #expect(!GatherAnswer((["Would move 3 windows to the main display:"] + lines).joined(separator: "\n")).areListsComplete)
+    }
+
+    @Test func onlyTheFirstListSaysWhatWasSkipped() {
+        let first = ["Moved one window to the main display:", "  Notes: 1", Self.counts, "MSG: 1104"]
+        #expect(GatherAnswer((first + ["Could not move one window:", "  Mail: 1", "ERR: 1007"]).joined(separator: "\n")).areListsComplete)
+        #expect(!GatherAnswer((first + ["Could not move one window:", "  Mail: 1", Self.counts, "ERR: 1007"]).joined(separator: "\n")).areListsComplete)
     }
 
     @Test func namesWithCommasStayWhole() {
@@ -484,7 +497,7 @@ import Testing
     @Test func anApplicationNamedLikeAMessageSaysNothing() {
         let found = answer(
             "Moved 3 windows to the main display:", "  The displays may have changed. Run the command again. ERR: 1005: 1",
-            "  Some windows could not be checked: 1", "  One application did not answer (Notes). ERR: 1009: 1", "  MSG: 1104")
+            "  Some windows could not be checked: 1", "  One application did not answer (Notes). ERR: 1009: 1", "MSG: 1104")
         #expect(!found.mayDisplaysHaveChanged && found.wereAllWindowsChecked && found.problems.isEmpty && found.rows.count == 3)
     }
 

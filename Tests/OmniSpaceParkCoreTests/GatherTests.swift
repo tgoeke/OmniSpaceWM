@@ -13,7 +13,7 @@ import Testing
         let report = try gather(on: mac)
         #expect(mac.frames == [rect(0, 30, 800, 600)])
         #expect(report.status == 0)
-        #expect(report.lines.starts(with: ["Moved one window to the main display:", "  Notes: 1", "  MSG: 1104"]))
+        #expect(report.lines.starts(with: ["Moved one window to the main display:", "  Notes: 1", noneSkipped, "MSG: 1104"]))
     }
 
     @Test func c1_keepsTheSizeWhenTheScaleChanges() throws {
@@ -112,7 +112,7 @@ import Testing
             let report = try gather(arguments, on: mac)
             #expect(report.status == 1)
             #expect(report.lines.starts(with: [
-                "Moved one window, but it's not fully visible:", "  Notes: 1", "  ERR: 1006",
+                "Moved one window, but it's not fully visible:", "  Notes: 1", noneSkipped, "ERR: 1006",
             ]))
             #expect(mac.frames[0].origin == CGPoint(x: 0, y: 30))
         }
@@ -170,7 +170,7 @@ import Testing
         #expect(mac.requests.isEmpty && mac.frames == before)
         let safariCount = more.isEmpty ? 1 : 2
         #expect(report.lines.starts(with: [
-            "Would move \(safariCount + 1) windows to the main display:", "  Notes: 1", "  Safari: \(safariCount)", "  MSG: 1103",
+            "Would move \(safariCount + 1) windows to the main display:", "  Notes: 1", "  Safari: \(safariCount)", noneSkipped, "MSG: 1103",
         ]))
         #expect(report.status == 1)
     }
@@ -248,7 +248,7 @@ import Testing
         let report = try gather(on: mac, limits: short)
         #expect(report.status == 1)
         #expect(report.lines.starts(with: [
-            "2 windows did not move in time. Run this again:", "  Safari: 2", "  ERR: 1008",
+            "2 windows did not move in time. Run this again:", "  Safari: 2", noneSkipped, "ERR: 1008",
         ]))
         #expect(mac.frames == [lost, lost, lost])
         let before = mac.requests
@@ -346,7 +346,7 @@ import Testing
             let report = try gather(arguments, on: mac)
             #expect(report.status == 1)
             #expect(report.lines.starts(with: [
-                "Moved one window to the main display:", "  Safari: 1", "  MSG: 1104", "Could not move one window:", "  Notes: 1", "  ERR: 1007",
+                "Moved one window to the main display:", "  Safari: 1", noneSkipped, "MSG: 1104", "Could not move one window:", "  Notes: 1", "ERR: 1007",
             ]))
         }
     }
@@ -356,7 +356,7 @@ import Testing
         let mac = FakeMac(behaviors: [1: .ignoresMoves])
         mac.add(notes, rect(500, 29, 800, 60))
         let report = try gather(on: mac)
-        #expect(report.status == 1 && report.lines.starts(with: ["Could not move one window:", "  Notes: 1", "  ERR: 1007"]))
+        #expect(report.status == 1 && report.lines.starts(with: ["Could not move one window:", "  Notes: 1", noneSkipped, "ERR: 1007"]))
     }
 
     @Test func c13_waitsForAWindowThatMovesBackLater() throws {
@@ -367,7 +367,7 @@ import Testing
         limits.settle = .milliseconds(60)
         let report = try gather(on: mac, limits: limits)
         #expect(report.status == 1)
-        #expect(report.lines.starts(with: ["Could not move one window:", "  Notes: 1", "  ERR: 1007"]))
+        #expect(report.lines.starts(with: ["Could not move one window:", "  Notes: 1", noneSkipped, "ERR: 1007"]))
         // It does not fight the application.
         #expect(mac.frames == [lost])
     }
@@ -380,8 +380,8 @@ import Testing
         let report = try gather(on: mac)
         #expect(report.status == 1)
         #expect(report.lines.starts(with: [
-            "Moved one window to the main display:", "  Safari: 1", "  MSG: 1104",
-            "One window did not move in time. Run this again:", "  Notes: 1", "  ERR: 1008",
+            "Moved one window to the main display:", "  Safari: 1", noneSkipped, "MSG: 1104",
+            "One window did not move in time. Run this again:", "  Notes: 1", "ERR: 1008",
         ]))
     }
 
@@ -506,7 +506,7 @@ import Testing
         if !dialogIsInFront { mac.add(notes, lost, kind: .other) }
         let report = try gather(on: mac)
         #expect(report.status == 1)
-        #expect(report.lines.starts(with: ["Moved one window to the main display:", "  Notes: 1", "  MSG: 1104"]))
+        #expect(report.lines.starts(with: ["Moved one window to the main display:", "  Notes: 1", noneSkipped, "MSG: 1104"]))
         #expect(report.text.contains("Could not move one application dialog (Notes)."))
     }
 
@@ -621,8 +621,8 @@ import Testing
             mac.afterFirstMove(change)
             let report = try gather(on: mac)
             #expect(report.status == 1, "\(index)")
-            #expect(report.lines.starts(with: [
-                "Moved one window to the main display:", "  Safari: 1", "  MSG: 1104",
+            #expect(report.lines.filter { !$0.hasPrefix("[Skipped: ") }.starts(with: [
+                "Moved one window to the main display:", "  Safari: 1", "MSG: 1104",
                 "One application window (\(name)) is now out of reach. Run the command again. ERR: 1014",
             ]), "\(index): \(report.text)")
         }
@@ -656,7 +656,7 @@ import Testing
         limits.settle = .milliseconds(60)
         let report = try gather(["--all"], on: mac, limits: limits)
         #expect(report.status == 1 && mac.frames == [large])
-        #expect(report.lines.starts(with: ["Could not move one window:", "  Notes: 1", "  ERR: 1007"]), "\(report.text)")
+        #expect(report.lines.starts(with: ["Could not move one window:", "  Notes: 1", noneSkipped, "ERR: 1007"]), "\(report.text)")
         // It does not fight the application.
         #expect(mac.requests.filter { if case .size = $0 { true } else { false } }.count == 2)
     }

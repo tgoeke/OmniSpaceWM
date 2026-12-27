@@ -39,18 +39,26 @@ public struct Report: Equatable, Sendable {
     init(_ findings: Findings, options: GatherOptions, targetIsMain: Bool) {
         let display = targetIsMain ? "the main display" : "the largest visible display"
         let moving = options.dryRun ? findings.toMove : findings.moved
+        let skipped = Messages.skipped(
+            minimized: findings.minimized, fullscreen: findings.fullscreen, hidden: findings.inHiddenApplications)
+        var hasList = false
+        /// The number is the last line. What was skipped belongs to the first list.
+        func list(_ header: String, _ applications: [Application], _ code: MessageCode) -> [String] {
+            defer { hasList = true }
+            return [header] + perApplication(applications) + (hasList ? [] : [skipped]) + [code.text]
+        }
         var lines: [String] = []
 
         if findings.displaysChanged { lines.append(Messages.displaysChanged) }
         if !moving.isEmpty {
             let header = (options.dryRun ? Messages.wouldMove : Messages.moved)(moving.count, display)
-            lines += [header] + perApplication(moving) + [(options.dryRun ? MessageCode.wouldMove : .moved).line]
+            lines += list(header, moving, options.dryRun ? .wouldMove : .moved)
         }
         for (applications, message, code) in [
             (findings.misfit, Messages.notFullyVisible, MessageCode.notFullyVisible),
             (findings.stuck, Messages.notMoved, .notMoved), (findings.unconfirmed, Messages.notInTime, .notFinished),
         ] where !applications.isEmpty {
-            lines += [message(applications.count)] + perApplication(applications) + [code.line]
+            lines += list(message(applications.count), applications, code)
         }
         let silent = findings.unchecked.filter { !findings.forbidden.contains($0) }
         if !silent.isEmpty { lines.append(Messages.noAnswer(from: silent)) }
@@ -70,11 +78,9 @@ public struct Report: Equatable, Sendable {
         let failed = findings.displaysChanged || !findings.misfit.isEmpty || !findings.unconfirmed.isEmpty
             || !findings.stuck.isEmpty || !findings.unchecked.isEmpty || !findings.leftBehind.isEmpty
             || !findings.hasWindowList
-        let skipped = Messages.skipped(
-            minimized: findings.minimized, fullscreen: findings.fullscreen, hidden: findings.inHiddenApplications)
         if lines.isEmpty {
             lines.append(options.all ? Messages.allAreThere(on: display, skipped) : Messages.nothingLost(skipped))
-        } else {
+        } else if !hasList {
             lines.append(skipped)
         }
 

@@ -212,27 +212,27 @@ import Testing
         let output = """
             Moved 90 windows to the main display:
               \(name): 90
-              MSG: 1104
+            [Skipped: 7 minimized, 0 fullscreen, 0 hidden]
+            MSG: 1104
             Moved 2 windows, but they're not fully visible:
               \(name): 2
-              ERR: 1006
+            ERR: 1006
             Could not move 4 windows:
               Mail: 1
               \(name): 3
-              ERR: 1007
+            ERR: 1007
             60 windows did not move in time. Run this again:
               \(name): 60
-              ERR: 1008
+            ERR: 1008
             2 applications did not answer (Mail, \(name)). ERR: 1009
             Could not move one application window (\(name)). Quit and reopen the application. ERR: 1011
             Could not move 9 application windows (Mail). Quit and reopen the application. ERR: 1011
             5 application windows (\(name)) are now out of reach. Run the command again. ERR: 1014
-            [Skipped: 7 minimized, 0 fullscreen, 0 hidden]
             """
         let run = Run(output: output, status: 1, seconds: 8)
         #expect(run.unfinishedTestWindows == 71)
         #expect(run.reasonsNotToCountTestWindows(["Mail", name]) == ["a test application that did not answer"])
-        let one = "Moved one window, but it's not fully visible:\n  \(name): 1\n  ERR: 1006"
+        let one = "Moved one window, but it's not fully visible:\n  \(name): 1\n[Skipped: 0 minimized, 0 fullscreen, 0 hidden]\nERR: 1006"
         #expect(Run(output: one, status: 1, seconds: 8).unfinishedTestWindows == 1)
         let silent = "One application did not answer (\(name)). ERR: 1009"
         #expect(Run(output: silent, status: 1, seconds: 8).unfinishedTestWindows == 0)
@@ -322,7 +322,7 @@ import Testing
         let desk = FakeCrowd()
         desk.movesPerRun = 90
         desk.changeRun = { run, arguments in
-            if arguments == [] { run.output = run.output.replacing("  ERR: 1008\n", with: "") }
+            if arguments == [] { run.output = run.output.replacing("\nERR: 1008", with: "") }
         }
         let report = try check(desk)
         #expect(numbers("FAILED", in: report).contains(2) && report.lines[1].contains("a list that does not add up"), "\(report.lines)")
@@ -1096,7 +1096,7 @@ import Testing
             ("not known whether an earlier parktest left saved positions. To see why, run:\n  '/my tools/parktest' restore", Settings(), {
                 $0.parktestHasSavedPositions = nil
             }),
-            ("out of reach: Mail.", Settings(), { $0.refusal = "Would move one window to the main display:\n  Mail: 1\n  MSG: 1103" }),
+            ("out of reach: Mail.", Settings(), { $0.refusal = "Would move one window to the main display:\n  Mail: 1\n[Skipped: 0 minimized, 0 fullscreen, 0 hidden]\nMSG: 1103" }),
             ("an answer from, or cannot move a window of: Mail", Settings(), { $0.refusal = "One application did not answer (Mail). ERR: 1009" }),
             ("Not wholly on one display: Terminal, window 2 of process 2, 2500,100 800 x 600", Settings(), {
                 $0.change(2) { $0.frame.origin.x = 2500 }

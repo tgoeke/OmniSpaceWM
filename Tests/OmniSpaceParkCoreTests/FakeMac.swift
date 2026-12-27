@@ -368,6 +368,8 @@ let inView = rect(3500, 100, 900, 700)
 /// Usable, on the main display.
 let elsewhere = rect(500, 300, 900, 700)
 
+let noneSkipped = "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]"
+
 func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, mayBeSaved: Bool = false) throws -> Report {
     var quick = Limits(Settings())
     quick.settle = .zero

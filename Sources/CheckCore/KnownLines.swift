@@ -50,7 +50,7 @@ struct KnownLines {
         // Nothing is wrong
         "{Would move|Moved} {one window|+ windows} to {the main display|the largest visible display}:",
         "  @: !",
-        "  MSG: {1103|1104}",
+        "MSG: {1103|1104}",
         "No windows out of reach on the visible Spaces. [Skipped: * minimized, * fullscreen, * hidden] MSG: 1101",
         "Every window is already on {the main display|the largest visible display}. "
             + "[Skipped: * minimized, * fullscreen, * hidden] MSG: 1102",
@@ -67,7 +67,7 @@ struct KnownLines {
         "Moved {one window, but it's|+ windows, but they're} not fully visible:",
         "Could not move {one window|+ windows}:",
         "{One window|+ windows} did not move in time. Run this again:",
-        "  ERR: {1006|1007|1008}",
+        "ERR: {1006|1007|1008}",
         "{One application did not answer (@)|+ applications did not answer (^)}. ERR: 1009",
         "{@|The application that runs this command} may not control {one application (@)|+ applications (^)}. ERR: 1010",
         "Could not move {one application window|+ application windows} (@). \(reopen) ERR: 1011",

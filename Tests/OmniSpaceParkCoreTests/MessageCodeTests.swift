@@ -161,28 +161,26 @@ import Testing
             return Report(findings, options: GatherOptions(), targetIsMain: true).lines
         }
         #expect(text([notes]) == [
-            "Moved one window to the main display:", "  Notes: 1", "  MSG: 1104",
-            "Moved one window, but it's not fully visible:", "  Notes: 1", "  ERR: 1006",
-            "Could not move one window:", "  Notes: 1", "  ERR: 1007",
-            "One window did not move in time. Run this again:", "  Notes: 1", "  ERR: 1008",
+            "Moved one window to the main display:", "  Notes: 1", "[Skipped: 2 minimized, 0 fullscreen, 1 hidden]", "MSG: 1104",
+            "Moved one window, but it's not fully visible:", "  Notes: 1", "ERR: 1006",
+            "Could not move one window:", "  Notes: 1", "ERR: 1007",
+            "One window did not move in time. Run this again:", "  Notes: 1", "ERR: 1008",
             "One application did not answer (Notes). ERR: 1009",
             "Could not move one application window (Notes). Quit and reopen the application. ERR: 1011",
             "One application window (Notes) is still out of reach. Quit and reopen the application. ERR: 1012",
             "Could not move one application dialog (Notes). ERR: 1013",
             "One application window (Notes) is now out of reach. Run the command again. ERR: 1014",
-            "[Skipped: 2 minimized, 0 fullscreen, 1 hidden]",
         ])
         #expect(text([notes, notes]) == [
-            "Moved 2 windows to the main display:", "  Notes: 2", "  MSG: 1104",
-            "Moved 2 windows, but they're not fully visible:", "  Notes: 2", "  ERR: 1006",
-            "Could not move 2 windows:", "  Notes: 2", "  ERR: 1007",
-            "2 windows did not move in time. Run this again:", "  Notes: 2", "  ERR: 1008",
+            "Moved 2 windows to the main display:", "  Notes: 2", "[Skipped: 2 minimized, 0 fullscreen, 1 hidden]", "MSG: 1104",
+            "Moved 2 windows, but they're not fully visible:", "  Notes: 2", "ERR: 1006",
+            "Could not move 2 windows:", "  Notes: 2", "ERR: 1007",
+            "2 windows did not move in time. Run this again:", "  Notes: 2", "ERR: 1008",
             "2 applications did not answer (Mail, Notes). ERR: 1009",
             "Could not move 2 application windows (Notes). Quit and reopen the application. ERR: 1011",
             "2 application windows (Notes) are still out of reach. Quit and reopen the application. ERR: 1012",
             "Could not move 2 application dialogs (Notes). ERR: 1013",
             "2 application windows (Notes) are now out of reach. Run the command again. ERR: 1014",
-            "[Skipped: 2 minimized, 0 fullscreen, 1 hidden]",
         ])
         // Quitting would lose the places that parktest saved.
         #expect(Messages.notReported(1, of: "Notes", mayBeSaved: true)

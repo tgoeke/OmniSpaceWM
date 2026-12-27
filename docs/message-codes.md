@@ -1,6 +1,6 @@
 # Message Codes
 
-`ERR` marks a problem, and `MSG` any other message. The names and numbers of windows here are examples.
+`ERR` marks a problem, and `MSG` any other message. It is at the end of the message, behind a list on a line of its own. The names and numbers of windows here are examples.
 
 ## Before You Quit an Application
 
