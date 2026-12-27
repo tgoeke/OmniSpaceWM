@@ -66,7 +66,7 @@ final class MemoryLog: LogWriter {
         let report = command == .restore
             ? ParkingRestore(on: logged, settings: SettingsFile(path: "/no/such/file")).run()
             : try #require(ParkingTest(command, on: logged, settings: Settings())).run()
-        #expect(runLog.finish(report.text, status: report.status) == nil)
+        #expect(runLog.finish(report.logText, status: report.status) == nil)
         return Outcome(mac: mac, report: report, log: log)
     }
 
@@ -88,7 +88,7 @@ final class MemoryLog: LogWriter {
         let outcome = try run(scenario)
         let text = outcome.log.text
         #expect(text.hasPrefix("ospark log 5e0c8a41: parktest apps --apps, process 50, started "))
-        #expect(text.contains("Result, with exit status 0:\n\(outcome.report.text)\n"))
+        #expect(text.contains("Result, with exit status 0:\n\(outcome.report.logText)\n"))
         for message in outcome.mac.messages { #expect(text.contains("Printed: \(message)")) }
         #expect(outcome.log.lines.count { $0.contains(": asked to ") } == outcome.mac.requestCount)
         let asked = outcome.log.lines.filter { $0.contains("Notes, window 1: ") }.map { String($0.dropFirst(14)) }
@@ -302,7 +302,7 @@ final class MemoryLog: LogWriter {
             mac.unreadableWindows = [10, 11, 12]
             mac.saved = try? saved.encoded()
         })
-        #expect(outcome.report.text.contains("Still saved: Safari"), "\(outcome.report.text)")
+        #expect(outcome.report.logText.contains("Still saved: Safari"), "\(outcome.report.logText)")
         expectOnly("KNOWN CASE 1 could have happened: Safari did not answer for windows 10, 11, 12", ["ask for window 3,"], outcome)
     }
 
@@ -316,7 +316,7 @@ final class MemoryLog: LogWriter {
                 }
             }
         })
-        #expect(outcome.report.text.contains("was then moved during a click or a key press"))
+        #expect(outcome.report.logText.contains("was then moved during a click or a key press"))
         expectOnly("KNOWN CASE 2 could have happened: Notes, window 1, was back", ["to (-1900, 500)", "click or a key press"], outcome)
     }
 
@@ -336,7 +336,7 @@ final class MemoryLog: LogWriter {
                 }
             }
         })
-        #expect(outcome.mac.frame(of: 1) == edge && outcome.report.status == 0, "\(outcome.report.text)")
+        #expect(outcome.mac.frame(of: 1) == edge && outcome.report.status == 0, "\(outcome.report.logText)")
         expectOnly(
             "KNOWN CASE 3 could have happened: Notes, window 1, moved to (-1900, 500)",
             ["shortly before the Mac slept", "was then moved back"], outcome)
@@ -349,7 +349,7 @@ final class MemoryLog: LogWriter {
             mac.windowsByNumber[1]?.frame.origin = Self.dragged
             mac.move(3, to: CGPoint(x: -2160, y: -1800))
         })
-        #expect(outcome.mac.frame(of: 1) == edge.offsetBy(dx: 0, dy: 90), "\(outcome.report.text)")
+        #expect(outcome.mac.frame(of: 1) == edge.offsetBy(dx: 0, dy: 90), "\(outcome.report.logText)")
         expectOnly(
             "KNOWN CASE 3 could have happened: Notes, window 1, moved to (-1900, 500)",
             ["shortly before the displays changed", "was then moved back"], outcome)
@@ -361,7 +361,7 @@ final class MemoryLog: LogWriter {
             mac.windowsByNumber[1]?.frame.origin = Self.dragged
             mac.windowsByNumber[1]?.kind = .minimized
         })
-        #expect(outcome.mac.windowsByNumber[1]?.frame == edge, "\(outcome.report.text)")
+        #expect(outcome.mac.windowsByNumber[1]?.frame == edge, "\(outcome.report.logText)")
         expectOnly(
             "KNOWN CASE 3 could have happened: Notes, window 1, moved to (-1900, 500)",
             ["shortly before it was minimized or hidden", "was then moved back"], outcome)
@@ -376,7 +376,7 @@ final class MemoryLog: LogWriter {
             mac.ignoresMoves = [1, 3]
             mac.at(.seconds(17)) { [mac] in mac.ignoresMoves = [1] }
         })
-        #expect(outcome.mac.frame(of: 1)?.origin == Self.dragged, "\(outcome.report.text)")
+        #expect(outcome.mac.frame(of: 1)?.origin == Self.dragged, "\(outcome.report.logText)")
         expectOnly(
             "KNOWN CASE 3 could have happened: Notes, window 1, moved to (-1900, 500)",
             ["shortly before the displays changed", "was then asked to go back, but was not seen there"], outcome)
@@ -426,7 +426,7 @@ final class MemoryLog: LogWriter {
     @Test func c2_case4ADisplayChangesBetweenTwoRequests() throws {
         let outcome = try run(Self.changeDuringReturn { $0.unplug(2) })
         expectOnly("KNOWN CASE 4: Notes, window 1: the displays changed between two requests", ["the second was still sent"], outcome)
-        #expect(outcome.report.text.contains("not listed by macOS"))
+        #expect(outcome.report.logText.contains("not listed by macOS"))
     }
 
     /// `parktest` calls that a change of the displays too, although each one stays in its place.
@@ -468,7 +468,7 @@ final class MemoryLog: LogWriter {
 
     @Test func c2_case4TheSpaceChangesBetweenTwoRequests() throws {
         let outcome = try run(Self.changeDuringReturn { $0.spaceChanges.append($0.awake) })
-        #expect(outcome.report.status == 2, "\(outcome.report.text)")
+        #expect(outcome.report.status == 2, "\(outcome.report.logText)")
         expectOnly(
             "KNOWN CASE 4 could have happened: Notes, window 1: macOS changed to another Space between two requests",
             ["the second was still sent"], outcome)
@@ -515,7 +515,7 @@ final class MemoryLog: LogWriter {
             }
         })
         #expect((outcome.mac.frame(of: 1) == inside) == isTakenLater)
-        #expect(outcome.report.text.contains("On the way back, its size was 450 x 700 points"))
+        #expect(outcome.report.logText.contains("On the way back, its size was 450 x 700 points"))
         expectOnly(
             "KNOWN CASE 5: Notes, window 1, came back too small", ["It was 450 x 700 points and not 900 x 700 points"], outcome)
     }
@@ -525,7 +525,7 @@ final class MemoryLog: LogWriter {
             mac.windowsByNumber[3]?.frame.size = CGSize(width: 450, height: 700)
             mac.refusedSizes[3] = Self.inside.size
         })
-        #expect(outcome.report.text.contains("It did not go back"))
+        #expect(outcome.report.logText.contains("It did not go back"))
         expectOnly("KNOWN CASE 5: Safari, window 3, came back too small", ["450 x 700 points"], outcome)
     }
 
@@ -559,7 +559,7 @@ final class MemoryLog: LogWriter {
     @Test func c2_case6InRestore() throws {
         let outcome = try run(Scenario(name: "", killedAt: .seconds(10)) { mac in
             mac.onSay = { [mac] text in
-                if text.contains("Watching") { mac.onLook = { [mac] _ in mac.now += .milliseconds(400) } }
+                if text.contains("Checking that the windows stay") { mac.onLook = { [mac] _ in mac.now += .milliseconds(400) } }
             }
         })
         expectOnly("KNOWN CASE 6: the watch for late moves was slow", ["all 2 windows took 0.800 seconds"], outcome)

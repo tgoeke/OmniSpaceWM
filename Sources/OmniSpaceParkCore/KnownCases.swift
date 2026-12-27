@@ -91,7 +91,7 @@ struct KnownCases: Sendable {
     /// Gives a line for each case that this event shows.
     mutating func note(_ event: RunEvent, at time: Duration) -> [String] {
         switch event {
-        case .said, .stopRequested, .displaysDiffer: return []
+        case .said, .detail, .stopRequested, .displaysDiffer: return []
         case .wanted(let window, let place): change(window) { $0.wanted = place }
         case .asked(let window, let change, _): return asked(window, change, at: time)
         case .answered(let window, _, let isAnswered):

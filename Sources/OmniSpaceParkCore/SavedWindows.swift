@@ -187,21 +187,12 @@ enum SavedFile {
     }
 
     /// Why neither `restore` nor a test goes on, and what to do. Nil if the file does not have to stay.
-    func reasonToStay(at path: String) -> [String]? {
-        let (reason, advice): (String, String)
+    func reasonToStay(at path: String) -> Notice? {
         switch self {
-        case .none, .damaged, .windows: return nil
-        case .unreadable(let error):
-            reason = "The saved positions cannot be used, because \(error.reason)."
-            advice = "Run parktest restore again once that is corrected."
-        case .otherVersion(let version):
-            reason = "The saved positions have version \(version), and this parktest uses version \(SavedWindows.currentVersion)."
-            advice = "The version of parktest that wrote it can still use it, unless the Mac has restarted since."
+        case .none, .damaged, .windows: nil
+        case .unreadable(let error): Notice(text: Messages.savedUnusable(error.reason, path))
+        case .otherVersion(let version): Messages.savedByOtherVersion(version, path)
         }
-        return [
-            reason, "parktest leaves the file as it is: \(path)", advice,
-            "No test can start before the file is restored or moved to another folder.",
-        ]
     }
 }
 
@@ -240,36 +231,16 @@ struct EarlierFiles {
 
     var areAllReturned: Bool { unusable.isEmpty && usable.isEmpty && gone.isEmpty }
 
-    func lines(savedPath: String, gatherWindows: String) -> [String] {
-        var lines: [String] = []
-        if !usable.isEmpty {
-            lines += ["These saved positions were set aside, so their windows were not returned:"] + usable.map { "  \($0)" }
-            lines += [
-                "They can still be used. If there is no \((savedPath as NSString).lastPathComponent) in the same folder, give one "
-                    + "of them that name, and run parktest restore again.",
-            ]
-        }
-        if !unusable.isEmpty {
-            lines += ["These saved positions could not be used, so their windows were not returned:"] + unusable.map { "  \($0)" }
-            lines += [
-                "Put those windows back by hand. If one is out of reach, run \(gatherWindows)",
-                "Then move each of these files to another folder. Until then, restore never ends with 0.",
-            ]
-        }
-        if !gone.isEmpty {
-            lines += ["These saved positions were moved or deleted just now, so they could not be looked at:"] + gone.map { "  \($0)" }
-            lines += ["Run parktest restore again."]
-        }
-        if !outdated.isEmpty {
-            lines += ["The Mac has restarted since these positions were saved, so they fit no open window:"] + outdated.map { "  \($0)" }
-        }
-        if let problem {
-            lines += [
-                "It is not known whether positions were set aside earlier, because this folder could not be listed:",
-                "  \((savedPath as NSString).deletingLastPathComponent)", "The reason: \(problem.reason).",
-            ]
-        }
-        return lines
+    func lines(savedPath: String) -> [String] {
+        let name = (savedPath as NSString).lastPathComponent
+        let folder = (savedPath as NSString).deletingLastPathComponent
+        return usable.map { Messages.earlierUsable($0, name: name) } + unusable.map(Messages.earlierUnusable)
+            + (unusable.isEmpty ? [] : [Messages.gatherHint]) + (gone.isEmpty ? [] : [Messages.earlierGone])
+            + (problem.map { [Messages.earlierUnknown($0.reason, folder)] } ?? [])
+    }
+
+    var details: [String] {
+        gone.map { "Moved or deleted just now: \($0)" } + outdated.map { "Saved before the Mac restarted, so of no use any more: \($0)" }
     }
 }
 

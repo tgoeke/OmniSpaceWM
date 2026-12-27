@@ -26,42 +26,33 @@ struct AppChoice {
                 (windows, problems, leftOut, outOfReach) = ([], [], [], [])
                 _ = chooseAll(on: mac, displays: displays)
             }
-            func say(_ reason: String, _ names: [String]) {
-                guard !names.isEmpty else { return }
+            for (names, message) in [(leftOut, Messages.notHiddenKinds), (outOfReach, Messages.alreadyOutOfReach)] where !names.isEmpty {
+                mac.say(message(names))
                 let counts = Dictionary(grouping: names, by: \.self).map { "\($0.key) (\($0.value.count))" }.sorted()
-                mac.say("Not hidden, because \(reason): \(counts.joined(separator: ", ")).")
+                mac.note(.detail("Not hidden: \(counts.joined(separator: ", "))"))
             }
-            say("they are not ordinary windows or could not be identified", leftOut)
-            say("no display shows a usable piece of them. gather-windows can bring them back", outOfReach)
             return
         }
         var chosen: [Application] = []
-        var isAnyMissing = false
         for name in names {
             let matches = Self.matches(name, in: mac.applications)
             if matches.isEmpty {
-                problems.append("\(name) is not open.")
-                isAnyMissing = true
+                problems.append(Messages.appNotOpen(name))
             } else if matches.count > 1 {
                 let ids = Set(matches.compactMap(\.bundleID)).sorted()
                 problems.append(
-                    ids.count > 1
-                        ? "\(name) could be more than one application. Use one of these: \(ids.joined(separator: ", "))."
-                        : "\(name) is open \(matches.count) times. Quit all but one.")
+                    ids.count > 1 ? Messages.appNotClear(name, ids) : Messages.appOpenSeveralTimes(name, matches.count))
             } else if !chosen.contains(matches[0]) {
                 chosen.append(matches[0])
             }
         }
-        if isAnyMissing {
-            let open = Set(mac.applications.filter { !$0.isBackground }.map(\.name)).sorted()
-            problems.append("Open applications: \(open.joined(separator: ", ")).")
-        }
-
         guard let listed = mac.listedWindows() else {
-            problems.append("macOS gave no window list.")
+            problems.append(Messages.noAnswerFromMacOS)
             return
         }
         let visible = mac.usableDisplays(displays)
+        var silent: [Application] = []
+        defer { if !silent.isEmpty { problems.append(Messages.noAnswer(from: silent)) } }
         for application in chosen {
             do {
                 let ordinary = try mac.windows(of: application).filter { $0.kind == .ordinary }
@@ -74,10 +65,10 @@ struct AppChoice {
                         ChosenWindow(
                             number: front.number, pid: application.pid, application: application.name, frame: front.frame))
                 } else {
-                    problems.append("\(application.name) has no ordinary window in view.")
+                    problems.append(Messages.noWindowInView(application.name))
                 }
             } catch {
-                problems.append("\(application.name) did not answer.")
+                silent.append(application)
             }
         }
     }
@@ -87,11 +78,11 @@ struct AppChoice {
     /// True if another look can help.
     private mutating func chooseAll(on mac: any ParkingMac, displays: [ConnectedDisplay]) -> Bool {
         guard let terminal = mac.terminalPid else {
-            problems.append("The application that runs this command was not found, so its windows could not be left out.")
+            problems.append(Messages.noTerminal)
             return false
         }
         guard let listed = mac.listedWindows() else {
-            problems.append("macOS gave no window list.")
+            problems.append(Messages.noAnswerFromMacOS)
             return false
         }
         let visible = mac.usableDisplays(displays)
@@ -99,6 +90,7 @@ struct AppChoice {
         let others = listed.filter { $0.layer == 0 && $0.alpha > 0 && $0.pid != terminal && $0.pid != mac.pid }
         let inView = others.filter { visible.haveInView($0.frame) }
         var chosen: [Int: ChosenWindow] = [:]
+        var silent: [Application] = []
         for application in mac.applications where !application.isHidden && inView.contains(where: { $0.pid == application.pid }) {
             do {
                 for window in try mac.windows(of: application) where window.kind == .ordinary {
@@ -109,9 +101,10 @@ struct AppChoice {
                         number: shown.number, pid: application.pid, application: application.name, frame: shown.frame)
                 }
             } catch {
-                problems.append("\(application.name) did not answer.")
+                silent.append(application)
             }
         }
+        if !silent.isEmpty { problems.append(Messages.noAnswer(from: silent)) }
         windows = inView.compactMap { chosen[$0.number] }
         for window in inView where chosen[window.number] == nil {
             guard let application = mac.applications.first(where: { $0.pid == window.pid && !$0.isHidden }) else { continue }
@@ -123,7 +116,7 @@ struct AppChoice {
             else { continue }
             outOfReach.append(application.name)
         }
-        if windows.isEmpty, problems.isEmpty { problems.append("No ordinary window is in view.") }
+        if windows.isEmpty, problems.isEmpty { problems.append(Messages.nothingToHide) }
         return !leftOut.isEmpty || !outOfReach.isEmpty
     }
 

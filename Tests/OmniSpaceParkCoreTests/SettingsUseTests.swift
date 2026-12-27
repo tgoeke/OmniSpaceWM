@@ -43,13 +43,13 @@ import Testing
         #expect(try run(json).status == 0)
         let time = try #require(moves.last) - moves[0]
         #expect(time >= .seconds(seconds) && time < .seconds(seconds + 1))
-        #expect(mac.messages.contains { $0.contains("Hiding 1 window for \(text). ") })
+        #expect(mac.messages.contains { $0.contains("Hiding one window for \(text). ") })
     }
 
     @Test func c3_theFightHasTheChosenLimits() throws {
         let report = try run(#"{ "parking.fightMoves": 3 }"#, .fightsBack(putBack: false))
-        #expect(report.text.contains("The fight ended after 3 moves"))
-        #expect(mac.messages.contains { $0.contains("up to 3 times in 10 seconds.") })
+        #expect(report.logText.contains("The fight ended after 3 moves"))
+        #expect(mac.messages.contains { $0.contains("for up to 10 seconds.") })
     }
 
     @Test func c3_everyTimeOfParktestComesFromItsSetting() throws {
@@ -147,8 +147,8 @@ import Testing
         }
         let report = try run(json, .apps(["Notes"], putBack: false, hold: 10))
         expect(try #require(moves.first { $0 > .seconds(50) }) - .seconds(90), about: seconds)
-        #expect(report.text.contains("The displays did not become steady within \(text) after the Mac woke"))
-        #expect(report.text.contains("The displays did not become steady within \(text)."))
+        #expect(report.logText.contains("The displays did not become steady within \(text) after the Mac woke"))
+        #expect(report.logText.contains("The displays did not become steady within \(text)."))
     }
 
     /// Ten steady seconds with a missing display are not enough when the time is up.
@@ -159,7 +159,7 @@ import Testing
                 mac.after(.seconds(second)) { mac.move(4, to: CGPoint(x: 3360, y: second % 4 == 0 ? -1079 : 0)) }
             }
         }
-        #expect(try run("{}", .apps(["Notes"], putBack: false, hold: 10)).text.contains("did not become steady"))
+        #expect(try run("{}", .apps(["Notes"], putBack: false, hold: 10)).logText.contains("did not become steady"))
     }
 
     /// The longest times that fit together leave room for slow looks and for a display that vanishes late.
@@ -173,7 +173,7 @@ import Testing
             if isMissing { crashed.displays.removeAll { $0.id == 4 } }
             crashed.lookTakes = look
             let report = ParkingRestore(on: crashed, settings: try file(json)).run()
-            #expect(crashed.frame(of: 1) == notesPlace && !report.text.contains("did not become steady"))
+            #expect(crashed.frame(of: 1) == notesPlace && !report.logText.contains("did not become steady"))
         }
     }
 
@@ -185,7 +185,7 @@ import Testing
         }
         let report = try run(
             #"{ "parking.displayMissingAfterSleep": 114.9 }"#, .apps(["Notes"], putBack: false, hold: 10))
-        #expect(!report.text.contains("did not become steady"))
+        #expect(!report.logText.contains("did not become steady"))
         #expect(mac.frame(of: 1) == notesPlace)
     }
 
@@ -220,8 +220,8 @@ import Testing
         }
         let report = ParkingRestore(on: crashed, settings: try file(#"{ "parking.steadyAfterSleep": 1 }"#)).run()
         #expect(crashed.now > .milliseconds(4500))
-        #expect(crashed.frame(of: 1)?.minX == (isInput ? -2160 : -2301), "\(report.text)")
-        #expect((crashed.saved != nil) == isInput && report.status == (isInput ? 1 : 0), "\(report.text)")
+        #expect(crashed.frame(of: 1)?.minX == (isInput ? -2160 : -2301), "\(report.logText)")
+        #expect((crashed.saved != nil) == isInput && report.status == (isInput ? 1 : 0), "\(report.logText)")
     }
 
     /// The window at an edge is on another Space for a moment, just when the late moves are waited for.
@@ -239,7 +239,7 @@ import Testing
         }
         let report = ParkingRestore(on: crashed, settings: try file(#"{ "parking.steadyAfterSleep": 1 }"#)).run()
         crashed.wait(.seconds(10))
-        #expect(crashed.frame(of: 1)?.minX == -2301 || crashed.saved != nil, "\(report.text)")
+        #expect(crashed.frame(of: 1)?.minX == -2301 || crashed.saved != nil, "\(report.logText)")
     }
 
     /// For a moment, macOS and the application both leave the window out, as if it was closed.
@@ -253,7 +253,7 @@ import Testing
             crashed.after(.milliseconds(700)) { crashed.windowsByNumber[1] = window }
         }
         let report = ParkingRestore(on: crashed, settings: try file("{}")).run()
-        #expect(crashed.frame(of: 1)?.minX == 100 && crashed.saved != nil, "\(report.text)")
+        #expect(crashed.frame(of: 1)?.minX == 100 && crashed.saved != nil, "\(report.logText)")
     }
 
     /// The window seems closed only at the last look.
@@ -274,7 +274,7 @@ import Testing
             second.after(.milliseconds(200)) { second.windowsByNumber[1] = window }
         }
         let report = ParkingRestore(on: second, settings: try file("{}")).run()
-        #expect(wasClosed && second.saved != nil, "\(report.text)")
+        #expect(wasClosed && second.saved != nil, "\(report.logText)")
     }
 
     /// One window is closed for good. The other seems closed a moment later, while the first is looked at again.
@@ -301,8 +301,8 @@ import Testing
             second.after(.milliseconds(400)) { second.windowsByNumber[other] = window }
         }
         let report = ParkingRestore(on: second, settings: try file("{}")).run()
-        let left = try #require(second.saved.flatMap(SavedWindows.init), "\(report.text)").windows.map(\.number)
-        #expect(left.contains(other) && !left.contains(one), "\(report.text)")
+        let left = try #require(second.saved.flatMap(SavedWindows.init), "\(report.logText)").windows.map(\.number)
+        #expect(left.contains(other) && !left.contains(one), "\(report.logText)")
     }
 
     /// One window closes right before the last look. While it is looked at again, another one that is back is moved, or
@@ -319,8 +319,8 @@ import Testing
             }
         }
         let report = ParkingRestore(on: second, settings: try file("{}")).run()
-        let left = try #require(second.saved.flatMap(SavedWindows.init), "\(report.text)").windows.map(\.number)
-        #expect(left == [numbers[1]] && report.status == 1, "\(report.text)")
+        let left = try #require(second.saved.flatMap(SavedWindows.init), "\(report.logText)").windows.map(\.number)
+        #expect(left == [numbers[1]] && report.status == 1, "\(report.logText)")
     }
 
     /// One window closes right before the last look, and another one comes back from being gone just then. It is moved
@@ -341,8 +341,8 @@ import Testing
         }
         let report = ParkingRestore(on: second, settings: try file("{}")).run()
         #expect(second.windowsByNumber[numbers[1]]?.frame.origin == CGPoint(x: 700, y: 700))
-        let left = try #require(second.saved.flatMap(SavedWindows.init), "\(report.text)").windows.map(\.number)
-        #expect(left.contains(numbers[1]) && report.status == 1, "\(report.text)")
+        let left = try #require(second.saved.flatMap(SavedWindows.init), "\(report.logText)").windows.map(\.number)
+        #expect(left.contains(numbers[1]) && report.status == 1, "\(report.logText)")
     }
 
     /// A display changes for good or for a moment, or the Mac sleeps, during the pause before the very last look.
@@ -357,10 +357,9 @@ import Testing
             if event == "changes for a moment" { second.move(2, to: CGPoint(x: 0, y: -1890)) }
         }
         let report = ParkingRestore(on: second, settings: try file("{}")).run()
-        #expect(second.saved == saved && report.status == 1, "\(report.text)")
+        #expect(second.saved == saved && report.status == 1, "\(report.logText)")
         #expect(report.lines == [
-            "The displays changed or the Mac slept at the end, so the windows may not be in their place.",
-            "The saved positions were kept. Run parktest restore again.",
+            "The displays changed or the Mac slept at the end. Run \"parktest restore\" again to return every window. ERR: 2059"
         ])
     }
 
@@ -386,9 +385,9 @@ import Testing
         #expect(asks == 2)
         let left = second.saved.flatMap(SavedWindows.init)?.windows.map(\.number)
         switch event {
-        case "stays": #expect(left == nil && report.status == 0, "\(report.text)")
-        case "gives no list": #expect(left == saved.windows.map(\.number) && report.status == 1, "\(report.text)")
-        default: #expect(left == [numbers[0]] && report.status == 1, "\(report.text)")
+        case "stays": #expect(left == nil && report.status == 0, "\(report.logText)")
+        case "gives no list": #expect(left == saved.windows.map(\.number) && report.status == 1, "\(report.logText)")
+        default: #expect(left == [numbers[0]] && report.status == 1, "\(report.logText)")
         }
     }
 
@@ -434,12 +433,11 @@ import Testing
         let report = try run(mac)
         #expect(asks == count)
         let left = mac.saved.flatMap(SavedWindows.init)?.windows.map(\.number)
-        let note = "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run "
-            + "parktest restore to try again."
+        let note = "The displays changed or the Mac slept at the end. Run \"parktest restore\" to return every window. ERR: 2059"
         switch event {
-        case "nothing": #expect(left == nil && !report.lines.contains(note), "\(report.text)")
-        case "moves", "closes", "changes its owner": #expect(left == [1] && report.status == 1, "\(report.text)")
-        default: #expect(left?.sorted() == [1, 3] && report.lines.contains(note) && report.status != 0, "\(report.text)")
+        case "nothing": #expect(left == nil && !report.lines.contains(note), "\(report.logText)")
+        case "moves", "closes", "changes its owner": #expect(left == [1] && report.status == 1, "\(report.logText)")
+        default: #expect(left?.sorted() == [1, 3] && report.lines.contains(note) && report.status != 0, "\(report.logText)")
         }
     }
 
@@ -484,8 +482,8 @@ import Testing
         crashed.at(.milliseconds(milliseconds), drag)
         let report = ParkingRestore(on: crashed, settings: try file(#"{ "parking.steadyAfterSleep": 1 }"#)).run()
         let before = try #require(actionsBefore)
-        #expect(!crashed.actions[before...].contains(.position(1, CGPoint(x: -2301, y: 624))), "\(report.text)")
-        #expect(crashed.frame(of: 1)?.minX == -1900 && crashed.saved != nil, "\(report.text)")
+        #expect(!crashed.actions[before...].contains(.position(1, CGPoint(x: -2301, y: 624))), "\(report.logText)")
+        #expect(crashed.frame(of: 1)?.minX == -1900 && crashed.saved != nil, "\(report.logText)")
     }
 
     @Test func c4_restoreStopsWaiting() throws {
@@ -493,8 +491,8 @@ import Testing
         for second in 0..<400 { crashed.at(.seconds(second)) { crashed.move(4, to: CGPoint(x: 3360, y: second % 2)) } }
         let report = ParkingRestore(on: crashed, settings: try file(#"{ "parking.longestWaitAfterSleep": 45 }"#)).run()
         expect(crashed.now, about: 45)
-        #expect(report.status == 2 && report.text.contains("within 45 seconds") && crashed.actions.isEmpty)
-        #expect(report.lines.last == "  parking.longestWaitAfterSleep: 45 s, default 120 s")
+        #expect(report.status == 2 && report.logText.contains("within 45 seconds") && crashed.actions.isEmpty)
+        #expect(report.details.last == "  parking.longestWaitAfterSleep: 45 s, default 120 s")
     }
 
     // MARK: 5 and 6
@@ -517,8 +515,8 @@ import Testing
         #expect(ParkingReport.withoutMac(command, settings: try file("{}")) == nil)
         let report = try #require(ParkingReport.withoutMac(command, settings: file(#"{ "parking.timeHidden": 0 }"#)))
         #expect(report.status == 2 && report.isRefusal)
-        #expect(report.text.contains("parking.timeHidden must be a number of seconds from 1 to 3600, not 0"))
-        #expect(report.text.contains("No window was moved and no display was created."))
+        #expect(report.logText.contains("parking.timeHidden must be a number of seconds from 1 to 3600, not 0"))
+        #expect(report.text.hasSuffix("\nCorrect the settings file first. \"parktest settings\" lists every setting. ERR: 2005"))
     }
 
     // MARK: 7
@@ -531,21 +529,21 @@ import Testing
         #expect(ParkingReport.withoutMac(.restore, settings: file) == nil)
         let report = ParkingRestore(on: crashed, settings: file).run()
         #expect(report.status == 0 && crashed.frame(of: 1) == notesPlace && crashed.saved == nil)
-        #expect(crashed.messages.first == "\(try #require(file.problem))\nThe defaults are used.")
+        #expect(crashed.messages.first == "\(try #require(file.problem))\nThe defaults were used. ERR: 1018")
         expect(try #require(crashed.actionTimes.first), about: 5)
-        #expect(!report.text.contains("Changed settings"))
+        #expect(!report.logText.contains("Changed settings"))
     }
 
     // MARK: 8 and 9
 
     @Test func c8_theResultsNameEachChangedSetting() throws {
         let json = #"{ "parking.timeHidden": 5, "parking.windowsReturn": 12, "check.stopEnds": 9 }"#
-        #expect(try run(json).lines.suffix(3) == [
+        #expect(try run(json).details.suffix(3) == [
             "Changed settings:", "  parking.timeHidden: 5 s, default 20 s", "  parking.windowsReturn: 12 s, default 10 s",
         ])
-        #expect(try !run("{}").text.contains("Changed settings"))
+        #expect(try !run("{}").logText.contains("Changed settings"))
         let report = ParkingRestore(on: try crash(), settings: try file(json)).run()
-        #expect(report.status == 0 && report.lines.suffix(3).first == "Changed settings:")
+        #expect(report.status == 0 && report.details.suffix(3).first == "Changed settings:")
     }
 
     @Test func c9_theOptionWins() throws {
@@ -553,6 +551,6 @@ import Testing
         #expect(report.status == 0 && mac.now >= .seconds(600))
         #expect(mac.messages.contains { $0.contains("for 10 minutes.") })
         // The setting was not used.
-        #expect(!report.text.contains("Changed settings"))
+        #expect(!report.logText.contains("Changed settings"))
     }
 }

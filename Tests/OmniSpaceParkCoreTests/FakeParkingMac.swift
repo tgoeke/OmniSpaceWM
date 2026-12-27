@@ -540,3 +540,8 @@ let deskDisplays = [
     display(4, "LG Ultra HD", rect(3360, -1079, 1692, 3008), scale: 2),
 ]
 let parkingCorner = CGPoint(x: 5052, y: 1929)
+
+extension ParkingReport {
+    /// Printed or only in the log.
+    var logLines: [String] { lines + details }
+}

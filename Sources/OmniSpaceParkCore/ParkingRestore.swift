@@ -53,11 +53,9 @@ public struct ParkingRestore {
         limits = ParkingLimits(file.settings)
     }
 
-    private var gatherWindows: String { mac.gatherWindows ?? "gather-windows" }
-
     public func run() -> ParkingReport {
-        if let problem = file.problem { mac.say(problem + "\nThe defaults are used.") }
-        if let problem = mac.lockProblem() { return stopped([problem]) }
+        if let problem = file.problem { mac.say("\(problem)\n\(Messages.defaultsWereUsed)") }
+        if let problem = mac.lockProblem() { return .refused([problem]) }
         // In this order, so that a file that is set aside meanwhile is seen at least once. Both before this run sets
         // one aside itself.
         let file = SavedFile(on: mac)
@@ -66,7 +64,7 @@ public struct ParkingRestore {
         // A window of an earlier file can still be out of its place, although this run went well.
         let isAllDone = earlier.areAllReturned && earlier.problem == nil
         return report.adding(
-            earlier.lines(savedPath: mac.savedPath, gatherWindows: gatherWindows),
+            earlier.lines(savedPath: mac.savedPath), details: earlier.details,
             status: report.status == 0 && !isAllDone ? 1 : nil)
     }
 
@@ -75,71 +73,69 @@ public struct ParkingRestore {
         switch file {
         case .none: return nothingSaved(after: earlier)
         case .unreadable, .otherVersion:
-            return stopped((file.reasonToStay(at: mac.savedPath) ?? []) + ["If a window is out of reach, run \(gatherWindows)"])
-        case .damaged: return setAside(.savedDamaged)
+            let reason = file.reasonToStay(at: mac.savedPath)
+            return .refused([reason?.text, Messages.gatherHint].compactMap(\.self), reason?.details ?? [])
+        case .damaged: return setAside(Messages.savedDamaged)
         case .windows(let windows): saved = windows
         }
-        guard let isOutdated = saved.isFromBeforeRestart(mac.macStart) else { return kept([.macStartUnknown]) }
-        if isOutdated { return setAside(.savedBeforeRestart) }
+        guard let isOutdated = saved.isFromBeforeRestart(mac.macStart) else { return kept([Messages.noMacStart]) }
+        if isOutdated { return setAside(Messages.savedBeforeRestart) }
         guard saved.needsRestoring else {
-            if mac.mayBeOpen(saved) { return stopped([.testWindowOpen]) }
+            if mac.mayBeOpen(saved) { return .refused([Messages.testWindowOpen(saved.windows[0].application)]) }
             let line = "The last test hid only test windows, which closed with it."
-            return mac.deletionProblem().map { ParkingReport(lines: [line, $0], status: 1) } ?? nothingSaved(after: earlier, line)
+            return mac.deletionProblem().map { ParkingReport(lines: [$0.text], details: [line] + $0.details, status: 1) }
+                ?? nothingSaved(after: earlier, line)
         }
 
         var problems = mac.accessProblems
-        problems += managers.look().map(String.isRunning)
+        problems += managers.look().map(Messages.quitFirst)
         guard problems.isEmpty else { return kept(problems) }
         // Without a list, every window would seem to be closed.
-        guard mac.listedWindows() != nil else { return kept(["macOS gave no window list."]) }
-        return restore(saved).adding(self.file.settings.changes(for: .parktest))
+        guard mac.listedWindows() != nil else { return kept([Messages.noAnswerFromMacOS]) }
+        return restore(saved).adding(details: self.file.settings.changes(for: .parktest))
     }
 
     // MARK: Nothing is moved
 
-    private func stopped(_ lines: [String]) -> ParkingReport {
-        ParkingReport(lines: lines + ["No window was moved."], status: 2)
+    private func kept(_ lines: [String], _ details: [String] = []) -> ParkingReport {
+        .refused(lines + [Messages.savedWasKept], details)
     }
-
-    private func kept(_ lines: [String]) -> ParkingReport { stopped(lines + ["The saved positions were kept."]) }
 
     /// Says that there is nothing to restore only if that is true. The other files are named after this.
     private func nothingSaved(after earlier: EarlierFiles, _ reason: String? = nil) -> ParkingReport {
+        let details = [reason ?? "No current positions are saved."]
         guard earlier.areAllReturned, earlier.problem == nil else {
-            return ParkingReport(
-                lines: [reason ?? "No current positions are saved."], status: earlier.areAllReturned ? 2 : 1)
+            return ParkingReport(lines: [], details: details, status: earlier.areAllReturned ? 2 : 1)
         }
-        let line = "No \(earlier.outdated.isEmpty ? "" : "current ")positions are saved, so there is nothing to restore."
-        return ParkingReport(lines: [reason.map { "\($0) There is nothing to restore." } ?? line], status: 0)
+        return ParkingReport(lines: [Messages.nothingToRestore], details: details, status: 0)
     }
 
     private func setAside(_ reason: String) -> ParkingReport {
         let (change, path) = mac.setSavedAside()
         let result = switch change {
-        case .done: "The file was set aside, so the next test can start: \(path)"
-        case .failed: "The file could not be set aside. Move it to another folder before the next test: \(path)"
-        case .replaced: String.savedReplaced(path)
+        case .done: Notice(text: "", details: ["The file was set aside, so the next test can start: \(path)"])
+        case .failed: Notice(text: Messages.notSetAside(path))
+        case .replaced: Messages.savedByAnother(path)
         }
-        return stopped([
-            reason, result,
-            "Put the windows back by hand. If one is out of reach, run \(gatherWindows)",
-        ])
+        return .refused([reason, result.text, Messages.gatherHint].filter { !$0.isEmpty }, result.details)
     }
 
     // MARK: Returning
 
     private func restore(_ saved: SavedWindows) -> ParkingReport {
         for window in saved.windows { mac.note(.known(window.number, application: window.application, pid: window.pid)) }
-        mac.say("Waiting until the displays are steady.")
+        mac.say(Messages.waitingForDisplays)
         var end = mac.awake + limits.waking
         // macOS says nothing about when it removed the parking display, so the time counts from now at the earliest.
         var parkingEnd = mac.awake
         guard var displays = steadyDisplays(like: saved, until: &end, parkingEnd: &parkingEnd) else {
-            return kept(["The displays did not become steady within \(limits.waking.plainText), or macOS listed none."])
+            return .refused(
+                [Messages.restoreUnsteady],
+                ["The displays did not become steady within \(limits.waking.plainText), or macOS listed none."])
         }
         // Somebody can have opened one during the wait.
         let openedEarly = managers.look()
-        guard openedEarly.isEmpty else { return kept(openedEarly.map(String.isRunning)) }
+        guard openedEarly.isEmpty else { return kept(openedEarly.map(Messages.quitFirst)) }
         var mark = mac.sleepMark
         var silent = SilentApplications(request: limits.request)
         var windows = saved.windows.map { window in
@@ -162,10 +158,7 @@ public struct ParkingRestore {
             parkingEnd = mac.awake
             guard let now = steadyDisplays(like: saved, until: &end, parkingEnd: &parkingEnd) else {
                 return ParkingReport(
-                    lines: [
-                        "The displays kept changing, so the windows may not be in their place.",
-                        "The saved positions were kept. Run parktest restore again.",
-                    ], status: 1)
+                    lines: [Messages.restoreUnsteady], details: ["The displays kept changing. The saved positions were kept."], status: 1)
             }
             (displays, mark) = (now, mac.sleepMark)
             for index in windows.indices {
@@ -209,23 +202,14 @@ public struct ParkingRestore {
         }
         // Otherwise a window can be back where it belonged before, and its saved place would be deleted.
         guard isUnchanged(displays, like: saved), !mac.hasSlept(since: mark) else {
-            return ParkingReport(
-                lines: [
-                    "The displays changed or the Mac slept at the end, so the windows may not be in their place.",
-                    "The saved positions were kept. Run parktest restore again.",
-                ], status: 1)
+            return ParkingReport(lines: [Messages.changedAtTheEnd(isAgain: true)], status: 1)
         }
         return stoppedByManager() ?? report(windows, saved, displays)
     }
 
     private func stoppedByManager() -> ParkingReport? {
-        let opened = managers.look().map(\.rawValue)
-        guard !opened.isEmpty else { return nil }
-        return ParkingReport(
-            lines: [
-                "\(opened.joined(separator: " and ")) was opened during restore, so it stopped. The windows may not be in their place.",
-                "The saved positions were kept. Quit \(opened.joined(separator: " and ")), and run parktest restore again.",
-            ], status: 1)
+        let opened = managers.look()
+        return opened.isEmpty ? nil : ParkingReport(lines: opened.map(Messages.managerOpened), status: 1)
     }
 
     /// At every moment since the last look.
@@ -368,7 +352,7 @@ public struct ParkingRestore {
             return !displays.physical.contains { $0.frame.contains(target) }
         }
         guard !edge.isEmpty, start < end else { return true }
-        mac.say("Watching for windows that macOS moves late. Do not touch anything yet.")
+        mac.say(Messages.watching)
         defer { mac.note(.watchEnded) }
         while mac.awake < end, !mac.hasSlept(since: mark), managers.look().isEmpty {
             mac.wait(limits.returnPause)
@@ -406,56 +390,73 @@ public struct ParkingRestore {
     // MARK: Report
 
     private func report(_ windows: [Window], _ saved: SavedWindows, _ displays: [ConnectedDisplay]) -> ParkingReport {
-        var lines = ["Windows of the test of \(saved.time.formatted(date: .abbreviated, time: .shortened)):"]
+        var details = ["Windows of the test of \(saved.time.formatted(date: .abbreviated, time: .shortened)):"]
         for window in windows {
             let found = window.found.map { "found \($0)" } ?? "not found"
-            lines.append("  \(window.saved.application): \(found). \(text(window))")
+            details.append("  \(window.saved.application): \(found). \(text(window))")
         }
-        let failed = windows.filter { !$0.isSettled }
-        if !failed.isEmpty {
-            let names = Set(failed.map(\.saved.application)).sorted().joined(separator: ", ")
-            lines.append("Not returned: \(names). If a window is out of reach, run \(gatherWindows)")
-        }
-
         for window in windows where window.canStay {
             guard case .open(let frame) = window.state else { continue }
-            lines.append(.leftInView(window.saved.application, window: window.saved.number, times: window.selfMoves.count, at: frame))
+            details.append(.leftInView(window.saved.application, window: window.saved.number, times: window.selfMoves.count, at: frame))
         }
+        let failed = windows.filter { !$0.isSettled }
+        var problems = lines(about: failed)
 
-        var isDone = failed.isEmpty
         let waiting = failed.filter { !$0.state.isGone }
         if waiting.isEmpty {
             if let problem = mac.deletionProblem() {
-                lines.append(problem)
-                isDone = false
+                problems.append(problem.text)
+                details += problem.details
             }
         } else {
             var rest = saved
             rest.windows = waiting.map(\.saved)
-            let change = (try? rest.encoded()).map(mac.save) ?? .failed
-            if change == .failed {
-                lines.append("The saved positions could not be updated, so the next restore would return every window again.")
+            switch (try? rest.encoded()).map(mac.save) ?? .failed {
+            case .done: details.append("Still saved: \(Set(waiting.map(\.saved.application)).sorted().joined(separator: ", "))")
+            case .failed: problems.append(Messages.savedNotUpdated)
+            case .replaced:
+                let notice = Messages.savedByAnother(mac.savedPath)
+                problems.append(notice.text)
+                details += notice.details
             }
-            let names = Set(waiting.map(\.saved.application)).sorted().joined(separator: ", ")
-            lines.append(
-                change == .replaced
-                    ? .savedReplaced(mac.savedPath)
-                    : "Still saved: \(names). Run parktest restore again. If nothing else helps, quit the application "
-                        + "first. That can interrupt its work, such as copying in Finder. Until then, no other test can start.")
         }
 
         let moved = saved.displays.filter { display in !displays.contains { $0.key == display.key && $0.frame == display.frame } }
         for display in moved {
-            let now = displays.first { $0.key == display.key }.map { "is now \($0.frame.text)" } ?? "is not connected"
-            lines.append("\(display.name) \(now). Before the test it was \(display.frame.text).")
+            let now = displays.first { $0.key == display.key }
+            problems.append(now == nil ? Messages.displayGone(display.name) : Messages.displayNotAsBefore(display.name))
+            details.append(
+                "\(display.name) \(now.map { "is now \($0.frame.text)" } ?? "is not connected"). Before the test it was \(display.frame.text).")
         }
-        lines.append(
-            moved.isEmpty
-                ? "Every physical display is where it was before the test."
-                : "parktest restore moves no display. If you did not change this yourself, correct it in System Settings > Displays.")
-        let isParkingLeft = displays.contains(where: \.hasParkingNumbers)
-        if isParkingLeft { lines.append("The parking display is still there.") }
-        return ParkingReport(lines: lines, status: isDone && moved.isEmpty && !isParkingLeft ? 0 : 1)
+        if moved.isEmpty { details.append("Every physical display is where it was before the test.") }
+        if displays.contains(where: \.hasParkingNumbers) { problems.append(Messages.parkingDisplayLeft) }
+
+        var others: [String] = []
+        let returned = windows.count(where: \.isBack)
+        if problems.isEmpty, returned > 0 { others.append(Messages.returned(returned)) }
+        let staying = windows.filter(\.canStay)
+        if !staying.isEmpty { others.append(Messages.leftInView(staying.map(\.saved.application))) }
+        if !waiting.isEmpty { others.append(Messages.gatherHint) }
+        return ParkingReport(lines: problems + others, details: details, status: problems.isEmpty ? 0 : 1)
+    }
+
+    /// What to do depends on why a window is not back.
+    private func lines(about failed: [Window]) -> [String] {
+        var (missing, hidden, elsewhere, taken, closed): ([String], [String], [String], [String], [String]) = ([], [], [], [], [])
+        for window in failed {
+            let name = window.saved.application
+            switch window.state {
+            case .gone: closed.append(name)
+            case .notShown: hidden.append(name)
+            case .notReported: elsewhere.append(name)
+            case .open where window.isTaken && !window.selfMoves.isGivenUp: taken.append(name)
+            case .open, .noAnswer, .noPlace: missing.append(name)
+            }
+        }
+        return (missing.isEmpty ? [] : [Messages.notReturnedByRestore(missing)])
+            + (hidden.isEmpty ? [] : [Messages.notReturnedHidden(hidden, isAgain: true)])
+            + (elsewhere.isEmpty ? [] : [Messages.notReturnedElsewhere(elsewhere, isAgain: true)])
+            + (taken.isEmpty ? [] : [Messages.movedByOwner(taken)]) + (closed.isEmpty ? [] : [Messages.windowClosed(closed)])
     }
 
     private func text(_ window: Window) -> String {

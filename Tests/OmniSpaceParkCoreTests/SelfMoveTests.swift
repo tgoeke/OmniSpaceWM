@@ -41,7 +41,7 @@ import Testing
         let report: ParkingReport
         let log: MemoryLog
         @MainActor var left: [Int]? { mac.saved.flatMap(SavedWindows.init)?.windows.map(\.number) }
-        func lines(with text: String) -> [String] { report.lines.filter { $0.contains(text) } }
+        func lines(with text: String) -> [String] { report.logLines.filter { $0.contains(text) } }
     }
 
     /// With `isRestore`, a first `parktest` is killed, and `parktest restore` meets the restless window.
@@ -76,16 +76,19 @@ import Testing
         } else {
             report = try #require(ParkingTest(command, on: logged, settings: settings)).run()
         }
-        #expect(runLog.finish(report.text, status: report.status) == nil)
+        #expect(runLog.finish(report.logText, status: report.status) == nil)
         return Outcome(mac: mac, report: report, log: log)
     }
 
-    private let blame = ["Not every window returned", "Not returned", "Still saved", "quit the application"]
+    private let blame = ["did not return", "Still saved", "Quit the application"]
 
     @Test(arguments: [false, true], [5, 2])
     func isLeftWhereItIsInView(_ isRestore: Bool, _ most: Int) throws {
         let outcome = try run(isRestore, "{ \"parking.selfMoves\": \(most) }") { makeRestless($0, from: home, to: away) }
-        let text = outcome.report.text
+        let text = outcome.report.logText
+        #expect(outcome.report.lines == [
+            "One application window kept moving itself and was left in view (Notes). MSG: 2105"
+        ])
         #expect(outcome.lines(with: "back by itself") == [line(most)], "\(text)")
         #expect(requests(1, to: home.origin, outcome.mac) == most, "\(text)")
         #expect(outcome.mac.saved == nil && outcome.report.status == (isRestore ? 0 : 1), "\(text)")
@@ -107,19 +110,18 @@ import Testing
     @Test(arguments: [false, true])
     func staysSavedIfItIsNotWhollyInView(_ isRestore: Bool) throws {
         let outcome = try run(isRestore) { makeRestless($0, from: home, to: outside) }
-        let text = outcome.report.text
+        let text = outcome.report.logText
         #expect(requests(1, to: home.origin, outcome.mac) == 5, "\(text)")
         #expect(outcome.left == [1] && outcome.report.status == 1, "\(text)")
         #expect(outcome.lines(with: "back by itself") == [], "\(text)")
-        #expect(text.contains(isRestore ? "Still saved: Notes." : "Not every window returned to its place: Notes."), "\(text)")
-        if isRestore { #expect(text.contains("That can interrupt its work, such as copying in Finder."), "\(text)") }
+        #expect(text.contains(isRestore ? "Still saved: Notes" : "did not return (Notes). Run"), "\(text)")
     }
 
     @Test(arguments: [false, true])
     func returnsIfItStaysAfterFour(_ isRestore: Bool) throws {
         let outcome = try run(isRestore) { makeRestless($0, from: home, to: away, times: 4) }
-        #expect(outcome.mac.frame(of: 1) == home && outcome.mac.saved == nil, "\(outcome.report.text)")
-        #expect(outcome.report.status == 0 && outcome.lines(with: "by itself") == [], "\(outcome.report.text)")
+        #expect(outcome.mac.frame(of: 1) == home && outcome.mac.saved == nil, "\(outcome.report.logText)")
+        #expect(outcome.report.status == 0 && outcome.lines(with: "by itself") == [], "\(outcome.report.logText)")
     }
 
     /// macOS moves the window across two displays once, late.
@@ -131,7 +133,7 @@ import Testing
             // `restore` waits for five steady seconds, and needs about three to give up window 1.
             if isRestore { mac.at(.milliseconds(5500)) { move() } } else { mac.onRemove = { [mac] in mac.after(.seconds(1), move) } }
         }
-        let text = outcome.report.text
+        let text = outcome.report.logText
         #expect(outcome.mac.frame(of: 2) == across && outcome.mac.frame(of: 3) == inside, "\(text)")
         #expect(requests(2, to: across.origin, outcome.mac) == 2 && requests(3, to: inside.origin, outcome.mac) == 1, "\(outcome.log.text)")
         #expect(outcome.lines(with: "back by itself") == [line()], "\(text)")
@@ -149,11 +151,13 @@ import Testing
                 mac.at(.seconds(10)) { [mac] in mac.stuckWindows = [3] }
             }
         }
-        #expect(outcome.left == [3] && outcome.report.status == 1, "\(outcome.report.text)")
+        #expect(outcome.left == [3] && outcome.report.status == 1, "\(outcome.report.logText)")
         // Each request that gets no answer takes five seconds, so there is none in the extra rounds of `restore`.
         if isRestore { #expect(requests(3, to: inside.origin, outcome.mac) == 2) }
-        let names = isRestore ? "Not returned: Safari." : "Not every window returned to its place: Safari."
-        #expect(outcome.report.text.contains(names), "\(outcome.report.text)")
+        let names = isRestore
+            ? "One application window did not return. Quit the application (Safari), then run \"parktest restore\" again. ERR: 2049"
+            : "One application window did not return (Safari). Run"
+        #expect(outcome.report.logText.contains(names), "\(outcome.report.logText)")
         #expect(outcome.lines(with: "back by itself") == [line()])
     }
 
@@ -161,8 +165,8 @@ import Testing
     @Test(arguments: [false, true])
     func doesNotDependOnAnEdge(_ isRestore: Bool) throws {
         let outcome = try run(isRestore, from: inside) { makeRestless($0, from: inside, to: CGPoint(x: 3600, y: 900)) }
-        #expect(requests(1, to: inside.origin, outcome.mac) == 5, "\(outcome.report.text)")
-        #expect(outcome.lines(with: "back by itself").count == 1 && outcome.mac.saved == nil, "\(outcome.report.text)")
+        #expect(requests(1, to: inside.origin, outcome.mac) == 5, "\(outcome.report.logText)")
+        #expect(outcome.lines(with: "back by itself").count == 1 && outcome.mac.saved == nil, "\(outcome.report.logText)")
     }
 
     /// Never arrives, or changes its size in its place after each return.
@@ -178,12 +182,12 @@ import Testing
                 }
             }
         }
-        #expect(outcome.lines(with: "by itself") == [], "\(outcome.report.text)")
+        #expect(outcome.lines(with: "by itself") == [], "\(outcome.report.logText)")
         if changesSize {
             // At the end, it can have its size for a moment.
             #expect(isRestore || requests(1, to: home.origin, outcome.mac) > 10)
         } else {
-            #expect(outcome.left == [1] && outcome.report.status == 1, "\(outcome.report.text)")
+            #expect(outcome.left == [1] && outcome.report.status == 1, "\(outcome.report.logText)")
         }
     }
 
@@ -196,7 +200,7 @@ import Testing
                 mac.after(.seconds(3)) { mac.windowsByNumber[1]?.frame.origin = away }
             }
         }
-        #expect(outcome.mac.frame(of: 1) == home && outcome.report.status == 0, "\(outcome.report.text)")
+        #expect(outcome.mac.frame(of: 1) == home && outcome.report.status == 0, "\(outcome.report.logText)")
     }
 
     /// A display moves for a moment after the first time that the window left. Then two more times are not too many yet.
@@ -216,7 +220,7 @@ import Testing
             }
         }
         #expect(outcome.mac.frame(of: 1) == home && outcome.mac.saved == nil, "\(outcome.log.text)")
-        #expect(outcome.lines(with: "away by itself") == [], "\(outcome.report.text)")
+        #expect(outcome.lines(with: "away by itself") == [], "\(outcome.report.logText)")
     }
 
     /// It was given up before the change was seen, and is asked again on the displays as they are then.
@@ -292,8 +296,8 @@ import Testing
         }
         #expect(asks == count)
         // Its place is still saved, so it was not left there.
-        #expect(outcome.lines(with: "so it was left there") == [], "\(outcome.report.text)")
-        #expect(outcome.left == (event == "moves" ? [1] : [1, 2, 3]) && outcome.report.status == 1, "\(outcome.report.text)")
+        #expect(outcome.lines(with: "so it was left there") == [], "\(outcome.report.logText)")
+        #expect(outcome.left == (event == "moves" ? [1] : [1, 2, 3]) && outcome.report.status == 1, "\(outcome.report.logText)")
     }
 
     /// It is wholly on a display, but the menu bar covers all of it.
@@ -310,9 +314,9 @@ import Testing
         let outcome = try run(isRestore, #"{ "parking.windowsMoveLate": 20 }"#) {
             makeRestless($0, from: home, to: away, after: .seconds(1))
         }
-        #expect(requests(1, to: home.origin, outcome.mac) == 5, "\(outcome.report.text)")
-        #expect(outcome.lines(with: "back by itself") == [line()] && outcome.mac.saved == nil, "\(outcome.report.text)")
-        #expect(outcome.mac.messages.count { $0.contains("Returning them again: Notes.") } == (isRestore ? 0 : 4))
+        #expect(requests(1, to: home.origin, outcome.mac) == 5, "\(outcome.report.logText)")
+        #expect(outcome.lines(with: "back by itself") == [line()] && outcome.mac.saved == nil, "\(outcome.report.logText)")
+        #expect(outcome.mac.messages.count { $0.contains("Returning them (Notes).") } == (isRestore ? 0 : 4))
     }
 
     /// Given up during the watch, it comes back and leaves once more, now during a click. That is not why it was left.

@@ -1,7 +1,7 @@
 import OmniSpaceParkSettings
 
-/// Every text of `gather-windows`, except the usage and the version. A changed text must also change in
-/// docs/message-codes.md and in KnownLines.swift, and the tests say so.
+/// Every text of `gather-windows`, except the usage and the version. Those of `parktest` are in ParkingMessages.swift.
+/// A changed text must also change in docs/message-codes.md and in KnownLines.swift, and the tests say so.
 public enum Messages {
     // MARK: Nothing is wrong
 
@@ -82,8 +82,8 @@ public enum Messages {
     private static let unknownTerminal = "The application that runs this command"
     private static let reopen = "Quit and reopen the application."
 
-    private static func number(_ count: Int, _ one: String) -> String { count == 1 ? one : "\(count)" }
-    private static func plural(_ word: String, _ count: Int) -> String { count == 1 ? word : word + "s" }
+    static func number(_ count: Int, _ one: String) -> String { count == 1 ? one : "\(count)" }
+    static func plural(_ word: String, _ count: Int) -> String { count == 1 ? word : word + "s" }
     private static func windows(_ count: Int) -> String { "\(number(count, "one")) \(plural("window", count))" }
     /// Two running applications can have the same name, which is listed once.
     private static func processes(_ applications: [Application]) -> Int { Set(applications.map(\.pid)).count }
@@ -95,4 +95,4 @@ public enum Messages {
     }
 }
 
-private func coded(_ code: MessageCode, _ text: String) -> String { "\(text) \(code.text)" }
+func coded(_ code: MessageCode, _ text: String) -> String { "\(text) \(code.text)" }

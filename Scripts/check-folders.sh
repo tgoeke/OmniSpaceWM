@@ -33,7 +33,7 @@ expect() {
     shift 3
     output="$("$guard" "$programs/$program" "$@" 2>&1)" || status=$?
     if [[ "$program $*" == "parktest restore" && "$output" == *"Another parktest is running."* ]]; then
-        is_busy=true wanted=2 text=$'Another parktest is running. Wait until it has ended.\nNo window was moved.'
+        is_busy=true wanted=2 text="Another parktest is running. Wait until it ends. ERR: 2002"
     fi
     [[ $status -eq $wanted ]] || fail "$program $*: status $status, output: $output"
     [[ "$output" == *"$text"* ]] || fail "$program $*: no \"$text\" in: $output"
@@ -73,8 +73,15 @@ expect 2 "Nothing was created or changed." parktest plan
 [[ ! -e "$settings" && ! -e "$logs" && ! -e "$saved" ]] || fail "a command that only reads made a file or folder"
 all_ran=true
 is_set_aside=false
-if expect 0 "No positions are saved, so there is nothing to restore." parktest restore; then
+if expect 0 "There is nothing to restore. MSG: 2103" parktest restore; then
+    [[ "$output" != *"Details:"* ]] || fail "parktest restore printed what belongs in its log: $output"
     [[ "$(ls -A "$logs")" == *-parktest-*.log ]] || fail "the log of parktest restore is not in $logs"
+    expect 0 $'Details:\nNo current positions are saved.' parktest log
+    chmod 500 "$logs"
+    # Without a log, it prints the details.
+    expect 0 $'There is nothing to restore. MSG: 2103\nDetails:\nNo current positions are saved.' parktest restore || all_ran=false
+    chmod 700 "$logs"
+    [[ "$output" == *"There is no log of this run"*" ERR: 1017" ]] || fail "parktest restore did not say that it has no log: $output"
 else
     all_ran=false
 fi
@@ -82,11 +89,11 @@ fi
 echo "- With files of their own, they use those"
 mkdir -p "$saved"
 echo "damaged" > "$saved/parktest-positions.json"
-if expect 2 "The file was set aside, so the next test can start: $saved/parktest-positions-unusable-" parktest restore; then
+if expect 2 "The saved window positions are damaged. Put the windows back by hand. ERR: 2068" parktest restore; then
     is_set_aside=true
     [[ "$(cat "$saved"/parktest-positions-unusable-*.json)" == damaged ]] || fail "not the right file was set aside"
     expect 0 "$logs/" parktest log
-    [[ "$output" == *"The file was set aside"* ]] || fail "parktest log printed another log: $output"
+    [[ "$output" == *"The file was set aside, so the next test can start: $saved/parktest-positions-unusable-"* ]] || fail "parktest log printed another log: $output"
 else
     all_ran=false
 fi

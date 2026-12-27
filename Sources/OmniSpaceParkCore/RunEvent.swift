@@ -18,6 +18,7 @@ enum RunRequest: Equatable, Sendable {
 /// One thing that happened in a run. A click or a key press has nothing but its time.
 enum RunEvent: Sendable {
     case said(String)
+    case detail(String)
     /// `from` is its last known place.
     case asked(LoggedWindow, RunRequest, from: CGRect?)
     case answered(LoggedWindow, after: Duration, isAnswered: Bool)
@@ -74,4 +75,6 @@ public enum RunNote: Sendable {
     case watchEnded
     case gaveUp(Int, times: Int)
     case ended(Int, WindowEnd)
+    /// More about something that is printed shorter.
+    case detail(String)
 }

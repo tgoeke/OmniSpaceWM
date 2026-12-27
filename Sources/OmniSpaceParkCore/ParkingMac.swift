@@ -121,17 +121,17 @@ extension ParkingMac {
     func lockProblem() -> String? {
         switch lock() {
         case .taken: nil
-        case .busy: "Another parktest is running. Wait until it has ended."
-        case .failed: "The lock file that keeps two tests apart could not be opened."
+        case .busy: Messages.anotherParktest
+        case .failed: Messages.noLock
         }
     }
 
     /// Nil if nothing is saved any more.
-    func deletionProblem() -> String? {
+    func deletionProblem() -> Notice? {
         switch deleteSaved() {
         case .done: nil
-        case .failed: .savedNotDeleted(savedPath)
-        case .replaced: .savedReplaced(savedPath)
+        case .failed: Messages.savedNotDeleted(savedPath)
+        case .replaced: Messages.savedByAnother(savedPath)
         }
     }
 
@@ -152,16 +152,8 @@ extension ParkingMac {
     /// Why the windows of other applications cannot be moved.
     var accessProblems: [String] {
         var problems: [String] = []
-        if !canNumberWindows {
-            problems.append("This version of macOS does not give the numbers of windows (_AXUIElementGetWindow).")
-        }
-        if !isTrusted {
-            problems.append(
-                "\(terminalName ?? "The application that runs this command") needs permission to "
-                    + "control other applications. Allow it in System Settings > Privacy & Security > System & App "
-                    + "Protection Override, then run the command again. Before macOS 27.3, the list is called Device "
-                    + "Control and Data Access.")
-        }
+        if !canNumberWindows { problems.append(Messages.noWindowNumbers) }
+        if !isTrusted { problems.append(Messages.noPermission(terminalName)) }
         return problems
     }
 

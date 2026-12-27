@@ -10,6 +10,15 @@ extension AppTrial {
         }
     }
 
+    /// Nil if it is not measured.
+    var outcome: String? {
+        guard isMeasured else { return nil }
+        return switch kind {
+        case .fighter: fight.map { Messages.fought($0.count - $0.countAtStart, on: $0.finalDisplay.shortText) }
+        default: reopening?.latest.map { Messages.reopened(on: $0.display.shortText) }
+        }
+    }
+
     func lines(wasCut: Bool) -> [String] {
         switch kind {
         case .fighter: fight?.lines(wasCut: wasCut) ?? ["The fight: not tested"]
@@ -95,6 +104,12 @@ extension Reopening.Place {
 }
 
 extension ConnectedDisplay? {
+    /// Follows the word "on".
+    fileprivate var shortText: String {
+        guard let self else { return "no display" }
+        return self.hasParkingNumbers ? "the parking display" : self.name
+    }
+
     /// Follows the word "on".
     fileprivate var placeText: String {
         guard let self else { return "no display" }

@@ -130,6 +130,7 @@ public final class RunLog: Sendable {
     private static func text(_ event: RunEvent, at time: Duration, _ state: inout State) -> String? {
         switch event {
         case .said(let text): return "Printed: \(text)"
+        case .detail(let text): return text
         case .asked(let window, let request, let from):
             state.places[window.id] = nil
             state.wasAsked.insert(window.id)

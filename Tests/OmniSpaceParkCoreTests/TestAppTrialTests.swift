@@ -71,18 +71,19 @@ enum Course: CaseIterable {
     @Test func c1_movesTheWindowTenTimesAndStops() throws {
         let report = try fight()
         #expect(report.status == 0)
+        #expect(report.lines == ["The test window moved itself back 10 times and ended on PA32QCV. The displays are as before. MSG: 2108"])
         #expect(moves == 10)
         #expect(mac.actions.contains(.position(701, hidden)))
         #expect(mac.actions.filter { $0 == .startApp(.fighter) }.count == 1)
         #expect(mac.now < .seconds(15))
-        #expect(report.lines.contains("  parktest: asked for 10 moves, 10 arrived, 0 did not arrive in time"))
-        #expect(report.lines.contains(
+        #expect(report.logLines.contains("  parktest: asked for 10 moves, 10 arrived, 0 did not arrive in time"))
+        #expect(report.logLines.contains(
             "  Test Fighter: moved its window back 10 times as measured by parktest, 10 times by its own count"))
-        #expect(report.lines.contains("  Move 1: arrived after 0.00 seconds, moved back 0.16 seconds later"))
-        #expect(report.lines.contains("  Move 10: arrived after 0.00 seconds, moved back 0.16 seconds later"))
-        #expect(report.lines.contains { $0.hasPrefix("  The fight ended after 10 moves, in 1.") })
-        #expect(report.lines.contains("  On the physical display PA32QCV, at (1440, 800), 480 x 320 points"))
-        #expect(report.text.contains("All physical displays are the same as at the start"))
+        #expect(report.logLines.contains("  Move 1: arrived after 0.00 seconds, moved back 0.16 seconds later"))
+        #expect(report.logLines.contains("  Move 10: arrived after 0.00 seconds, moved back 0.16 seconds later"))
+        #expect(report.logLines.contains { $0.hasPrefix("  The fight ended after 10 moves, in 1.") })
+        #expect(report.logLines.contains("  On the physical display PA32QCV, at (1440, 800), 480 x 320 points"))
+        #expect(report.logText.contains("All physical displays are the same as at the start"))
     }
 
     @Test func c1_stopsAfterTenSeconds() throws {
@@ -90,18 +91,18 @@ enum Course: CaseIterable {
         let report = try fight()
         #expect(report.status == 0)
         #expect(moves == 7)
-        #expect(report.lines.contains("  The fight ended at the time limit, after 10.0 seconds."))
-        #expect(report.text.contains("  Move 7: arrived after 0.00 seconds, not moved back before the fight ended"))
-        #expect(report.lines.contains("  On the parking display, at (5052, 1959), 480 x 320 points"))
+        #expect(report.logLines.contains("  The fight ended at the time limit, after 10.0 seconds."))
+        #expect(report.logText.contains("  Move 7: arrived after 0.00 seconds, not moved back before the fight ended"))
+        #expect(report.logLines.contains("  On the parking display, at (5052, 1959), 480 x 320 points"))
     }
 
     @Test func c1_doesNotMoveAWindowThatStaysHidden() throws {
         mac.fighterFightsBack = false
         let report = try fight()
         #expect(report.status == 0 && moves == 1)
-        #expect(report.lines.contains(
+        #expect(report.logLines.contains(
             "  Test Fighter: moved its window back 0 times as measured by parktest, 0 times by its own count"))
-        #expect(report.lines.contains("  parktest: asked for 1 move, 1 arrived, 0 did not arrive in time"))
+        #expect(report.logLines.contains("  parktest: asked for 1 move, 1 arrived, 0 did not arrive in time"))
     }
 
     @Test func c2_countsARefusedMove() throws {
@@ -112,9 +113,9 @@ enum Course: CaseIterable {
         }
         let report = try fight()
         #expect(report.status == 0 && moves == 10)
-        #expect(report.lines.contains("  parktest: asked for 10 moves, 9 arrived, 1 did not arrive in time"))
-        #expect(report.lines.contains("  Move 2: did not arrive in time. macOS or the application refused it, or it came later"))
-        #expect(report.text.contains("back 9 times as measured by parktest, 9 times by its own count"))
+        #expect(report.logLines.contains("  parktest: asked for 10 moves, 9 arrived, 1 did not arrive in time"))
+        #expect(report.logLines.contains("  Move 2: did not arrive in time. macOS or the application refused it, or it came later"))
+        #expect(report.logText.contains("back 9 times as measured by parktest, 9 times by its own count"))
     }
 
     /// The application carries out the first move just after the time for it. Nothing shows which request
@@ -131,10 +132,10 @@ enum Course: CaseIterable {
             }
         }
         let report = try fight()
-        #expect(report.lines.contains(
+        #expect(report.logLines.contains(
             "  Move 1: did not arrive in time. macOS or the application refused it, or it came later"))
-        #expect(report.lines.contains { $0.hasPrefix("  Move 2: arrived after ") && $0.contains("This can be an earlier move, arriving late") })
-        #expect(!report.text.contains("refused by macOS"))
+        #expect(report.logLines.contains { $0.hasPrefix("  Move 2: arrived after ") && $0.contains("This can be an earlier move, arriving late") })
+        #expect(!report.logText.contains("refused by macOS"))
     }
 
     /// The second request can arrive during the third move, and so on.
@@ -157,14 +158,14 @@ enum Course: CaseIterable {
     /// macOS lists no displays just before the first move, until the time of the fight is over.
     @Test func c1_startsNoMoveAfterTheTimeLimit() throws {
         mac.onSay = { [mac] text in
-            guard text.hasPrefix("Moving the test window") else { return }
+            guard text.hasPrefix("Moving a test window") else { return }
             mac.cannotListDisplays = true
             mac.after(.seconds(3)) { mac.cannotListDisplays = false }
         }
         let settings = try Settings(json: Data(#"{ "parking.fightTime": 2 }"#.utf8))
         let report = try #require(ParkingTest(.fightsBack(putBack: false), on: mac, settings: settings)).run()
-        #expect(moves == 0 && report.lines.contains("  The fight ended at the time limit, after 3.0 seconds."))
-        #expect(report.status == 2 && report.text.contains("Nothing was measured"))
+        #expect(moves == 0 && report.logLines.contains("  The fight ended at the time limit, after 3.0 seconds."))
+        #expect(report.lines == [Messages.notMeasured] && report.status == 2 && report.logText.contains("Nothing was measured"))
     }
 
     /// The fight is over, and then macOS gives no place for the window.
@@ -175,8 +176,8 @@ enum Course: CaseIterable {
             mac.after(mac.fighterPause + .milliseconds(100)) { mac.withoutPlace = [701] }
         }
         let report = try fight()
-        #expect(report.lines.contains("  The fight ended after 10 moves, in 1.6 seconds."))
-        #expect(report.lines.contains("  It was closed, or macOS did not say where it was."))
+        #expect(report.logLines.contains("  The fight ended after 10 moves, in 1.6 seconds."))
+        #expect(report.logLines.contains("  It was closed, or macOS did not say where it was."))
         #expect(report.status == 2)
     }
 
@@ -184,21 +185,21 @@ enum Course: CaseIterable {
         mac.ignoresMoves = [701]
         let report = try fight()
         #expect((9...10).contains(moves))
-        #expect(report.text.contains(" 0 arrived, "))
+        #expect(report.logText.contains(" 0 arrived, "))
         #expect(mac.now < .seconds(17))
     }
 
     @Test func c2_tellsAnUndoneMoveFromARefusedOne() throws {
         mac.fighterPause = .zero
         let report = try fight()
-        #expect(report.lines.contains("  parktest: asked for 10 moves, 10 arrived, 0 did not arrive in time"))
-        #expect(report.lines.contains("  Move 1: undone before parktest could measure it"))
-        #expect(report.text.contains("back 10 times as measured by parktest, 10 times by its own count"))
+        #expect(report.logLines.contains("  parktest: asked for 10 moves, 10 arrived, 0 did not arrive in time"))
+        #expect(report.logLines.contains("  Move 1: undone before parktest could measure it"))
+        #expect(report.logText.contains("back 10 times as measured by parktest, 10 times by its own count"))
     }
 
     @Test func c2_saysIfMacOSChoosesAnotherPlace() throws {
         mac.onMove = { [mac] in mac.windowsByNumber[$0]?.frame.origin.x += 40 }
-        #expect(try fight().text.contains(
+        #expect(try fight().logText.contains(
             "arrived after 0.00 seconds, but macOS put it at (5092, 1959), 480 x 320 points, moved back"))
     }
 
@@ -206,8 +207,8 @@ enum Course: CaseIterable {
         mac.fighterMiss = 40
         let report = try fight()
         #expect(moves == 10)
-        #expect(report.text.contains("back 10 times as measured by parktest, 10 times by its own count"))
-        #expect(report.lines.contains("  On the physical display PA32QCV, at (1840, 800), 480 x 320 points"))
+        #expect(report.logText.contains("back 10 times as measured by parktest, 10 times by its own count"))
+        #expect(report.logLines.contains("  On the physical display PA32QCV, at (1840, 800), 480 x 320 points"))
     }
 
     /// The number that Test Fighter prints can arrive after its window.
@@ -253,26 +254,27 @@ enum Course: CaseIterable {
             .forget, .startApp(.reopener), .create, .origins([FakeParkingMac.parkingID: parkingCorner]),
             .position(701, hidden), .quitApp, .startApp(.reopener), .killApp, .forget, .remove, .closeWindows,
         ])
-        #expect(report.lines.contains { $0.hasPrefix("  yes, after 0.1 seconds. Its window was on the parking display, at (5052, 1959)") })
-        #expect(report.lines.contains("  On the parking display, at (5052, 1959), 480 x 320 points"))
-        #expect(report.lines.contains("  This is where it was when the application quit."))
-        #expect(report.lines.contains("  No part of it was on a physical display, measured for 1.5 seconds."))
+        #expect(report.logLines.contains { $0.hasPrefix("  yes, after 0.1 seconds. Its window was on the parking display, at (5052, 1959)") })
+        #expect(report.logLines.contains("  On the parking display, at (5052, 1959), 480 x 320 points"))
+        #expect(report.lines == ["The test application opened again on the parking display. The displays are as before. MSG: 2109"])
+        #expect(report.logLines.contains("  This is where it was when the application quit."))
+        #expect(report.logLines.contains("  No part of it was on a physical display, measured for 1.5 seconds."))
     }
 
     @Test func c4_saysIfMacOSMovesTheWindowToAPhysicalDisplay() throws {
         mac.restoring = { _ in rect(3400, 100, 480, 320) }
         let report = try reopen()
         #expect(report.status == 0)
-        #expect(report.lines.contains("  On the physical display LG Ultra HD, at (3400, 100), 480 x 320 points"))
-        #expect(report.text.contains("This is NOT where it was"))
-        #expect(report.lines.contains("  A part of it could be seen on LG Ultra HD, measured for 1.5 seconds."))
+        #expect(report.logLines.contains("  On the physical display LG Ultra HD, at (3400, 100), 480 x 320 points"))
+        #expect(report.logText.contains("This is NOT where it was"))
+        #expect(report.logLines.contains("  A part of it could be seen on LG Ultra HD, measured for 1.5 seconds."))
     }
 
     @Test func c4_noticesASmallPartInView() throws {
         mac.restoring = { $0.offsetBy(dx: -20, dy: -60) }
         let report = try reopen()
-        #expect(report.text.contains("  On the parking display, at (5032, 1899)"))
-        #expect(report.text.contains("A part of it could be seen on LG Ultra HD"))
+        #expect(report.logText.contains("  On the parking display, at (5032, 1899)"))
+        #expect(report.logText.contains("A part of it could be seen on LG Ultra HD"))
     }
 
     /// The application reports its window only after a while.
@@ -280,22 +282,22 @@ enum Course: CaseIterable {
         mac.showsFirstAt = [2: middle]
         let report = try reopen()
         #expect(report.status == 0)
-        #expect(report.lines.contains("  At first on the physical display PA32QCV, at (1440, 800), 480 x 320 points"))
-        #expect(report.lines.contains("  Then on the parking display, at (5052, 1959), 480 x 320 points"))
-        #expect(report.lines.contains("  A part of it could be seen on PA32QCV, measured for 1.5 seconds."))
-        #expect(!report.text.contains("NOT measured"))
+        #expect(report.logLines.contains("  At first on the physical display PA32QCV, at (1440, 800), 480 x 320 points"))
+        #expect(report.logLines.contains("  Then on the parking display, at (5052, 1959), 480 x 320 points"))
+        #expect(report.logLines.contains("  A part of it could be seen on PA32QCV, measured for 1.5 seconds."))
+        #expect(!report.logText.contains("NOT measured"))
     }
 
     @Test func c4_saysIfTheFirstMomentsWereNotMeasured() throws {
         mac.listsWindowEarly = false
         let report = try reopen()
-        #expect(report.lines.contains("  No part of it was on a physical display, measured for 1.0 seconds."))
-        #expect(report.lines.contains("  The time before the application reported its window was NOT measured."))
+        #expect(report.logLines.contains("  No part of it was on a physical display, measured for 1.0 seconds."))
+        #expect(report.logLines.contains("  The time before the application reported its window was NOT measured."))
     }
 
     @Test func c4_saysIfTheWindowIsOnNoDisplay() throws {
         mac.restoring = { _ in rect(-9000, 0, 480, 320) }
-        #expect(try reopen().text.contains("  On no display, at (-9000, 0)"))
+        #expect(try reopen().logText.contains("  On no display, at (-9000, 0)"))
     }
 
     /// The display with our numbers is the parking display, wherever a physical one is.
@@ -309,7 +311,7 @@ enum Course: CaseIterable {
 
     @Test func c4_saysIfNoPositionWasSaved() throws {
         mac.savesPosition = false
-        #expect(try reopen().text.contains("The application found no saved position"))
+        #expect(try reopen().logText.contains("The application found no saved position"))
     }
 
     @Test func c3_doesNotQuitAWindowThatIsNotHidden() throws {
@@ -317,7 +319,7 @@ enum Course: CaseIterable {
         let report = try reopen()
         #expect(report.status == 2 && report.lines[0].contains("could not be hidden"))
         #expect(!mac.actions.contains(.quitApp))
-        #expect(report.lines.contains(
+        #expect(report.logLines.contains(
             "  not tested, the window could not be hidden. Its window was on the physical display PA32QCV, "
                 + "at (1440, 800), 480 x 320 points"))
     }
@@ -327,7 +329,7 @@ enum Course: CaseIterable {
         let report = try reopen()
         #expect(report.status == 2 && report.lines[0].contains("could not be hidden"))
         #expect(!mac.actions.contains(.quitApp))
-        #expect(report.text.contains("could not be hidden. Its window was on no display, at (-9000, 0)"))
+        #expect(report.logText.contains("could not be hidden. Its window was on no display, at (-9000, 0)"))
     }
 
     /// The window is hidden by the first moment, and the application is asked to quit before the last.
@@ -339,7 +341,7 @@ enum Course: CaseIterable {
         mac.at(.milliseconds(milliseconds)) { [mac] in mac.stopWasRequested = true }
         let report = try reopen()
         #expect(mac.actions.contains(.quitApp) == (milliseconds == 3700))
-        #expect(report.text.contains("  \(answer). Its window was on the parking display, at (5052, 1959)"))
+        #expect(report.logText.contains("  \(answer). Its window was on the parking display, at (5052, 1959)"))
     }
 
     // MARK: 5
@@ -358,7 +360,7 @@ enum Course: CaseIterable {
     func c5_stopsIfTheWindowOpensElsewhere(_ command: ParkingCommand) throws {
         mac.opensAt = rect(3400, 100, 480, 320)
         let report = try run(command)
-        #expect(report.status == 2 && report.lines[0] == "macOS did not open a test window on PA32QCV.")
+        #expect(report.status == 2 && report.lines[0] == "No test window opened on PA32QCV, so the test stopped. ERR: 2036")
         #expect(mac.creations == 0 && mac.movedWindows.isEmpty)
     }
 
@@ -368,8 +370,8 @@ enum Course: CaseIterable {
         mac.quitEnd = nil
         let report = try reopen()
         #expect(report.status == 2)
-        #expect(report.lines[0] == "Ospark Test Reopener did not quit normally, so the test stopped.")
-        #expect(report.text.contains("  no, it did not quit normally. Its window was on the parking display"))
+        #expect(report.lines[0] == "Ospark Test Reopener did not quit normally, so the test stopped. ERR: 2041")
+        #expect(report.logText.contains("  no, it did not quit normally. Its window was on the parking display"))
         #expect(mac.now < .seconds(20) && mac.starts == 1 && mac.actions.contains(.killApp))
     }
 
@@ -377,14 +379,14 @@ enum Course: CaseIterable {
         mac.quitEnd = .other
         let report = try reopen()
         #expect(report.lines[0].contains("did not quit normally"))
-        #expect(report.text.contains("  no, it did not quit normally. Its window was"))
+        #expect(report.logText.contains("  no, it did not quit normally. Its window was"))
     }
 
     @Test func c6_doesNotWaitForeverForAnApplicationThatDoesNotReopen() throws {
         mac.opensNothing = [2]
         let report = try reopen()
         #expect(report.status == 2)
-        #expect(report.lines[0] == "Ospark Test Reopener did not open again, so the test stopped.")
+        #expect(report.lines[0] == "Ospark Test Reopener did not open again, so the test stopped. ERR: 2042")
         #expect(mac.now < .seconds(25))
     }
 
@@ -407,8 +409,8 @@ enum Course: CaseIterable {
     @Test func c6_stopsIfTheWindowIsClosed() throws {
         mac.at(.milliseconds(3000)) { [mac] in mac.endTestApp(.normal) }
         let report = try fight()
-        #expect(report.lines[0] == "The window of Ospark Test Fighter was closed, so the test stopped.")
-        #expect(report.lines.contains("  It was closed, or macOS did not say where it was."))
+        #expect(report.lines[0] == "The window of Ospark Test Fighter was closed, so the test stopped. ERR: 2039")
+        #expect(report.logLines.contains("  It was closed, or macOS did not say where it was."))
         #expect(!mac.actions.contains(.killApp))
     }
 
@@ -416,7 +418,7 @@ enum Course: CaseIterable {
         mac.canBeKilled = false
         let report = try fight()
         #expect(report.status == 1)
-        #expect(report.lines[0] == "Ospark Test Fighter is still running. Force-quit it.")
+        #expect(report.lines[0] == "Ospark Test Fighter is still running. Force-quit it. ERR: 2057")
     }
 
     /// Its window may still be hidden.
@@ -424,10 +426,10 @@ enum Course: CaseIterable {
     func c6_keepsThePositionsWhileTheApplicationMayBeOpen(_ command: ParkingCommand) throws {
         (mac.canBeKilled, mac.quitEnd, mac.canDelete) = (false, nil, false)
         let report = try run(command)
-        #expect(report.status != 0 && report.lines.contains(.testWindowOpen), "\(report.text)")
-        #expect(mac.saved.flatMap(SavedWindows.init)?.windows.count == 1 && !report.text.contains("Delete"))
+        #expect(report.status != 0 && report.text.contains("A test window may still be open. Quit its application ("), "\(report.logText)")
+        #expect(mac.saved.flatMap(SavedWindows.init)?.windows.count == 1 && !report.logText.contains("Delete"))
         let later = ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run()
-        #expect(later.status == 2 && later.lines.contains(.testWindowOpen) && mac.saved != nil, "\(later.text)")
+        #expect(later.status == 2 && later.text.contains("A test window may still be open. Quit its application (") && mac.saved != nil, "\(later.logText)")
         mac.endTestApp(.normal)
         mac.canDelete = true
         #expect(ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run().status == 0 && mac.saved == nil)
@@ -437,17 +439,17 @@ enum Course: CaseIterable {
     @Test func c6_keepsThePositionsWhileTheReopenedApplicationMayBeOpen() throws {
         (mac.canBeKilled, mac.canDelete) = (false, false)
         let report = try reopen()
-        #expect(report.status != 0 && report.lines.contains(.testWindowOpen), "\(report.text)")
+        #expect(report.status != 0 && report.text.contains("A test window may still be open. Quit its application ("), "\(report.logText)")
         #expect(mac.starts == 2 && mac.windowsByNumber[701] == nil && mac.windowsByNumber[702] != nil)
         let reopener = TestAppKind.reopener
         mac.applications.append(app(902, reopener.name, id: reopener.bundleID))
         func restore() -> ParkingReport { ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run() }
         for _ in 1...2 {
             let later = restore()
-            #expect(later.status == 2 && later.lines.contains(.testWindowOpen) && mac.saved != nil, "\(later.text)")
+            #expect(later.status == 2 && later.text.contains("A test window may still be open. Quit its application (") && mac.saved != nil, "\(later.logText)")
         }
         let test = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
-        #expect(test.isRefusal && test.lines.contains(.testWindowOpen) && mac.saved != nil, "\(test.text)")
+        #expect(test.isRefusal && test.text.contains("A test window may still be open. Quit its application (") && mac.saved != nil, "\(test.logText)")
         mac.endTestApp(.normal)
         mac.applications.removeLast()
         mac.canDelete = true
@@ -500,7 +502,7 @@ enum Course: CaseIterable {
     @Test(arguments: Array(stride(from: 0, through: 5000, by: 100)), Course.allCases)
     func c6_cleansUpWhenAskedToStop(_ milliseconds: Int, _ course: Course) throws {
         let report = try interrupt(course, at: milliseconds) { [mac] in mac.stopWasRequested = true }
-        #expect(report.status == 2 && report.lines[0] == "The test was stopped early.")
+        #expect(report.status == 2 && report.lines[0] == "The test was stopped early. MSG: 2104")
         #expect(!mac.displays.contains { $0.id == FakeParkingMac.parkingID })
     }
 
@@ -509,7 +511,7 @@ enum Course: CaseIterable {
     func c6_cleansUpWhenADisplayMoves(_ milliseconds: Int, _ course: Course) throws {
         let report = try interrupt(course, at: milliseconds) { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -500)) }
         #expect(report.status == 1)
-        #expect(report.lines.contains("A physical display was connected, disconnected or changed, so the test stopped."))
+        #expect(report.logLines.contains("A display was connected, disconnected or changed, so the test stopped. ERR: 2027"))
         #expect(!mac.displays.contains { $0.id == FakeParkingMac.parkingID })
     }
 
@@ -517,7 +519,7 @@ enum Course: CaseIterable {
     func c6_stopsWhenTheOwnerMovesADisplay(_ command: ParkingCommand) throws {
         mac.at(.milliseconds(3200)) { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -500)) }
         let report = try run(command)
-        #expect(report.status == 1 && report.lines[0].contains("NOT the same"))
+        #expect(report.status == 1 && report.lines[0].hasSuffix("is not as before. Correct it in System Settings > Displays. ERR: 2043"))
         #expect(mac.origins.count == 1)
     }
 
@@ -526,7 +528,7 @@ enum Course: CaseIterable {
         mac.placing = { _, _ in nil }
         let report = try run(command)
         #expect(report.status == 2 && mac.movedWindows.isEmpty)
-        #expect(report.lines[0] == "macOS refused to place the parking display.")
+        #expect(report.lines[0] == "macOS did not put the parking display in its place, so the test stopped. ERR: 2033")
     }
 
     @Test(arguments: [true, false])
@@ -551,8 +553,8 @@ enum Course: CaseIterable {
         mac.isTrusted = false
         let report = try run(command)
         #expect(report.isRefusal)
-        let words = ["OmniWM is running", "gather-windows was not found", "Missing: CGVirtualDisplay",
-            "make apps", "is already running", "_AXUIElementGetWindow", "permission to control other applications", "No window was moved"]
+        let words = ["OmniWM is running", "gather-windows is missing", "cannot create the parking display",
+            "make apps", "is already running", "cannot identify windows", "permission to control other applications"]
         #expect(report.lines.count == words.count)
         for (line, word) in zip(report.lines, words) { #expect(line.contains(word)) }
         #expect(mac.actions.isEmpty)

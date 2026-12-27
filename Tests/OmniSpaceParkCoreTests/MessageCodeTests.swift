@@ -1,5 +1,6 @@
 import Foundation
 import OmniSpaceParkSettings
+import TestAppCore
 import Testing
 
 @testable import OmniSpaceParkCore
@@ -12,6 +13,24 @@ import Testing
             "1006 notFullyVisible", "1007 notMoved", "1008 notFinished", "1009 noAnswer", "1010 mayNotControl", "1011 notReported",
             "1012 stillOutOfReach", "1013 dialog", "1014 nowOutOfReach", "1015 notChecked", "1016 logIsNotComplete", "1017 noLog",
             "1018 settingsMistakes", "1019 badArguments", "1101 nothingLost", "1102 allAreThere", "1103 wouldMove", "1104 moved",
+            "2001 lastTestNotFinished", "2002 anotherParktest", "2003 noLock", "2004 managerIsRunning", "2005 correctSettings",
+            "2006 noGatherWindows", "2007 noParkingDisplay", "2008 noWindowNumbers", "2009 noTestApp", "2010 testAppIsRunning",
+            "2011 positionNotDeleted", "2012 appNotOpen", "2013 appNotClear", "2014 appOpenSeveralTimes", "2015 noWindowInView",
+            "2016 noTerminal", "2017 nothingToHide", "2018 parkingDisplayExists", "2019 noResolution", "2020 noMacStart",
+            "2021 notSaved", "2022 slept", "2023 unsteadyAfterSleep", "2024 displaysRearranged", "2025 displayMovedDuringInput",
+            "2026 putBackFailed", "2027 displaysChangedInTest", "2028 displaysUnsteady", "2029 displaysNotListed",
+            "2030 notCreated", "2031 notShown", "2032 wrongNumbers", "2033 notPlaced", "2034 mirrored", "2035 parkingDisplayLost",
+            "2036 testWindowNotOpened", "2037 applicationSilent", "2038 appWindowNotOpened", "2039 windowClosedInTest",
+            "2040 notHidden", "2041 didNotQuit", "2042 didNotReopen", "2043 displayNotAsBefore", "2044 displayGone",
+            "2045 displayAdded", "2046 displaysNotCompared", "2047 parkingDisplayLeft", "2048 notReturned",
+            "2049 notReturnedByRestore", "2050 notReturnedHidden", "2051 notReturnedElsewhere", "2052 movedByOwner",
+            "2053 windowClosed", "2054 windowChanged", "2055 testWindowNotReturned", "2056 wrongName", "2057 testAppStillRuns",
+            "2058 notMeasured", "2059 changedAtTheEnd", "2060 restoreUnsteady", "2061 managerOpened", "2062 savedByAnother",
+            "2063 savedNotDeleted", "2064 savedNotUpdated", "2065 testWindowOpen", "2066 savedUnusable",
+            "2067 savedByOtherVersion", "2068 savedDamaged", "2069 savedBeforeRestart", "2070 notSetAside", "2071 earlierUsable",
+            "2072 earlierUnusable", "2073 earlierGone", "2074 earlierUnknown", "2101 hiddenAndReturned", "2102 returned",
+            "2103 nothingToRestore", "2104 stoppedEarly", "2105 leftInView", "2106 displayIsBack", "2107 gatherHint",
+            "2108 fought", "2109 reopened", "2110 notHiddenKinds", "2111 alreadyOutOfReach",
         ])
     }
 
@@ -24,7 +43,7 @@ import Testing
         }
         #expect(rows.allSatisfy { $0.count == 4 && !$0.contains("") })
         #expect(rows.map(\.first) == MessageCode.allCases.map { String($0.rawValue) })
-        #expect(try rows.map { "\($0[1]) \($0[0])" } == examples().map { text, code in "`\(text)` \(code)" })
+        #expect(try rows.map { "\($0[1]) \($0[0])" } == (examples() + parktestExamples()).map { text, code in "`\(text)` \(code)" })
     }
 
     /// Every message for one window of Notes, as the command prints it, with its code.
@@ -53,6 +72,66 @@ import Testing
             let codes = lines.flatMap { $0.matches(of: /(?:ERR: 10|MSG: 11)[0-9]{2}$/) }.map { String($0.output.suffix(4)) }
             return (lines[0].replacing(#/ (?:ERR|MSG): [0-9]+$/#, with: ""), codes.joined(separator: " and "))
         }
+    }
+
+    private func parktestExamples() -> [(String, String)] {
+        let (notes, display) = (["Notes"], "LG Ultra HD")
+        let (fighter, reopener) = (TestAppKind.fighter.name, TestAppKind.reopener.name)
+        let stops: [Stop] = [
+            .notSaved, .slept, .unsteadyAfterSleep(waited: .seconds(120)), .displaysMoved, .displaysMovedDuringInput, .putBackFailed,
+            .displaysChanged, .displaysUnsteady, .displaysNotListed, .notCreated, .neverAppeared, .wrongNumbers, .notPlaced, .mirrored,
+            .parkingDisplayChanged, .windowNotOpened(display: display), .noAnswer(application: "Notes"),
+            .appNotOpened(application: fighter), .windowClosed(application: fighter), .notHidden(application: reopener),
+            .didNotQuit(application: reopener), .didNotReopen(application: reopener),
+        ]
+        let before = [
+            Messages.lastTestNotFinished, Messages.anotherParktest, Messages.noLock, Messages.quitFirst(.omniSpaceWM),
+            Messages.correctSettings, Messages.noGatherWindows, Messages.noParkingDisplay, Messages.noWindowNumbers,
+            Messages.noTestApp(fighter), Messages.testAppIsRunning(fighter), Messages.positionNotDeleted(reopener, "…"),
+            Messages.appNotOpen("Notes"), Messages.appNotClear("Notes", ["com.example.one", "com.example.two"]),
+            Messages.appOpenSeveralTimes("Notes", 2), Messages.noWindowInView("Notes"), Messages.noTerminal, Messages.nothingToHide,
+            Messages.parkingDisplayExists(ParkingDisplay.name), Messages.noResolution(display), Messages.noMacStart,
+        ]
+        let left = [
+            Messages.displayNotAsBefore(display), Messages.displayGone(display), Messages.displayAdded(display),
+            Messages.displaysNotCompared([display]), Messages.parkingDisplayLeft, Messages.notReturned(notes),
+            Messages.notReturnedByRestore(notes), Messages.notReturnedHidden(notes, isAgain: false),
+            Messages.notReturnedElsewhere(notes, isAgain: false), Messages.movedByOwner(notes), Messages.windowClosed(notes),
+            Messages.windowChanged(notes, isOwn: false), Messages.testWindowNotReturned(1), Messages.wrongName(display),
+            Messages.testAppStillRuns(fighter), Messages.notMeasured, Messages.changedAtTheEnd(isAgain: false), Messages.restoreUnsteady,
+            Messages.managerOpened(.omniWM), Messages.savedByAnother("…").text, Messages.savedNotDeleted("…").text,
+            Messages.savedNotUpdated, Messages.testWindowOpen("parktest"), Messages.savedUnusable("it is not an ordinary file", "…"),
+            Messages.savedByOtherVersion(1, "…").text, Messages.savedDamaged, Messages.savedBeforeRestart, Messages.notSetAside("…"),
+            Messages.earlierUsable("…", name: "parktest-positions.json"), Messages.earlierUnusable("…"), Messages.earlierGone,
+            Messages.earlierUnknown("macOS gave error 5", "…"),
+        ]
+        let others = [
+            Messages.hiddenAndReturned(4), Messages.returned(4), Messages.nothingToRestore, Messages.stopped(.requested).text,
+            Messages.leftInView(["Finder"]), Messages.displayIsBack(display, hasMoved: true, wasPutBack: true), Messages.gatherHint,
+            Messages.fought(10, on: display), Messages.reopened(on: display), Messages.notHiddenKinds(notes),
+            Messages.alreadyOutOfReach(notes),
+        ]
+        return (before + stops.map { Messages.stopped($0).text } + left + others).map { line in
+            let code = line.firstMatch(of: /(?:ERR: 20|MSG: 21)[0-9]{2}$/).map { String($0.output.suffix(4)) } ?? ""
+            return (line.replacing(#/ (?:ERR|MSG): [0-9]+$/#, with: ""), code)
+        }
+    }
+
+    /// The texts of `parktest` that the owner chose.
+    @Test func whatParktestSaysAboutWindows() {
+        #expect(Messages.hiddenAndReturned(4) == "4 windows were hidden and returned. The displays are as before. MSG: 2101")
+        #expect(Messages.hiddenAndReturned(1) == "One window was hidden and returned. The displays are as before. MSG: 2101")
+        #expect(Messages.returned(4) == "4 windows returned. The displays are as before. MSG: 2102")
+        #expect(Messages.notReturnedByRestore(["Notes"])
+            == "One application window did not return. Quit the application (Notes), then run \"parktest restore\" again. ERR: 2049")
+        #expect(Messages.notReturnedByRestore(["Notes", "Notes"])
+            == "2 application windows did not return. Quit the application (Notes), then run \"parktest restore\" again. ERR: 2049")
+        #expect(Messages.notReturnedByRestore(["Notes", "Mail"])
+            == "2 application windows did not return. Quit the applications (Mail, Notes), then run \"parktest restore\" again. ERR: 2049")
+        #expect(Messages.notReturned(["Notes", "Mail"]) == "2 application windows did not return (Mail, Notes). "
+            + "Run \"parktest restore\", then \"gather-windows\" if they are still missing. ERR: 2048")
+        #expect(Messages.movedByOwner(["Notes", "Mail"])
+            == "You may have moved 2 application windows (Mail, Notes). Run \"parktest restore\" to return them. ERR: 2052")
     }
 
     /// Two running applications can have one name.

@@ -92,6 +92,7 @@ public final class LoggedParkingMac: ParkingMac {
         case .watchEnded: add(.watchEnded)
         case .gaveUp(let number, let times): add(.gaveUp(known(number), times: times))
         case .ended(let number, let end): add(.ended(known(number), end))
+        case .detail(let text): add(.detail(text))
         }
     }
 

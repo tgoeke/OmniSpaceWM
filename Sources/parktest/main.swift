@@ -40,9 +40,14 @@ let mac: any ParkingMac = log.map { LoggedParkingMac(running, log: $0) } ?? runn
 
 /// The log comes first, because printing waits for a reader.
 @MainActor func finish(_ report: ParkingReport) -> Never {
-    let problem = log?.end(report.text, status: report.status)
-    sayLast(report.text, to: report.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
-    if let problem { sayLast(problem, to: STDERR_FILENO) }
+    let problem = log?.end(report.logText, status: report.status)
+    let output = report.isRefusal ? STDERR_FILENO : STDOUT_FILENO
+    sayLast(report.text, to: output)
+    if let problem {
+        // Otherwise they would be lost.
+        if let details = report.detailText { sayLast(details, to: output) }
+        sayLast(Messages.log(problem), to: STDERR_FILENO)
+    }
     exit(report.status)
 }
 
@@ -60,7 +65,7 @@ guard let test = ParkingTest(command, on: mac, settings: file.settings) else {
 
 // Ctrl-Z would leave the windows hidden.
 signal(SIGTSTP, SIG_IGN)
-let signals = stop.listen { say("Stopping. The windows return or close first, and then the parking display is removed.", to: STDERR_FILENO) }
+let signals = stop.listen { say(Messages.stopping, to: STDERR_FILENO) }
 let report = withExtendedLifetime(signals) { test.run() }
 // Everything is cleaned up, so Ctrl-C may end the program even if nobody reads the result.
 for source in signals { source.cancel() }

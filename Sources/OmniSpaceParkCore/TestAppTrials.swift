@@ -53,14 +53,16 @@ extension ParkingTest {
             let end = mac.awake + limits.closing
             while mac.testApp?.end == nil, mac.awake < end { mac.wait(limits.look) }
             if mac.testApp?.end == nil {
-                appTrial?.leftovers.append("\(kind.name) is still running. Force-quit it.")
+                appTrial?.leftovers.append(Messages.testAppStillRuns(kind.name))
             }
         }
         if kind == .reopener, !mac.forgetSavedPosition() {
-            appTrial?.leftovers.append(
-                "The position that \(kind.name) saved could not be deleted. Run defaults delete \(kind.bundleID) "
-                    + "\"\(TestAppKind.savedFrameKey)\"")
+            appTrial?.leftovers.append(positionNotDeleted(kind))
         }
+    }
+
+    func positionNotDeleted(_ kind: TestAppKind) -> String {
+        Messages.positionNotDeleted(kind.name, "defaults delete \(kind.bundleID) \"\(TestAppKind.savedFrameKey)\"")
     }
 
     /// Checks the displays and the request to stop all the while.
@@ -90,9 +92,7 @@ extension ParkingTest {
     // MARK: A window that fights back
 
     func fight(_ window: ChosenWindow, at place: ParkingPlace) throws(Stop) {
-        mac.say(
-            "Moving the test window to the parking display, up to \(limits.fightMoves.times("time")) in "
-                + "\(limits.fightTime.plainText). Press Ctrl-C to stop.")
+        mac.say(Messages.fighting(for: limits.fightTime.plainText))
         let target = parkingCorner(at: place)
         var fight = Fight(
             start: mac.now, mostMoves: limits.fightMoves, longest: limits.fightTime,
@@ -131,7 +131,7 @@ extension ParkingTest {
     // MARK: An application that reopens
 
     func reopen(_ window: ChosenWindow, at place: ParkingPlace) throws(Stop) {
-        mac.say("Hiding, quitting and reopening \(window.application). Press Ctrl-C to stop.")
+        mac.say(Messages.reopening(window.application))
         appTrial?.reopening = Reopening()
         try checkOnce(at: place)
         try move(window, to: parkingCorner(at: place))

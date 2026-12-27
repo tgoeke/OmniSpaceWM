@@ -46,7 +46,7 @@ mistake="parking.timeHidden must be a number of seconds from 1 to 3600, not 0"
 expect 2 "$mistake" parktest settings
 expect 2 "  parking.timeHidden: 20 s (default" parktest settings
 expect 2 "$mistake" parktest plan
-expect 2 "No window was moved and no display was created." parktest plan
+expect 2 " ERR: 2005" parktest plan
 expect 2 "$mistake" ospark-check save
 
 # The rescue goes on as far as it can.

@@ -64,7 +64,7 @@ import Testing
     @Test func c1_ctrlCEndsALongHold() throws {
         mac.at(.seconds(1000)) { [mac] in mac.stopWasRequested = true }
         let report = try run(.apps(["Notes", "Safari"], putBack: false, hold: 60))
-        #expect(report.lines[0] == "The test was stopped early." && report.status == 2)
+        #expect(report.lines[0] == "The test was stopped early. MSG: 2104" && report.status == 2)
         #expect(mac.now < .seconds(1010))
         #expect(places(mac) == [notesPlace, safariPlace] && mac.saved == nil)
     }
@@ -192,8 +192,8 @@ import Testing
         mac.onRemove = { [mac] in mac.move(14, to: .zero) }
         let report = try run(.apps(["Notes", "Safari"], putBack: true, hold: 10))
         #expect(mac.origins.last?[14] == CGPoint(x: 3360, y: -1079))
-        #expect(report.text.contains("then it was put back") && !report.text.contains("then it went back by itself"))
-        #expect(report.text.contains("The put-back lasts only until parktest ends."))
+        #expect(report.logText.contains("then it was put back") && !report.logText.contains("then it went back by itself"))
+        #expect(report.logText.contains("The put-back lasts only until parktest ends."))
     }
 
     @Test(arguments: [FakeParkingMac.News.onTime, .late])
@@ -206,9 +206,9 @@ import Testing
         let report = try run()
         #expect(report.status == 0)
         #expect(mac.now >= .seconds(600))
-        #expect(report.text.contains("The Mac slept for 30.0 seconds."))
-        #expect(report.text.contains("  Notes from U32J59x: at (5052, 1959), 800 x 600 points, on OmniSpaceWM Parking"))
-        #expect(report.text.contains("not listed by macOS while the Mac slept or woke"))
+        #expect(report.logText.contains("The Mac slept for 30.0 seconds."))
+        #expect(report.logText.contains("  Notes from U32J59x: at (5052, 1959), 800 x 600 points, on OmniSpaceWM Parking"))
+        #expect(report.logText.contains("not listed by macOS while the Mac slept or woke"))
         #expect(places(mac) == [notesPlace, safariPlace])
     }
 
@@ -226,7 +226,7 @@ import Testing
             }
         }
         let report = try run()
-        #expect(report.lines[0] == "The test was stopped early.")
+        #expect(report.lines[0] == "The test was stopped early. MSG: 2104")
         let times = zip(mac.actions, mac.actionTimes).filter { action, time in
             if case .position = action { time > .seconds(50) } else { false }
         }.map(\.1)
@@ -260,7 +260,7 @@ import Testing
         }
         let report = try run()
         #expect(report.status == 1)
-        #expect(report.text.contains("The displays did not become steady within 2 minutes after the Mac woke"))
+        #expect(report.logText.contains("The displays did not become steady within 2 minutes after the Mac woke"))
         #expect(mac.awake >= .seconds(180) && mac.awake < .seconds(200))
         // Its display is not there.
         #expect(mac.frame(of: 1) == rect(0, 30, 800, 600))
@@ -274,7 +274,7 @@ import Testing
             mac.after(.seconds(3)) { mac.sleep(for: .seconds(1000)) }
         }
         let report = try run()
-        #expect(report.text.contains("The Mac slept for 1030.0 seconds."))
+        #expect(report.logText.contains("The Mac slept for 1030.0 seconds."))
         #expect(mac.awake >= .seconds(68) && mac.awake < .seconds(72))
         #expect(places(mac) == [notesPlace, safariPlace])
     }
@@ -289,7 +289,7 @@ import Testing
         mac.at(.seconds(60)) { [mac] in mac.sleep(for: .seconds(30)) { mac.displays.removeAll { $0.id == 3 } } }
         let report = try run()
         #expect(report.status == 1 && mac.now < .seconds(120))
-        #expect(report.text.contains("was connected, disconnected or changed"))
+        #expect(report.logText.contains("was connected, disconnected or changed"))
         #expect(places(mac) == [rect(0, 30, 800, 600), safariPlace])
     }
 
@@ -324,7 +324,7 @@ import Testing
     func c2_sleepEndsATrial(_ command: ParkingCommand) throws {
         mac.at(.milliseconds(4000)) { [mac] in mac.sleep(for: .seconds(100)) }
         let report = try run(command)
-        #expect(report.lines[0] == "The Mac slept, so the test stopped.")
+        #expect(report.lines[0] == "The Mac slept, so the test stopped. ERR: 2022")
         #expect(mac.testApp?.end != nil && mac.saved == nil)
         #expect(places(mac) == [notesPlace, safariPlace])
     }
@@ -340,6 +340,7 @@ import Testing
             }
         }
         let report = try run()
+        #expect(mac.messages.contains("The Mac slept. Waiting for the displays to stabilize."))
         #expect(report.status == 1 && mac.creations == 1)
         #expect(report.lines[0].hasPrefix("The parking display moved or disappeared"))
         for line in [
@@ -347,8 +348,7 @@ import Testing
             "  Notes from U32J59x: at (100, 100), 800 x 600 points, on PA32QCV",
             "  Safari from LG Ultra HD: at (9000, 9000), 900 x 700 points, on no display",
         ] {
-            #expect(report.lines.contains(line))
-            #expect(mac.messages.contains { $0.contains(line) })
+            #expect(report.logLines.contains(line))
         }
         #expect(places(mac) == [notesPlace, safariPlace] && mac.saved == nil)
     }
@@ -366,7 +366,7 @@ import Testing
         let isLate = seconds > 15
         let report = try run()
         #expect(report.status == (isLate ? 2 : 0))
-        #expect(report.text.contains("macOS removed the parking display during sleep.") == isLate)
+        #expect(report.logText.contains("macOS removed the parking display during sleep.") == isLate)
         let first = try #require(positionTimes.first { $0 > .seconds(50) })
         #expect(first >= .seconds(isLate ? 105 : 600))
         #expect(places(mac) == [notesPlace, safariPlace])
@@ -379,7 +379,7 @@ import Testing
         }
         let report = try run()
         #expect(report.status == 0 && mac.now >= .seconds(600))
-        #expect(!report.text.contains("removed the parking display"))
+        #expect(!report.logText.contains("removed the parking display"))
     }
 
     /// A monitor that came back got the number of the dropped parking display.
@@ -392,8 +392,8 @@ import Testing
         }
         mac.removes = false
         let report = try run()
-        #expect(report.text.contains("macOS removed the parking display during sleep."))
-        #expect(!report.text.contains("The parking display is still there."))
+        #expect(report.logText.contains("macOS removed the parking display during sleep."))
+        #expect(!report.text.contains("The parking display is still present."))
         #expect(places(mac) == [notesPlace, safariPlace])
     }
 
@@ -424,7 +424,7 @@ import Testing
         }
         let report = try run()
         #expect(report.status == 2)
-        #expect(report.lines[0] == "The positions of the windows could not be saved, so no window was moved.")
+        #expect(report.lines[0] == "The window positions could not be saved, so no window was moved. ERR: 2021")
         #expect(mac.creations == 0 && mac.movedWindows.isEmpty)
     }
 
@@ -442,8 +442,8 @@ import Testing
             written = try? number()
         }
         let report = try run()
-        #expect(report.status == 1 && report.text.contains(String.savedReplaced(folder.file)), "\(report.text)")
-        #expect(report.lines[0] == "The positions of the windows could not be saved, so no window was moved.")
+        #expect(report.status == 1 && report.logText.contains("Another program changed the saved window positions file. ERR: 2062"), "\(report.logText)")
+        #expect(report.lines[0] == "The window positions could not be saved, so no window was moved. ERR: 2021")
         #expect(mac.creations == 0 && mac.movedWindows.isEmpty)
         #expect(try Data(contentsOf: file) == other && written != nil && number() == written)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["parktest-positions.json"])
@@ -462,7 +462,7 @@ import Testing
     @Test func c4_keepsTheFileIfAWindowIsNotBack() throws {
         mac.at(.seconds(30)) { [mac] in mac.ignoresMoves = [3] }
         let report = try run()
-        #expect(report.status == 1 && report.text.contains("Run parktest restore to try again."))
+        #expect(report.status == 1 && report.text.contains("(Safari). Run \"parktest restore\", then"))
         #expect(try saved(mac).windows.map(\.number) == [3])
         mac.ignoresMoves = []
         #expect(restore(mac).status == 0)
@@ -478,9 +478,9 @@ import Testing
         mac.onRemove = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1079)) }
         let report = try run()
         #expect(mac.movedWindows.isEmpty && report.status == 1)
-        #expect(report.text.contains("Not every window returned to its place: Safari."))
-        #expect(report.text.contains("Safari from LG Ultra HD: no, it is at (100, 100)"))
-        #expect(report.text.contains("Notes from U32J59x: not tested"))
+        #expect(report.logText.contains("did not return (Safari). Run"))
+        #expect(report.logText.contains("Safari from LG Ultra HD: no, it is at (100, 100)"))
+        #expect(report.logText.contains("Notes from U32J59x: not tested"))
         #expect(try saved(mac).windows.map(\.number) == [3])
         #expect(restore(mac).status == 0)
         #expect(places(mac) == [notesPlace, safariPlace] && mac.saved == nil)
@@ -503,7 +503,7 @@ import Testing
             mac.stopWasRequested = true
         }
         let report = try run()
-        #expect(report.status == 2 && report.text.contains("Safari from LG Ultra HD: not tested"))
+        #expect(report.status == 2 && report.logText.contains("Safari from LG Ultra HD: not tested"))
         #expect(mac.saved == nil && mac.movedWindows.isEmpty)
     }
 
@@ -515,8 +515,8 @@ import Testing
             if isInView { mac.windowsByNumber[3]?.frame.origin = CGPoint(x: 500, y: 400) }
         }
         let report = try run()
-        #expect(report.status == 1 && report.text.contains("LG Ultra HD: not connected"))
-        #expect(report.text.contains("Not every window returned") == !isInView)
+        #expect(report.status == 1 && report.logText.contains("LG Ultra HD: not connected"))
+        #expect(report.text.contains("did not return") == !isInView)
         #expect((mac.saved == nil) == isInView && mac.movedWindows.isEmpty)
     }
 
@@ -526,7 +526,7 @@ import Testing
         mac.windowsByNumber[1]?.frame = rect(-200, 100, 500, 400)
         mac.onCreate = { [mac] in mac.move(3, to: CGPoint(x: -2160, y: -3700)) }
         let report = try run()
-        #expect(mac.movedWindows.isEmpty && report.text.contains("Not every window returned to its place: Notes."))
+        #expect(mac.movedWindows.isEmpty && report.logText.contains("did not return (Notes). Run"))
         #expect(try saved(mac).windows.map(\.number) == [1])
     }
 
@@ -536,7 +536,7 @@ import Testing
         mac.windowsByNumber[1]?.frame = rect(-300, 100, 500, 400)
         mac.onCreate = { [mac] in mac.move(3, to: CGPoint(x: -2160, y: -3800)) }
         let report = try run()
-        #expect(mac.movedWindows.isEmpty && report.text.contains("Not every window returned to its place: Notes."))
+        #expect(mac.movedWindows.isEmpty && report.logText.contains("did not return (Notes). Run"))
         #expect(try saved(mac).windows.map(\.number) == [1])
     }
 
@@ -547,8 +547,8 @@ import Testing
         if answersAtTheEnd { mac.onRemove = { [mac] in mac.frozenUntil = [:] } }
         let report = try run()
         #expect(mac.frame(of: 3) == safariPlace && report.status == 1)
-        #expect(report.text.contains("Not every window returned to its place: Safari."))
-        #expect(report.text.contains("did not answer the request to return it") == answersAtTheEnd)
+        #expect(report.logText.contains("did not return (Safari). Run"))
+        #expect(report.logText.contains("did not answer the request to return it") == answersAtTheEnd)
         #expect(try saved(mac).windows.map(\.number) == [3])
     }
 
@@ -557,7 +557,7 @@ import Testing
         mac.at(.seconds(30)) { [mac] in mac.windowsByNumber[1]?.isReported = false }
         let report = try run()
         #expect(mac.frame(of: 1) == notesPlace && report.status == 1)
-        #expect(report.text.contains("on another Space, or closed but kept"))
+        #expect(report.logText.contains("on another Space, or closed but kept"))
         #expect(try saved(mac).windows.map(\.number) == [1])
     }
 
@@ -568,7 +568,7 @@ import Testing
             mac.cannotListDisplays = true
         }
         let report = try run()
-        #expect(report.status == 1 && report.text.contains("Safari from LG Ultra HD: not certain, it is at (3500, 200)"))
+        #expect(report.status == 1 && report.logText.contains("Safari from LG Ultra HD: not certain, it is at (3500, 200)"))
         #expect(try saved(mac).windows.map(\.number) == [1, 3])
         mac.cannotListDisplays = false
         _ = restore(mac)
@@ -584,8 +584,8 @@ import Testing
             mac.withoutPlace = [1]
         }
         let report = try run()
-        #expect(report.status == 1 && report.text.contains("Not every window returned to its place: Notes."))
-        #expect(!report.text.contains("no, it was closed"))
+        #expect(report.status == 1 && report.logText.contains("did not return (Notes). Run"))
+        #expect(!report.logText.contains("no, it was closed"))
         #expect(try saved(mac).windows.map(\.number) == [1])
         #expect(restore(mac).status == 1)
         #expect(try saved(mac).windows.map(\.number) == [1])
@@ -598,11 +598,11 @@ import Testing
         }
         let report = try run()
         #expect(report.status == 1)
-        #expect(report.text.contains("Notes from U32J59x: no, it is minimized, or its application is hidden."))
-        #expect(!report.text.contains("it was closed."))
+        #expect(report.logText.contains("Notes from U32J59x: no, it is minimized, or its application is hidden."))
+        #expect(!report.logText.contains("it was closed."))
         #expect(try saved(mac).windows.map(\.number) == [1])
 
-        #expect(restore(mac).text.contains("Notes: not found. It was not moved, because it is minimized"))
+        #expect(restore(mac).logText.contains("Notes: not found. It was not moved, because it is minimized"))
         #expect(try saved(mac).windows.map(\.number) == [1])
         mac.windowsByNumber[1]?.kind = .ordinary
         mac.ignoresMoves = []
@@ -613,7 +613,7 @@ import Testing
     @Test func c4_deletesTheFileIfTheWindowWasClosed() throws {
         mac.at(.seconds(30)) { [mac] in mac.windowsByNumber[1] = nil }
         let report = try run()
-        #expect(report.status == 1 && report.text.contains("Notes from U32J59x: no, it was closed."))
+        #expect(report.status == 1 && report.logText.contains("Notes from U32J59x: no, it was closed."))
         #expect(mac.saved == nil)
     }
 
@@ -623,9 +623,9 @@ import Testing
             mac.windowsByNumber[1]?.isReported = false
             mac.ignoresMoves = [1]
         }
-        #expect(try run().text.contains("on another Space, or closed but kept"))
+        #expect(try run().logText.contains("on another Space, or closed but kept"))
         #expect(try saved(mac).windows.map(\.number) == [1])
-        #expect(restore(mac).text.contains("Switch to its Space first, or quit the application"))
+        #expect(restore(mac).logText.contains("Switch to its Space first, or quit the application"))
         #expect(try saved(mac).windows.map(\.number) == [1])
         mac.processStarts = [notes.pid: Int?.none]
         _ = restore(mac)
@@ -635,7 +635,7 @@ import Testing
     @Test func c4_saysIfTheFileCannotBeDeleted() throws {
         mac.canDelete = false
         let report = try run()
-        #expect(report.status == 1 && report.text.contains("Delete this file: /saved/positions.json"))
+        #expect(report.status == 1 && report.logText.contains("Delete this file: /saved/positions.json"))
     }
 
     // MARK: 6 and 7
@@ -647,13 +647,14 @@ import Testing
         let report = restore(crashed)
         #expect(report.status == 0)
         #expect(places(crashed) == [notesPlace, safariPlace] && crashed.saved == nil)
-        #expect(report.lines.contains(
+        #expect(report.logLines.contains(
             "  Notes: found at (10, 40), 500 x 400 points, on PA32QCV. Now in its original place, "
                 + "at (-2000, 0), 800 x 600 points"))
-        #expect(report.lines.contains {
+        #expect(report.logLines.contains {
             $0.hasPrefix("  Safari: found at (5082, 1989), 900 x 700 points, on no display. Now in its original place") })
-        #expect(report.lines.contains("Every physical display is where it was before the test."))
-        #expect(restore(crashed).lines[0].hasPrefix("No positions are saved"))
+        #expect(report.lines == ["2 windows returned. The displays are as before. MSG: 2102"])
+        #expect(report.logLines.contains("Every physical display is where it was before the test."))
+        #expect(restore(crashed).lines == ["There is nothing to restore. MSG: 2103"])
     }
 
     /// Seen in UAT at the edge between two displays: 984 points high instead of 930, for two applications.
@@ -699,7 +700,7 @@ import Testing
             requests = crashed.actions.count
         }
         let report = restore(crashed)
-        #expect(requests > 0 && crashed.actions.count == requests, "\(report.text)")
+        #expect(requests > 0 && crashed.actions.count == requests, "\(report.logText)")
         #expect(report.status == 1)
         #expect(try saved(crashed).windows.map(\.number) == [3])
     }
@@ -716,7 +717,7 @@ import Testing
             looks += 1
         }
         let report = restore(crashed)
-        #expect(looks > look && !crashed.movedWindows.contains(3), "\(report.text)")
+        #expect(looks > look && !crashed.movedWindows.contains(3), "\(report.logText)")
         #expect(try saved(crashed).windows.map(\.number) == [3])
     }
 
@@ -728,7 +729,7 @@ import Testing
         let crashed = try crashWithAll()
         crashed.unreadableWindows = [1]
         let report = restore(crashed)
-        #expect(crashed.frame(of: 2) == rect(300, 300, 700, 500) && crashed.frame(of: 3) == safariPlace, "\(report.text)")
+        #expect(crashed.frame(of: 2) == rect(300, 300, 700, 500) && crashed.frame(of: 3) == safariPlace, "\(report.logText)")
         #expect(try saved(crashed).windows.map(\.number) == [1])
     }
 
@@ -803,7 +804,7 @@ import Testing
             looks += 1
         }
         let report = restore(crashed)
-        #expect(looks > look && crashed.frame(of: 3)?.minX == 3600 && crashed.saved != nil, "\(report.text)")
+        #expect(looks > look && crashed.frame(of: 3)?.minX == 3600 && crashed.saved != nil, "\(report.logText)")
     }
 
     @Test func c6_returnsASmallWindowAcrossTwoDisplays() throws {
@@ -870,7 +871,7 @@ import Testing
             guard crashed.sleeps == 0 else { return }
             crashed.sleep(for: .seconds(30)) { crashed.displays.removeAll { $0.id == 3 } }
         }
-        #expect(restore(crashed).text.contains("U32J59x is not connected"))
+        #expect(restore(crashed).logText.contains("U32J59x is not connected"))
         #expect(places(crashed) == [rect(0, 30, 800, 600), safariPlace] && crashed.saved == nil)
     }
 
@@ -901,7 +902,7 @@ import Testing
             y += 5
             crashed.move(4, to: CGPoint(x: 3360, y: -1079 + y))
         }
-        #expect(restore(crashed).text.contains("The displays kept changing"))
+        #expect(restore(crashed).logText.contains("The displays did not stabilize. Run \"parktest restore\" again. ERR: 2060"))
         #expect(crashed.now < .seconds(150) && crashed.saved != nil)
     }
 
@@ -921,7 +922,8 @@ import Testing
         crashed.move(4, to: CGPoint(x: 3360, y: -1000))
         let report = restore(crashed)
         #expect(report.status == 1)
-        #expect(report.lines.contains("LG Ultra HD is now at (3360, -1000), 1692 x 3008 points. "
+        #expect(report.lines == ["LG Ultra HD is not as before. Correct it in System Settings > Displays. ERR: 2043"])
+        #expect(report.logLines.contains("LG Ultra HD is now at (3360, -1000), 1692 x 3008 points. "
             + "Before the test it was at (3360, -1079), 1692 x 3008 points."))
         // It follows its display, as at the end of a test.
         #expect(places(crashed) == [notesPlace, safariPlace.offsetBy(dx: 0, dy: 79)])
@@ -933,7 +935,10 @@ import Testing
         crashed.displays.removeAll { $0.id == 4 }
         let report = restore(crashed)
         #expect(places(crashed) == [notesPlace, rect(30, 60, 900, 700)])
-        #expect(report.text.contains("LG Ultra HD is not connected. Before the test it was at (3360, -1079)"))
+        #expect(report.lines == [
+            "LG Ultra HD is no longer connected. Reconnect it, then run \"parktest plan\" to check the displays. ERR: 2044"
+        ])
+        #expect(report.logText.contains("LG Ultra HD is not connected. Before the test it was at (3360, -1079)"))
         #expect(report.status == 1 && crashed.saved == nil)
     }
 
@@ -1037,7 +1042,7 @@ import Testing
         crashed.displays.insert(twin, at: isListedFirst ? 0 : 4)
         let report = restore(crashed)
         #expect(places(crashed) == [notesPlace, safariPlace] && crashed.saved == nil)
-        #expect(report.status == 0 && !report.text.contains("not connected"))
+        #expect(report.status == 0 && !report.logText.contains("not connected"))
     }
 
     // MARK: 8
@@ -1046,7 +1051,7 @@ import Testing
     func c8_refusesUntilTheWindowsAreRestored(_ command: ParkingCommand) throws {
         let crashed = try crash()
         let report = try #require(ParkingTest(command, on: crashed, settings: Settings())).run()
-        #expect(report.isRefusal && report.lines[0].contains("Run parktest restore first."))
+        #expect(report.isRefusal && report.lines[0].contains("Run \"parktest restore\" first."))
         #expect(crashed.actions.isEmpty && crashed.saved != nil)
         _ = restore(crashed)
         #expect(try #require(ParkingTest(command, on: crashed, settings: Settings())).run().status == 0)
@@ -1080,7 +1085,7 @@ import Testing
             #expect(try #require(ParkingTest(both, on: crashed, settings: Settings())).run().lines[0].contains("parktest restore"))
             let report = restore(crashed)
             #expect(report.status == 2 && report.lines[0].contains("damaged"))
-            #expect(report.lines.contains("No window was moved."))
+            #expect(report.lines == [Messages.savedDamaged, Messages.gatherHint])
             #expect(crashed.actions.isEmpty && crashed.saved == nil && crashed.setAside == data)
             #expect(try #require(ParkingTest(both, on: crashed, settings: Settings())).run().status == 0)
         }
@@ -1104,7 +1109,7 @@ import Testing
         mac.saved = Data("damaged".utf8)
         mac.canSetAside = false
         let report = restore(mac)
-        #expect(report.status == 2 && report.text.contains("could not be set aside") && report.text.contains(mac.savedPath))
+        #expect(report.status == 2 && report.logText.contains("could not be set aside") && report.logText.contains(mac.savedPath))
     }
 
     // MARK: 10
@@ -1114,9 +1119,8 @@ import Testing
         crashed.windowsByNumber[1] = nil
         let report = restore(crashed)
         #expect(report.status == 1)
-        #expect(report.lines.contains("  Notes: not found. This window no longer exists"))
-        #expect(report.lines.contains(
-            "Not returned: Notes. If a window is out of reach, run /tools/gather-windows"))
+        #expect(report.logLines.contains("  Notes: not found. This window no longer exists"))
+        #expect(report.lines == ["One application window was closed (Notes). ERR: 2053"])
         #expect(crashed.frame(of: 3) == safariPlace && crashed.saved == nil)
     }
 
@@ -1128,13 +1132,13 @@ import Testing
         let hidden = crashed.frame(of: 1)
         let report = restore(crashed)
         #expect(crashed.movedWindows == [3] && crashed.frame(of: 1) == hidden)
-        #expect(report.text.contains("Not returned: Notes.") && crashed.saved == nil)
+        #expect(report.lines == ["One application window was closed (Notes). ERR: 2053"] && crashed.saved == nil)
     }
 
     @Test func c10_neverMovesAWindowThatItsApplicationDoesNotList() throws {
         let crashed = try crash()
         crashed.windowsByNumber[1]?.isReported = false
-        #expect(restore(crashed).text.contains("does not report it"))
+        #expect(restore(crashed).logText.contains("does not report it"))
         #expect(crashed.movedWindows == [3])
         #expect(try saved(crashed).windows.map(\.number) == [1])
     }
@@ -1143,7 +1147,7 @@ import Testing
     @Test func c10_forgetsAWindowWhoseNumberIsUsedAgain() throws {
         let crashed = try crash()
         crashed.windowsByNumber[1]?.pid = 77
-        #expect(restore(crashed).lines.contains("  Notes: not found. This window no longer exists"))
+        #expect(restore(crashed).details.contains("  Notes: not found. This window no longer exists"))
         #expect(crashed.movedWindows == [3] && crashed.saved == nil)
     }
 
@@ -1153,7 +1157,7 @@ import Testing
         let crashed = try crash()
         crashed.givesPlaceOfMinimized = true
         if isMinimized { crashed.windowsByNumber[1]?.kind = .minimized } else { crashed.applications[0].isHidden = true }
-        #expect(restore(crashed).text.contains("It was not moved, because it is minimized, or its application is hidden"))
+        #expect(restore(crashed).logText.contains("It was not moved, because it is minimized, or its application is hidden"))
         #expect(crashed.movedWindows == [3])
         #expect(try saved(crashed).windows.map(\.number) == [1])
     }
@@ -1184,7 +1188,7 @@ import Testing
                 if isMinimized { crashed.windowsByNumber[1]?.kind = .minimized } else { crashed.applications[0].isHidden = true }
             }
         }
-        #expect(restore(crashed).text.contains("It may not be in its place, because it is minimized"))
+        #expect(restore(crashed).logText.contains("It may not be in its place, because it is minimized"))
         #expect(crashed.actions.count { if case .position(1, _) = $0 { true } else { false } } == 1)
         #expect(!crashed.actions.contains(.size(1, notesPlace.size)))
         #expect(try saved(crashed).windows.map(\.number) == [1])
@@ -1196,7 +1200,7 @@ import Testing
         crashed.windowsByNumber[1]?.frame = notesPlace
         crashed.windowsByNumber[1]?.isReported = false
         let report = restore(crashed)
-        #expect(report.status == 1 && report.text.contains("on another Space, or closed but kept. It was not moved."))
+        #expect(report.status == 1 && report.logText.contains("on another Space, or closed but kept. It was not moved."))
         #expect(crashed.movedWindows == [3])
         #expect(try saved(crashed).windows.map(\.number) == [1])
     }
@@ -1205,8 +1209,11 @@ import Testing
         let crashed = try crash()
         crashed.frozenUntil = [notes.pid: .seconds(30)]
         let report = restore(crashed)
-        #expect(report.status == 1 && report.text.contains("Not returned: Notes."))
-        #expect(report.text.contains("Still saved: Notes. Run parktest restore again."))
+        #expect(report.status == 1 && report.lines == [
+            "One application window did not return. Quit the application (Notes), then run \"parktest restore\" again. ERR: 2049",
+            Messages.gatherHint,
+        ])
+        #expect(report.details.contains("Still saved: Notes"))
         #expect(crashed.frame(of: 3) == safariPlace)
         #expect(try saved(crashed).windows.map(\.number) == [1])
         // The owner has moved the other window meanwhile. It is not touched again.
@@ -1219,7 +1226,7 @@ import Testing
     @Test func c10_keepsAWindowThatRefusesToMove() throws {
         let crashed = try crash()
         crashed.ignoresMoves = [3]
-        #expect(restore(crashed).text.contains("It did not go back, and is at (5082, 1989)"))
+        #expect(restore(crashed).logText.contains("It did not go back, and is at (5082, 1989)"))
         #expect(try saved(crashed).windows.map(\.number) == [3])
     }
 
@@ -1238,7 +1245,7 @@ import Testing
         let (before, hidden) = (crashed.saved, places(crashed))
         crashed.at(.seconds(1)) { crashed.applications.append(app(8, "OmniWM", id: "com.barut.OmniWM")) }
         let report = restore(crashed)
-        #expect(report.isRefusal && report.text.contains("OmniWM is running") && report.text.contains("were kept"), "\(report.text)")
+        #expect(report.isRefusal && report.logText.contains("OmniWM is running") && report.logText.contains("were kept"), "\(report.logText)")
         #expect(crashed.now > .seconds(1) && crashed.actions.isEmpty && crashed.saved == before && places(crashed) == hidden)
     }
 
@@ -1253,7 +1260,7 @@ import Testing
             crashed.applications.append(app(8, "OmniSpaceWM", id: "works.summitcode.omnispacewm"))
         }
         let report = restore(crashed)
-        #expect(report.status == 1 && report.text.contains("OmniSpaceWM was opened during restore"), "\(report.text)")
+        #expect(report.status == 1 && report.logText.contains("OmniSpaceWM was opened, so restore stopped"), "\(report.logText)")
         #expect(crashed.requestCount == 1 && crashed.movedWindows == [1] && crashed.saved == before)
     }
 
@@ -1267,7 +1274,7 @@ import Testing
             crashed.after(.milliseconds(1)) { crashed.applications.removeAll { $0.pid == 8 } }
         }
         let report = restore(crashed)
-        #expect(report.status == 1 && report.text.contains("OmniWM was opened during restore"), "\(report.text)")
+        #expect(report.status == 1 && report.logText.contains("OmniWM was opened, so restore stopped"), "\(report.logText)")
         #expect(crashed.runningWindowManagers.isEmpty && crashed.movedWindows == [1] && crashed.saved == before)
     }
 
@@ -1287,7 +1294,7 @@ import Testing
         crashed.isTrusted = false
         let report = restore(crashed)
         #expect(report.isRefusal && report.lines[0].hasPrefix("Warp needs permission to control other applications"))
-        #expect(report.lines.contains("The saved positions were kept."))
+        #expect(report.logLines.contains("The saved window positions were kept."))
         #expect(crashed.actions.isEmpty && crashed.saved != nil)
     }
 
@@ -1306,8 +1313,8 @@ import Testing
         }
         let before = crashed.saved
         let report = restore(crashed)
-        #expect(report.isRefusal && report.text.contains("No window was moved."))
+        #expect(report.isRefusal && !report.lines.isEmpty)
         #expect(crashed.actions.isEmpty && crashed.saved == before && crashed.setAside == nil)
-        #expect(report.text.contains("OmniWM is running") == [2, 7].contains(reason) && report.text.contains("OmniSpaceWM is running") == (reason == 6))
+        #expect(report.logText.contains("OmniWM is running") == [2, 7].contains(reason) && report.logText.contains("OmniSpaceWM is running") == (reason == 6))
     }
 }

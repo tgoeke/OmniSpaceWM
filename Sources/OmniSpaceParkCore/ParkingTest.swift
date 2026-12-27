@@ -212,12 +212,13 @@ public final class ParkingTest {
     }
 
     public func run() -> ParkingReport {
-        var problems = reasonsNotToStart()
-        guard problems.isEmpty else { return .refused(problems) }
+        let reasons = reasonsNotToStart()
+        guard reasons.isEmpty else { return .refused(reasons.map(\.text), reasons.flatMap(\.details)) }
+        var problems: [String] = []
 
         let displays = mac.readings().last?.displays ?? []
         if let problem = String.problem(with: displays) { return .refused([problem]) }
-        guard let place = ParkingPlace(beside: displays) else { return .refused([.noPlace]) }
+        guard let place = ParkingPlace(beside: displays) else { return .refused([Messages.noDisplay]) }
         last = displays
         watch = DisplayWatch(start: displays)
         expected = displays.arrangement
@@ -231,7 +232,7 @@ public final class ParkingTest {
         guard problems.isEmpty else { return .refused(problems) }
         if case .testApp(let kind) = trial {
             if kind == .reopener, !mac.forgetSavedPosition() {
-                return .refused(["The position that \(kind.name) saved before could not be deleted."])
+                return .refused([positionNotDeleted(kind)])
             }
             appTrial = AppTrial(kind: kind)
         }
@@ -285,7 +286,6 @@ public final class ParkingTest {
                 stop: stop, windows: windows, areOwnWindows: isOwn, appTrial: appTrial, start: displays, end: end,
                 notCompared: (isCurrent ? end.filter { !$0.hasMode } : displays).map(\.name),
                 shifts: watch.shifts, isPutBackChosen: isPutBackChosen, isGone: isGone, parking: parking,
-                gatherWindows: mac.gatherWindows ?? "gather-windows",
                 sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: changedSettings, ended: mac.now))
     }
 
@@ -293,45 +293,37 @@ public final class ParkingTest {
 
     // MARK: Before the test
 
-    private func reasonsNotToStart() -> [String] {
-        if let problem = mac.lockProblem() { return [problem] }
-        var reasons: [String] = []
+    private func reasonsNotToStart() -> [Notice] {
+        if let problem = mac.lockProblem() { return [Notice(text: problem)] }
+        var reasons: [Notice] = []
+        func add(_ text: String, _ details: String...) { reasons.append(Notice(text: text, details: details)) }
         let file = SavedFile(on: mac)
         switch file {
         case .none: break
-        case .unreadable, .otherVersion: reasons += file.reasonToStay(at: mac.savedPath) ?? []
-        case .damaged: reasons.append(.savedDamaged + " Run parktest restore first.")
+        case .unreadable, .otherVersion: reasons += [file.reasonToStay(at: mac.savedPath)].compactMap(\.self)
+        case .damaged: add(Messages.lastTestNotFinished, "The saved positions are damaged.")
         case .windows(let saved):
             switch saved.isFromBeforeRestart(mac.macStart) {
-            case nil: reasons.append(.macStartUnknown)
-            case true: reasons.append(.savedBeforeRestart + " Run parktest restore first.")
-            case false where saved.needsRestoring:
-                reasons.append("An earlier test ended before every window was back. Run parktest restore first.")
+            case nil: add(Messages.noMacStart)
+            case true: add(Messages.lastTestNotFinished, "The Mac has restarted since the positions were saved.")
+            case false where saved.needsRestoring: add(Messages.lastTestNotFinished)
             case false:
                 if mac.mayBeOpen(saved) {
-                    reasons.append(.testWindowOpen)
+                    add(Messages.testWindowOpen(saved.windows[0].application))
                 } else if let problem = mac.deletionProblem() {
                     reasons.append(problem)
                 }
             }
         }
-        reasons += mac.applications.windowManagers.map(String.isRunning)
-        if mac.gatherWindows == nil {
-            reasons.append("gather-windows was not found beside parktest. It is needed if a window does not return.")
-        }
+        for manager in mac.applications.windowManagers { add(Messages.quitFirst(manager)) }
+        if mac.gatherWindows == nil { add(Messages.noGatherWindows) }
         let missing = mac.missingDisplayParts
-        if !missing.isEmpty {
-            reasons.append("This version of macOS cannot create the display. Missing: \(missing.joined(separator: ", ")).")
-        }
+        if !missing.isEmpty { add(Messages.noParkingDisplay, "Missing: \(missing.joined(separator: ", "))") }
         if case .testApp(let kind) = trial {
-            if !mac.hasTestApp(kind) {
-                reasons.append("\(kind.name) was not found. Build it with make apps, and run parktest from the .build folder.")
-            }
-            if mac.applications.contains(where: { $0.bundleID == kind.bundleID }) {
-                reasons.append("\(kind.name) is already running. Close it first.")
-            }
+            if !mac.hasTestApp(kind) { add(Messages.noTestApp(kind.name)) }
+            if mac.applications.contains(where: { $0.bundleID == kind.bundleID }) { add(Messages.testAppIsRunning(kind.name)) }
         }
-        if !isOwn { reasons += mac.accessProblems }
+        if !isOwn { for problem in mac.accessProblems { add(problem) } }
         return reasons
     }
 
@@ -363,24 +355,26 @@ public final class ParkingTest {
     }
 
     /// Keeps only the windows that are not back and may still be open. Says what is left or went wrong.
-    private func deletePositions() -> String? {
+    private func deletePositions() -> Notice? {
         // Otherwise a window can be back where it belonged before, and its original place would be deleted.
         if savedCommand == .apps, wasCreated, haveDisplaysChanged() {
             for index in windows.indices { windows[index].canStay = false }
-            return "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run "
-                + "parktest restore to try again."
+            return Notice(text: Messages.changedAtTheEnd(isAgain: false))
         }
         // Its window may still be hidden.
-        if saved != nil, let testApp = mac.testApp, testApp.end == nil { return .testWindowOpen }
+        if saved != nil, let testApp = mac.testApp, testApp.end == nil {
+            return Notice(text: Messages.testWindowOpen(appTrial?.kind.name ?? SavedWindows.ownApplication))
+        }
         let lost = Set(windows.filter { $0.end?.isGone == false }.map(\.window.number))
         guard savedCommand == .apps, !lost.isEmpty, var saved else {
             return mac.deletionProblem()
         }
         saved.windows.removeAll { !lost.contains($0.number) }
         switch (try? saved.encoded()).map(mac.save) ?? .failed {
-        case .done: return "The place of each window that is not back is still saved. Run parktest restore to try again."
-        case .failed: return "The saved positions could not be updated, so parktest restore would return every window again."
-        case .replaced: return .savedReplaced(mac.savedPath)
+        // The line about each window says what to do.
+        case .done: return Notice(text: "", details: ["The place of each window that is not back is still saved."])
+        case .failed: return Notice(text: Messages.savedNotUpdated)
+        case .replaced: return Messages.savedByAnother(mac.savedPath)
         }
     }
 
@@ -510,7 +504,7 @@ public final class ParkingTest {
     @discardableResult
     private func waitAfterSleep() -> Bool {
         guard hasSlept else { return true }
-        mac.say("The Mac slept, or is about to. Nothing is moved until the displays are steady.")
+        mac.say(Messages.waitingAfterSleep)
         var sleep = mac.sleepMark
         var woke = mac.awake
         var wasAsleep = mac.isAsleep
@@ -573,7 +567,7 @@ public final class ParkingTest {
             notes.append("  \(label): \(place ?? "closed, minimized or hidden")")
         }
         sleepNotes += notes
-        mac.say(notes.joined(separator: "\n"))
+        mac.note(.detail(notes.joined(separator: "\n")))
     }
 
     private func addDisplay(at place: ParkingPlace) throws(Stop) {
@@ -582,7 +576,7 @@ public final class ParkingTest {
         if somebodyChangedDisplays { throw .displaysChanged }
         if mac.stopWasRequested { throw .requested }
 
-        mac.say("Adding the parking display. The screens may blink.")
+        mac.say(Messages.addingDisplay)
         (step, stepStart) = (.adding, mac.awake)
         wasCreated = true
         guard let id = mac.createParkingDisplay() else { throw .notCreated }
@@ -742,9 +736,7 @@ public final class ParkingTest {
     }
 
     private func hideWindows(at place: ParkingPlace) throws(Stop) {
-        mac.say(
-            "Hiding \(windows.count == 1 ? "1 window" : "\(windows.count) windows") for \(limits.hidden.plainText). "
-                + "Press Ctrl-C to stop.")
+        mac.say(Messages.hiding(windows.count, for: limits.hidden.plainText))
         let corner = parkingCorner(at: place)
         for index in windows.indices {
             // Measuring the windows that are hidden already takes time, and the parking display can go meanwhile.
@@ -899,8 +891,7 @@ public final class ParkingTest {
             return state(of: windows[index], skipping: &silent).isOpen
         }
         guard !displaced.isEmpty else { return false }
-        let names = Set(displaced.map { windows[$0].window.application }).sorted().joined(separator: ", ")
-        mac.say("macOS moved windows because of the parking display. Returning them again: \(names).")
+        mac.say(Messages.returningAgain(displaced.map { windows[$0].window.application }))
         for index in displaced { windows[index].wasDisplaced = true }
         returnWindows(displaced) { index in
             // A display can leave at any moment, and then the target is wrong.
@@ -926,7 +917,7 @@ public final class ParkingTest {
         let watched = look.windows.filter { isAtEdge($0) || isElsewhere($0) }
         // macOS can have given no place for one at an edge. It is not returned then, but its place stays saved.
         guard !watched.isEmpty || windows.indices.contains(where: isAtEdge) else { return knownSleep == look.sleep }
-        mac.say("Watching for windows that macOS moves late. Do not touch anything yet.")
+        mac.say(Messages.watching)
         var end = mac.awake + limits.movingLate
         // For a window that never stays.
         let latest = end + limits.returning

@@ -17,42 +17,50 @@ struct ParkingResults {
     var isGone: Bool
     /// Nil if it never reached its place.
     var parking: ConnectedDisplay?
-    var gatherWindows: String
     /// What happened when the Mac slept.
     var sleepNotes: [String]
-    /// Something that went wrong with the saved positions, or that still needs them.
-    var savedNote: String?
+    /// Something that went wrong with the saved positions, or that still needs them. Its text can be empty, if other
+    /// lines say what to do.
+    var savedNote: Notice?
     var changedSettings: [String]
     var ended: Duration
 }
 
 public struct ParkingReport: Equatable, Sendable {
+    /// What is printed: the outcome.
     public let lines: [String]
+    /// Everything that was measured. Only the log has it, if there is one.
+    public let details: [String]
     public let status: Int32
     /// Nothing was started.
     public let isRefusal: Bool
 
     public var text: String { lines.joined(separator: "\n") }
+    /// Nil if there is nothing to add to `text`.
+    public var detailText: String? { details.isEmpty ? nil : (["Details:"] + details).joined(separator: "\n") }
+    /// For the log.
+    public var logText: String { [text, detailText].compactMap(\.self).joined(separator: "\n") }
 
-    init(lines: [String], status: Int32) {
+    init(lines: [String], details: [String] = [], status: Int32) {
         self.lines = lines
+        self.details = details
         self.status = status
         isRefusal = status == 2
     }
 
-    static func refused(_ reasons: [String]) -> ParkingReport {
-        ParkingReport(lines: reasons + ["No window was moved and no display was created."], status: 2)
+    static func refused(_ reasons: [String], _ details: [String] = []) -> ParkingReport {
+        ParkingReport(lines: reasons, details: details, status: 2)
     }
 
     /// The whole answer of `parktest settings`, and of any command that a bad settings file stops.
     public static func withoutMac(_ command: ParkingCommand, settings file: SettingsFile) -> ParkingReport? {
         if command == .settings { return ParkingReport(lines: file.list, status: file.problem == nil ? 0 : 2) }
         guard command != .restore, let problem = file.problem else { return nil }
-        return refused([problem, "Run parktest settings to see every setting."])
+        return refused([problem, Messages.correctSettings])
     }
 
-    func adding(_ more: [String], status: Int32? = nil) -> ParkingReport {
-        ParkingReport(lines: lines + more, status: status ?? self.status)
+    func adding(_ lines: [String] = [], details: [String] = [], status: Int32? = nil) -> ParkingReport {
+        ParkingReport(lines: self.lines + lines, details: self.details + details, status: status ?? self.status)
     }
 
     /// For `parktest plan`, which only reads.
@@ -79,12 +87,85 @@ public struct ParkingReport: Equatable, Sendable {
         let different = results.start.filter { ends[$0.key] != $0.state }
         let added = results.end.filter { display in !results.start.contains { $0.key == display.key } }
         let lost = results.windows.filter { $0.end != nil }
+        let staying = results.windows.filter(\.canStay)
+        let leftovers = results.appTrial?.leftovers ?? []
         let didStay = different.isEmpty && added.isEmpty
         let isFinal = results.isGone && results.notCompared.isEmpty
-        let mayBeOurs = results.shifts.contains { $0.end == nil && ($0.step?.isOurs == true || $0.laterStep?.isOurs == true) }
+        let givenName = results.parking.flatMap { $0.hasName ? $0.name : nil }
+        let hasRightName = givenName == nil || givenName == ParkingDisplay.name
+        let areAllYes = results.shifts.allSatisfy(\.isOnlySleep) && didStay && lost.isEmpty && staying.isEmpty && results.savedNote == nil && isFinal && hasRightName
+            && leftovers.isEmpty
+            && results.windows.allSatisfy { ($0.hiddenSince == nil || $0.didStay) && $0.sizeOnReturn == nil }
+        let isMeasured = results.appTrial?.isMeasured ?? true
+        status = !areAllYes ? 1 : results.stop == nil && isMeasured ? 0 : 2
+        isRefusal = false
 
+        var problems = different.map { ends[$0.key] == nil ? Messages.displayGone($0.name) : Messages.displayNotAsBefore($0.name) }
+        problems += added.map { Messages.displayAdded($0.name) }
+        let mayBeOurs = results.shifts.contains { $0.end == nil && ($0.step?.isOurs == true || $0.laterStep?.isOurs == true) }
+        let stop = results.stop.map(Messages.stopped)
+        if let stop, results.stop != .displaysMoved { problems.append(stop.text) }
+        if results.stop == .displaysMoved || mayBeOurs && !results.isPutBackChosen {
+            problems.append(Messages.stopped(.displaysMoved).text)
+        }
+        if !results.notCompared.isEmpty { problems.append(Messages.displaysNotCompared(results.notCompared)) }
+        problems += Self.lines(about: lost, areOwn: results.areOwnWindows)
+        // One that is not back has its own line.
+        let changed = results.windows.filter { $0.end == nil && !$0.canStay && ($0.hiddenSince != nil && !$0.didStay || $0.sizeOnReturn != nil) }
+        if !changed.isEmpty { problems.append(Messages.windowChanged(changed.map(\.window.application), isOwn: results.areOwnWindows)) }
+        problems += leftovers
+        if let note = results.savedNote, !note.text.isEmpty { problems.append(note.text) }
+        if !results.isGone { problems.append(Messages.parkingDisplayLeft) }
+        if let givenName, !hasRightName { problems.append(Messages.wrongName(givenName)) }
+        if results.stop == nil, !isMeasured { problems.append(Messages.notMeasured) }
+
+        var others: [String] = []
+        let returned = results.windows.count(where: \.hasReturned)
+        if problems.isEmpty {
+            if let outcome = results.appTrial?.outcome {
+                others.append(outcome)
+            } else if returned > 0 {
+                others.append(Messages.hiddenAndReturned(returned))
+            }
+        }
+        if !staying.isEmpty { others.append(Messages.leftInView(staying.map(\.window.application))) }
+        for display in results.start where !different.contains(where: { $0.key == display.key }) && results.isGone {
+            let shifts = results.shifts.filter { $0.original.key == display.key && !$0.isOnlySleep }
+            let wasPutBack = shifts.contains(where: \.wasPutBack)
+            guard wasPutBack || [nil, .putBackFailed].contains(results.stop) && !shifts.isEmpty else { continue }
+            let hasMoved = shifts.allSatisfy { $0.seen?.isOnlyMoved(from: $0.original.state) == true }
+            others.append(Messages.displayIsBack(display.name, hasMoved: hasMoved, wasPutBack: wasPutBack))
+        }
+        lines = problems + others
+        details = (stop?.details ?? []) + (results.savedNote?.details ?? [])
+            + Self.details(results, different: different, ends: ends, added: added, isSame: didStay && isFinal)
+    }
+
+    /// What to do depends on why a window is not back.
+    private static func lines(about lost: [TestedWindow], areOwn: Bool) -> [String] {
+        guard !areOwn else { return lost.isEmpty ? [] : [Messages.testWindowNotReturned(lost.count)] }
+        var (missing, hidden, elsewhere, taken, closed): ([String], [String], [String], [String], [String]) = ([], [], [], [], [])
+        for window in lost {
+            let name = window.window.application
+            switch window.end {
+            case .gone: closed.append(name)
+            case .notShown: hidden.append(name)
+            case .notReported: elsewhere.append(name)
+            case .open where window.wasTaken && !window.selfMoves.isGivenUp: taken.append(name)
+            case .open, .noAnswer, .noPlace, nil: missing.append(name)
+            }
+        }
+        return (missing.isEmpty ? [] : [Messages.notReturned(missing)])
+            + (hidden.isEmpty ? [] : [Messages.notReturnedHidden(hidden, isAgain: false)])
+            + (elsewhere.isEmpty ? [] : [Messages.notReturnedElsewhere(elsewhere, isAgain: false)])
+            + (taken.isEmpty ? [] : [Messages.movedByOwner(taken)]) + (closed.isEmpty ? [] : [Messages.windowClosed(closed)])
+    }
+
+    private static func details(
+        _ results: ParkingResults, different: [ConnectedDisplay], ends: Arrangement, added: [ConnectedDisplay], isSame: Bool
+    ) -> [String] {
         var lines: [String] = []
-        if !didStay {
+        if !different.isEmpty || !added.isEmpty {
             lines.append("The physical displays are NOT the same as at the start:")
             for display in different {
                 lines.append("  \(display.name): \(ends[display.key]?.text ?? "not connected")")
@@ -92,46 +173,9 @@ public struct ParkingReport: Equatable, Sendable {
             }
             lines += added.map { "  \($0.name): was not connected at the start" }
         }
-        if let stop = results.stop { lines.append(stop.text) }
-        if !didStay {
-            let advice = "orrect the display settings in System Settings > Displays before you run anything else."
-            lines.append(
-                mayBeOurs
-                    ? "This may be a result of the parking display. C\(advice)"
-                    : "parktest did not undo this. If you did not make the change yourself, c\(advice)")
-        }
-        let putBack = "parktest then returns a display that macOS moves to exactly where it was."
-        if results.stop == .displaysMoved && (!didStay || !isFinal) || mayBeOurs && !results.isPutBackChosen {
-            lines.append("Once every display is where it was, you can run the test again with --put-back: \(putBack)")
-        } else if isFinal, results.stop == .displaysMoved {
-            lines.append(
-                "Every display went back when the parking display was removed. To continue anyway, use "
-                    + "--put-back: \(putBack)")
-        } else if didStay, isFinal, results.stop == .putBackFailed {
-            lines.append("Every display is back where it was.")
-        }
-        if !results.notCompared.isEmpty {
-            lines.append(
-                "macOS did not describe every display at the end, so this comparison is incomplete: "
-                    + "\(results.notCompared.joined(separator: ", ")). Run parktest plan now to check.")
-        }
-        if !lost.isEmpty {
-            let names = Set(lost.map(\.window.application)).sorted().joined(separator: ", ")
-            lines.append("Not every window returned to its place: \(names). Look for it, or run \(results.gatherWindows)")
-        }
-        let staying = results.windows.filter(\.canStay)
-        lines += staying.compactMap { window in
+        lines += results.windows.filter(\.canStay).compactMap { window in
             window.final.map { .leftInView(window.window.application, window: window.window.number, times: window.selfMoves.count, at: $0) }
         }
-        let leftovers = results.appTrial?.leftovers ?? []
-        lines += leftovers
-        if let note = results.savedNote { lines.append(note) }
-        if !results.isGone {
-            lines.append(
-                "The parking display is still there. macOS should remove it when parktest ends, and a physical "
-                    + "display can still move then. Run parktest plan now to check the displays.")
-        }
-
         lines += results.sleepNotes
 
         if let trial = results.appTrial {
@@ -150,33 +194,21 @@ public struct ParkingReport: Equatable, Sendable {
             }
             lines += shifts.map { "  \(display.name): no, \($0.text(ended: results.ended))" }
         }
-        if didStay, isFinal {
+        if isSame {
             lines.append(
                 "All physical displays are the same as at the start: position, resolution and refresh rate.")
         }
-
-        let givenName = results.parking.flatMap { $0.hasName ? $0.name : nil }
-        let hasRightName = givenName == nil || givenName == ParkingDisplay.name
-        if results.parking != nil {
-            let name = givenName.map {
-                "macOS listed it as \($0)\(hasRightName ? "" : ", not as \(ParkingDisplay.name)")"
-            } ?? "macOS gave this program no name for it. Look in System Settings > Displays during a test. It has"
+        if let parking = results.parking {
+            let isRight = parking.name == ParkingDisplay.name
+            let name = parking.hasName
+                ? "macOS listed it as \(parking.name)\(isRight ? "" : ", not as \(ParkingDisplay.name)"), "
+                : "macOS gave this program no name for it. Look in System Settings > Displays during a test. It has "
             lines.append(
-                "Parking display: \(name)\(givenName == nil ? " " : ", ")vendor \(ParkingDisplay.vendor), product \(ParkingDisplay.product), "
+                "Parking display: \(name)vendor \(ParkingDisplay.vendor), product \(ParkingDisplay.product), "
                     + "serial \(ParkingDisplay.serial).")
         }
-        if results.shifts.contains(where: \.wasPutBack) {
-            lines.append("The put-back lasts only until parktest ends. Run parktest plan now to check the displays.")
-        }
-
-        lines += results.changedSettings
-        self.lines = lines
-        isRefusal = false
-        let areAllYes = results.shifts.allSatisfy(\.isOnlySleep) && didStay && lost.isEmpty && staying.isEmpty && results.savedNote == nil && isFinal && hasRightName
-            && leftovers.isEmpty
-            && results.windows.allSatisfy { ($0.hiddenSince == nil || $0.didStay) && $0.sizeOnReturn == nil }
-        let isMeasured = results.appTrial?.isMeasured ?? true
-        status = !areAllYes ? 1 : results.stop == nil && isMeasured ? 0 : 2
+        if results.shifts.contains(where: \.wasPutBack) { lines.append("The put-back lasts only until parktest ends.") }
+        return lines + results.changedSettings
     }
 }
 
@@ -185,80 +217,20 @@ extension TestedWindow {
 }
 
 extension String {
-    static func isRunning(_ manager: WindowManager) -> String {
-        "\(manager.rawValue) is running, and it would move the windows. Quit \(manager.rawValue) first."
-    }
-
-    static func savedNotDeleted(_ path: String) -> String { "The saved positions could not be deleted. Delete this file: \(path)" }
-
-    /// Nobody knows what is in it now, so it must not be deleted.
-    static func savedReplaced(_ path: String) -> String {
-        "The file with the saved positions was changed, replaced or moved meanwhile, so it was left as it is: \(path)"
-    }
-
-    static let savedDamaged = "The saved positions are damaged."
-    static let savedBeforeRestart = "The Mac has restarted since the positions were saved, so they fit no open window."
-    static let macStartUnknown = "macOS did not say when it started, so the saved windows cannot be told apart from others."
-    static let testWindowOpen = "A test window of the last test may still be open, so its place is still saved. If it does not "
-        + "close by itself, quit its application. Then run parktest restore again."
-
-    /// `ospark-check` reads this line.
+    /// `ospark-check` reads this line in the log.
     static func leftInView(_ application: String, window: Int, times: Int, at frame: CGRect) -> String {
         "\(application) moved its window \(window) back by itself \(times) times, so it was left there. It is in view \(frame.text)."
     }
 
     static let notShown = "it is minimized, or its application is hidden"
     static let notReported = "The application does not report it, so it is on another Space, or closed but kept"
-
     static let noPlaceGiven = "macOS did not say where it is"
-
-    static let noPlace = "There is no place for the parking display, because macOS listed no display."
 
     /// Why no parking display can be added beside these displays.
     static func problem(with displays: [ConnectedDisplay]) -> String? {
-        if let taken = displays.first(where: \.hasParkingNumbers) { return numbersTaken(by: taken) }
-        if let display = displays.first(where: { !$0.hasMode }) {
-            return "macOS did not give the resolution of \(display.name), so it could not be compared. Try again."
-        }
-        return ParkingPlace(beside: displays) == nil ? noPlace : nil
-    }
-
-    static func numbersTaken(by display: ConnectedDisplay) -> String {
-        "\(display.name), \(display.frame.text), already has the numbers of the parking display."
-    }
-}
-
-extension Stop {
-    fileprivate var text: String {
-        switch self {
-        case .notSaved: "The positions of the windows could not be saved, so no window was moved."
-        case .slept: "The Mac slept, so the test stopped."
-        case .unsteadyAfterSleep(let waited):
-            "The displays did not become steady within \(waited.plainText) after the Mac woke, so the test stopped."
-        case .requested: "The test was stopped early."
-        case .displaysMoved: "macOS moved a physical display because of the parking display, so the test stopped."
-        case .displaysMovedDuringInput:
-            "A physical display moved while the mouse or the keyboard was used. You may have moved it yourself, so "
-                + "it was not put back and the test stopped."
-        case .putBackFailed: "A physical display could not be returned to its place, so the test stopped."
-        case .displaysChanged: "A physical display was connected, disconnected or changed, so the test stopped."
-        case .displaysUnsteady: "The displays kept changing, so the test stopped."
-        case .displaysNotListed: "macOS did not list the displays any more, so the test stopped."
-        case .notCreated: "macOS did not create the parking display."
-        case .neverAppeared: "The parking display was created, but macOS did not list it."
-        case .wrongNumbers: "macOS gave the parking display other numbers, so the test stopped."
-        case .notPlaced: "macOS refused to place the parking display."
-        case .misplaced(let frame): "macOS put the parking display somewhere else, \(frame.text), so the test stopped."
-        case .mirrored: "macOS made the parking display a mirror, so the test stopped."
-        case .parkingDisplayChanged: "The parking display moved or disappeared, so the test stopped."
-        case .windowNotOpened(let display): "macOS did not open a test window on \(display)."
-        case .noAnswer(let application): "\(application) did not answer, so the test stopped."
-        case .appNotOpened(let application): "\(application) did not open its window, so the test stopped."
-        case .windowClosed(let application): "The window of \(application) was closed, so the test stopped."
-        case .notHidden(let application): "The window of \(application) could not be hidden, so the test stopped."
-        case .didNotQuit(let application): "\(application) did not quit normally, so the test stopped."
-        case .didNotReopen(let application): "\(application) did not open again, so the test stopped."
-        }
+        if let taken = displays.first(where: \.hasParkingNumbers) { return Messages.parkingDisplayExists(taken.name) }
+        if let display = displays.first(where: { !$0.hasMode }) { return Messages.noResolution(display.name) }
+        return ParkingPlace(beside: displays) == nil ? Messages.noDisplay : nil
     }
 }
 

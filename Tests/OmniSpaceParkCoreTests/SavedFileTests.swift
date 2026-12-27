@@ -39,7 +39,7 @@ import Testing
     }
 
     private func confirmNoAdviceToDelete(_ report: ParkingReport) {
-        #expect(!report.text.lowercased().contains("delet") && !report.text.lowercased().contains("remove"), "\(report.text)")
+        #expect(!report.logText.lowercased().contains("delet") && !report.logText.lowercased().contains("remove"), "\(report.logText)")
     }
 
     private var names: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
@@ -74,16 +74,16 @@ import Testing
         var reasons: [[String]] = []
         for _ in 1...2 {
             let report = restore(mac)
-            #expect(report.status == 2 && report.lines.contains("No window was moved."), "\(report.text)")
-            for text in texts + [folder.file] { #expect(report.text.contains(text), "\(report.text)") }
+            #expect(report.status == 2 && report.lines.last == Messages.gatherHint, "\(report.logText)")
+            for text in texts + [folder.file] { #expect(report.logText.contains(text), "\(report.logText)") }
             confirmNoAdviceToDelete(report)
             #expect(identity(folder.file) == before && names == all)
-            reasons.append(report.lines.filter { $0.hasPrefix("The saved positions") || $0.contains(folder.file) })
+            reasons.append(report.lines.filter { $0.contains("saved") })
         }
-        #expect(reasons[0] == reasons[1] && reasons[0].count >= 2)
+        #expect(reasons[0] == reasons[1] && reasons[0].count == 1)
         for command in Self.tests {
             let report = try #require(ParkingTest(command, on: mac, settings: Settings())).run()
-            #expect(report.isRefusal && Array(report.lines.prefix(reasons[0].count)) == reasons[0], "\(report.text)")
+            #expect(report.isRefusal && Array(report.lines.prefix(reasons[0].count)) == reasons[0], "\(report.logText)")
             confirmNoAdviceToDelete(report)
             #expect(identity(folder.file) == before && names == all)
         }
@@ -106,7 +106,7 @@ import Testing
         #expect(chmod(folder.path, 0) == 0)
         for _ in 1...2 {
             let report = restore(mac)
-            #expect(report.status == 2 && report.text.contains("this account may not open it"), "\(report.text)")
+            #expect(report.status == 2 && report.logText.contains("this account may not open it"), "\(report.logText)")
         }
         #expect(chmod(folder.path, 0o700) == 0)
         #expect(restore(mac).status == 0 && mac.frame(of: 1) == place)
@@ -152,7 +152,7 @@ import Testing
             hasOtherParts
                 ? "{\"version\": \(version), \"places\": [1, 2]}"
                 : try savedText().replacing("\"version\" : 3", with: "\"version\" : \(version)"))
-        try confirmTheFileStays(mac, "version \(version)", "version 3", "The version of parktest that wrote it can still use it")
+        try confirmTheFileStays(mac, "version \(version)", "version 3", "Run \"parktest restore\" with that version.")
     }
 
     // MARK: 3
@@ -170,7 +170,7 @@ import Testing
             #expect(report.status == 2)
             let new = try #require(Set(names).subtracting(all.keys).first)
             #expect(new.wholeMatch(of: /parktest-positions-unusable-[0-9]{8}T[0-9]{6}\.[0-9]{3}Z(_[0-9]+)?\.json/) != nil, "\(new)")
-            #expect(report.lines.contains { $0.hasSuffix(folder.path + "/" + new) }, "\(report.text)")
+            #expect(report.logLines.contains { $0.hasSuffix(folder.path + "/" + new) }, "\(report.logText)")
             all[new] = text
             #expect(names == all.keys.sorted())
             for (name, text) in all {
@@ -192,14 +192,14 @@ import Testing
         let path = folder.path + "/" + (try #require(names.first))
         for _ in 1...2 {
             let report = restore(mac)
-            #expect(report.status == 1 && !report.text.contains("nothing to restore"), "\(report.text)")
-            #expect(report.text.contains("their windows were not returned") && report.lines.contains("  " + path))
+            #expect(report.status == 1 && !report.text.contains("nothing to restore"), "\(report.logText)")
+            #expect(report.lines == [Messages.earlierUnusable(path), Messages.gatherHint])
             confirmNoAdviceToDelete(report)
         }
         #expect(try String(contentsOfFile: path, encoding: .utf8) == half)
         try FileManager.default.moveItem(atPath: path, toPath: root.path + "/moved.json")
         let last = restore(mac)
-        #expect(last.status == 0 && last.lines == ["No positions are saved, so there is nothing to restore."])
+        #expect(last.status == 0 && last.lines == ["There is nothing to restore. MSG: 2103"])
         #expect(mac.actions.isEmpty)
     }
 
@@ -212,8 +212,8 @@ import Testing
         let path = folder.path + "/" + (try #require(names.first))
         for _ in 1...2 {
             let report = restore(mac)
-            #expect(report.status == 0 && report.text.contains("nothing to restore"), "\(report.text)")
-            #expect(report.text.contains("restarted") && report.lines.contains("  " + path))
+            #expect(report.status == 0 && report.text.contains("nothing to restore"), "\(report.logText)")
+            #expect(report.logText.contains("restarted") && report.logText.contains(path))
             confirmNoAdviceToDelete(report)
         }
         // Beside a damaged one, each is named for what it is.
@@ -221,7 +221,7 @@ import Testing
         #expect(restore(mac).status == 2)
         let both = restore(mac)
         #expect(both.status == 1 && !both.text.contains("nothing to restore"))
-        #expect(names.count == 2 && names.allSatisfy { both.lines.contains("  \(folder.path)/\($0)") }, "\(both.text)")
+        #expect(names.count == 2 && names.allSatisfy { both.logText.contains("\(folder.path)/\($0)") }, "\(both.logText)")
     }
 
     /// An earlier version gave every file this name, whatever was wrong with it.
@@ -243,10 +243,10 @@ import Testing
         let before = identity(old)
         for _ in 1...2 {
             let report = restore(mac)
-            #expect(report.status == (kind == "restart" ? 0 : 1), "\(report.text)")
-            #expect(report.lines.contains("  " + old) && identity(old) == before)
+            #expect(report.status == (kind == "restart" ? 0 : 1), "\(report.logText)")
+            #expect(report.logText.contains(old) && identity(old) == before)
             #expect(report.text.contains("nothing to restore") == (kind == "restart"))
-            #expect(report.text.contains("They can still be used") == (kind == "same start"))
+            #expect(report.logText.contains("can still be used") == (kind == "same start"))
             confirmNoAdviceToDelete(report)
         }
         // It does not hold up a test.
@@ -260,7 +260,7 @@ import Testing
         let mac = try crash()
         let old = folder.path + "/parktest-positions-unusable.json"
         try FileManager.default.moveItem(atPath: folder.file, toPath: old)
-        #expect(restore(mac).text.contains("If there is no parktest-positions.json in the same folder, give one of them that name"))
+        #expect(restore(mac).logText.contains(Messages.earlierUsable(old, name: "parktest-positions.json")))
         try FileManager.default.moveItem(atPath: old, toPath: folder.file)
         #expect(restore(mac).status == 0 && mac.frame(of: 1) == place && names == [])
     }
@@ -270,8 +270,7 @@ import Testing
         try write("damaged", to: "parktest-positions-unusable.json")
         let report = restore(mac)
         #expect(report.status == 1 && mac.frame(of: 1) == place)
-        #expect(report.lines.contains("  \(folder.path)/parktest-positions-unusable.json"), "\(report.text)")
-        #expect(report.text.contains("Until then, restore never ends with 0."))
+        #expect(report.lines.contains(Messages.earlierUnusable("\(folder.path)/parktest-positions-unusable.json")), "\(report.logText)")
         #expect(names == ["parktest-positions-unusable.json"])
         #expect(restore(mac).status == 1)
     }
@@ -292,7 +291,7 @@ import Testing
             if looks.withLock({ $0 += 1; return $0 == 2 }) { rename(usable, path) }
         }
         let first = restore(mac)
-        #expect(first.status == 1 && first.lines.contains("  " + usable) && first.lines.contains("Run parktest restore again."), "\(first.text)")
+        #expect(first.status == 1 && first.logText.contains(usable) && first.lines.contains(Messages.earlierGone), "\(first.logText)")
         #expect(!first.text.contains("nothing to restore") && mac.actions.isEmpty)
         #expect(restore(mac).status == 0 && mac.frame(of: 1) == place)
     }
@@ -313,7 +312,7 @@ import Testing
         mac.add(2, notes, rect(10, 40, 800, 600))
         let first = restore(mac)
         #expect(mac.frame(of: 2) == place && mac.frame(of: 1) == hidden && names == ["parktest-positions-unusable.json"])
-        #expect(first.status == (isFromBeforeRestart ? 0 : 1) && first.lines.contains("  " + old), "\(first.text)")
+        #expect(first.status == (isFromBeforeRestart ? 0 : 1) && first.logText.contains(old), "\(first.logText)")
         // Nothing has changed, so the next run says the same.
         #expect(restore(mac).status == first.status)
     }
@@ -328,7 +327,7 @@ import Testing
         for _ in 1...2 {
             let report = restore(mac)
             #expect(report.status == (isDamagedLeft ? 1 : 0))
-            #expect(report.text.contains("nothing to restore") == !isDamagedLeft, "\(report.text)")
+            #expect(report.text.contains("nothing to restore") == !isDamagedLeft, "\(report.logText)")
         }
         #expect(names == (isDamagedLeft ? ["parktest-positions-unusable.json"] : []))
     }
@@ -338,7 +337,7 @@ import Testing
         let text = try savedText()
         mac.macStart = FakeParkingMac.nextStart
         let test = try #require(ParkingTest(command, on: mac, settings: Settings())).run()
-        #expect(test.isRefusal && test.lines[0] == String.savedBeforeRestart + " Run parktest restore first.", "\(test.text)")
+        #expect(test.isRefusal && test.lines == [Messages.lastTestNotFinished] && test.logText.contains("restarted"), "\(test.logText)")
         #expect(try savedText() == text)
         #expect(restore(mac).status == 2 && names.count == 1)
         #expect(try String(contentsOfFile: folder.path + "/" + (try #require(names.first)), encoding: .utf8) == text)
@@ -351,9 +350,9 @@ import Testing
         let text = try oldText().replacing("\"apps\"", with: "\"\(command)\"")
         try write(text)
         let test = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
-        #expect(test.isRefusal && test.lines[0].contains("damaged") && names == ["parktest-positions.json"])
+        #expect(test.isRefusal && test.lines == [Messages.lastTestNotFinished] && test.logText.contains("damaged") && names == ["parktest-positions.json"])
         let first = restore(mac)
-        #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.text)")
+        #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.logText)")
         #expect(try String(contentsOfFile: folder.path + "/" + (try #require(names.first)), encoding: .utf8) == text)
         #expect(restore(mac).status == 1 && restore(mac).status == 1)
     }
@@ -365,7 +364,7 @@ import Testing
         let before = identity(folder.file)
         for _ in 1...2 {
             let report = restore(mac)
-            #expect(report.status == 2 && report.text.contains("may still be open"), "\(report.text)")
+            #expect(report.status == 2 && report.logText.contains("may still be open"), "\(report.logText)")
             confirmNoAdviceToDelete(report)
             #expect(try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run().isRefusal)
             #expect(identity(folder.file) == before)
@@ -379,7 +378,7 @@ import Testing
         let mac = try crash()
         try write(try oldText().replacing(FakeParkingMac.start, with: start))
         let first = restore(mac)
-        #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.text)")
+        #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.logText)")
         for _ in 1...2 { #expect(restore(mac).status == 1) }
     }
 
@@ -392,7 +391,7 @@ import Testing
         try #require(text.contains(old))
         try write(text.replacing(old, with: "\"\(key)\" : \(value)"))
         let first = restore(mac)
-        #expect(first.status == 2 && first.lines[0].contains("damaged") && names.count == 1, "\(first.text)")
+        #expect(first.status == 2 && first.lines[0].contains("damaged") && names.count == 1, "\(first.logText)")
         for _ in 1...2 { #expect(restore(mac).status == 1 && names.count == 1) }
     }
 
@@ -410,7 +409,7 @@ import Testing
         let changed = text.replacing(old, with: new)
         try write(changed)
         let first = restore(mac)
-        #expect(first.status == 2 && first.lines[0].contains("damaged") && names.count == 1, "\(first.text)")
+        #expect(first.status == 2 && first.lines[0].contains("damaged") && names.count == 1, "\(first.logText)")
         #expect(try String(contentsOfFile: folder.path + "/" + (try #require(names.first)), encoding: .utf8) == changed)
         let second = restore(mac)
         #expect(second.status == 1 && mac.actions.isEmpty && mac.frame(of: 1) == hidden)
@@ -437,7 +436,7 @@ import Testing
         try data.write(to: URL(filePath: folder.file))
         mac.add(2, notes, place)
         let first = restore(mac)
-        #expect(first.status == 2 && first.lines[0].contains("damaged") && mac.actions.isEmpty, "\(first.text)")
+        #expect(first.status == 2 && first.lines[0].contains("damaged") && mac.actions.isEmpty, "\(first.logText)")
         #expect(try Data(contentsOf: URL(filePath: folder.path + "/" + (try #require(names.first)))) == data)
         for _ in 1...2 { #expect(restore(mac).status == 1 && names.count == 1) }
     }
@@ -446,7 +445,7 @@ import Testing
         let mac = try crash()
         try write("{\"version\": \(version)}")
         let first = restore(mac)
-        #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.text)")
+        #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.logText)")
         #expect(restore(mac).status == 1)
     }
 
@@ -457,7 +456,7 @@ import Testing
         mac.lockResult = .busy
         for _ in 1...2 {
             let report = restore(mac)
-            #expect(report.status == 2 && report.lines[0].contains("Another parktest is running"), "\(report.text)")
+            #expect(report.status == 2 && report.lines[0].contains("Another parktest is running"), "\(report.logText)")
             #expect(identity(folder.file) == before && names == ["parktest-positions.json"])
         }
     }
@@ -467,8 +466,8 @@ import Testing
         let mac = try crash()
         mac.cannotList = true
         let report = restore(mac)
-        #expect(report.status == 1 && mac.frame(of: 1) == place && names == [], "\(report.text)")
-        #expect(report.text.contains("could not be listed"))
+        #expect(report.status == 1 && mac.frame(of: 1) == place && names == [], "\(report.logText)")
+        #expect(report.logText.contains("It is not known whether earlier window positions are left"))
     }
 
     /// The same with the real right: the file can be opened by its name.
@@ -476,8 +475,8 @@ import Testing
         let mac = try crash()
         #expect(chmod(folder.path, 0o300) == 0)
         let report = restore(mac)
-        #expect(report.status == 1 && mac.frame(of: 1) == place, "\(report.text)")
-        #expect(report.text.contains("could not be listed") && report.text.contains("this account may not open it"))
+        #expect(report.status == 1 && mac.frame(of: 1) == place, "\(report.logText)")
+        #expect(report.logText.contains("It is not known whether earlier window positions are left") && report.logText.contains("this account may not open it"))
         #expect(chmod(folder.path, 0o700) == 0 && names == [])
     }
 
@@ -502,8 +501,8 @@ import Testing
             before = identity(path)
         }
         let report = restore(mac)
-        #expect(report.status == 1 && report.lines.contains(.savedReplaced(path)), "\(report.text)")
-        #expect(!report.text.contains("Still saved"))
+        #expect(report.status == 1 && report.text.contains("Another program changed the saved window positions file. ERR: 2062"), "\(report.logText)")
+        #expect(!report.logText.contains("Still saved"))
         confirmNoAdviceToDelete(report)
         #expect(before != [] && identity(path) == before && names == ["parktest-positions.json"])
     }
@@ -515,7 +514,7 @@ import Testing
         let (path, moved) = (folder.file, root.path + "/moved.json")
         mac.after(.seconds(1)) { rename(path, moved) }
         let report = restore(mac)
-        #expect(report.status == 1 && report.lines.contains(.savedReplaced(path)) && !report.text.contains("Still saved"), "\(report.text)")
+        #expect(report.status == 1 && report.text.contains("Another program changed the saved window positions file. ERR: 2062") && !report.logText.contains("Still saved"), "\(report.logText)")
         #expect(names == [] && FileManager.default.fileExists(atPath: moved))
         // It was moved on purpose, so the next one starts anew.
         #expect(restore(mac).status == 0)
@@ -527,7 +526,7 @@ import Testing
         let (path, moved) = (folder.file, root.path + "/moved.json")
         mac.folder = SavedFolder(path: folder.path) { if $0 == .beforeOpening { rename(path, moved) } }
         let report = restore(mac)
-        #expect(report.status == 2 && report.text.contains("it was moved or deleted just now"), "\(report.text)")
+        #expect(report.status == 2 && report.logText.contains("it was moved or deleted just now"), "\(report.logText)")
         #expect(!report.text.contains("nothing to restore") && mac.actions.isEmpty)
     }
 
@@ -539,8 +538,8 @@ import Testing
         mac.ignoresMoves = [1]
         mac.afterFirstLook = { rename(path, aside) }
         let report = restore(mac)
-        #expect(report.status != 0 && !report.text.contains("nothing to restore"), "\(report.text)")
-        #expect(report.lines.contains("  " + aside) && names.contains("parktest-positions-unusable.json"))
+        #expect(report.status != 0 && !report.text.contains("nothing to restore"), "\(report.logText)")
+        #expect(report.logText.contains(aside) && names.contains("parktest-positions-unusable.json"))
     }
 
     /// The files behind the link can be a copy.
@@ -560,7 +559,7 @@ import Testing
         }
         for _ in 1...2 {
             let report = restore(mac)
-            #expect(report.status == 2 && !report.text.contains("nothing to restore") && report.text.contains("link"), "\(report.text)")
+            #expect(report.status == 2 && !report.text.contains("nothing to restore") && report.logText.contains("link"), "\(report.logText)")
             #expect(try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run().isRefusal)
         }
         #expect(identity(other + "/parktest-positions.json") == before && mac.actions.isEmpty)
@@ -575,8 +574,8 @@ import Testing
         #expect(chmod(folder.path, 0o300) == 0)
         for _ in 1...2 {
             let report = restore(mac)
-            #expect(report.status == 2 && !report.text.contains("nothing to restore"), "\(report.text)")
-            #expect(report.text.contains(folder.path) && report.text.contains("this account may not open it"))
+            #expect(report.status == 2 && !report.text.contains("nothing to restore"), "\(report.logText)")
+            #expect(report.logText.contains(folder.path) && report.logText.contains("this account may not open it"))
         }
     }
 
@@ -589,8 +588,8 @@ import Testing
         #expect(chmod(folder.path, 0o500) == 0)
         for _ in 1...2 {
             let report = restore(mac)
-            #expect(report.status == 2 && report.text.contains("could not be set aside"))
-            #expect(report.text.contains(folder.file) && identity(folder.file) == before)
+            #expect(report.status == 2 && report.logText.contains("could not be set aside"))
+            #expect(report.logText.contains(folder.file) && identity(folder.file) == before)
             confirmNoAdviceToDelete(report)
         }
         #expect(names == ["parktest-positions.json"] && mac.actions.isEmpty)
