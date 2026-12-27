@@ -50,9 +50,9 @@ expect 2 "No window was moved and no display was created." parktest plan
 expect 2 "$mistake" ospark-check save
 
 # The rescue goes on as far as it can.
-expect 2 "The defaults were used." gather-windows --dry-run
+expect 2 "The defaults were used. ERR: 1018" gather-windows --dry-run
 [[ "$output" == *"$mistake"*"The defaults were used."* ]] || fail "gather-windows did not name the mistake"
-[[ "$output" == *"$refused"*"Nothing was moved."* ]] || fail "gather-windows did not go on: $output"
+[[ "$output" == *"$refused"*" ERR: 1001"* ]] || fail "gather-windows did not go on: $output"
 
 # Nor does a message that nobody reads, however long it is. The command ends by itself after 9.5 seconds.
 awk 'BEGIN { printf "{"; for (i = 0; i < 9000; i++) printf "%s\"n%d\":1", i ? "," : "", i; print "}" }' > "$file"
@@ -78,7 +78,7 @@ exec 4<&-
 # The result comes first.
 result="${output%%Mistakes in the settings file*}"
 [[ "$output" == *"Mistakes in the settings file"* ]] || fail "gather-windows did not name the mistakes: $output"
-[[ "$result" == *"Nothing was moved."* ]] || fail "gather-windows gave no result first"
+[[ "$result" == *" ERR: 1001"* ]] || fail "gather-windows gave no result first"
 [[ "$result" != *"macOS did not answer"* ]] || fail "gather-windows did not go on"
 
 # Programs that a tool starts get its settings, and do not look at the file, which is bad here. Exit status 2

@@ -22,7 +22,7 @@ fail() {
 [[ "$("$guard" "$programs/parktest" log)" == "There is no log in $logs" ]] || fail "parktest log without a log"
 status=0
 output="$("$guard" "$programs/gather-windows" --dry-run 2>&1)" || status=$?
-[[ $status == 2 && "$output" == *"needs permission to control other applications"*"Nothing was moved."* ]] || fail "the dry run: status $status, $output"
+[[ $status == 2 && "$output" == *"needs permission to control other applications"*" ERR: 1001" ]] || fail "the dry run: status $status, $output"
 [[ -z "$(ls -A "$home")" ]] || fail "a file was created"
 
 mkdir -p "$logs" "$home/.config/omnispacewm"

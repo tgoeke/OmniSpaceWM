@@ -76,6 +76,9 @@ extension Desk {
         if run.output.contains("macOS did not answer") {
             throw CannotCheck(reason: "macOS did not answer gather-windows.")
         }
+        if run.saysThatDisplaysChanged {
+            throw CannotCheck(reason: "gather-windows found that the displays may have changed.")
+        }
         if run.output.contains(" may not control ") {
             throw CannotCheck(reason: "The terminal may control only some applications, and this check needs all of them.")
         }
@@ -86,8 +89,8 @@ extension Desk {
                     + "\(try printable(others).sorted().joined(separator: ", ")). "
                     + "Wait for it or quit it, then run this again.")
         }
-        if run.output.contains("macOS gave no complete window list") {
-            throw CannotCheck(reason: "macOS gave gather-windows no complete window list.")
+        if run.saysThatWindowsWereNotChecked {
+            throw CannotCheck(reason: "gather-windows could not check some windows.")
         }
     }
 }

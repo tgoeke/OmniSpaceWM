@@ -18,7 +18,7 @@ gather-windows
 
 With the default [settings](settings.md#rescue-gather-windows), a rescue takes about eight seconds at most, and the command gives up after 9.5 seconds if macOS itself does not answer.
 
-To install the command, see the [README](../README.md#install). If you have the installer package, [Install and Use `gather-windows`](../INSTALL.md) explains it from the download to the removal, and what each message means. To build and try only this one, without installing it, run in the main folder of this repository:
+To install the command, see the [README](../README.md#install). If you have the installer package, [Install and Use `gather-windows`](../INSTALL.md) explains it from the download to the removal. [Error Codes](error-codes.md) explains the messages. To build and try only this one, without installing it, run in the main folder of this repository:
 
 ```sh
 xcrun swift build -c release --product gather-windows
@@ -72,9 +72,9 @@ If the terminal may control only some applications, the command rescues only the
 Do not touch a rescued window until the command ends, above all if you have made `rescue.pauseBeforeLastLook` longer, the pause before the last look.
 
 - **Just before each move,** the command reads the window again. It leaves the window alone if it is in view again, minimized, fullscreen or in a hidden application. Whether an application is hidden is asked only once, before the first of its windows is moved.
-- **If you move a window** while the command moves it, it stays where you put it. If you also resize it, the output says that it has the wrong size. If you only resize it and leave its top left corner in place, the command cannot tell that from an application that changed the size, and sets its own size again.
+- **If you move a window** while the command moves it, it stays where you put it. If you also resize it, the output says that it is not fully visible. If you only resize it and leave its top left corner in place, the command cannot tell that from an application that changed the size, and sets its own size again.
 - **If a display is connected, disconnected or moved** and the command sees it, it moves and resizes no more windows, even if the display is back a moment later. The output then says to run the command again.
-- **If a window goes back,** the command sees it in one more look after 0.4 seconds (`rescue.pauseBeforeLastLook`). If it has to correct a size then, it waits that time again and looks once more, and does not correct it a second time. If the time runs out first, it says that it could not finish. It cannot notice a window that its application moves back later than that.
+- **If a window goes back,** the command sees it in one more look after 0.4 seconds (`rescue.pauseBeforeLastLook`). If it has to correct a size then, it waits that time again and looks once more, and does not correct it a second time. If the time runs out first, it says that the window did not move in time. It cannot notice a window that its application moves back later than that.
 
 ## When to Run It Again
 
@@ -88,18 +88,18 @@ It does not notice the following windows. For those, run it again yourself, even
 
 ## Frozen and Slow Applications
 
-The command names a frozen application and rescues the rest. An application that freezes during a move can still carry it out later, and the output says so. If a slow application has many windows, the time can run out before all are back or checked. Then run the command again, or raise `rescue.moving` and the [limits that go with it](settings.md#which-limits-must-i-change-together).
+The command names a frozen application and rescues the rest. An application that freezes during a move can still carry it out later. If a slow application has many windows, the time can run out before all are back or checked. Then run the command again, or raise `rescue.moving` and the [limits that go with it](settings.md#which-limits-must-i-change-together).
 
 ## Windows That an Application Does Not Report
 
 If the command names an application with such a window:
 
-1. **If it says that the window may be a sheet,** bring the other windows back first. A sheet is a dialog attached to another window. The application does not report it either, but it follows its window.
+1. **If the message ends with `ERR: 1012`,** the window may be a sheet, so bring the other windows back first. A sheet is a dialog attached to another window. The application does not report it either, but it follows its window.
 2. **Otherwise, or if it does not come back with them,** quit the application and open it again.
 
 ### How the Command Finds Them
 
-macOS keeps a list of all windows, also of tabs, closed windows, helper windows and windows on other Spaces. The command names a window from it only if macOS says that it is open on a Space in view, which it asks with private functions that only read. Without them, or if macOS refuses to say it of a window that may be lost, the command says that it could not check, and ends with `1`.
+macOS keeps a list of all windows, also of tabs, closed windows, helper windows and windows on other Spaces. The command names a window from it only if macOS says that it is open on a Space in view, which it asks with private functions that only read. Without them, or if macOS refuses to say it of a window that may be lost, the command says that some windows could not be checked, and ends with `1`.
 
 - **Which window is which** is told by the number that macOS gives each one. If an application does not give the number in time, the command compares positions, and then a window at almost the same place as a lost one can hide it.
 - **A lost window and an open one that an application keeps out of view on purpose** cannot be told apart.

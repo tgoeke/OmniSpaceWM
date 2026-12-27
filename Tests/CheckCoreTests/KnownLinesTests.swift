@@ -39,6 +39,13 @@ import Testing
         }
         #expect(unknown(Report.noPermission(terminal: "Notes").lines + Report.noPermission(terminal: nil).lines) == [])
         #expect(unknown(Report.areRunning(WindowManager.allCases).lines + Report.noDisplay.lines) == [])
+        var all = GatherOptions()
+        all.all = true
+        #expect(unknown(Report(Findings(), options: all, targetIsMain: false).lines) == [])
+        #expect(unknown([
+            Messages.noAnswerFromMacOS, Messages.log("The log of this run is not complete: /saved.json/20261225T101112.123Z-gather-windows-4.log"),
+            Messages.log("There is no log of this run, because it could not be written in /saved.json"),
+        ]) == [])
     }
 
     private func display(_ name: String, _ x: CGFloat, rate: Double = 59.95) -> ConnectedDisplay {
@@ -201,6 +208,11 @@ import Testing
         "Not hidden, because they are not ordinary windows or could not be identified: Notes (1), Private (1).",
         "  Notes from Private: not tested", "Hiding Private windows for 20 seconds. Press Ctrl-C to stop.", "",
         "The log of this run is not complete: /saved.json/Private.log", "1. Did the windows stay where they were put? Private",
+        "One application did not answer (Private). ERR: 1009", "2 applications did not answer (Notes, Private). ERR: 1009",
+        "One application did not answer (Notes).", "One application did not answer (Notes). ERR: 1011", "  ERR: 1009", "  ERR: Private",
+        "Could not move one application window (Notes). Private ERR: 1011", "Private is still out of reach.",
+        "Private windows did not move in time. Run this again:", "[Skipped: 1 minimized, 0 fullscreen, 0 hidden] Private",
+        "Private [Skipped: 1 minimized, 0 fullscreen, 0 hidden]", "Terminal may not control one application (Private). ERR: 1010",
     ])
     func c8_knowsNothingElse(_ line: String) { #expect(!known.contains(line)) }
 

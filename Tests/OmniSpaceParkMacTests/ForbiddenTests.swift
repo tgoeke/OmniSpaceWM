@@ -16,8 +16,8 @@ import Testing
     func aWindowThatMayNotBeReadIsNotTakenForClosed(form: Form, option: String) throws {
         let report = try gather([option], on: ForbiddingMac(form, at: .list))
         #expect(report.status == 1)
-        #expect(report.lines.first == "Terminal may not control Notes, so its windows could not be checked.", "\(report.text)")
-        #expect(!report.text.contains("No window is out of reach") && !report.text.contains("Every window"))
+        #expect(report.lines.first == "Terminal may not control one application (Notes). ERR: 1010", "\(report.text)")
+        #expect(!report.text.contains("No windows out of reach") && !report.text.contains("Every window"))
     }
 
     /// Somebody takes the permission back during the run.
@@ -25,7 +25,7 @@ import Testing
     func aDenialWhileMovingIsNotTakenForATimeout(form: Form, moment: Moment) throws {
         let report = try gather([], on: ForbiddingMac(form, at: moment))
         #expect(report.status == 1)
-        #expect(report.lines.first == "Terminal may not control Notes, so its windows could not be checked.", "\(report.text)")
+        #expect(report.lines.first == "Terminal may not control one application (Notes). ERR: 1010", "\(report.text)")
         #expect(!report.text.contains("in time") && !report.text.contains("Could not move"))
     }
 
@@ -35,7 +35,7 @@ import Testing
             let mac = ForbiddingMac(.wholeRequest, at: .list, onlyNumbers: .apiDisabled, isInView: true)
             let report = try gather(["--dry-run"], on: isLogged ? logged(mac) : mac)
             #expect(report.status == 1)
-            #expect(report.lines.first == "Terminal may not control Notes, so its windows could not be checked.", "\(report.text)")
+            #expect(report.lines.first == "Terminal may not control one application (Notes). ERR: 1010", "\(report.text)")
         }
     }
 

@@ -324,8 +324,7 @@ import TestAppCore
         for (kind, windows) in Dictionary(grouping: skipped.values, by: \.self)
             .sorted(by: { $0.key.rawValue > $1.key.rawValue })
         {
-            let word = kind == .hidden ? "in hidden applications" : kind.rawValue
-            guard let old = atStart?.count(before: word), let new = run.count(before: word) else {
+            guard let old = atStart?.count(before: kind.rawValue), let new = run.count(before: kind.rawValue) else {
                 results.failed(.skipped, "\(kind.rawValue) windows were not counted")
                 continue
             }
@@ -396,29 +395,42 @@ extension Run {
         return "\(tenths / 10).\(tenths % 10) s"
     }
 
-    /// The lines such as "  Mail: 2".
+    /// The lines such as "  Mail: 2", but not the code of an error behind them, such as "  ERR: 1007".
     var windowsPerApplication: [(name: String, count: Int?)] {
-        output.split(separator: "\n").filter { $0.hasPrefix("  ") }.map { line in
+        output.split(separator: "\n").filter {
+            $0.hasPrefix("  ") && $0.wholeMatch(of: #/  ERR: 1[0-9]{3}/#) == nil
+        }.map { line in
             let colon = line.lastIndex(of: ":") ?? line.endIndex
             let count = Int(line[colon...].dropFirst(2)).flatMap { line[colon...] == ": \($0)" ? $0 : nil }
             return (String(line[..<colon].dropFirst(2)), count)
         }
     }
 
-    /// The names in lines such as "Mail did not answer, so its windows could not be checked."
-    var applicationsWithProblems: Set<String> {
-        let problems = [" did not answer", " does not report ", " has "]
-        return Set(
-            output.split(separator: "\n").filter { !$0.hasPrefix(" ") }.compactMap { line in
-                problems.compactMap { line.firstRange(of: $0)?.lowerBound }.min().map { String(line[..<$0]) }
-            })
+    /// Lines such as "Could not move 2 application windows (Mail). Quit and reopen the application." An application that
+    /// did not answer has no number of windows. Those lines can have several names, and the others have one.
+    var applicationProblems: [(names: [String], windows: Int)] {
+        output.split(separator: "\n").compactMap { line in
+            if let silent = line.firstMatch(of: /^(?:One application|[0-9]+ applications) did not answer \((.+)\)/) {
+                return (silent.output.1.split(separator: ", ").map(String.init), 0)
+            }
+            let window = /^(?:Could not move )?(?<count>[Oo]ne|[0-9]+) application (?:window|dialog)s? \((?<name>.+)\)/
+            guard let found = line.firstMatch(of: window)?.output else { return nil }
+            return ([String(found.name)], Int(found.count) ?? 1)
+        }
     }
 
-    /// The number before a word in the output, such as 3 in "3 minimized".
+    var applicationsWithProblems: Set<String> { Set(applicationProblems.flatMap(\.names)) }
+
+    /// The number before a word in "[Skipped: 3 minimized, 0 fullscreen, 1 hidden]", which ends a line.
     func count(before word: String) -> Int? {
-        guard let line = output.split(separator: "\n").first(where: { $0.hasPrefix("Skipped:") }),
-            let found = line.firstRange(of: " \(word)")
+        let skipped = /\[Skipped: ([0-9]+) minimized, ([0-9]+) fullscreen, ([0-9]+) hidden\]$/
+        guard let found = output.split(separator: "\n").lazy.compactMap({ $0.firstMatch(of: skipped)?.output }).first
         else { return nil }
-        return Int(line[..<found.lowerBound].reversed().prefix(while: \.isNumber).reversed().map(String.init).joined())
+        return switch word {
+        case "minimized": Int(found.1)
+        case "fullscreen": Int(found.2)
+        case "hidden": Int(found.3)
+        default: nil
+        }
     }
 }

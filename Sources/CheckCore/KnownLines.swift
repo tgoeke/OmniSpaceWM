@@ -42,33 +42,34 @@ struct KnownLines {
 
     private static let gather = [
         "The displays changed during this run, or macOS did not answer. Run this again, because what follows may be out of date.",
-        "{Would move|Moved} # window{|s} to {the main display|the largest visible display}"
-            + "{|, but not wholly into view, or with the wrong size}:",
+        // Nothing is wrong
+        "{Would move|Moved} {one window|# windows} to {the main display|the largest visible display}:",
         "  @: #",
-        "Could not move # window{|s}:",
-        "Could not finish with # window{|s} in time. {It|They} may have moved, or may still move:",
-        "@ did not answer, so its windows could not be checked.",
-        "{@|The application that runs this command} may not control @, so its windows could not be checked.",
-        "@ does not report # window{|s} out of reach, so this command cannot move {it|them}. Quit @ and open it again.",
-        "@ has # more window{|s} out of reach. {It may be a sheet, which follows its window. If it does"
-            + "|They may be sheets, which follow their windows. If they do} not come back with the others, quit @ and "
-            + "open it again.",
-        "@ has # {dialog or panel|dialogs or panels} out of reach. This command does not move dialogs or panels.",
-        "@ has # window{|s} that went out of reach during this run. Run this again.",
-        "macOS gave no complete window list, so some windows that applications do not report could not be checked.",
-        "No window is out of reach.",
-        "Skipped: # minimized, # fullscreen, # in hidden applications.",
-        "Only the Spaces in view were checked. For a window on another Space, switch to it and run this again.",
-        "{@|The application that runs this command} needs permission to control other applications.",
-        "Allow it in System Settings > Privacy & Security > System & App Protection Override, then run the command again. "
-            + "Before macOS 27.3, the list is called Device Control and Data Access.",
-        "{OmniSpaceWM|OmniWM} is running, and it would move the windows again.",
-        "Quit {OmniSpaceWM|OmniWM} first, or use --force.",
-        "No visible display was found.",
+        "{|No windows out of reach on the visible Spaces. |Every window is already on {the main display|the largest visible display}. }"
+            + "[Skipped: # minimized, # fullscreen, # hidden]",
+        // Nothing was done
+        "{@|The application that runs this command} needs permission to control other applications. Allow it in System "
+            + "Settings > Privacy & Security. ERR: 1001",
+        "{OmniSpaceWM|OmniWM} is running. Quit it first, or use --force. ERR: 1002",
+        "No visible display was found. ERR: 1003",
         "Nothing was moved.",
-        "macOS did not answer. Nothing was moved.",
-        "The log of this run is not complete: @/~",
-        "There is no log of this run, because it could not be written in @",
+        "macOS did not answer. Nothing was moved. ERR: 1004",
+        // Something may be left
+        "The displays may have changed. Run the command again. ERR: 1005",
+        "Moved {one window, but it's|# windows, but they're} not fully visible:",
+        "Could not move {one window|# windows}:",
+        "{One window|# windows} did not move in time. Run this again:",
+        "  ERR: {1006|1007|1008}",
+        "{One application|# applications} did not answer (^). ERR: 1009",
+        "{@|The application that runs this command} may not control {one application|# applications} (^). ERR: 1010",
+        "Could not move {one application window|# application windows} (@). Quit and reopen the application. ERR: 1011",
+        "{One application window (@) is|# application windows (@) are} still out of reach. Quit and reopen the application. "
+            + "ERR: 1012",
+        "Could not move {one application dialog|# application dialogs} (@). ERR: 1013",
+        "{One application window (@) is|# application windows (@) are} now out of reach. Run the command again. ERR: 1014",
+        "Some windows could not be checked. Run the command again. ERR: 1015",
+        "The log of this run is not complete: @/~ ERR: 1016",
+        "There is no log of this run, because it could not be written in @ ERR: 1017",
     ]
 
     private static let size = "# x # points"
@@ -80,6 +81,8 @@ struct KnownLines {
     private static let start = "At the start: \(place), scale #x"
 
     private static let parktest = [
+        "The log of this run is not complete: @/~",
+        "There is no log of this run, because it could not be written in @",
         // Before and during a test
         "{Another parktest is running. Wait until it has ended.|The lock file that keeps two tests apart could not be opened.}",
         "An earlier test ended before every window was back. Run parktest restore first.",

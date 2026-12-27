@@ -177,15 +177,15 @@ final class FakeDesk: Desk {
         if let alsoWouldMove { lines.append("  \(alsoWouldMove): 1") }
         if fault == .printsATitle, !title.isEmpty { lines.append("Found \(title)") }
         if fault == .printsATitleAsAnApplication, !title.isEmpty { lines.append("  \(title): 1") }
-        if hasFrozen, fault != .hidesTheFrozenApplication { lines.append("Ospark Test Frozen did not answer.") }
+        if hasFrozen, fault != .hidesTheFrozenApplication { lines.append("One application did not answer (Ospark Test Frozen). ERR: 1009") }
         if hasFrozen, fault == .printsTheTitleOfTheFrozenApplication {
             lines.append("Ospark Test Frozen: safe to close")
         }
-        if let doesNotAnswer { lines.append("\(doesNotAnswer) did not answer, so its windows could not be checked.") }
+        if let doesNotAnswer { lines.append("One application did not answer (\(doesNotAnswer)). ERR: 1009") }
         let countsNothing = !lost.isEmpty
             && (isDryRun ? fault == .dryRunCountsNothingWithALostWindow : fault == .countsNothingWhenItRescues)
         if countsNothing {
-            lines.append("Skipped: 0 minimized, 0 fullscreen, 0 in hidden applications.")
+            lines.append("[Skipped: 0 minimized, 0 fullscreen, 0 hidden]")
         } else if fault != .doesNotCount {
             lines.append(counts)
         }
@@ -205,8 +205,8 @@ final class FakeDesk: Desk {
         let hidden = fault == .countsWrongly ? 0 : count(.hidden)
         let (minimized, inHidden) = fault == .mixesUpTheCounts
             ? (hidden, count(.minimized)) : (count(.minimized), hidden)
-        return "Skipped: \(2 + minimized) minimized, \(count(.fullscreen)) fullscreen, "
-            + "\(12 + inHidden) in hidden applications."
+        return "[Skipped: \(2 + minimized) minimized, \(count(.fullscreen)) fullscreen, "
+            + "\(12 + inHidden) hidden]"
     }
 
     private func rescue(_ lost: [Int]) {

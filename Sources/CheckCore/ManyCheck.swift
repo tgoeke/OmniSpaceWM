@@ -365,9 +365,7 @@ enum ManyCriterion: Int, Judged {
                 }
             } else {
                 var reasons = run.reasonsNotToBeSure
-                let others = run.applicationsWithProblems.filter {
-                    $0 != TestAppKind.windows.name && !$0.hasPrefix(Run.displaysChanged)
-                }
+                let others = run.applicationsWithProblems.subtracting([TestAppKind.windows.name])
                 if !others.isEmpty {
                     reasons.append("a problem with \(try desk.printable(others).sorted().joined(separator: ", "))")
                 }
@@ -792,31 +790,30 @@ extension Run {
     /// How many test windows `gather-windows` says it has not dealt with, in any of its ways to say so.
     var unfinishedTestWindows: Int {
         let name = TestAppKind.windows.name
-        var total = 0
+        var total = applicationProblems.filter { $0.names == [name] }.map(\.windows).reduce(0, +)
         var isUnfinished = false
         for line in output.split(separator: "\n") {
             if line.hasPrefix("  ") {
                 if isUnfinished, line.hasPrefix("  \(name): ") { total += Int(line.dropFirst(name.count + 4)) ?? 0 }
             } else {
                 // "Moved 3 windows to the main display:" lists those that are back.
-                isUnfinished = !line.hasPrefix("Moved") || line.contains("but not wholly")
-                if line.hasPrefix(name) {
-                    total += line.dropFirst(name.count).split(separator: " ").lazy.compactMap { Int($0) }.first ?? 0
-                }
+                isUnfinished = !line.hasPrefix("Moved") || line.contains(", but ")
             }
         }
         return total
     }
 
-    static let displaysChanged = "The displays changed during this run"
-
-    var saysThatTestWindowsDidNotAnswer: Bool { output.contains("\(TestAppKind.windows.name) did not answer") }
+    var saysThatDisplaysChanged: Bool { output.contains("The displays may have changed") }
+    var saysThatWindowsWereNotChecked: Bool { output.contains("Some windows could not be checked") }
+    var saysThatTestWindowsDidNotAnswer: Bool {
+        applicationProblems.contains { $0.windows == 0 && $0.names.contains(TestAppKind.windows.name) }
+    }
 
     /// Why `gather-windows` can give 1 although no window is out of reach.
     var reasonsNotToBeSure: [String] {
         (saysThatTestWindowsDidNotAnswer ? ["a test application that did not answer"] : [])
-            + (output.contains("macOS gave no complete window list") ? ["an incomplete window list from macOS"] : [])
-            + (output.contains(Self.displaysChanged) ? ["displays that changed for a moment"] : [])
+            + (saysThatWindowsWereNotChecked ? ["windows that could not be checked"] : [])
+            + (saysThatDisplaysChanged ? ["displays that changed for a moment"] : [])
     }
 
     /// The progress and the questions of `parktest`, and the lines that say that a window or a display is as it

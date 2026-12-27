@@ -195,9 +195,11 @@ import Testing
     @Test func c8_noRescueFollowsADryRunThatCouldNotRun() {
         for rescue in 1...3 {
             for (output, status, reason) in [
-                ("macOS did not answer. Nothing was moved.", 2, "macOS did not answer gather-windows"),
-                ("No visible display was found.\nNothing was moved.", 2, "gather-windows could not run"),
-                ("Warp may not control Mail, so its windows could not be checked.", 1, "may control only some applications"),
+                ("macOS did not answer. Nothing was moved. ERR: 1004", 2, "macOS did not answer gather-windows"),
+                ("No visible display was found. ERR: 1003\nNothing was moved.", 2, "gather-windows could not run"),
+                ("Warp may not control one application (Mail). ERR: 1010", 1, "may control only some applications"),
+                ("The displays may have changed. Run the command again. ERR: 1005", 1, "the displays may have changed"),
+                ("Some windows could not be checked. Run the command again. ERR: 1015", 1, "could not check some windows"),
             ] {
                 let desk = FakeDesk()
                 var looks = 0
@@ -403,16 +405,26 @@ import Testing
 
     @Test func findsTheApplicationsWithProblems() {
         let output = """
-            Moved 1 window to the main display:
+            The displays may have changed. Run the command again. ERR: 1005
+            Moved one window to the main display:
               Notes: 1
-            Mail did not answer, so its windows could not be checked.
-            Safari does not report 1 window out of reach, so this command cannot move it. Quit Safari and open it again.
-            Slack has 1 dialog or panel out of reach. This command does not move dialogs or panels.
-            No window is out of reach.
-            Skipped: 0 minimized, 0 fullscreen, 0 in hidden applications.
-            Only the Spaces in view were checked. For a window on another Space, switch to it and run this again.
+            Could not move 12 windows:
+              Notes: 12
+              ERR: 1007
+            2 applications did not answer (Mail, Music). ERR: 1009
+            Could not move one application window (Safari (Beta)). Quit and reopen the application. ERR: 1011
+            2 application windows (Preview) are still out of reach. Quit and reopen the application. ERR: 1012
+            Could not move one application dialog (Slack). ERR: 1013
+            One application window (Xcode) is now out of reach. Run the command again. ERR: 1014
+            [Skipped: 3 minimized, 0 fullscreen, 12 hidden]
             """
-        #expect(Run(output: output, status: 1, seconds: 1).applicationsWithProblems == ["Mail", "Safari", "Slack"])
+        let run = Run(output: output, status: 1, seconds: 1)
+        #expect(run.applicationsWithProblems == ["Mail", "Music", "Safari (Beta)", "Preview", "Slack", "Xcode"])
+        #expect(run.windowsPerApplication.map(\.name) == ["Notes", "Notes"] && run.windowsPerApplication.map(\.count) == [1, 12])
+        #expect(["minimized", "fullscreen", "hidden"].map(run.count) == [3, 0, 12])
+        let success = "No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]"
+        #expect(Run(output: success, status: 0, seconds: 1).count(before: "hidden") == 1)
+        #expect(Run(output: "[Skipped: 2 minimized, 1 hidden]", status: 0, seconds: 1).count(before: "hidden") == nil)
     }
 
     @Test func stopsIfTheDisplaysChange() {
@@ -553,8 +565,8 @@ import Testing
             try String(contentsOf: project.appending(path: "Sources/\(path).swift"), encoding: .utf8)
         }
         let wordings = [
-            ("OmniSpaceParkCore/Report", "CheckCore/Readiness", ["macOS did not answer", " may not control ", "macOS gave no complete window list"]),
-            ("OmniSpaceParkCore/Report", "CheckCore/ManyCheck", ["Moved", "but not wholly", " did not answer", "macOS gave no complete window list", "The displays changed during this run"]),
+            ("OmniSpaceParkCore/Messages", "CheckCore/Readiness", ["macOS did not answer", " may not control "]),
+            ("OmniSpaceParkCore/Messages", "CheckCore/ManyCheck", ["Moved", ", but ", "Some windows could not be checked", "The displays may have changed"]),
             ("OmniSpaceParkCore/ParkingTest", "CheckCore/ManyCheck", ["Adding the parking display", "Hiding ", "Watching for windows"]),
             ("OmniSpaceParkCore/ParkingReport", "CheckCore/ManyCheck", ["1. ", "2. ", "3. ", "Parking display: ", "On the way back", ": yes"]),
         ]

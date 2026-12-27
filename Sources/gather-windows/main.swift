@@ -29,7 +29,7 @@ if options.version {
 // A mistake in the settings must never stop a rescue. So it is named after the rescue: writing waits if
 // nobody reads the output.
 let file = SettingsFile.fromStarter()
-let mistakes = file.problem.map { $0 + "\nThe defaults were used." }
+let mistakes = file.problem.map { $0 + "\n" + Messages.defaultsWereUsed }
 let limits = Limits(file.settings)
 /// Before the first contact with macOS, so that a run without an answer leaves a log too. Not for a run that can
 /// move nothing.
@@ -46,7 +46,7 @@ let finished = Mutex<Report?>(nil)
 /// Says so if there is no log. Only the first call counts.
 func finishLog(_ text: String, status: Int32) {
     let result = text + (mistakes.map { "\n" + $0 } ?? "")
-    if let problem = log?.end(result, status: status) { say(problem, to: STDERR_FILENO) }
+    if let problem = log?.end(result, status: status) { say(Messages.log(problem), to: STDERR_FILENO) }
 }
 
 // Every step after RunningMac(request:) has its own limit, so this only ends a run that has moved nothing,
@@ -58,10 +58,10 @@ Thread.detachNewThread {
         _ = log?.end(report.text, status: report.status)
         _exit(report.status)
     }
-    let silence = "macOS did not answer. Nothing was moved."
+    let silence = Messages.noAnswerFromMacOS
     say(silence, to: STDERR_FILENO)
     // Short enough for a pipe that nobody reads.
-    if let mistakes { say(String(mistakes.prefix(4000)), to: STDERR_FILENO) }
+    if let problem = file.problem { say(problem.prefix(4000) + "\n" + Messages.defaultsWereUsed, to: STDERR_FILENO) }
     finishLog(silence, status: 2)
     _exit(2)
 }

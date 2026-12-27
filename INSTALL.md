@@ -112,29 +112,13 @@ gather-windows --all
 
 ## What the Messages Mean
 
-`Moved` names the applications whose windows came back. Other lines name what could not be moved or checked. Numbers and names here are examples.
+If a line ends with a code, such as `ERR: 1007`, look it up in [Error Codes](docs/error-codes.md). These have none:
 
 | Message | What to Do |
 | --- | --- |
 | `Would move 2 windows to the main display:` | Nothing has moved yet. To move them, repeat the same command without `--dry-run` |
-| `Terminal needs permission to control other applications.` | Follow [step 4](#4-give-the-permission) |
-| `Terminal may not control Notes, so its windows could not be checked.` | If the missing window could belong to Notes, click **ⓘ** beside Terminal in the list of [step 4](#4-give-the-permission) and add Notes. Otherwise nothing |
 | `zsh: command not found: gather-windows` | Run `/usr/local/bin/gather-windows --dry-run`, or `~/.local/bin/gather-windows --dry-run` if you built it from source. If that works, use this longer name in every command, and keep what follows it, such as `--dry-run`. If it is not found either, install it again |
 | `gather-windows: unknown option --dryrun` | Copy the command from this page |
-| `Moved 1 window to the main display, but not wholly into view, or with the wrong size:` | Drag the window or change its size yourself |
-| `Could not move 1 window:` | Run it again. If that does not help, save your work, quit the application and open it again |
-| `Could not finish with 1 window in time. It may have moved, or may still move:` | Wait a moment, then run it again |
-| `Notes did not answer, so its windows could not be checked.` | If you used **Choose Apps**, first check that **Always** is selected for it. Wait until the application reacts, or quit it and open it again. Then run the command again |
-| `Notes does not report 1 window out of reach, so this command cannot move it. Quit Notes and open it again.` | Save your work first, then do what it says |
-| `Notes has 1 more window out of reach. It may be a sheet, which follows its window. If it does not come back with the others, quit Notes and open it again.` | A sheet is a dialog attached to a window. Bring the other windows back first |
-| `Notes has 1 dialog or panel out of reach. This command does not move dialogs or panels.` | Switch to the application and press Escape, which closes many dialogs. Or quit it and open it again |
-| `Notes has 1 window that went out of reach during this run. Run this again.` | Run it again |
-| `The displays changed during this run, or macOS did not answer. Run this again, because what follows may be out of date.` | Wait until the displays are steady, then run it again |
-| `macOS gave no complete window list, so some windows that applications do not report could not be checked.` | Run it again. If the message stays, report it |
-| `OmniSpaceWM is running, and it would move the windows again.` | Quit the window manager that the message names, OmniSpaceWM or OmniWM. Then run the command again |
-| `No visible display was found.` | Wake or connect a display, then run it again |
-| `macOS did not answer. Nothing was moved.` | Wait a moment and run it again. If the message stays, restart the Mac |
-| `Mistakes in the settings file` | Only if you made a settings file: correct it or delete it. See [Settings](docs/settings.md) |
 
 ## Take the Permission Back
 

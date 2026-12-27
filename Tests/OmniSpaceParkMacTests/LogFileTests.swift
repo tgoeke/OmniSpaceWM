@@ -199,12 +199,14 @@ import Testing
     @Test func c5_aFullDiskStopsNothing() throws {
         let part = log(write: fullDisk(room: 6))
         for text in ["one\n", "two\n", "three\n"] { part.write(text) }
-        #expect(part.close() == "The log of this run is not complete: \(part.path)")
+        let problem = try #require(part.close())
+        #expect(problem == "The log of this run is not complete: \(part.path)")
+        #expect(Messages.log(problem) == problem + " ERR: 1016")
         #expect(try String(contentsOfFile: part.path, encoding: .utf8) == "one\ntw")
         // Nothing at all fits, so no empty log is left.
         let none = log(at: 1, write: fullDisk(room: 0))
         none.write("one\n")
-        #expect(none.close()?.hasPrefix("There is no log of this run") == true)
+        #expect(none.close().map(Messages.log)?.hasSuffix(" ERR: 1017") == true)
         #expect(try names(folder).count == 1)
     }
 

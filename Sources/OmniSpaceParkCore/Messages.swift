@@ -1,0 +1,85 @@
+import OmniSpaceParkSettings
+
+/// Every text of `gather-windows`, except the usage. What is wrong has a code. A changed text must also change in
+/// docs/error-codes.md and in KnownLines.swift, and the tests say so.
+public enum Messages {
+    // MARK: Nothing is wrong
+
+    static let nothingLost = "No windows out of reach on the visible Spaces."
+    static func allAreThere(on display: String) -> String { "Every window is already on \(display)." }
+    static func moved(_ count: Int, to display: String) -> String { "Moved \(windows(count)) to \(display):" }
+    static func wouldMove(_ count: Int, to display: String) -> String { "Would move \(windows(count)) to \(display):" }
+    static func skipped(minimized: Int, fullscreen: Int, hidden: Int) -> String {
+        "[Skipped: \(minimized) minimized, \(fullscreen) fullscreen, \(hidden) hidden]"
+    }
+
+    // MARK: Nothing was done
+
+    static func noPermission(_ terminal: String?) -> String {
+        coded(.noPermission, "\(terminal ?? unknownTerminal) needs permission to control other applications. "
+            + "Allow it in System Settings > Privacy & Security.")
+    }
+    static func isRunning(_ manager: WindowManager) -> String {
+        coded(.windowManagerIsRunning, "\(manager.rawValue) is running. Quit it first, or use --force.")
+    }
+    static let noDisplay = coded(.noDisplay, "No visible display was found.")
+    static let nothingWasMoved = "Nothing was moved."
+    public static let noAnswerFromMacOS = coded(.noAnswerFromMacOS, "macOS did not answer. Nothing was moved.")
+
+    // MARK: A list and the line of its code follow
+
+    static func notFullyVisible(_ count: Int) -> String {
+        "Moved \(windows(count)), but \(count == 1 ? "it's" : "they're") not fully visible:"
+    }
+    static func notMoved(_ count: Int) -> String { "Could not move \(windows(count)):" }
+    static func notInTime(_ count: Int) -> String {
+        "\(number(count, "One")) \(plural("window", count)) did not move in time. Run this again:"
+    }
+
+    // MARK: Something may be left
+
+    static let displaysChanged = coded(.displaysChanged, "The displays may have changed. Run the command again.")
+    static let notChecked = coded(.notChecked, "Some windows could not be checked. Run the command again.")
+    static func noAnswer(from names: [String]) -> String {
+        coded(.noAnswer, "\(number(names.count, "One")) \(plural("application", names.count)) did not answer (\(list(names))).")
+    }
+    static func mayNotControl(_ names: [String], _ terminal: String?) -> String {
+        coded(.mayNotControl, "\(terminal ?? unknownTerminal) may not control \(number(names.count, "one")) "
+            + "\(plural("application", names.count)) (\(list(names))).")
+    }
+    static func notReported(_ count: Int, of name: String) -> String {
+        coded(.notReported, "Could not move \(number(count, "one")) application \(plural("window", count)) (\(name)). \(reopen)")
+    }
+    static func stillOutOfReach(_ count: Int, of name: String) -> String {
+        coded(.stillOutOfReach, "\(outOfReach(count, of: name, "still")) \(reopen)")
+    }
+    static func dialog(_ count: Int, of name: String) -> String {
+        coded(.dialog, "Could not move \(number(count, "one")) application \(plural("dialog", count)) (\(name)).")
+    }
+    static func nowOutOfReach(_ count: Int, of name: String) -> String {
+        coded(.nowOutOfReach, "\(outOfReach(count, of: name, "now")) Run the command again.")
+    }
+
+    // MARK: Beside the result
+
+    /// `text` is the one of `LogFile`, which `parktest` prints too.
+    public static func log(_ text: String) -> String {
+        coded(text.hasPrefix("There is no log") ? .noLog : .logIsNotComplete, text)
+    }
+    public static let defaultsWereUsed = coded(.settingsMistakes, "The defaults were used.")
+
+    // MARK: Parts
+
+    private static let unknownTerminal = "The application that runs this command"
+    private static let reopen = "Quit and reopen the application."
+
+    private static func number(_ count: Int, _ one: String) -> String { count == 1 ? one : "\(count)" }
+    private static func plural(_ word: String, _ count: Int) -> String { count == 1 ? word : word + "s" }
+    private static func windows(_ count: Int) -> String { "\(number(count, "one")) \(plural("window", count))" }
+    private static func list(_ names: [String]) -> String { names.joined(separator: ", ") }
+    private static func outOfReach(_ count: Int, of name: String, _ when: String) -> String {
+        "\(number(count, "One")) application \(plural("window", count)) (\(name)) \(count == 1 ? "is" : "are") \(when) out of reach."
+    }
+}
+
+private func coded(_ code: ErrorCode, _ text: String) -> String { "\(text) \(code.text)" }

@@ -165,10 +165,11 @@ import Testing
     }
 
     @Test(arguments: [
-        ("Ospark Test Windows did not answer, so its windows could not be checked.", "a test application that did not answer"),
-        ("macOS gave no complete window list, so some windows that applications do not report could not be checked.", "an incomplete window list from macOS"),
-        ("The displays changed during this run, or macOS did not answer. Run this again, because what follows may be out of date.", "because of displays that changed"),
-        ("Notes did not answer, so its windows could not be checked.", "a problem with Notes"),
+        ("One application did not answer (Ospark Test Windows). ERR: 1009", "a test application that did not answer"),
+        ("Some windows could not be checked. Run the command again. ERR: 1015", "windows that could not be checked"),
+        ("The displays may have changed. Run the command again. ERR: 1005", "because of displays that changed"),
+        ("One application did not answer (Notes). ERR: 1009", "a problem with Notes"),
+        ("One application window (Notes) is now out of reach. Run the command again. ERR: 1014", "a problem with Notes"),
     ])
     func c2_acceptsAKnownReasonOnceEveryWindowIsBack(warning: String, reason: String) throws {
         let desk = FakeCrowd()
@@ -197,7 +198,7 @@ import Testing
     @Test func c8_anOutputWithATitleIsNotShown() throws {
         let desk = FakeCrowd()
         desk.fault = .rescuePrintsATitle
-        desk.warning = "macOS gave no complete window list, so some windows that applications do not report could not be checked."
+        desk.warning = "Some windows could not be checked. Run the command again. ERR: 1015"
         #expect(try !check(desk).lines.contains { $0.hasPrefix("gather-windows said") || $0.contains(marker) })
     }
 
@@ -207,18 +208,28 @@ import Testing
         let output = """
             Moved 90 windows to the main display:
               \(name): 90
-            Moved 2 windows to the main display, but not wholly into view, or with the wrong size:
+            Moved 2 windows, but they're not fully visible:
               \(name): 2
+              ERR: 1006
             Could not move 4 windows:
               Mail: 1
               \(name): 3
-            Could not finish with 60 windows in time. They may have moved, or may still move:
+              ERR: 1007
+            60 windows did not move in time. Run this again:
               \(name): 60
-            \(name) has 5 windows that went out of reach during this run. Run this again.
-            Skipped: 7 minimized, 0 fullscreen, 0 in hidden applications.
+              ERR: 1008
+            2 applications did not answer (Mail, \(name)). ERR: 1009
+            Could not move one application window (\(name)). Quit and reopen the application. ERR: 1011
+            Could not move 9 application windows (Mail). Quit and reopen the application. ERR: 1011
+            5 application windows (\(name)) are now out of reach. Run the command again. ERR: 1014
+            [Skipped: 7 minimized, 0 fullscreen, 0 hidden]
             """
-        #expect(Run(output: output, status: 1, seconds: 8).unfinishedTestWindows == 70)
-        #expect(Run(output: "\(name) did not answer, so its", status: 1, seconds: 8).unfinishedTestWindows == 0)
+        let run = Run(output: output, status: 1, seconds: 8)
+        #expect(run.unfinishedTestWindows == 71 && run.saysThatTestWindowsDidNotAnswer)
+        let one = "Moved one window, but it's not fully visible:\n  \(name): 1\n  ERR: 1006"
+        #expect(Run(output: one, status: 1, seconds: 8).unfinishedTestWindows == 1)
+        let silent = "One application did not answer (\(name)). ERR: 1009"
+        #expect(Run(output: silent, status: 1, seconds: 8).unfinishedTestWindows == 0)
     }
 
     /// It opens after the check has begun, and is too small for the checks of the window list.
@@ -307,14 +318,14 @@ import Testing
     @Test func c8_anUnknownLineIsNeverRepeated() throws {
         let desk = FakeCrowd()
         desk.extraLine = "Private budget draft"
-        desk.warning = "Notes did not answer, so its windows could not be checked."
+        desk.warning = "One application did not answer (Notes). ERR: 1009"
         let report = try check(desk)
         #expect(!(report.lines + desk.said).contains { $0.contains("budget") }, "\(report.lines)")
         #expect(numbers("not run", in: report) == [8] && report.status == 2)
         let line = try #require(report.lines.first { $0.contains(" 8. ") })
         // The dry run at the start and the one before the rescue come first.
         #expect(line.contains("run 3 printed 1 line") && line.contains("run 4 printed 1 line"), "\(line)")
-        #expect(report.lines.contains { $0.contains("  Notes did not answer, so its") })
+        #expect(report.lines.contains { $0.contains("  One application did not answer (Notes). ERR: 1009") })
         #expect(report.lines.contains { $0.contains("moved by 1920") })
     }
 
@@ -968,8 +979,8 @@ import Testing
             ("not known whether an earlier parktest left saved positions. To see why, run:\n  '/my tools/parktest' restore", Settings(), {
                 $0.parktestHasSavedPositions = nil
             }),
-            ("out of reach: Mail.", Settings(), { $0.refusal = "Would move 1 window to the main display:\n  Mail: 1" }),
-            ("an answer from, or cannot move a window of: Mail", Settings(), { $0.refusal = "Mail did not answer, so" }),
+            ("out of reach: Mail.", Settings(), { $0.refusal = "Would move one window to the main display:\n  Mail: 1" }),
+            ("an answer from, or cannot move a window of: Mail", Settings(), { $0.refusal = "One application did not answer (Mail). ERR: 1009" }),
             ("Not wholly on one display: Terminal, window 2 of process 2, 2500,100 800 x 600", Settings(), {
                 $0.change(2) { $0.frame.origin.x = 2500 }
             }),

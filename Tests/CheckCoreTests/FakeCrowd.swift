@@ -178,20 +178,17 @@ enum CrowdFault: CaseIterable, Sendable {
         let allLost = tests.filter { $0.frame.minX > 4400 }
         let lost = allLost.filter { !silentAtFirst.contains($0.pid) }.map(\.number)
         let silent = allLost.count - lost.count
-        let skipped = [
-            "Skipped: 0 minimized, 0 fullscreen, 0 in hidden applications.",
-            "Only the Spaces in view were checked. For a window on another Space, switch to it and run this again.",
-        ]
+        let skipped = "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]"
         let own = (list ?? []).filter { !$0.isTest && $0.isOnScreen && $0.frame.minX > 4400 }
         if arguments == ["--dry-run"] {
             if let refusal { return Run(output: refusal, status: 1, seconds: 0.5) }
             if fault == .dryRunMovesTheOwnersWindow { change(1) { $0.frame.origin.x += 3 } }
             let all = Dictionary(grouping: allLost + own, by: \.application).map { "  \($0.key): \($0.value.count)" }
             guard !all.isEmpty else {
-                return Run(output: (["No window is out of reach."] + skipped).joined(separator: "\n"), status: 0, seconds: 0.5)
+                return Run(output: "No windows out of reach on the visible Spaces. \(skipped)", status: 0, seconds: 0.5)
             }
             let first = "Would move \(allLost.count + own.count) windows to the main display:"
-            return Run(output: ([first] + all + skipped).joined(separator: "\n"), status: 1, seconds: 0.5)
+            return Run(output: ([first] + all + [skipped]).joined(separator: "\n"), status: 1, seconds: 0.5)
         }
         for window in own { change(window.number) { $0.frame.origin = CGPoint(x: 0, y: 30) } }
         if fault == .rescueNeverEnds { return Run(output: "", status: 137, seconds: 10, ended: false) }
@@ -208,15 +205,15 @@ enum CrowdFault: CaseIterable, Sendable {
         let left = lost.count - moved.count
         var lines = ["Moved \(moved.count) windows to the main display:", "  \(name): \(moved.count)"]
         if silent > 0 {
-            lines.append("\(name) did not answer, so its windows could not be checked.")
+            lines.append("One application did not answer (\(name)). ERR: 1009")
             silentAtFirst = []
         }
         if left > 0, fault != .losesAWindow {
             let named = fault == .namesTooFew ? left - 1 : left
-            lines += ["Could not finish with \(named) windows in time. They may have moved, or may still move:", "  \(name): \(named)"]
+            lines += ["\(named) windows did not move in time. Run this again:", "  \(name): \(named)", "  ERR: 1008"]
         }
         if let warning { lines.append(warning) }
-        lines += skipped
+        lines.append(skipped)
         if fault == .rescuePrintsATitle { lines.append(title) }
         if let extraLine { lines.append(extraLine) }
         let isOne = fault == .saysOneWithEveryWindowBack || silent > 0 || warning != nil || left > 0 && ![.saysZeroWithWindowsLeft, .losesAWindow].contains(fault)
