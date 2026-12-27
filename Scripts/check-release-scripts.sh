@@ -420,6 +420,8 @@ for file in check tools-release; do
 done
 broken check 's/jobs.check.outputs.checksum/jobs.check.outputs.version/' "the outputs of check.yml"
 broken check 's|^( +)(./Scripts/check-package-contents.sh .*)|\1sudo installer -pkg "$package" -target /; \2|' "the commands of the installation are in another order"
+broken check '/if sudo installer/d' "nothing checks that the installer stops"
+broken check '/other)" == /d' "nothing checks that the installer stops"
 broken check '/throwaway-mac.sh.*Trust is/d' "the signing is not tried in full"
 broken check '/throwaway-mac.sh.*Packages are/d' "something is installed before the question"
 broken check 's/"\$virtual" == 1 \&\& "\$MACHINE" == g/"$MACHINE" == g/' "does not start with the question about the machine"

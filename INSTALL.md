@@ -48,11 +48,7 @@ Go on only if all 64 characters of the long code match the checksum on the Relea
 
 Double-click the same file and follow the steps. macOS asks for your password. Nothing opens at the end, and nothing runs in the background.
 
-**If it says "gather-windows already exists",** another file has that name, and Installer stops. If you do not need the file under that name, rename it with this command, and open the package again:
-
-```sh
-sudo mv -n /usr/local/bin/gather-windows /usr/local/bin/gather-windows.old
-```
+**If it says "gather-windows already exists",** Installer stops, because another file has that name. If you use that file, or do not know what it is, leave it there and quit. Otherwise rename it: in Finder, press Shift-Command-G, type `/usr/local/bin` and press Return. Give `gather-windows` a name that is still free there, then open the package again.
 
 **It cannot notice every other program.** If you installed `gather-windows` from a package before, and later put something else in its place, move that away first. The same goes for a link to a program on another disk.
 

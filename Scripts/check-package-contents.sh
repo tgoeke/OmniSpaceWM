@@ -120,7 +120,7 @@ rule() {
     local answer
     answer="$(osascript -l JavaScript "$folder/rule.js" "$folder/mac" "${3:-}")" || fail "the rule fails with $2"
     if [[ "$1" == stops ]]; then
-        [[ "$answer" == "false|Fatal|gather-windows already exists|A file with the name gather-windows already exists in /usr/local/bin. "* ]]
+        [[ "$answer" == "false|Fatal|gather-windows already exists|A file with the name gather-windows already exists in /usr/local/bin. To install this version, move or delete that file, then open this package again." ]]
     else
         [[ "$answer" == "true|||" ]]
     fi || fail "the rule should be \"$1\" with $2: $answer"
