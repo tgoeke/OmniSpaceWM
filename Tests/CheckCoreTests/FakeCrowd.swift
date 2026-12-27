@@ -178,7 +178,16 @@ enum CrowdFault: CaseIterable, Sendable {
 
     private func windows(_ count: Int) -> String { count == 1 ? "one window" : "\(count) windows" }
 
+    /// How each run of `gather-windows` ends, except for what it does to the windows.
+    var changeRun: (inout Run, _ arguments: [String]) -> Void = { _, _ in }
+
     func gatherWindows(_ arguments: [String], limit: Duration) -> Run {
+        var run = standIn(arguments)
+        changeRun(&run, arguments)
+        return run
+    }
+
+    private func standIn(_ arguments: [String]) -> Run {
         start("gather \(arguments.joined())")
         let name = TestAppKind.windows.name
         let allLost = tests.filter { $0.frame.minX > 4400 }

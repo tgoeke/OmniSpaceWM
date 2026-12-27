@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import OmniSpaceParkCore
 import OmniSpaceParkSettings
+import TestAppCore
 import Testing
 
 @testable import CheckCore
@@ -256,6 +257,49 @@ import Testing
             #expect(report.lines.contains { $0.contains("out of reach: Notes.") } && report.status == 2, "\(report.lines)")
             #expect(desk.list?.last?.frame.minX == 4480)
         }
+    }
+
+    /// gather-windows only prints names, so nothing tells its window from the others.
+    @Test func c2_nothingMovesWhileAnotherApplicationHasTheNameOfOurs() throws {
+        for run in 0...1 {
+            let desk = FakeCrowd()
+            var dryRuns = 0
+            desk.before = { desk, step in
+                guard step == (run == 0 ? "wait" : "gather --dry-run"), desk.tests.isEmpty == false else { return }
+                dryRuns += 1
+                guard dryRuns == 1 else { return }
+                desk.list?.append(
+                    Window(
+                        number: 9, pid: 1, application: TestAppKind.windows.name, isTest: false, isOnScreen: true,
+                        frame: CGRect(x: 4480, y: 300, width: 90, height: 40)))
+            }
+            let report = try check(desk)
+            #expect(!desk.steps.contains("gather ") && report.status == 2, "\(report.lines)")
+            #expect(desk.list?.contains { $0.number == 9 && $0.frame.minX == 4480 } == true)
+        }
+    }
+
+    /// One more than the test windows that are out of reach, or rows of another list.
+    @Test(arguments: ["count", "list"]) func c2_nothingMovesIfTheListIsNotAboutTheTestWindows(_ fault: String) throws {
+        let desk = FakeCrowd()
+        desk.changeRun = { run, arguments in
+            guard arguments == ["--dry-run"], run.status == 1 else { return }
+            run.output = fault == "count" ? run.output.replacing("200", with: "201")
+                : run.output.replacing("Would move", with: "Moved").replacing("MSG: 1103", with: "MSG: 1104")
+        }
+        let report = try check(desk)
+        #expect(!desk.steps.contains("gather ") && report.status == 2, "\(report.lines)")
+    }
+
+    @Test func c2_aRescueWithAnUnfinishedListProvesNothing() throws {
+        let desk = FakeCrowd()
+        desk.movesPerRun = 90
+        desk.changeRun = { run, arguments in
+            if arguments == [] { run.output = run.output.replacing("  ERR: 1008\n", with: "") }
+        }
+        let report = try check(desk)
+        #expect(numbers("FAILED", in: report).contains(2) && report.lines[1].contains("a list that does not add up"), "\(report.lines)")
+        #expect(desk.steps.count { $0 == "gather " } == 1)
     }
 
     @Test func c2_noticesThatASmallWindowOfTheOwnerMoved() throws {

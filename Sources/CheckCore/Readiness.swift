@@ -45,6 +45,13 @@ extension Desk {
     }
 
     func confirmNoneIsLost(_ windows: [Window]) throws(CannotCheck) {
+        // gather-windows only prints names, so a window of such an application would pass for a test window.
+        let ours = Set(TestAppKind.allCases.map(\.name))
+        if let other = windows.first(where: { !$0.isTest && ours.contains($0.application) }) {
+            throw CannotCheck(
+                reason: "Another application has the name of a test application (\(other.application), process \(other.pid)). "
+                    + "Quit it first.")
+        }
         let screens = screens
         let lost = windows.filter {
             !$0.isTest && $0.isOnScreen && $0.looksReal && screens.areOutOfReach($0.frame)

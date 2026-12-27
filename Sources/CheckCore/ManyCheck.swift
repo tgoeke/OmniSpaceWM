@@ -123,20 +123,27 @@ enum ManyCriterion: Int, Judged {
         guard displays.allSatisfy({ $0.mode != nil }) else {
             throw CannotCheck(reason: "macOS did not give the resolution of every display. Try again.")
         }
-        guard try lookFirst().status == 0 else {
+        guard try lookFirst(lost: 0).status == 0 else {
             throw CannotCheck(reason: "gather-windows found a problem. Run it with --dry-run to see it.")
         }
     }
 
     /// Lets `gather-windows` say what it would move, and refuses if that is not only test windows. It can know about
-    /// a lost window that the window list does not show.
+    /// a lost window that the window list does not show. `lost` is the number of test windows out of reach.
     @discardableResult
-    private func lookFirst() throws(CannotCheck) -> Run {
+    private func lookFirst(lost: Int) throws(CannotCheck) -> Run {
         let (look, _) = try gather(["--dry-run"])
         let others = Set(look.answer.rows.map(\.name)).subtracting([TestAppKind.windows.name])
         if !others.isEmpty { throw CannotCheck.wouldMove(try desk.printable(others)) }
-        guard look.answer.areListsComplete else {
+        guard look.answer.areListsComplete, look.answer.rows.allSatisfy({ $0.list == .wouldMove }) else {
             throw CannotCheck(reason: "The list of gather-windows does not add up, so it was not allowed to move anything.")
+        }
+        // It can know of fewer if a test application did not answer.
+        let listed = look.answer.rows.compactMap(\.count).reduce(0, +)
+        guard listed == lost || listed < lost && !look.answer.problems.isEmpty else {
+            throw CannotCheck(
+                reason: "gather-windows would move \(listed) windows, but \(lost) test windows are out of reach, so it was not "
+                    + "allowed to move anything.")
         }
         try desk.confirmAllWereChecked(by: look)
         return look
@@ -345,13 +352,17 @@ enum ManyCriterion: Int, Judged {
             shownRun = nil
             defer { quoteGatherWindows(run: runs, since: failures) }
             try confirmStillReady()
-            try lookFirst()
+            try lookFirst(lost: Self.inView(tests, try desk.allWindows()).count { screens.areOutOfReach($0.frame) })
             let earlier = Self.inView(tests, try desk.allWindows()).filter { screens.areOutOfReach($0.frame) }
             try confirmStillReady()
             let (run, after) = try gather([])
             let found = Self.inView(tests, after)
             left = tests.count - found.count { !screens.areOutOfReach($0.frame) }
             times.append("run \(runs) took \(run.time)\(left > 0 ? " and left \(left)" : "")")
+            guard run.answer.areListsComplete else {
+                results.failed(.rescue, "run \(runs) printed a list that does not add up")
+                break
+            }
             names.formUnion(desk.printableNames)
             let known = names.union([TestAppKind.windows.name])
             let named = run.unfinishedTestWindows

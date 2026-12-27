@@ -116,7 +116,7 @@ import TestAppCore
         let expected = lost.isEmpty ? [] : ["\(TestAppKind.windows.name): \(lost.count)"]
         checkCounts(in: look)
         results.judge(
-            .dryRun, listed == expected, nil,
+            .dryRun, listed == expected && answer.rows.allSatisfy { $0.list == .wouldMove }, nil,
             "listed \(listed.isEmpty ? "nothing" : listed.joined(separator: ", ")) and not "
                 + (expected.first ?? "nothing"))
         if listed == expected, !answer.areListsComplete { results.failed(.dryRun, "its list does not add up") }
@@ -220,6 +220,7 @@ import TestAppCore
         let dryRun = try lookOnly(lost)
         let real = try run([], mayMove: lost)
         checkCounts(in: real)
+        if !real.answer.areListsComplete { results.failed(.rescue, "its list does not add up") }
         return Pass(dryRun: dryRun, real: real, after: try windows())
     }
 

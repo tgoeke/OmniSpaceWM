@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import OmniSpaceParkCore
 import OmniSpaceParkSettings
+import TestAppCore
 import Testing
 
 @testable import CheckCore
@@ -505,6 +506,27 @@ import Testing
         let report = check(desk)
         #expect(report.status == 1 && report.lines.contains { $0.contains("does not add up") }, "\(report.lines)")
         #expect(desk.runs.count { $0.isEmpty } == 1)
+    }
+
+    @Test func c8_noRescueWhileAnotherApplicationHasTheNameOfOurs() {
+        let desk = FakeDesk()
+        desk.list?.append(
+            Window(
+                number: 9, pid: 9, application: TestAppKind.windows.name, isTest: false, isOnScreen: true,
+                frame: CGRect(x: 4480, y: 300, width: 90, height: 40)))
+        let report = check(desk)
+        #expect(report.status == 2 && desk.runs.isEmpty && report.lines[0].contains("has the name of a test application"), "\(report.lines)")
+    }
+
+    /// A list of windows that it has moved is none of what it would move.
+    @Test func c8_aDryRunMustSayWouldMove() {
+        let desk = FakeDesk()
+        desk.changeRun = { run, arguments in
+            guard arguments == ["--dry-run"] else { return }
+            run.output = run.output.replacing("Would move", with: "Moved").replacing("MSG: 1103", with: "MSG: 1104")
+        }
+        let report = check(desk)
+        #expect(report.status == 1 && desk.runs.count { $0.isEmpty } == 1, "\(report.lines)")
     }
 
     @Test func stopsIfTheDisplaysChange() {
