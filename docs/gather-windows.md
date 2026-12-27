@@ -43,6 +43,8 @@ Each message has a number, which is explained in [Message Codes](message-codes.m
 | `1` | A lost window was found with `--dry-run`, a window could not be moved completely into view, a display changed, or some windows could not be checked |
 | `2` | The command could not run, for example because of an unknown option, a missing permission or a running window manager |
 
+A problem with the settings file or the log does not change the exit code.
+
 ## Permissions
 
 Your terminal application needs permission to control other applications. If your terminal application has no permission yet, running `gather-windows` opens the correct list in System Settings. See [Permissions](../INSTALL.md#permissions) in the Installation Guide.
