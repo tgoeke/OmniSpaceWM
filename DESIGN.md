@@ -20,14 +20,14 @@ deleting a file that the old recorder did not write.
 
 | Area | Files in `Sources/OmniSpaceRecCore` |
 | --- | --- |
-| Recorder | `DecodingOmniSpace*`, `OmniSpaceClient*`, `CoreGraphicsSource*`, `SessionConditions*`, `Snapshotter*`, `Recorder*`, `Marker*`, `Status*`, `LaunchAgent*`, `OldRecorder*`, and `Sources/osrec/*` |
+| Recorder | `DecodingOmniSpace*`, `OmniSpaceClient*`, `CoreGraphicsSource*`, `SessionConditions*`, `Snapshotter*`, `Recorder*`, `Marker*`, `Status*`, `LaunchAgent*`, `OldRecorder*`, `Message*`, and `Sources/osrec/*` |
 | Doctor | `Geometry*`, `AnomalyEvaluator*`, `Journal*`, `DiffCodec*`, `Doctor*` |
 
 ## Privacy
 
 Never store or print window titles, document paths, `app.name`, workspace `displayName`, raw `osctl` output or its
-stderr. Never read `kCGWindowName`. Error messages use fixed text plus exit codes. The event reader decodes only
-`kind`, `channel`, `ok` and `code`, then drops the line.
+stderr. Never read `kCGWindowName`. Messages use fixed text, exit codes, and paths and names of the program's own files.
+The event reader decodes only `kind`, `channel`, `ok` and `code`, then drops the line.
 
 ## Recording
 
@@ -60,7 +60,7 @@ The parent, `~/Library/Logs/omnispacewm`, is shared with our other tools. It is 
 owned by the user, not a symbolic link. Its permissions are never changed, and it is never removed.
 
 `schema` is the version of the recording format, now 2. Version 1 had other field names and codes for the app. Lines of any
-other version are skipped, counted separately in `status` and in the notes of `doctor`, and left as they are. A folder with
+other version are skipped, counted separately in the notes of `doctor --json`, and left as they are. A folder with
 a version 1 record is never written to, because rotation would replace the older file. This is checked at the start, at
 each rotation, and whenever the journal has changed since this writer's last append. The shared folder itself and the
 old recorder's own folder are refused by their paths, before they are opened.
@@ -91,8 +91,18 @@ One pure, deterministic `AnomalyEvaluator` is used live by `run` and offline by 
   display is not `wrong_display`.
 - `missing`: absent from the FULL Core Graphics list while OmniSpaceWM says `isVisible`.
 - `uncovered_display`: a display with no active workspace.
-- `misplaced` is not implemented: the frame that `osctl` reports is the live window-server frame, not its intended one. The report says so.
+- `misplaced` is not implemented: the frame that `osctl` reports is the live window-server frame, not its intended one.
+  The notes of `doctor --json` say so.
 - `tab-inactive` and `layout-transient` are normal. Not visible with no hiddenReason on a visible workspace is inconclusive.
+
+## Messages
+
+`Messages.swift` holds every text except the usage and its errors, and `MessageCode.swift` the numbers: problems 3001 to 3099, other
+results 3101 to 3199. A number is never changed or reused. `docs/message-codes.md` explains them, and holds what the short texts
+leave out. `MessageCodeTests` fails if the page and the program differ.
+
+`status` names only the first thing that is wrong: the log folder, the recorder, its last recording, then OmniSpaceWM. `doctor`
+prints one line, and its full report only with `--json`.
 
 ## Exit status of `doctor`
 

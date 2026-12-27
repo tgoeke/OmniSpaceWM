@@ -35,7 +35,7 @@ Then look whether it records:
 ~/.local/bin/osrec status
 ```
 
-If not, it says what is missing, for example that OmniSpaceWM is not running. That is no reason to roll back.
+If not, it says why. That is no reason to roll back. [Message Codes](docs/message-codes.md) explains the numbers.
 
 `install` writes the login item and starts recording, now and at each login. The agent runs the
 executable from wherever it was when you ran `install`, so run the copy in `~/.local/bin`, not the one in the build folder. It refuses to replace a login item that does not run `osrec`.
@@ -71,8 +71,8 @@ To go back, run `~/.local/bin/osrec uninstall`, then the old program with `insta
 | Command | Behavior |
 | --- | --- |
 | `osrec mark [--source TEXT]` | Run this when something looks wrong. Adds a marker and, if any evidence is available, a snapshot |
-| `osrec doctor [--hours N] [--json]` | Reports anomalies, by default for the last 24 hours |
-| `osrec status` | Shows whether recording works, and if not, what is missing |
+| `osrec doctor [--hours N] [--json]` | Counts layout problems, by default for the last 24 hours. `--json` shows all details |
+| `osrec status` | Shows whether recording works, or what to do |
 | `osrec run` | Records in the foreground until Ctrl-C. Only one recorder can run at a time |
 
 `mark` works when the recorder or OmniSpaceWM is stopped, and says what evidence is missing. `--source` text is stored in the journal
@@ -93,12 +93,12 @@ It holds bundle IDs, window numbers, positions, display names and workspace name
 Set `OSREC_LOG_DIR` to use another folder. The LaunchAgent ignores that variable. `osrec` does not write into a folder that holds
 recordings of the old recorder. It also refuses the old recorder's own log folder and `~/Library/Logs/omnispacewm` itself.
 
-If `doctor` or `status` says that lines are in another version of the recording format, another version of the recorder wrote
+If `doctor --json` notes that lines are in another version of the recording format, another version of the recorder wrote
 them. They are skipped and left as they are.
 
 ### When OmniSpaceWM IPC is unavailable
 
-`status` and `gap` records use fixed codes, never text from OmniSpaceWM:
+`gap` records and `status` use fixed codes, never text from OmniSpaceWM:
 
 | Code | Meaning |
 | --- | --- |
