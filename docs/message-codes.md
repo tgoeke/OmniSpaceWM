@@ -1,6 +1,6 @@
-# Error Codes
+# Message Codes
 
-A tool prints a number such as `ERR: 1007` when something is wrong. The names and numbers of windows here are examples. **Save your work before you quit an application.**
+`ERR` marks a problem, and `MSG` any other message. The names and numbers of windows here are examples. **Save your work before you quit an application.**
 
 ## `gather-windows`
 
@@ -24,5 +24,7 @@ A tool prints a number such as `ERR: 1007` when something is wrong. The names an
 | 1016 | `The log of this run is not complete: …` | The disk was full or slow. The windows are not affected | Nothing, unless you need the log |
 | 1017 | `There is no log of this run, because it could not be written in …` | The folder cannot be used, or the disk is full or slow. The windows are not affected | Nothing, unless you need the log. Then check that folder |
 | 1018 | `The defaults were used.` | The lines above name the mistakes in your settings file. The command ran without it | Correct the file or delete it. See [Settings](settings.md) |
-
-**No message about your window?** Only the desktops (Spaces) that you see are checked. Switch to the one with the window and run the command again.
+| 1101 | `No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]` | Only the desktops (Spaces) that you see now were checked. Minimized and fullscreen windows and those of hidden applications were left alone | If a window is missing, switch to its Space and run the command again |
+| 1102 | `Every window is already on the main display. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]` | The same, with `--all` | Nothing |
+| 1103 | `Would move one window to the main display:` | Nothing has moved yet | To move the window, repeat the command without `--dry-run` |
+| 1104 | `Moved one window to the main display:` | The window is back | If you do not see it, look behind the others |

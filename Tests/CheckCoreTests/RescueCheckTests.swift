@@ -408,6 +408,7 @@ import Testing
             The displays may have changed. Run the command again. ERR: 1005
             Moved one window to the main display:
               Notes: 1
+              MSG: 1104
             Could not move 12 windows:
               Notes: 12
               ERR: 1007
@@ -422,8 +423,9 @@ import Testing
         #expect(run.applicationsWithProblems == ["Mail", "Music", "Safari (Beta)", "Preview", "Slack", "Xcode"])
         #expect(run.windowsPerApplication.map(\.name) == ["Notes", "Notes"] && run.windowsPerApplication.map(\.count) == [1, 12])
         #expect(["minimized", "fullscreen", "hidden"].map(run.count) == [3, 0, 12])
-        let success = "No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]"
+        let success = "No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 1 hidden] MSG: 1101"
         #expect(Run(output: success, status: 0, seconds: 1).count(before: "hidden") == 1)
+        #expect(Run(output: success + " Private", status: 0, seconds: 1).count(before: "hidden") == nil)
         #expect(Run(output: "[Skipped: 2 minimized, 1 hidden]", status: 0, seconds: 1).count(before: "hidden") == nil)
     }
 

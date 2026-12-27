@@ -4,39 +4,40 @@ import Testing
 
 @testable import OmniSpaceParkCore
 
-@Suite struct ErrorCodeTests {
+@Suite struct MessageCodeTests {
     /// People look them up, so an old number must never mean something else.
     @Test func noNumberChanges() {
-        #expect(ErrorCode.allCases.map { "\($0.rawValue) \($0)" } == [
+        #expect(MessageCode.allCases.map { "\($0.rawValue) \($0)" } == [
             "1001 noPermission", "1002 windowManagerIsRunning", "1003 noDisplay", "1004 noAnswerFromMacOS", "1005 displaysChanged",
             "1006 notFullyVisible", "1007 notMoved", "1008 notFinished", "1009 noAnswer", "1010 mayNotControl", "1011 notReported",
             "1012 stillOutOfReach", "1013 dialog", "1014 nowOutOfReach", "1015 notChecked", "1016 logIsNotComplete", "1017 noLog",
-            "1018 settingsMistakes",
+            "1018 settingsMistakes", "1101 nothingLost", "1102 allAreThere", "1103 wouldMove", "1104 moved",
         ])
     }
 
     /// The page has every code once, with the text that the command prints.
     @Test func thePageExplainsEveryCode() throws {
         let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let page = try String(contentsOf: project.appending(path: "docs/error-codes.md"), encoding: .utf8)
+        let page = try String(contentsOf: project.appending(path: "docs/message-codes.md"), encoding: .utf8)
         let rows = page.split(separator: "\n").filter { $0.contains(/^\| *[0-9]/) }.map { row in
             row.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
         }
         #expect(rows.allSatisfy { $0.count == 4 && !$0.contains("") })
-        #expect(rows.map(\.first) == ErrorCode.allCases.map { String($0.rawValue) })
-        #expect(rows.map { "\($0[1]) \($0[0])" } == examples().map { text, code in "`\(text)` \(code)" })
+        #expect(rows.map(\.first) == MessageCode.allCases.map { String($0.rawValue) })
+        #expect(try rows.map { "\($0[1]) \($0[0])" } == examples().map { text, code in "`\(text)` \(code)" })
     }
 
     /// Every message for one window of Notes, as the command prints it, with its code.
-    private func examples() -> [(String, String)] {
+    private func examples() throws -> [(String, String)] {
         let notes = [Application(pid: 1, name: "Notes", bundleID: nil, isHidden: false, isBackground: false)]
-        func lines(_ change: (inout Findings) -> Void) -> [String] {
+        func lines(_ arguments: [String] = [], _ change: (inout Findings) -> Void) throws -> [String] {
             var findings = Findings()
+            (findings.minimized, findings.inHiddenApplications) = (2, 1)
             findings.terminal = "Terminal"
             change(&findings)
-            return Report(findings, options: GatherOptions(), targetIsMain: true).lines
+            return Report(findings, options: try GatherOptions(arguments), targetIsMain: true).lines
         }
-        let printed = [
+        let printed = try [
             Report.noPermission(terminal: "Terminal").lines, Report.areRunning([.omniSpaceWM]).lines, Report.noDisplay.lines,
             [Messages.noAnswerFromMacOS], lines { $0.displaysChanged = true }, lines { $0.misfit = notes },
             lines { $0.stuck = notes }, lines { $0.unconfirmed = notes }, lines { $0.unchecked = notes },
@@ -45,10 +46,11 @@ import Testing
             lines { $0.leftBehind.lostMeanwhile = notes }, lines { $0.hasWindowList = false },
             [Messages.log("The log of this run is not complete: …")],
             [Messages.log("There is no log of this run, because it could not be written in …")], [Messages.defaultsWereUsed],
+            lines { _ in }, lines(["--all"]) { _ in }, lines(["--dry-run"]) { $0.toMove = notes }, lines { $0.moved = notes },
         ]
         return printed.map { lines in
-            let codes = lines.flatMap { $0.matches(of: /ERR: ([0-9]+)$/) }.map { String($0.output.1) }
-            return (lines[0].replacing(#/ ERR: [0-9]+$/#, with: ""), codes.joined(separator: " and "))
+            let codes = lines.flatMap { $0.matches(of: /(?:ERR: 10|MSG: 11)[0-9]{2}$/) }.map { String($0.output.suffix(4)) }
+            return (lines[0].replacing(#/ (?:ERR|MSG): [0-9]+$/#, with: ""), codes.joined(separator: " and "))
         }
     }
 
@@ -66,7 +68,7 @@ import Testing
             return Report(findings, options: GatherOptions(), targetIsMain: true).lines
         }
         #expect(text([notes]) == [
-            "Moved one window to the main display:", "  Notes: 1",
+            "Moved one window to the main display:", "  Notes: 1", "  MSG: 1104",
             "Moved one window, but it's not fully visible:", "  Notes: 1", "  ERR: 1006",
             "Could not move one window:", "  Notes: 1", "  ERR: 1007",
             "One window did not move in time. Run this again:", "  Notes: 1", "  ERR: 1008",
@@ -78,7 +80,7 @@ import Testing
             "[Skipped: 2 minimized, 0 fullscreen, 1 hidden]",
         ])
         #expect(text([notes, notes]) == [
-            "Moved 2 windows to the main display:", "  Notes: 2",
+            "Moved 2 windows to the main display:", "  Notes: 2", "  MSG: 1104",
             "Moved 2 windows, but they're not fully visible:", "  Notes: 2", "  ERR: 1006",
             "Could not move 2 windows:", "  Notes: 2", "  ERR: 1007",
             "2 windows did not move in time. Run this again:", "  Notes: 2", "  ERR: 1008",
@@ -92,6 +94,6 @@ import Testing
         var nothing = Findings()
         (nothing.minimized, nothing.inHiddenApplications) = (2, 1)
         #expect(Report(nothing, options: GatherOptions(), targetIsMain: true).text
-            == "No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]")
+            == "No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 1 hidden] MSG: 1101")
     }
 }

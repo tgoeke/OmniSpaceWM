@@ -41,11 +41,11 @@ public struct Report: Equatable, Sendable {
 
         if findings.displaysChanged { lines.append(Messages.displaysChanged) }
         if !moving.isEmpty {
-            lines.append((options.dryRun ? Messages.wouldMove : Messages.moved)(moving.count, display))
-            lines += perApplication(moving)
+            let header = (options.dryRun ? Messages.wouldMove : Messages.moved)(moving.count, display)
+            lines += [header] + perApplication(moving) + [(options.dryRun ? MessageCode.wouldMove : .moved).line]
         }
         for (applications, message, code) in [
-            (findings.misfit, Messages.notFullyVisible, ErrorCode.notFullyVisible),
+            (findings.misfit, Messages.notFullyVisible, MessageCode.notFullyVisible),
             (findings.stuck, Messages.notMoved, .notMoved), (findings.unconfirmed, Messages.notInTime, .notFinished),
         ] where !applications.isEmpty {
             lines += [message(applications.count)] + perApplication(applications) + [code.line]
@@ -68,7 +68,7 @@ public struct Report: Equatable, Sendable {
         let skipped = Messages.skipped(
             minimized: findings.minimized, fullscreen: findings.fullscreen, hidden: findings.inHiddenApplications)
         if lines.isEmpty {
-            lines.append("\(options.all ? Messages.allAreThere(on: display) : Messages.nothingLost) \(skipped)")
+            lines.append(options.all ? Messages.allAreThere(on: display, skipped) : Messages.nothingLost(skipped))
         } else {
             lines.append(skipped)
         }

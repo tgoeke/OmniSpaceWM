@@ -1,7 +1,7 @@
-/// The number behind each problem that a tool prints. docs/error-codes.md explains them. Never change a number or use
-/// it for something else, because people look up what an older version printed. `gather-windows` has 1001 and up,
-/// `parktest` gets 2001 and up, and `osrec` 3001 and up.
-public enum ErrorCode: Int, CaseIterable, Sendable {
+/// The number behind each message of a tool. docs/message-codes.md explains them. Never change a number or use it for
+/// something else, because people look up what an older version printed. `gather-windows` has 1001 to 1099 for problems
+/// and 1101 to 1199 for the rest. `parktest` gets 2001 and up, and `osrec` 3001 and up.
+public enum MessageCode: Int, CaseIterable, Sendable {
     case noPermission = 1001
     case windowManagerIsRunning = 1002
     case noDisplay = 1003
@@ -21,7 +21,13 @@ public enum ErrorCode: Int, CaseIterable, Sendable {
     case noLog = 1017
     case settingsMistakes = 1018
 
-    var text: String { "ERR: \(rawValue)" }
+    case nothingLost = 1101
+    case allAreThere = 1102
+    case wouldMove = 1103
+    case moved = 1104
+
+    var isProblem: Bool { rawValue % 1000 < 100 }
+    var text: String { "\(isProblem ? "ERR" : "MSG"): \(rawValue)" }
     /// For a line of its own, behind a list.
     var line: String { "  \(text)" }
 }

@@ -59,9 +59,9 @@ The full instructions are here:
 
     https://github.com/tgoeke/OmniSpaceWM/blob/ospark/INSTALL.md
 
-If a message ends with a code, such as ERR: 1007, look it up here:
+If a message has a number, such as ERR: 1007, look it up here:
 
-    https://github.com/tgoeke/OmniSpaceWM/blob/ospark/docs/error-codes.md
+    https://github.com/tgoeke/OmniSpaceWM/blob/ospark/docs/message-codes.md
 
 REMOVE IT
 

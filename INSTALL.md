@@ -112,11 +112,10 @@ gather-windows --all
 
 ## What the Messages Mean
 
-If a line ends with a code, such as `ERR: 1007`, look it up in [Error Codes](docs/error-codes.md). These have none:
+If a message has a number, look it up in [Message Codes](docs/message-codes.md). `ERR: 1007` is a problem, and `MSG: 1101` is not. These have none:
 
 | Message | What to Do |
 | --- | --- |
-| `Would move 2 windows to the main display:` | Nothing has moved yet. To move them, repeat the same command without `--dry-run` |
 | `zsh: command not found: gather-windows` | Run `/usr/local/bin/gather-windows --dry-run`, or `~/.local/bin/gather-windows --dry-run` if you built it from source. If that works, use this longer name in every command, and keep what follows it, such as `--dry-run`. If it is not found either, install it again |
 | `gather-windows: unknown option --dryrun` | Copy the command from this page |
 

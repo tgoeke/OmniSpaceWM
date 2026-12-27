@@ -395,10 +395,10 @@ extension Run {
         return "\(tenths / 10).\(tenths % 10) s"
     }
 
-    /// The lines such as "  Mail: 2", but not the code of an error behind them, such as "  ERR: 1007".
+    /// The lines such as "  Mail: 2", but not the code behind them, such as "  ERR: 1007".
     var windowsPerApplication: [(name: String, count: Int?)] {
         output.split(separator: "\n").filter {
-            $0.hasPrefix("  ") && $0.wholeMatch(of: #/  ERR: 1[0-9]{3}/#) == nil
+            $0.hasPrefix("  ") && $0.wholeMatch(of: #/  (?:ERR: 10|MSG: 11)[0-9]{2}/#) == nil
         }.map { line in
             let colon = line.lastIndex(of: ":") ?? line.endIndex
             let count = Int(line[colon...].dropFirst(2)).flatMap { line[colon...] == ": \($0)" ? $0 : nil }
@@ -421,9 +421,9 @@ extension Run {
 
     var applicationsWithProblems: Set<String> { Set(applicationProblems.flatMap(\.names)) }
 
-    /// The number before a word in "[Skipped: 3 minimized, 0 fullscreen, 1 hidden]", which ends a line.
+    /// The number before a word in "[Skipped: 3 minimized, 0 fullscreen, 1 hidden]". Only a code can follow.
     func count(before word: String) -> Int? {
-        let skipped = /\[Skipped: ([0-9]+) minimized, ([0-9]+) fullscreen, ([0-9]+) hidden\]$/
+        let skipped = /\[Skipped: ([0-9]+) minimized, ([0-9]+) fullscreen, ([0-9]+) hidden\](?: MSG: 11[0-9]{2})?$/
         guard let found = output.split(separator: "\n").lazy.compactMap({ $0.firstMatch(of: skipped)?.output }).first
         else { return nil }
         return switch word {

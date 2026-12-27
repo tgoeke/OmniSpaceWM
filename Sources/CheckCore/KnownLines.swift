@@ -45,8 +45,11 @@ struct KnownLines {
         // Nothing is wrong
         "{Would move|Moved} {one window|# windows} to {the main display|the largest visible display}:",
         "  @: #",
-        "{|No windows out of reach on the visible Spaces. |Every window is already on {the main display|the largest visible display}. }"
-            + "[Skipped: # minimized, # fullscreen, # hidden]",
+        "  MSG: {1103|1104}",
+        "No windows out of reach on the visible Spaces. [Skipped: # minimized, # fullscreen, # hidden] MSG: 1101",
+        "Every window is already on {the main display|the largest visible display}. "
+            + "[Skipped: # minimized, # fullscreen, # hidden] MSG: 1102",
+        "[Skipped: # minimized, # fullscreen, # hidden]",
         // Nothing was done
         "{@|The application that runs this command} needs permission to control other applications. Allow it in System "
             + "Settings > Privacy & Security. ERR: 1001",

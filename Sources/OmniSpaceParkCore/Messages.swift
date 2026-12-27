@@ -1,12 +1,17 @@
 import OmniSpaceParkSettings
 
-/// Every text of `gather-windows`, except the usage. What is wrong has a code. A changed text must also change in
-/// docs/error-codes.md and in KnownLines.swift, and the tests say so.
+/// Every text of `gather-windows`, except the usage and the version. A changed text must also change in
+/// docs/message-codes.md and in KnownLines.swift, and the tests say so.
 public enum Messages {
     // MARK: Nothing is wrong
 
-    static let nothingLost = "No windows out of reach on the visible Spaces."
-    static func allAreThere(on display: String) -> String { "Every window is already on \(display)." }
+    static func nothingLost(_ skipped: String) -> String {
+        coded(.nothingLost, "No windows out of reach on the visible Spaces. \(skipped)")
+    }
+    static func allAreThere(on display: String, _ skipped: String) -> String {
+        coded(.allAreThere, "Every window is already on \(display). \(skipped)")
+    }
+    // A list and the line of its code follow the next two.
     static func moved(_ count: Int, to display: String) -> String { "Moved \(windows(count)) to \(display):" }
     static func wouldMove(_ count: Int, to display: String) -> String { "Would move \(windows(count)) to \(display):" }
     static func skipped(minimized: Int, fullscreen: Int, hidden: Int) -> String {
@@ -82,4 +87,4 @@ public enum Messages {
     }
 }
 
-private func coded(_ code: ErrorCode, _ text: String) -> String { "\(text) \(code.text)" }
+private func coded(_ code: MessageCode, _ text: String) -> String { "\(text) \(code.text)" }

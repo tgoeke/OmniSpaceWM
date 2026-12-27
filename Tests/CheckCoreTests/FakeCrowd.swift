@@ -185,10 +185,10 @@ enum CrowdFault: CaseIterable, Sendable {
             if fault == .dryRunMovesTheOwnersWindow { change(1) { $0.frame.origin.x += 3 } }
             let all = Dictionary(grouping: allLost + own, by: \.application).map { "  \($0.key): \($0.value.count)" }
             guard !all.isEmpty else {
-                return Run(output: "No windows out of reach on the visible Spaces. \(skipped)", status: 0, seconds: 0.5)
+                return Run(output: "No windows out of reach on the visible Spaces. \(skipped) MSG: 1101", status: 0, seconds: 0.5)
             }
             let first = "Would move \(allLost.count + own.count) windows to the main display:"
-            return Run(output: ([first] + all + [skipped]).joined(separator: "\n"), status: 1, seconds: 0.5)
+            return Run(output: ([first] + all + ["  MSG: 1103", skipped]).joined(separator: "\n"), status: 1, seconds: 0.5)
         }
         for window in own { change(window.number) { $0.frame.origin = CGPoint(x: 0, y: 30) } }
         if fault == .rescueNeverEnds { return Run(output: "", status: 137, seconds: 10, ended: false) }
@@ -203,7 +203,7 @@ enum CrowdFault: CaseIterable, Sendable {
         }
         if fault == .movesTheOwnersWindow { change(1) { $0.frame.origin.x += 3 } }
         let left = lost.count - moved.count
-        var lines = ["Moved \(moved.count) windows to the main display:", "  \(name): \(moved.count)"]
+        var lines = ["Moved \(moved.count) windows to the main display:", "  \(name): \(moved.count)", "  MSG: 1104"]
         if silent > 0 {
             lines.append("One application did not answer (\(name)). ERR: 1009")
             silentAtFirst = []

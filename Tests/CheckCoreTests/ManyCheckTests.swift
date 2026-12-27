@@ -208,6 +208,7 @@ import Testing
         let output = """
             Moved 90 windows to the main display:
               \(name): 90
+              MSG: 1104
             Moved 2 windows, but they're not fully visible:
               \(name): 2
               ERR: 1006
@@ -979,7 +980,7 @@ import Testing
             ("not known whether an earlier parktest left saved positions. To see why, run:\n  '/my tools/parktest' restore", Settings(), {
                 $0.parktestHasSavedPositions = nil
             }),
-            ("out of reach: Mail.", Settings(), { $0.refusal = "Would move one window to the main display:\n  Mail: 1" }),
+            ("out of reach: Mail.", Settings(), { $0.refusal = "Would move one window to the main display:\n  Mail: 1\n  MSG: 1103" }),
             ("an answer from, or cannot move a window of: Mail", Settings(), { $0.refusal = "One application did not answer (Mail). ERR: 1009" }),
             ("Not wholly on one display: Terminal, window 2 of process 2, 2500,100 800 x 600", Settings(), {
                 $0.change(2) { $0.frame.origin.x = 2500 }
