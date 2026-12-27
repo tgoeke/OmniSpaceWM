@@ -42,7 +42,7 @@ public enum MessageCode: Int, CaseIterable, Sendable {
     case positionNotDeleted = 2011
     case appNotOpen = 2012
     case appNotClear = 2013
-    case appOpenSeveralTimes = 2014
+    case appHasCopies = 2014
     case noWindowInView = 2015
     case noTerminal = 2016
     case nothingToHide = 2017

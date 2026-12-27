@@ -41,7 +41,7 @@ struct AppChoice {
             } else if matches.count > 1 {
                 let ids = Set(matches.compactMap(\.bundleID)).sorted()
                 problems.append(
-                    ids.count > 1 ? Messages.appNotClear(name, ids) : Messages.appOpenSeveralTimes(name, matches.count))
+                    ids.count > 1 ? Messages.appNotClear(name, ids) : Messages.appHasCopies(name, matches.count))
             } else if !chosen.contains(matches[0]) {
                 chosen.append(matches[0])
             }

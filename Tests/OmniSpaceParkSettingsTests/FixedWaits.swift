@@ -32,8 +32,9 @@ enum FixedWaits {
         // Any other number with a name could be passed to a wait, here or in another file. So the name must
         // say that it is something else.
         for value in [
-            // Also in a list, which can have a type such as "[Double]", "[String: Double]" or "Array<Double>".
-            #"\s*(:\s*(\[[^=\n]*\]|\w+<[^=\n]*>|[\w.])[\w.?]*\s*)?=\s*([^\n;{=]*\?\s*)?([-(]|\[([\s\w."]+[,:]\s*)*)*"#,
+            // Also in a list, which can have a type such as "[Double]", "[String: Double]" or "Array<Double>". Only one
+            // part takes the space between two values, or a long list of texts would take forever.
+            #"\s*(:\s*(\[[^=\n]*\]|\w+<[^=\n]*>|[\w.])[\w.?]*\s*)?=\s*([^\n;{=]*\?\s*)?([-(]|\[(([\s\w."]+[,:])+\s*)?)*"#,
             // A property or a function that only gives a number.
             #"\s*(\([^{}]*\)\s*(->\s*)?|:\s*)[\w.?]+\s*\{\s*(return\s+)?[-(]*"#,
         ] {

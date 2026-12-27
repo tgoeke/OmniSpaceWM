@@ -64,8 +64,8 @@ extension Messages {
     static func appNotClear(_ name: String, _ ids: [String]) -> String {
         coded(.appNotClear, "\(name) fits several applications. Use one of these: \(ids.joined(separator: ", ")).")
     }
-    static func appOpenSeveralTimes(_ name: String, _ count: Int) -> String {
-        coded(.appOpenSeveralTimes, "\(name) is open \(count) times. Quit all but one.")
+    static func appHasCopies(_ name: String, _ count: Int) -> String {
+        coded(.appHasCopies, "\(name) is open \(count) times. Quit all but one.")
     }
     static func noWindowInView(_ name: String) -> String {
         coded(.noWindowInView, "\(name) has no ordinary window in view.")

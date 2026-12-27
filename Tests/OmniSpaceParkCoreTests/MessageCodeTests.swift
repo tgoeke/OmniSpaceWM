@@ -15,7 +15,7 @@ import Testing
             "1018 settingsMistakes", "1019 badArguments", "1101 nothingLost", "1102 allAreThere", "1103 wouldMove", "1104 moved",
             "2001 lastTestNotFinished", "2002 anotherParktest", "2003 noLock", "2004 managerIsRunning", "2005 correctSettings",
             "2006 noGatherWindows", "2007 noParkingDisplay", "2008 noWindowNumbers", "2009 noTestApp", "2010 testAppIsRunning",
-            "2011 positionNotDeleted", "2012 appNotOpen", "2013 appNotClear", "2014 appOpenSeveralTimes", "2015 noWindowInView",
+            "2011 positionNotDeleted", "2012 appNotOpen", "2013 appNotClear", "2014 appHasCopies", "2015 noWindowInView",
             "2016 noTerminal", "2017 nothingToHide", "2018 parkingDisplayExists", "2019 noResolution", "2020 noMacStart",
             "2021 notSaved", "2022 slept", "2023 unsteadyAfterSleep", "2024 displaysRearranged", "2025 displayMovedDuringInput",
             "2026 putBackFailed", "2027 displaysChangedInTest", "2028 displaysUnsteady", "2029 displaysNotListed",
@@ -89,7 +89,7 @@ import Testing
             Messages.correctSettings, Messages.noGatherWindows, Messages.noParkingDisplay, Messages.noWindowNumbers,
             Messages.noTestApp(fighter), Messages.testAppIsRunning(fighter), Messages.positionNotDeleted(reopener, "…"),
             Messages.appNotOpen("Notes"), Messages.appNotClear("Notes", ["com.example.one", "com.example.two"]),
-            Messages.appOpenSeveralTimes("Notes", 2), Messages.noWindowInView("Notes"), Messages.noTerminal, Messages.nothingToHide,
+            Messages.appHasCopies("Notes", 2), Messages.noWindowInView("Notes"), Messages.noTerminal, Messages.nothingToHide,
             Messages.parkingDisplayExists(ParkingDisplay.name), Messages.noResolution(display), Messages.noMacStart,
         ]
         let left = [
