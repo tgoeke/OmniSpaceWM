@@ -185,6 +185,8 @@ import Testing
         #expect(OldRecorderError.installed(removal: command).description.contains("\n  \(command)\n"))
         #expect(try Data(contentsOf: plist) == before && launchd.loaded.withLock { $0 == [Self.oldLabel] }, "the old one is left alone")
 
+        // Only this command may run, because another one could remove a real login item.
+        try #require(command == "'\(program.replacingOccurrences(of: "'", with: "'\\''"))' uninstall")
         #expect(shell(command) == .exited(0))
         #expect(!FileManager.default.fileExists(atPath: plist.path))
         #expect(FileManager.default.fileExists(atPath: program), "it can still read the old recordings")

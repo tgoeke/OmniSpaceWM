@@ -19,17 +19,14 @@ import Testing
         preconditionFailure("the build must produce osrec next to the test bundle")
     }()
 
-    /// Always sets `OSREC_LOG_DIR`, so that no mistake in the program can lead to the real journal. Only the test of the
-    /// default folder leaves it out, and proves first where that folder is.
-    func start(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil, variables: [String: String] = [:], program: URL = executable,
-               usesDefaultFolder: Bool = false) throws -> (process: Process, output: Pipe) {
-        precondition(!usesDefaultFolder || home != nil, "the default folder needs a temporary home")
+    /// Always sets both a temporary home and `OSREC_LOG_DIR`, so that one mistake in the program cannot lead to the real journal.
+    func start(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil, variables: [String: String] = [:], program: URL = executable) throws -> (process: Process, output: Pipe) {
         let process = Process()
         process.executableURL = program
         process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
-        environment["OSREC_LOG_DIR"] = usesDefaultFolder ? nil : logs.path
-        if let home { environment["CFFIXED_USER_HOME"] = home.path }
+        environment["OSREC_LOG_DIR"] = logs.path
+        environment["CFFIXED_USER_HOME"] = (home ?? logs).path
         environment["OSREC_OSCTL"] = cli?.path
         process.environment = environment.merging(variables) { $1 }
         let output = Pipe()
@@ -39,9 +36,8 @@ import Testing
         return (process, output)
     }
 
-    func run(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil, variables: [String: String] = [:],
-             usesDefaultFolder: Bool = false) throws -> (status: Int32, text: String) {
-        let (process, output) = try start(arguments, cli: cli, home: home, variables: variables, usesDefaultFolder: usesDefaultFolder)
+    func run(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil, variables: [String: String] = [:]) throws -> (status: Int32, text: String) {
+        let (process, output) = try start(arguments, cli: cli, home: home, variables: variables)
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
         return (process.terminationStatus, text)
@@ -50,7 +46,7 @@ import Testing
     /// The markers in the report, which must come with the exit status that it names.
     func markers(_ doctor: (status: Int32, text: String)) throws -> [String?] {
         let report = try JSONDecoder().decode(DoctorReport.self, from: Data(doctor.text.utf8))
-        #expect(doctor.status == report.exitStatus)
+        #expect(doctor.status == report.exitStatus && [0, 1, 2].contains(doctor.status))
         return report.markers.map(\.source)
     }
 
@@ -233,8 +229,19 @@ import Testing
         #expect(result.status == 0 && result.text.contains("ERR: 3011"))
     }
 
-    /// Without `OSREC_LOG_DIR`, in a temporary home folder that also holds recordings of the old recorder.
-    @Test func usesTheNewLogFolderAndLeavesTheOldOneAlone() throws {
+    /// Compares paths only, and opens nothing. In a process of its own, because it changes the environment.
+    @Test func recordsInTheHomeFolderUnlessToldOtherwise() async {
+        await #expect(processExitsWith: .success) {
+            setenv("CFFIXED_USER_HOME", "/Synthetic/home", 1)
+            unsetenv("OSREC_LOG_DIR")
+            let usual = Journal.defaultDirectory().path
+            setenv("OSREC_LOG_DIR", "/Synthetic/logs", 1)
+            exit(usual == "/Synthetic/home/Library/Logs/omnispacewm/osrec" && Journal.defaultDirectory().path == "/Synthetic/logs" ? 0 : 1)
+        }
+    }
+
+    /// In a temporary home folder that also holds recordings of the old recorder.
+    @Test func leavesTheOldLogFolderAlone() throws {
         defer { try? FileManager.default.removeItem(at: logs) }
         let files = FileManager.default, folder = logs.appendingPathComponent("Library/Logs")
         let old = folder.appendingPathComponent(OldRecorder.programName), journal = old.appendingPathComponent("journal.jsonl")
@@ -243,17 +250,15 @@ import Testing
         let date = Date(timeIntervalSince1970: 1_000_000)
         for path in [journal.path, old.path] { try files.setAttributes([.modificationDate: date, .posixPermissions: 0o755], ofItemAtPath: path) }
 
-        let fake = try FakeCLI(), new = folder.appendingPathComponent("omnispacewm/osrec").path
-        #expect(try run(["status"], cli: fake, home: logs, usesDefaultFolder: true).status == 1)
+        let fake = try FakeCLI(), new = folder.appendingPathComponent("omnispacewm/osrec")
+        let variables = ["OSREC_LOG_DIR": new.path]
+        #expect(try run(["status"], cli: fake, home: logs, variables: variables).status == 1)
         #expect(!files.fileExists(atPath: folder.appendingPathComponent("omnispacewm").path), "reading must not create the folder")
-
-        // Nothing may be written before `doctor`, which only reads, has found this marker in the default folder.
-        let proof = UUID().uuidString
-        _ = try Journal(directory: URL(fileURLWithPath: new)).append([Synthetic.mark(SystemClock.wallMs(), source: proof)])
-        let found = try markers(run(["doctor", "--json"], cli: fake, home: logs, usesDefaultFolder: true)) == [proof]
-        try #require(found, "the default folder is not in the temporary home")
-        #expect(try run(["mark", "--source", "test"], cli: fake, home: logs, usesDefaultFolder: true).status == 0)
-        #expect(try markers(run(["doctor", "--json"], cli: fake, home: logs, usesDefaultFolder: true)) == [proof, "test"])
+        _ = try Journal(directory: new).append([Synthetic.mark(SystemClock.wallMs(), source: "alone")])
+        let doctor = try run(["doctor", "--json"], cli: fake, home: logs, variables: variables)
+        #expect(try doctor.status == 2 && markers(doctor) == ["alone"])
+        #expect(try run(["mark", "--source", "test"], cli: fake, home: logs, variables: variables).status == 0)
+        #expect(try markers(run(["doctor", "--json"], cli: fake, home: logs, variables: variables)) == ["alone", "test"])
 
         #expect(try String(contentsOf: journal, encoding: .utf8) == "old recording\n")
         #expect(try files.contentsOfDirectory(atPath: old.path) == ["journal.jsonl"])
