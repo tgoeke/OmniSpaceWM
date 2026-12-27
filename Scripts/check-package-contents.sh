@@ -69,6 +69,15 @@ says() {
     [[ "$output" == "$2" ]] || fail "it was built from: $output, and not: $2"
 }
 says "$program" "$source"
+# A run that could move windows writes a log. Without any contact with other programs it moves none, and this folder
+# stands in for the home folder.
+home="$folder/home"
+mkdir "$home"
+output="$(CFFIXED_USER_HOME="$home" "$guard" "$program" 2>&1)" && fail "it ran without the permission: $output"
+[[ "$output" == *" ERR: 1001" ]] || fail "it was not stopped by the missing permission: $output"
+logs=("$home/Library/Logs/omnispacewm/ospark/"*)
+[[ ${#logs[@]} == 1 && "$(head -n 1 "${logs[0]}")" == "ospark log 5e0c8a41: gather-windows, $source, process "* ]] ||
+    fail "the first line of the log does not name the version and the commit: $(head -n 1 "${logs[0]}")"
 [[ "$(lipo -archs "$program")" == arm64 ]] || fail "the program is for $(lipo -archs "$program")"
 codesign --verify --strict "$program" || fail "macOS would not start the program"
 [[ "$(codesign -dv "$program" 2>&1)" == *"Identifier=$id"*"(adhoc,runtime)"* ]] ||
