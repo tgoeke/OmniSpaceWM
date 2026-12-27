@@ -44,7 +44,7 @@ gunzip -c "$parts/Payload" | cpio -itvn --quiet | awk '{ print $1, $3, $4, $NF }
     fail "the files cannot be read"
 diff "$folder/expected" "$folder/list" || fail "the list of the package is not as expected"
 diff "$folder/expected" "$folder/payload" || fail "the files of the package are not as expected"
-[[ "$(cd "$content" && find . -type f ! -path './gather-windows.pkg/Payload/*' | sort | tr '\n' ' ')" == \
+[[ "$(cd "$content" && find . -type f ! -path './gather-windows.pkg/Payload/*' | LC_ALL=C sort | tr '\n' ' ')" == \
     "./Distribution ./Resources/Instructions.txt ./gather-windows.pkg/Bom ./gather-windows.pkg/PackageInfo " ]] || fail "the package has other parts"
 [[ "$(xmllint --xpath 'count(//scripts)' "$info")" == 0 ]] || fail "the package runs a script"
 documents="$content/gather-windows.pkg/Payload/usr/local/share/doc/gather-windows"
