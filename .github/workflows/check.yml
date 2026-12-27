@@ -197,15 +197,28 @@ jobs:
           }
           # Also after a failure, which stays the result of this step.
           trap 'status=$?; set +e; remove_all; exit "$status"' EXIT
-          echo "stand-in" > /usr/local/bin/gather-windows
           other() { stat -f '%HT %Su %Sg %Mp%Lp %i %Fm' /usr/local/bin/gather-windows && shasum -a 256 /usr/local/bin/gather-windows; }
-          kept="$(other)"
-          if sudo installer -pkg "$package" -target / 2>&1 | tee "$said"; then fail "The installer did not stop for another program"; fi
-          grep -F "A file with the name gather-windows already exists in /usr/local/bin" "$said" || fail "The installer did not name the other program"
-          [[ "$(other)" == "$kept" ]] || fail "The other program was changed"
-          [[ ! -e "$documents" && ! -L "$documents" ]] || fail "The stopped installation left documents"
+          stops() {
+            local kept
+            echo "stand-in" > /usr/local/bin/gather-windows
+            kept="$(other)"
+            if sudo installer -pkg "$package" -target / 2>&1 | tee "$said"; then fail "The installer did not stop for another program"; fi
+            grep -F "A file with the name gather-windows already exists in /usr/local/bin" "$said" || fail "The installer did not name the other program"
+            [[ "$(other)" == "$kept" ]] || fail "The other program was changed"
+            [[ ! -e "$documents" && ! -L "$documents" ]] || fail "The stopped installation left documents"
+          }
+          stops
           receipts="$(pkgutil --pkgs)" || fail "The receipts cannot be read"
           if grep gather-windows <<< "$receipts"; then fail "The stopped installation left a receipt"; fi
+          remove_all
+          # Only the program and its folder were deleted, so the receipt is still there.
+          sudo installer -pkg "$package" -target /
+          sudo rm -r /usr/local/bin/gather-windows "$documents"
+          stops
+          rm /usr/local/bin/gather-windows
+          sudo installer -pkg "$package" -target / 2>&1 | tee "$said"
+          warns_nothing
+          check "$version"
           remove_all
           trap - EXIT
           check removed

@@ -17,7 +17,10 @@ function nothingIsReplaced() {
     var path = '/usr/local/bin/gather-windows', files = system.files;
     // Only the second question finds a link whose target is missing. Apple does not document it, so it may be gone one day.
     var isThere = files.fileExistsAtPath(path) || (typeof files.linkExistsAtPath == 'function' && files.linkExistsAtPath(path));
-    if (!isThere || files.fileExistsAtPath('/var/db/receipts/works.summitcode.omnispacewm.gather-windows.plist')) {
+    // A receipt can stay behind when somebody deletes the program and its folder.
+    var isOurs = files.fileExistsAtPath('/var/db/receipts/works.summitcode.omnispacewm.gather-windows.plist') &&
+        files.fileExistsAtPath('/usr/local/share/doc/gather-windows/Instructions.txt');
+    if (!isThere || isOurs) {
         return true;
     }
     my.result.type = 'Fatal';
