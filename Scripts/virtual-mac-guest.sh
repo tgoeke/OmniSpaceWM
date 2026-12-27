@@ -89,7 +89,8 @@ closed() {
     own="$(ifconfig "$interface")" || fail "The network of the virtual Mac could not be read, so nothing is proven."
     own="$(awk '$1 == "inet6" { print $2 }' <<< "$own")"
     if [[ -n "$own" ]]; then
-        others="$(LC_ALL=C ping6 -n -c 2 "ff02::1%$interface" 2> /dev/null)" || status=$?
+        # It has no limit of its own.
+        others="$(LC_ALL=C perl -e 'alarm shift; exec @ARGV' "$probe" ping6 -n -c 2 "ff02::1%$interface" 2> /dev/null)" || status=$?
         [[ $status == 0 ]] || fail "The ping with IPv6 did not work, so nothing is proven: $status."
         others="$(sed -nE 's/^[0-9]+ bytes from ([^ ,]+).*/\1/p' <<< "$others")"
         grep -qxF "$own" <<< "$others" || fail "The virtual Mac does not even answer itself with IPv6, so nothing is proven."
@@ -105,16 +106,25 @@ run() {
         fail "The job is not described as it should be."
     [[ -f "$mark" ]] || fail "This image was not prepared."
     # The runner starts this before the first step. A failure alone would not be enough, because the runner still does the
-    # steps with `if: always()`. So for another job, this ends the runner, which needs no rights, then the machine, and never
-    # returns. The runner is its parent, and has these names.
+    # steps with `if: always()`. So for another job, this ends the part of the runner that does the steps, then the machine,
+    # and never returns. Without that part among the programs that started it, it ends none of them, because one in between
+    # could be what the runner waits for. Nothing reads its output then, so there is none.
     cat > "$hook" <<HOOK
 #!/bin/bash
 set +eu
 [[ "\$GITHUB_REPOSITORY \$GITHUB_RUN_ID \$GITHUB_RUN_ATTEMPT \$GITHUB_JOB \$GITHUB_SHA \$GITHUB_EVENT_NAME \$GITHUB_REF" != "$repository $number $attempt $job $commit push refs/heads/$branch" ]] || exit 0
 trap '' INT TERM HUP
 touch "$other"
-kill -9 "\$PPID"
-/usr/bin/pkill -9 -x 'Runner.Worker|Runner.Listener'
+exec > /dev/null 2>&1 < /dev/null
+program="\$PPID"
+while [[ "\$program" =~ ^[0-9]+$ && "\$program" -gt 1 ]]; do
+    name="\$(/bin/ps -ww -o comm= -p "\$program")"
+    if [[ "\${name##*/}" == Runner.Worker ]]; then
+        kill -9 "\$program"
+        break
+    fi
+    program="\$(/bin/ps -o ppid= -p "\$program" | tr -d ' ')"
+done
 while :; do
     /usr/bin/sudo -n /sbin/shutdown -h now
     sleep $pause

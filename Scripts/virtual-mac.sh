@@ -63,6 +63,8 @@ tart="$folder/tools/tart.app/Contents/MacOS/tart"
 export TART_HOME="$folder/tart"
 # Tart would otherwise delete images by itself when space is short.
 export TART_NO_AUTO_PRUNE=1
+# With these, gh would show the registration.
+unset GH_DEBUG DEBUG
 copy="" guest="" job="" part="" before=()
 
 fail() {
@@ -129,13 +131,20 @@ repository_form='^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
 # Ends a program after so many seconds, with status 124, and waits until it is gone. An alarm in the program itself is not
 # enough, because gh ignores it. A signal that this script ignores stays ignored.
 watchdog='
-    my ($limit, $late, $child) = (shift, 0, 0);
+    my ($limit, $late, $stop, $child) = (shift, 0, 0, 0);
+    my @signals = grep { ($SIG{$_} // "") ne "IGNORE" } qw(INT TERM HUP);
     $SIG{ALRM} = sub { $late = 1; kill "KILL", $child if $child };
-    for my $signal (qw(INT TERM HUP)) { $SIG{$signal} = sub { kill "KILL", $child if $child } if ($SIG{$signal} // "") ne "IGNORE" }
+    # One can come before there is a program to end.
+    for my $signal (@signals) { $SIG{$signal} = sub { $stop = 1; kill "KILL", $child if $child } }
     defined($child = fork) or die "fork: $!";
-    if (!$child) { alarm 0; exec { $ARGV[0] } @ARGV or do { warn "$ARGV[0]: $!"; exit 127 } }
+    if (!$child) {
+        $SIG{$_} = "DEFAULT" for @signals;
+        exit 143 if $stop;
+        exec { $ARGV[0] } @ARGV or do { warn "$ARGV[0]: $!"; exit 127 };
+    }
+    kill "KILL", $child if $stop;
     alarm $limit;
-    1 until waitpid($child, 0) == $child;
+    while (waitpid($child, 0) != $child) { die "waitpid: $!" unless $!{EINTR} }
     exit($late ? 124 : $? & 127 ? 128 + ($? & 127) : $? >> 8);'
 # Usage: limited SECONDS COMMAND ...   Descriptor 9 is the lock. No program that could outlive this script may keep it, except
 # for the one that copies. With wrap=exec, it takes the place of the shell, so that its number is the one to stop.
@@ -158,6 +167,10 @@ open_folder() {
     local path
     for path in "$folder" "$copies" "$folder/lock" "$folder/download" "$TART_HOME" "$TART_HOME"/{vms,tmp,cache}; do
         [[ ! -L "$path" ]] || fail "$path is a link, so nothing was changed."
+    done
+    # Also not further up.
+    for path in "$folder" "$TART_HOME"; do
+        [[ ! -d "$path" || "$(cd "$path" && pwd -P)" == "$path" ]] || fail "$path is really in another place, so nothing was changed. Give the path without links."
     done
     [[ -x "$tart" ]] || fail "Tart is missing: $tart"
     mkdir -p "$copies"
@@ -185,7 +198,8 @@ check_softnet() {
         [[ "$path" != / ]] || break
         path="$(dirname "$path")"
     done
-    [[ -u "$softnet" && -x "$softnet" ]] || fail "Softnet does not have its rights, so nothing was started. See docs/virtual-mac.md."
+    # Only root and administrators may start it, with the rights of root.
+    [[ "$(/usr/bin/stat -f '%u:%g %Mp%Lp' "$softnet")" == "0:80 4750" && -x "$softnet" ]] || fail "Softnet does not have its rights, so nothing was started. See docs/virtual-mac.md."
     [[ "$(checksum "$softnet")" == "$softnet_checksum" ]] || fail "$softnet is not the version that was checked, so it is not used."
 }
 
@@ -209,14 +223,20 @@ end_guest() {
 }
 
 delete_copy() {
-    local name="$1" place="$TART_HOME/vms/$1" started=$SECONDS said
+    local name="$1" place="$TART_HOME/vms/$1" started said
     ours "$name" || { echo "FAILED: $name was not made here, so it is not deleted." >&2; return 1; }
     [[ ! -L "$place" ]] || { echo "FAILED: $place is a link, so it is not deleted." >&2; return 1; }
     # Fails if it does not run any more.
     [[ ! -e "$place" ]] ||
         limited $((stop_limit + answer_limit)) "$tart" stop "$name" --timeout "$stop_limit" > /dev/null 2>&1 < /dev/null || true
     [[ "$name" != "$copy" ]] || end_guest
-    [[ -e "$place" ]] || return 0
+    if [[ ! -e "$place" ]]; then
+        # Half of a copy can be in tmp. Tart deletes it at the start of an ordinary command, which this is.
+        limited "$answer_limit" "$tart" list --source local > /dev/null 2>&1 < /dev/null && return 0
+        echo "FAILED: Tart does not answer, so half of a copy could be left." >&2
+        return 1
+    fi
+    started=$SECONDS
     while :; do
         said="$(limited "$answer_limit" "$tart" delete "$name" < /dev/null 2>&1)" || true
         [[ -e "$place" ]] || break
@@ -226,48 +246,61 @@ delete_copy() {
     say "The virtual Mac $name is deleted"
 }
 
+# Usage: note TEXT   About the runner of this copy. In one step, so that a crash never leaves half of it.
+note() {
+    echo "$1" > "$copies/$copy/registered.new"
+    mv "$copies/$copy/registered.new" "$copies/$copy/registered"
+}
+
 # GitHub removes the runner itself after its job. It keeps one that was stopped halfway until the run is cancelled.
 # The note says in which repository, and which number GitHub gave it, if the answer arrived.
 remove_runner() {
-    local name="$1" run repository="" noted="" try id has_job absent=0
+    local name="$1" run repository="" noted="" try id said has_job absent=0
+    local by_hand="Look at $copies/$name/registered, and on GitHub under Settings, Actions, Runners. If a runner $name is there, remove it. Then delete the folder $copies/$name."
     [[ "$name" =~ $pattern ]] || return 1
     run="${BASH_REMATCH[1]}"
     read -r repository noted < "$copies/$name/registered" || true
     [[ "$repository" =~ $repository_form && "$noted" =~ ^[0-9]*$ ]] ||
-        { echo "FAILED: the note about the runner $name cannot be read, so it is not removed. By hand: Settings, Actions, Runners." >&2; return 1; }
+        { echo "FAILED: the note about the runner $name cannot be read, so it is not removed. $by_hand" >&2; return 1; }
     for ((try = 1; try <= remove_tries; try++)); do
-        if id="$(api --paginate "repos/$repository/actions/runners?per_page=100" --jq ".runners[] | select(.name == \"$name\") | .id")"; then
-            if [[ -z "$id" ]]; then
-                # Without an answer to the registration, GitHub could still be making it.
-                absent=$((absent + 1))
-                if [[ -n "$noted" ]] || ((absent >= absent_tries)); then
-                    say "The runner $name is not registered any more"
-                    return 0
-                fi
-                nap "$remove_pause"
-                continue
+        id=""
+        if [[ -n "$noted" ]]; then
+            if said="$(api "repos/$repository/actions/runners/$noted" --jq .name 2> /dev/null)"; then
+                [[ "$said" == "$name" ]] ||
+                    { echo "FAILED: runner $noted on GitHub is not $name, so it is not removed. $by_hand" >&2; return 1; }
+                id="$noted"
+            elif [[ "$(jq -r .status <<< "$said" 2> /dev/null)" == 404 ]]; then
+                say "The runner $name is not registered any more"
+                return 0
             fi
-            absent=0
-            [[ -z "$noted" || "$id" == "$noted" ]] ||
-                { echo "FAILED: GitHub has another runner with the name $name, so it is not removed." >&2; return 1; }
+        elif id="$(api --paginate "repos/$repository/actions/runners?per_page=100" --jq ".runners[] | select(.name == \"$name\") | .id")"; then
+            # Without an answer to the registration, GitHub could still be making it.
+            [[ -z "$id" ]] || absent=-1
+            absent=$((absent + 1))
+            if ((absent >= absent_tries)); then
+                say "The runner $name is not registered"
+                return 0
+            fi
+        fi
+        if [[ "$id" =~ ^[0-9]+$ ]]; then
             # Only if this runner has the job. A run that still waits stays as it is.
             has_job="$(api --paginate "repos/$repository/actions/runs/$run/jobs?per_page=100" \
                 --jq ".jobs[] | select(.status == \"in_progress\" and .runner_name == \"$name\") | .id")" || has_job=""
             if [[ -n "$has_job" && $try == 1 ]]; then
-                say "Cancelling the run on GitHub"
+                say "Asking GitHub to cancel the run"
                 api -X POST "repos/$repository/actions/runs/$run/cancel" > /dev/null || true
             elif [[ -n "$has_job" ]]; then
                 # This way does not wait for an answer of the runner, which is gone.
                 api -X POST "repos/$repository/actions/runs/$run/force-cancel" > /dev/null 2>&1 || true
             fi
-            if [[ "$id" =~ ^[0-9]+$ ]] && api -X DELETE "repos/$repository/actions/runners/$id" > /dev/null 2>&1; then
+            if api -X DELETE "repos/$repository/actions/runners/$id" > /dev/null 2>&1; then
                 say "The registration of $name is removed"
                 return 0
             fi
         fi
         ((try == remove_tries)) || nap "$remove_pause"
     done
-    echo "FAILED: the runner $name could not be removed. The next start tries it again. By hand: Settings, Actions, Runners." >&2
+    echo "FAILED: the runner $name could not be removed. The next start tries it again. If that does not help: $by_hand" >&2
     return 1
 }
 
@@ -277,7 +310,7 @@ remove() {
     delete_copy "$name" || status=1
     [[ ! -e "$copies/$name/registered" ]] || remove_runner "$name" || status=1
     [[ $status == 0 ]] || return 1
-    rm -f "${copies:?}/${name:?}/registered" "${copies:?}/${name:?}/tart.log"
+    rm -f "${copies:?}/${name:?}/registered" "${copies:?}/${name:?}/registered.new" "${copies:?}/${name:?}/tart.log"
     rmdir "${copies:?}/${name:?}"
 }
 
@@ -310,6 +343,8 @@ finish() {
     if [[ -n "$copy" ]]; then
         if alive "$job"; then
             kill "$job"
+            # One that is stopped would never notice.
+            kill -CONT "$job"
             wait "$job"
         fi 2> /dev/null
         remove "$copy" || status=1
@@ -347,39 +382,71 @@ start_copy() {
     limited "$answer_limit" "$tart" exec -i "$copy" /bin/bash -c 'cat > "$HOME/virtual-mac-guest.sh"' < "$scripts/virtual-mac-guest.sh" ||
         fail "The virtual Mac did not take the script."
 }
+# What comes from inside could have commands for the terminal in it. Only plain text gets through.
+printable() {
+    # Alone, because bash would otherwise leave a copy of the lock to the program.
+    exec 9>&-
+    exec /usr/bin/env LC_ALL=C /usr/bin/tr -u -cd '\11\12\40-\176'
+}
 # Usage: inside LIMIT COMMAND ARGUMENTS   Runs a command of virtual-mac-guest.sh there. Never give a secret as an argument.
 inside() {
-    local limit="$1"
-    shift
-    limited "$limit" "$tart" exec -i "$copy" /bin/bash -c 'exec /bin/bash "$HOME/virtual-mac-guest.sh" "$@"' guest "$@"
+    local command=("$tart" exec -i "$copy" /bin/bash -c 'exec /bin/bash "$HOME/virtual-mac-guest.sh" "$@"' guest "${@:2}")
+    if [[ -n "${wrap:-}" ]]; then
+        limited "$1" "${command[@]}" > >(printable) 2>&1
+    else
+        # Not even the shell of this pipe may keep the lock.
+        { exec 9>&-; limited "$1" "${command[@]}"; } 2>&1 | printable
+    fi
 }
 
 # --- The network of this Mac ---
 
-# Every network that this Mac is in, also a VPN or one of other virtual machines, and the two addresses must be in the list.
+# Every network that this Mac is in or has a route to, also through a VPN, and the two addresses must be in the list. Only the
+# way to the internet is not looked at.
 # Prints the interfaces that are not.
 outside() {
-    { /sbin/ifconfig && printf '%s:\n\tinet %s netmask 0xffffffff\n' router "$router" address "$own"; } | perl -e '
+    { echo "= interfaces" && /sbin/ifconfig && printf '%s:\n\tinet %s netmask 0xffffffff\n' router "$router" address "$own" &&
+        echo "= routes" && /usr/sbin/netstat -rn -f inet; } | perl -e '
         sub number { my $number = 0; $number = $number * 256 + $_ for split /\./, shift; $number }
         my @blocked = map { m{^([0-9.]+)/([0-9]+)$} ? [split m{/}] : () } split /,/, shift;
-        my ($interface, $networks) = ("", 0);
-        while (<STDIN>) {
-            $interface = $1 if /^([^\s:]+):/;
-            next unless /^\s+inet ([0-9.]+)(?: --> ([0-9.]+))? netmask 0x([0-9a-f]{8})/;
-            my ($mask, @addresses) = (hex $3, grep defined, $1, $2);
-            $networks++;
-            for my $address (@addresses) {
-                my $first = number($address) & $mask;
-                my $last = $first | (~$mask & 0xffffffff);
-                print "$interface\n" unless grep {
-                    my ($start, $size) = (number($_->[0]), 2 ** (32 - $_->[1]));
-                    $start -= $start % $size;
-                    $start <= $first && $last < $start + $size;
-                } @blocked;
-            }
+        sub look {
+            my ($name, $address, $mask) = @_;
+            my $first = number($address) & $mask;
+            my $last = $first | (~$mask & 0xffffffff);
+            print "$name\n" unless grep {
+                my ($start, $size) = (number($_->[0]), 2 ** (32 - $_->[1]));
+                $start -= $start % $size;
+                $start <= $first && $last < $start + $size;
+            } @blocked;
         }
-        # Those two, and at least one more.
-        print "unknown\n" if $networks < 3;' "$blocked"
+        my ($part, $interface, $networks, $default) = ("", "", 0, 0);
+        while (<STDIN>) {
+            if (/^= (\w+)$/) { $part = $1; next }
+            if ($part eq "interfaces") {
+                $interface = $1 if /^([^\s:]+):/;
+                next unless /^\s+inet\s/;
+                if (!/^\s+inet ([0-9.]+)(?: --> ([0-9.]+))? netmask 0x([0-9a-f]{8})\s/) { print "$interface (unreadable)\n"; next }
+                my ($mask, @addresses) = (hex $3, grep defined, $1, $2);
+                $networks++;
+                look($interface, $_, $mask) for @addresses;
+                next;
+            }
+            next if /^\s*$/ or /^(Routing tables|Internet:|Destination\s.*)$/;
+            my ($to, undef, $flags, $where) = split;
+            $where = "unknown" unless defined $where;
+            if ($to eq "default") { $default++; next }
+            # macOS made these from another route, which is looked at itself.
+            next if defined $flags && $flags =~ /W/;
+            if ($to !~ m{^([0-9]{1,3}(?:\.[0-9]{1,3}){0,3})(?:/([0-9]{1,2}))?$}) { print "$where (unreadable route)\n"; next }
+            my ($address, $size) = ($1, $2);
+            my @numbers = split /\./, $address;
+            # netstat leaves out zeros at the end, and the size if it is the usual one of such an address.
+            $size = $flags =~ /H/ ? 32 : $numbers[0] < 128 ? 8 : $numbers[0] < 192 ? 16 : 24 unless defined $size;
+            push @numbers, 0 while @numbers < 4;
+            look("$where (route)", join(".", @numbers), $size ? 0xffffffff << (32 - $size) & 0xffffffff : 0);
+        }
+        # Those two, at least one more, and a way to the internet.
+        print "unknown\n" if $networks < 3 || !$default;' "$blocked"
 }
 
 # Usage: answers ADDRESS   Asks from here what the virtual Mac asks from inside.
@@ -401,7 +468,7 @@ look_at_network() {
     own="$(/usr/sbin/ipconfig getifaddr "$(/sbin/route -n get default | awk '$1 == "interface:" { print $2 }')")" || own=""
     [[ "$router" =~ ^[0-9.]+$ && "$own" =~ ^[0-9.]+$ ]] || fail "The addresses of this Mac and its router could not be read, so the closed network could not be tried."
     wrong="$(outside)" || fail "The networks of this Mac could not be read."
-    [[ -z "$wrong" ]] || fail "The virtual Mac could reach a network of this Mac that is not in the list of blocked ones: $(sort -u <<< "$wrong" | xargs). Add it to VIRTUAL_MAC_BLOCK."
+    [[ -z "$wrong" ]] || fail "The virtual Mac could reach a network of this Mac that is not in the list of blocked ones: $(sort -u <<< "$wrong" | xargs). Add it to VIRTUAL_MAC_BLOCK, or leave that network."
     answers "$router" || fail "The router does not answer this Mac on any of the ways that are tried, so its silence inside would prove nothing. Set VIRTUAL_MAC_PORTS to a port on which it answers."
     answers "$own" || fail "This Mac does not answer at its own address, so its silence inside would prove nothing. Does a firewall block it?"
     # Asking itself, a Mac answers even then.
@@ -523,8 +590,9 @@ check() {
     # Tart looks for softnet on PATH.
     before=(env "PATH=$(dirname "$softnet"):/usr/bin:/bin:/usr/sbin:/sbin")
     start_copy --net-softnet "--net-softnet-block=$blocked"
-    # This Mac's address there, its other one, and the router: each with a ping and every port. Two more tries go to the internet.
-    inside $((network_limit + answer_limit + (3 * (1 + ${#ports[@]}) + 2) * probe_limit)) \
+    # This Mac's address there, its other one, and the router: each with a ping and every port. Two more tries go to the
+    # internet, and one to every device with IPv6.
+    inside $((network_limit + answer_limit + (3 * (1 + ${#ports[@]}) + 3) * probe_limit)) \
         closed "$network_limit" "$web_limit" "$probe_limit" "$retry" "${ports[*]}" "$public" "$router" "$own" < /dev/null ||
         fail "The network of the virtual Mac is not as it should be, so it gets no job."
 
@@ -534,17 +602,16 @@ check() {
     [[ "$run $attempt $waiting_job $commit" == "$expected" ]] || fail "Another run waits now. Start again."
     say "Registering a runner for one job"
     # Before the question, so that also a registration without an answer is found again.
-    echo "$repository" > "$copies/$copy/registered"
-    # Only variables and pipes have the answer, because every program can read the arguments of another one. bash and gh must
+    note "$repository"
+    # Only variables and pipes have the answer, because every program can read the arguments of another one. bash must
     # not show it either, whatever was turned on before.
     { set +xv; } 2> /dev/null
-    unset GH_DEBUG DEBUG
     # Every repository has the group 1.
     response="$(jq -n --arg name "$copy" --arg label "$label" '{name: $name, runner_group_id: 1, labels: [$label], work_folder: "_work"}' |
         limited "$answer_limit" gh api -X POST "repos/$repository/actions/runners/generate-jitconfig" --input -)" || fail "GitHub did not register the runner."
     number="$(printf '%s' "$response" | jq -r .runner.id)" || number=""
     [[ "$number" =~ ^[0-9]+$ ]] || fail "GitHub gave the runner no number."
-    echo "$repository $number" > "$copies/$copy/registered"
+    note "$repository $number"
     config="$(printf '%s' "$response" | jq -r .encoded_jit_config)" || config=""
     [[ "$config" =~ ^[A-Za-z0-9+/=]+$ && "$config" != null ]] || fail "GitHub gave no registration."
     # The limit here is only the last resort. The two below count from the moments that they are for.
