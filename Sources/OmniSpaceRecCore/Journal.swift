@@ -57,6 +57,9 @@ public final class Journal: Sendable {
         _ = try Self.openDirectory(directory, create: true)
     }
 
+    /// Whether this is the folder that the login item records into, however the path is written.
+    static func isUsualFolder(_ url: URL) -> Bool { isInLogs(url.path, sharedFolderName + "/osrec") }
+
     /// `OSREC_LOG_DIR`, or `~/Library/Logs/omnispacewm/osrec`.
     public static func defaultDirectory() -> URL {
         if let path = ProcessInfo.processInfo.environment["OSREC_LOG_DIR"], !path.isEmpty {

@@ -29,8 +29,8 @@ public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
 /// The per-user LaunchAgent that runs `osrec run`. It runs the executable where it already is and copies nothing.
 public struct LaunchAgent: Sendable {
     public static let label = "works.summitcode.omnispacewm.osrec"
-    /// `foreign`: something else wrote the file.
-    public enum State: Sendable { case notInstalled, installed, foreign }
+    /// `changed`: it runs osrec, but `install` would undo other changes. `foreign`: it does not run osrec.
+    public enum State: Sendable { case notInstalled, installed, changed, foreign }
 
     let folder: URL
     let runner: any ProcessRunning
@@ -54,7 +54,8 @@ public struct LaunchAgent: Sendable {
 
     public var state: State {
         guard Self.exists(plist) else { return .notInstalled }
-        return Self.program(in: plist, label: Self.label, name: "osrec") == nil ? .foreign : .installed
+        guard let program = Self.program(in: plist, label: Self.label, name: "osrec") else { return .foreign }
+        return NSDictionary(contentsOf: plist) == Self.content(program) as NSDictionary ? .installed : .changed
     }
 
     /// lstat: a symbolic link is managed by something else, even if its target looks like ours.
@@ -82,6 +83,17 @@ public struct LaunchAgent: Sendable {
         try refuseIfOldRecorderRuns()
     }
 
+    private static func content(_ executable: String) -> [String: Any] {
+        [
+            "Label": label,
+            "ProgramArguments": [executable, "run"],
+            "RunAtLoad": true,
+            "KeepAlive": ["SuccessfulExit": false],
+            "ThrottleInterval": 30,
+            "LimitLoadToSessionType": "Aqua",
+        ]
+    }
+
     /// Installs or updates the agent, then starts it.
     public func install(executable: String) throws {
         try refuseBesideOldRecorder()
@@ -91,18 +103,10 @@ public struct LaunchAgent: Sendable {
               FileManager.default.fileExists(atPath: executable, isDirectory: &isFolder), !isFolder.boolValue,
               FileManager.default.isExecutableFile(atPath: executable) else { throw LaunchAgentError.notExecutable(executable) }
         let previous = try? Data(contentsOf: plist)
-        let content: [String: Any] = [
-            "Label": Self.label,
-            "ProgramArguments": [executable, "run"],
-            "RunAtLoad": true,
-            "KeepAlive": ["SuccessfulExit": false],
-            "ThrottleInterval": 30,
-            "LimitLoadToSessionType": "Aqua",
-        ]
         try stop()
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try PropertyListSerialization.data(fromPropertyList: content, format: .xml, options: 0).write(to: plist, options: .atomic)
+            try PropertyListSerialization.data(fromPropertyList: Self.content(executable), format: .xml, options: 0).write(to: plist, options: .atomic)
             guard chmod(plist.path, 0o644) == 0 else { throw LaunchAgentError.cannotWrite(plist.path) }
         } catch { throw LaunchAgentError.cannotWrite(plist.path) }
 
@@ -126,7 +130,7 @@ public struct LaunchAgent: Sendable {
         case .notInstalled:
             // The plist may have been deleted by hand while the agent still runs.
             return try stop()
-        case .installed:
+        case .installed, .changed:
             try stop()
             guard unlink(plist.path) == 0 else { throw LaunchAgentError.cannotRemove(plist.path) }
             return true

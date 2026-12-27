@@ -43,7 +43,22 @@ public enum Messages {
         coded(.recorderNotRunningForeignItem, "The recorder is not running, and its login item (\(short(path))) is not from osrec. "
             + #"Move that file to another folder, then run "osrec install"."#)
     }
-    static let nothingRecorded = coded(.nothingRecorded, "Nothing was recorded in the last \(Status.staleAfterMs / 60_000) minutes. \(waitAndLook)")
+    /// `install` would undo the changes.
+    static let recorderNotRunningChangedItem = coded(.recorderNotRunningChangedItem,
+        "The recorder is not running, and its login item was changed. Log out and in again to start it.")
+    static let ownFolderNotUsed = coded(.ownFolderNotUsed,
+        #"No recorder uses the folder in OSREC_LOG_DIR. Run "osrec run" to record there, or unset it to check the usual folder."#)
+    static func nothingRecorded(isUnreadable: Bool) -> String {
+        coded(.nothingRecorded, "No \(isUnreadable ? "readable " : "")window layout was recorded in the last \(Status.staleAfterMs / 60_000) minutes. \(waitAndLook)")
+    }
+    static func checkNotAnswered(_ failure: OmniSpaceFailure) -> String {
+        coded(.checkNotAnswered, #"Recording, but OmniSpaceWM did not answer this check (\#(failure.rawValue)). Run "osrec status" again."#)
+    }
+    static let changesNotReported = coded(.changesNotReported, "Recording, but OmniSpaceWM does not report its changes. \(waitAndLook)")
+    static func linesUnreadable(_ count: Int, withoutApp: Bool = false) -> String {
+        let lines = count == 1 ? "one line of the recordings is unreadable" : "\(count) lines of the recordings are unreadable"
+        return coded(.linesUnreadable, withoutApp ? "Recording. OmniSpaceWM is not running, and \(lines)." : "Recording, but \(lines).")
+    }
     static func lastRecordingIncomplete(_ missing: [String]) -> String {
         coded(.lastRecordingIncomplete, "Some data was missing in the last recording (\(parts(missing))). \(waitAndLook)")
     }
@@ -147,8 +162,11 @@ public enum Messages {
     }
     private static func short(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
     private static func launchctl(_ status: Int32?) -> String { status.map { "launchctl status \($0)" } ?? "launchctl did not finish" }
+    /// The names come from the journal, so only those that osrec knows are printed.
     private static func parts(_ missing: [String]) -> String {
-        missing.map { $0 == "coreGraphics" ? "window positions" : $0 }.joined(separator: ", ")
+        let names = ["windows", "displays", "workspaces", "coreGraphics"]
+        let known = names.filter(missing.contains).map { $0 == "coreGraphics" ? "window positions" : $0 }
+        return (known + (missing.allSatisfy(names.contains) ? [] : ["other data"])).joined(separator: ", ")
     }
 }
 

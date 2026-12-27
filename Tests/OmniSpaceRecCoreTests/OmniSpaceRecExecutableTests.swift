@@ -320,43 +320,96 @@ import Testing
         #expect(answered.take().windows.map(\.windowId) == [22, 24], "also if osctl lists them. Those of OmniSpaceWM itself stay")
     }
 
-    @Test func statusReportsWhatIsWrong() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("osrec-status-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let agent = LaunchAgent(folder: folder.appendingPathComponent("agents"), runner: ScriptedRunner { _ in .exited(1) })
-        func status(_ locator: any OmniSpaceLocating, now: Int64) -> Status {
-            Status.collect(directory: folder, agent: agent, locator: locator, client: OmniSpaceClient(timeoutMs: 10_000), now: now)
+    /// A folder with a journal, and a recorder that seems to run.
+    private struct Setup {
+        let folder: TemporaryFolder
+        var agent: LaunchAgent { LaunchAgent(folder: folder.root, runner: ScriptedRunner { _ in .exited(113) }) }
+        func status(_ locator: any OmniSpaceLocating = NothingRunning(), now: Int64 = 6000, isUsualFolder: Bool = true) -> Status {
+            Status.collect(directory: folder.journal, isUsualFolder: isUsualFolder, agent: agent, locator: locator,
+                           client: OmniSpaceClient(timeoutMs: 10_000), now: now)
         }
-        let stopped = status(NothingRunning(), now: 0)
-        #expect(!stopped.isHealthy && stopped.text == Messages.recorderNotRunning)
+        func append(_ records: Record...) throws { _ = try Journal(directory: folder.journal).append(records) }
+        func append(_ text: String) throws {
+            let file = try FileHandle(forWritingTo: folder.current)
+            try file.seekToEnd()
+            try file.write(contentsOf: Data((text + "\n").utf8))
+            try file.close()
+        }
+    }
 
-        let lock = try RecorderLock(directory: folder)
-        #expect(throws: RecorderDaemonError.self) { try RecorderLock(directory: folder) }
-        _ = try Journal(directory: folder).append([Synthetic.record(Synthetic.snapshot(1000))])
-        let fake = try FakeCLI()
-        let running = status(fake, now: 6000)
-        #expect(running.isHealthy && running.recorderPid == getpid() && running.text == Messages.recording)
-        let stale = status(fake, now: 1_000_000)
-        #expect(!stale.isHealthy && stale.text == Messages.nothingRecorded)
-        let withoutApp = status(NothingRunning(), now: 6000)
-        #expect(!withoutApp.isHealthy && withoutApp.text == Messages.recordingWithoutApp)
-        let unreachable = status(try FakeCLI(mode: "down"), now: 6000)
-        #expect(!unreachable.isHealthy && unreachable.text == Messages.noWindows(.transport))
-        _ = try Journal(directory: folder).append([Synthetic.record(Synthetic.snapshot(2000, unavailable: ["windows"]))])
-        let incomplete = status(fake, now: 6000)
-        #expect(!incomplete.isHealthy && incomplete.text == Messages.lastRecordingIncomplete(["windows"]))
+    @Test func statusReportsWhatIsWrong() throws {
+        let setup = Setup(folder: try TemporaryFolder())
+        #expect(!setup.status().isHealthy && setup.status().text == Messages.recorderNotRunning)
+
+        let lock = try RecorderLock(directory: setup.folder.journal)
+        #expect(throws: RecorderDaemonError.self) { try RecorderLock(directory: setup.folder.journal) }
+        let fake = try FakeCLI(), down = try FakeCLI(mode: "down")
+        #expect(setup.status(fake).text == Messages.nothingRecorded(isUnreadable: false), "nothing yet")
+        try setup.append(Synthetic.record(Synthetic.snapshot(1000)))
+        #expect(setup.status(fake).isHealthy && setup.status(fake).recorderPid == getpid() && setup.status(fake).text == Messages.recording)
+        let stale = setup.status(fake, now: 1_000_000)
+        #expect(!stale.isHealthy && stale.text == Messages.nothingRecorded(isUnreadable: false))
+        #expect(!setup.status().isHealthy && setup.status().text == Messages.recordingWithoutApp)
+        #expect(!setup.status(down).isHealthy && setup.status(down).text == Messages.checkNotAnswered(.transport), "the recorder did reach it")
+
+        try setup.append(Synthetic.record(Synthetic.snapshot(2000, unavailable: ["windows"])))
+        #expect(!setup.status(fake).isHealthy && setup.status(fake).text == Messages.lastRecordingIncomplete(["windows"]))
+        #expect(setup.status(down).text == Messages.noWindows(.transport))
+        #expect(setup.status().text == Messages.recordingWithoutApp)
+        try setup.append(Synthetic.record(Synthetic.snapshot(3000, unavailable: ["windows", "coreGraphics"])))
+        #expect(setup.status().text == Messages.lastRecordingIncomplete(["windows", "coreGraphics"]), "macOS failed too")
         withExtendedLifetime(lock) {}
     }
 
-    @Test func statusSaysWhichFileIsInTheWay() throws {
-        let folder = try TemporaryFolder()
-        let agent = LaunchAgent(folder: folder.root, runner: ScriptedRunner { _ in .exited(113) })
-        func text() -> String {
-            Status.collect(directory: folder.journal, agent: agent, locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10), now: 0).text
+    @Test func statusPrintsNoTextFromTheJournal() throws {
+        let setup = Setup(folder: try TemporaryFolder())
+        let lock = try RecorderLock(directory: setup.folder.journal)
+        try setup.append(Synthetic.record(Synthetic.snapshot(1000, unavailable: ["a title\n\u{1B}[31m", "windows"])))
+        #expect(setup.status(try FakeCLI()).text.hasPrefix("Some data was missing in the last recording (windows, other data). "))
+        withExtendedLifetime(lock) {}
+    }
+
+    @Test func statusShowsAnOutageOnlyWhileItLasts() throws {
+        let setup = Setup(folder: try TemporaryFolder()), fake = try FakeCLI()
+        let lock = try RecorderLock(directory: setup.folder.journal)
+        func add(_ from: Int64, _ to: Int64, _ reason: String) throws {
+            var gap = Synthetic.gap(from, to)
+            gap.reason = reason
+            try setup.append(gap, Synthetic.record(Synthetic.snapshot(to)))
         }
-        try Data("not ours".utf8).write(to: agent.plist)
-        #expect(text() == Messages.recorderNotRunning(foreignItem: agent.plist.path))
-        try FileManager.default.createSymbolicLink(at: folder.journal, withDestinationURL: folder.root)
-        #expect(text() == JournalError.unsafeFolder(folder.journal.lastPathComponent).description)
+        try add(900, 1000, "app_not_running")
+        #expect(setup.status(fake).isHealthy && setup.status(fake).text == Messages.changesNotReported)
+        try add(1000, 2000, "transport_failure")
+        #expect(setup.status(fake).text == Messages.changesNotReported)
+        try add(1000, 3000, "transport_failure")
+        #expect(setup.status(fake).text == Messages.recording, "it ended")
+        try add(3000, 4000, "invalid_arguments")
+        #expect(setup.status(fake).text == Messages.appDoesNotFit)
+        try setup.append(Record(t: 5000, kind: .start))
+        #expect(setup.status(fake).text == Messages.recording, "a new recorder")
+        withExtendedLifetime(lock) {}
+    }
+
+    @Test func statusShowsUnreadableLines() throws {
+        let setup = Setup(folder: try TemporaryFolder()), fake = try FakeCLI()
+        let lock = try RecorderLock(directory: setup.folder.journal)
+        try setup.append(Synthetic.record(Synthetic.snapshot(1000)))
+        try setup.append("cut off")
+        #expect(setup.status(fake).isHealthy && setup.status(fake).text == Messages.linesUnreadable(1))
+        #expect(setup.status().text == Messages.linesUnreadable(1, withoutApp: true))
+        #expect(setup.status(fake, now: 1_000_000).text == Messages.nothingRecorded(isUnreadable: true))
+        withExtendedLifetime(lock) {}
+    }
+
+    @Test func statusNeverSuggestsWhatWouldUndoAChange() throws {
+        let setup = Setup(folder: try TemporaryFolder()), plist = setup.agent.plist
+        #expect(setup.status(isUsualFolder: false).text == Messages.ownFolderNotUsed)
+        #expect(!Journal.isUsualFolder(setup.folder.journal) && Journal.isUsualFolder(FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Logs/omnispacewm/../omnispacewm/osrec/")))
+
+        try Data("not ours".utf8).write(to: plist)
+        #expect(setup.status().text == Messages.recorderNotRunning(foreignItem: plist.path))
+        try FileManager.default.createSymbolicLink(at: setup.folder.journal, withDestinationURL: setup.folder.root)
+        #expect(setup.status().text == JournalError.unsafeFolder(setup.folder.journal.lastPathComponent).description)
     }
 }

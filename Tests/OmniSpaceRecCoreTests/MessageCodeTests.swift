@@ -15,6 +15,8 @@ import Testing
             "3024 loginItemNotWritten", "3025 loginItemNotRemoved", "3026 recorderNotStarted", "3027 recorderNotStopped",
             "3028 recorderNotChecked", "3029 oldRecorderInstalled", "3030 oldLoginItemChanged", "3031 oldRecorderRunning",
             "3032 oldRecorderNotChecked", "3033 variablesIgnored", "3034 ownPathUnknown", "3035 unexpectedError",
+            "3036 recorderNotRunningChangedItem", "3037 ownFolderNotUsed", "3038 checkNotAnswered", "3039 changesNotReported",
+            "3040 linesUnreadable",
             "3101 recordingWithoutApp", "3102 noLayoutProblems", "3103 recording", "3104 marked", "3105 installed",
             "3106 uninstalled", "3107 wasNotInstalled",
         ])
@@ -61,7 +63,7 @@ import Testing
         let item = NSHomeDirectory() + "/Library/LaunchAgents/works.summitcode.omnispacewm.osrec.plist"
         return [
             Messages.notEnoughData(.appNotRunning), problems([.stranded: [1, 2], .wrongDisplay: [3]]),
-            Messages.recorderNotRunning, Messages.recorderNotRunning(foreignItem: item), Messages.nothingRecorded,
+            Messages.recorderNotRunning, Messages.recorderNotRunning(foreignItem: item), Messages.nothingRecorded(isUnreadable: false),
             Messages.noWindows(.transport), Messages.noWindows(.unauthorized), Messages.noWindows(.timedOut),
             Messages.noWindows(.invalidArguments), Messages.lastRecordingIncomplete(["windows", "displays"]),
             Messages.markIncomplete(["windows", "displays", "workspaces"]), Messages.recordingNotWritten,
@@ -77,6 +79,8 @@ import Testing
             OldRecorderError.unknownFile(NSHomeDirectory() + "/Library/LaunchAgents/old.plist", stop: "launchctl bootout gui/501/old").description,
             OldRecorderError.running(42).description, OldRecorderError.unclear.description,
             Messages.variablesIgnored(["OSREC_LOG_DIR"]), Messages.ownPathUnknown, Messages.unexpectedError,
+            Messages.recorderNotRunningChangedItem, Messages.ownFolderNotUsed, Messages.checkNotAnswered(.timedOut),
+            Messages.changesNotReported, Messages.linesUnreadable(2),
             Messages.recordingWithoutApp, Messages.noLayoutProblems(hours: 24), Messages.recording, Messages.marked,
             Messages.installed, Messages.uninstalled, Messages.wasNotInstalled,
         ]
@@ -101,6 +105,11 @@ import Testing
         #expect(problems([.leaked: [1, 1, 1], .stranded: [1, 1, 2], .missing: [1, 1], .wrongDisplay: [1, 1], .uncoveredDisplay: [1, 1]])
             == "12 layout problems in the last 24 hours: 1 hidden window in view 3 times, 2 windows lost 3 times in total, "
             + "1 window missing twice, 1 window on the wrong display twice, 1 display without a workspace twice. ERR: 3002")
+        #expect(Messages.linesUnreadable(1) == "Recording, but one line of the recordings is unreadable. ERR: 3040")
+        #expect(Messages.linesUnreadable(2, withoutApp: true)
+            == "Recording. OmniSpaceWM is not running, and 2 lines of the recordings are unreadable. ERR: 3040")
+        #expect(Messages.nothingRecorded(isUnreadable: true).hasPrefix("No readable window layout was recorded in the last 3 minutes. "))
+        #expect(Messages.markIncomplete(["coreGraphics", "windows"]) == "Marked, but some data is missing (windows, window positions). ERR: 3011")
         #expect(Messages.installed == "Recording starts at login. MSG: 3105")
         #expect(JournalError.unsafeFile("journal.jsonl").description == "Could not use the log file (journal.jsonl). ERR: 3015")
         #expect(OldRecorderError.installed(removal: "a command").description.hasSuffix(" kept:\n  a command\n  ERR: 3029"))
