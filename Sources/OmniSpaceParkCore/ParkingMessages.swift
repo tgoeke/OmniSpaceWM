@@ -138,6 +138,7 @@ extension Messages {
     }
     static let parkingDisplayLeft = coded(
         .parkingDisplayLeft, "The parking display is still present. Run \"parktest plan\" to check the displays.")
+    static let parkingDisplayLate = coded(.parkingDisplayLate, "The parking display took longer than expected to disappear.")
     static func wrongName(_ name: String) -> String {
         coded(.wrongName, "macOS gave the parking display the wrong name (\(name)).")
     }
@@ -174,7 +175,7 @@ extension Messages {
     }
     static func windowChanged(_ names: [String], isOwn: Bool) -> String {
         let what = isOwn ? "\(number(names.count, "One")) test \(plural("window", names.count))" : windows(names)
-        return coded(.windowChanged, "\(what) moved or changed during the test\(isOwn ? "" : " (\(list(names)))"). "
+        return coded(.windowChanged, "\(what) moved, changed or could not be measured during the test\(isOwn ? "" : " (\(list(names)))"). "
             + "Run \"parktest log\" to see how.")
     }
     static func testWindowNotReturned(_ count: Int) -> String {

@@ -262,7 +262,7 @@ import Testing
         #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600) && mac.saved == nil)
         // It is right again, but its size did change because of the test.
         #expect(report.status == 1 && report.logText.contains("On the way back, its size was 500 x 600 points"), "\(report.logText)")
-        #expect(report.lines == ["One application window moved or changed during the test (Notes). Run \"parktest log\" to see how. ERR: 2054"])
+        #expect(report.lines == ["One application window moved, changed or could not be measured during the test (Notes). Run \"parktest log\" to see how. ERR: 2054"])
     }
 
     @Test func c4_measuresAWindowThatDoesNotStayHidden() throws {
@@ -1715,13 +1715,19 @@ import Testing
             mac.after(ParkingLimits(Settings()).leaving + .milliseconds(500)) { mac.displays.removeAll { $0.id == FakeParkingMac.parkingID } }
         }
         let report = try runApps("Notes")
-        #expect(!report.logText.contains("still present"), "\(report.logText)")
+        #expect(report.status == 1 && !report.isRefusal, "\(report.logText)")
+        #expect(report.lines == ["The parking display took longer than expected to disappear. ERR: 2075"])
     }
 
+    /// A display was out of its place when macOS listed them last.
     @Test func c13_doesNotGuessIfMacOSListsNothingAtTheEnd() throws {
         mac.removes = false
-        mac.onRemove = { [mac] in mac.cannotListDisplays = true }
+        mac.onRemove = { [mac] in
+            mac.move(4, to: .zero)
+            mac.after(.milliseconds(500)) { mac.cannotListDisplays = true }
+        }
         let report = try run()
+        #expect(!report.logText.contains("ERR: 2043") && report.logText.contains("When macOS last listed"), "\(report.logText)")
         #expect(report.status == 1 && report.logText.contains("ERR: 2046") && !report.logText.contains("ERR: 2047"), "\(report.logText)")
     }
 

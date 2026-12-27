@@ -467,8 +467,7 @@ public struct ParkingRestore {
         case .gone: return "This window no longer exists"
         case .notShown: return "\(result), because \(String.notShown). Show it first"
         case .notReported:
-            return "\(String.notReported). \(result). Switch to its Space first. If you closed the "
-                + "window, quit the application, and its saved place is deleted"
+            return "\(String.notReported). \(result). Switch to its Space first"
         case .open(let frame):
             if window.selfMoves.isGivenUp, !window.isBack {
                 return "It moved away by itself \(window.selfMoves.count.times("time")) after it was back, and is \(frame.text)"

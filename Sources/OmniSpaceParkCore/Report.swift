@@ -20,6 +20,8 @@ struct Findings: Sendable {
     var inHiddenApplications = 0
     var hasWindowList = true
     var displaysChanged = false
+    /// Whether `parktest` may still need its saved positions.
+    var mayBeSaved = false
 }
 
 public struct Report: Equatable, Sendable {
@@ -54,10 +56,13 @@ public struct Report: Equatable, Sendable {
         if !silent.isEmpty { lines.append(Messages.noAnswer(from: silent)) }
         let forbidden = findings.unchecked.filter(findings.forbidden.contains)
         if !forbidden.isEmpty { lines.append(Messages.mayNotControl(forbidden, findings.terminal)) }
-        for (applications, message) in [
-            (findings.leftBehind.unreported, Messages.notReported), (findings.leftBehind.maybeSheets, Messages.stillOutOfReach),
+        let mayBeSaved = findings.mayBeSaved
+        let left: [([Application], (Int, String) -> String)] = [
+            (findings.leftBehind.unreported, { Messages.notReported($0, of: $1, mayBeSaved: mayBeSaved) }),
+            (findings.leftBehind.maybeSheets, { Messages.stillOutOfReach($0, of: $1, mayBeSaved: mayBeSaved) }),
             (findings.leftBehind.dialogs, Messages.dialog), (findings.leftBehind.lostMeanwhile, Messages.nowOutOfReach),
-        ] {
+        ]
+        for (applications, message) in left {
             lines += counts(applications).map { message($0.count, $0.name) }
         }
         if !findings.hasWindowList { lines.append(Messages.notChecked) }

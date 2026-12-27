@@ -65,6 +65,7 @@ import Testing
         var dryRun = GatherOptions()
         dryRun.dryRun = true
         for (options, first) in [(GatherOptions(), GatherAnswer.List.moved), (dryRun, .wouldMove)] {
+            findings.mayBeSaved.toggle()
             let answer = GatherAnswer(Report(findings, options: options, targetIsMain: count == 1).text)
             #expect(answer.rows.map(\.list) == [first, .notFullyVisible, .notMoved, .notInTime])
             #expect(answer.rows.allSatisfy { $0.name == "Notes" && $0.count == count } && answer.areListsComplete)
@@ -92,14 +93,14 @@ import Testing
 
     private func report(
         _ windows: [TestedWindow] = [], stop: Stop? = nil, shifts: [Shift] = [], end: [ConnectedDisplay]? = nil,
-        notCompared: [String] = [], isGone: Bool? = true, parking: ConnectedDisplay? = nil, sleepNotes: [String] = [],
+        notCompared: [String] = [], removal: Removal = .inTime, isEndKnown: Bool = true, parking: ConnectedDisplay? = nil, sleepNotes: [String] = [],
         savedNote: Notice? = nil
     ) -> [String] {
         let start = [display("Main", 0), display("LG Ultra HD", 1000)]
         return ParkingReport(
             ParkingResults(
-                stop: stop, windows: windows, areOwnWindows: false, appTrial: nil, start: start, end: end ?? start,
-                notCompared: notCompared, shifts: shifts, isGone: isGone, parking: parking,
+                stop: stop, windows: windows, areOwnWindows: false, appTrial: nil, start: start, end: end ?? start, isEndKnown: isEndKnown,
+                notCompared: notCompared, shifts: shifts, removal: removal, parking: parking,
                 sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: [],
                 ended: .seconds(90))
         ).logText.split(separator: "\n").map(String.init)
@@ -181,11 +182,13 @@ import Testing
         for hasName in [true, false] {
             parking.hasName = hasName
             let lines = report(
-                [lost], end: [display("Main", 0)], notCompared: ["Main", "LG Ultra HD"], isGone: false, parking: parking,
+                [lost], end: [display("Main", 0)], notCompared: ["Main", "LG Ultra HD"], removal: .stillThere, parking: parking,
                 savedNote: Messages.savedNotDeleted("/saved.json"))
             #expect(unknown(lines) == [])
         }
         #expect(unknown(report(end: moved + [display("Notes", 5000)])) == [])
+        #expect(unknown(report(end: moved, removal: .late)) == [])
+        #expect(unknown(report(end: moved, notCompared: ["Main"], removal: .unknown, isEndKnown: false)) == [])
     }
 
     /// Those that it prints meanwhile, and its reasons not to start.

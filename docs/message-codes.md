@@ -1,6 +1,10 @@
 # Message Codes
 
-`ERR` marks a problem, and `MSG` any other message. The names and numbers of windows here are examples. **Save your work before you quit an application.**
+`ERR` marks a problem, and `MSG` any other message. The names and numbers of windows here are examples.
+
+## Before You Quit an Application
+
+**Save your work. If you have used `parktest`, first run `parktest restore` until it says `There is nothing to restore.`** Quitting the application or restarting the Mac loses the places that are still saved, and `parktest` can then return no window to them.
 
 ## `gather-windows`
 
@@ -9,16 +13,16 @@
 | 1001 | `Terminal needs permission to control other applications. Allow it in System Settings > Privacy & Security.` | macOS lets no program move windows without it. The list is **System & App Protection Override**, or **Device Control and Data Access** on macOS 27.0 to 27.2 | [Give the permission](../INSTALL.md#4-give-the-permission) |
 | 1002 | `OmniSpaceWM is running. Quit it first, or use --force.` | This window manager would move the windows again. OmniWM is refused too | Quit it, then run the command again |
 | 1003 | `No visible display was found.` | There is no display to move windows to | Wake or connect a display, then run the command again |
-| 1004 | `macOS did not answer. Nothing was moved.` | macOS took too long | Wait a moment and run the command again. If that does not help, restart the Mac |
+| 1004 | `macOS did not answer. Nothing was moved.` | macOS took too long | Wait a moment and run the command again |
 | 1005 | `The displays may have changed. Run the command again.` | A display changed during the run, or macOS did not say. The other lines may be out of date | Wait until the displays are steady, then run the command again |
 | 1006 | `Moved one window, but it's not fully visible:` | The window is on the display, but a part of it is out of view, or it has the wrong size | Drag the window or change its size |
-| 1007 | `Could not move one window:` | The application did not move its window, or moved it back | Run the command again. If that does not help, quit the application and open it again |
+| 1007 | `Could not move one window:` | The application did not move its window, or moved it back | Run the command again. If that does not help, [quit the application and open it again](#before-you-quit-an-application) |
 | 1008 | `One window did not move in time. Run this again:` | The application is slow. The window may have moved, or may still move | Wait a moment, then run the command again |
-| 1009 | `One application did not answer (Notes).` | Its windows could not be checked. It is frozen or busy, or macOS waits for your permission. Two that run with the same name are listed once | If you used **Choose Apps**, select **Always** for it in the [list of the permission](../INSTALL.md#4-give-the-permission). Otherwise wait, or quit it and open it again. Then run the command again |
+| 1009 | `One application did not answer (Notes).` | Its windows could not be checked. It is frozen or busy, or macOS waits for your permission. Two that run with the same name are listed once | If you used **Choose Apps**, select **Always** for it in the [list of the permission](../INSTALL.md#4-give-the-permission). Otherwise wait, then run the command again |
 | 1010 | `Terminal may not control one application (Notes).` | Its windows could not be checked | If the missing window could belong to it, [add the application](../INSTALL.md#4-give-the-permission). Otherwise nothing |
-| 1011 | `Could not move one application window (Notes). Quit and reopen the application.` | The window is out of reach, and the application does not tell other programs about it | Do what it says |
-| 1012 | `One application window (Notes) is still out of reach. Quit and reopen the application.` | It may be a sheet, a dialog attached to another window. A sheet follows its window | Bring the other windows back first. If this one does not follow, do what the message says |
-| 1013 | `Could not move one application dialog (Notes).` | A dialog or panel is out of reach. The command does not move those | Switch to the application and press Escape, which closes many dialogs. Or quit it and open it again |
+| 1011 | `Could not move one application window (Notes). Quit and reopen the application.` | The window is out of reach, and the application does not tell other programs about it. If `parktest` still has saved places, the message says `Run "parktest restore" first.` instead | [Do what it says](#before-you-quit-an-application) |
+| 1012 | `One application window (Notes) is still out of reach. Quit and reopen the application.` | It may be a sheet, a dialog attached to another window. A sheet follows its window. The second sentence can be the other one of 1011 | Bring the other windows back first. If this one does not follow, [do what the message says](#before-you-quit-an-application) |
+| 1013 | `Could not move one application dialog (Notes).` | A dialog or panel is out of reach. The command does not move those | Switch to the application and press Escape, which closes many dialogs. If that does not help, [quit the application and open it again](#before-you-quit-an-application) |
 | 1014 | `One application window (Notes) is now out of reach. Run the command again.` | It went out of reach during the run | Do what it says |
 | 1015 | `Some windows could not be checked. Run the command again.` | macOS gave no complete list of windows | Do what it says. If the message stays, [report it](../INSTALL.md#report-a-problem) |
 | 1016 | `The log of this run is not complete: …` | The disk was full or slow. The windows are not affected | Nothing, unless you need the log |
@@ -34,7 +38,7 @@
 
 Its messages say only how a test ended. Every measurement is in the [log](parktest-logs.md), which `parktest log` prints. Messages that both commands have, such as 1001, 1003, 1004 and 1016 to 1019, keep their number from the table above.
 
-**If a window is still missing, do not restart the Mac or quit its application before `parktest restore` has returned it.** After a restart, the saved places cannot be used. After you quit, `restore` deletes the saved place, because the window is closed.
+**Do not quit an application or restart the Mac while one of its windows is missing.** Its [saved place](#before-you-quit-an-application) would be lost.
 
 | Code | Message | What It Means | What to Do |
 | --- | --- | --- | --- |
@@ -55,7 +59,7 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2015 | `Notes has no ordinary window in view.` | It has none, or only dialogs, minimized or fullscreen windows, or some on another Space | Open or show a window |
 | 2016 | `The terminal application was not found, so no window was hidden.` | `parktest` leaves the windows of your terminal in view, and must know which it is | Run it in a terminal application on this Mac |
 | 2017 | `There is no window to hide.` | No other application has an ordinary window in view | Open one |
-| 2018 | `A parking display is already present (OmniSpaceWM Parking). Wait until it is gone, then try again.` | Another program has a display with the same numbers | If it stays, restart the Mac |
+| 2018 | `A parking display is already present (OmniSpaceWM Parking). Wait until it is gone, then try again.` | Another program has a display with the same numbers | Do what it says |
 | 2019 | `macOS did not give the resolution of LG Ultra HD. Try again.` | The display is just waking or changing | Wait a moment, then do what it says |
 | 2020 | `macOS did not say when the Mac started. Run the command again.` | Saved places are only valid until the next restart | Do what it says |
 | 2021 | `The window positions could not be saved, so no window was moved.` | The disk is full, or the folder cannot be used | Check the disk and `~/Library/Application Support/omnispacewm/ospark` |
@@ -67,7 +71,7 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2027 | `A display was connected, disconnected or changed, so the test stopped.` | The displays were not the same any more | Run the test again when the displays are steady |
 | 2028 | `The displays kept changing, so the test stopped.` | They never became steady | The same |
 | 2029 | `macOS did not list the displays, so the test stopped.` | macOS took too long | Run the test again |
-| 2030 | `macOS did not create the parking display, so the test stopped.` | No window was hidden | Wait a minute, then run the test again. If that does not help, restart the Mac |
+| 2030 | `macOS did not create the parking display, so the test stopped.` | No window was hidden | Wait a minute, then run the test again |
 | 2031 | `The parking display did not appear, so the test stopped.` | No window was hidden | The same |
 | 2032 | `macOS gave the parking display wrong numbers, so the test stopped.` | `parktest` could not tell it from others | The same |
 | 2033 | `macOS did not put the parking display in its place, so the test stopped.` | No window was hidden | The same |
@@ -84,14 +88,14 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2044 | `LG Ultra HD is no longer connected. Reconnect it, then run "parktest plan" to check the displays.` | macOS does not list it any more. It can be asleep | Do what it says |
 | 2045 | `LG Ultra HD was connected during the test.` | It was not there at the start | Nothing |
 | 2046 | `The displays could not be compared (LG Ultra HD). Run "parktest plan" to check them.` | macOS did not describe them completely | Do what it says |
-| 2047 | `The parking display is still present. Run "parktest plan" to check the displays.` | macOS removes it when `parktest` ends, sometimes a little later | Do what it says. If it stays, restart the Mac, but not while a window is missing |
+| 2047 | `The parking display is still present. Run "parktest plan" to check the displays.` | macOS removes it when `parktest` ends, sometimes a little later | Do what it says |
 | 2048 | `One application window did not return (Notes). Run "parktest restore", then "gather-windows" if it is still missing.` | Its place is still saved | Do what it says |
-| 2049 | `One application window did not return. Quit the application (Notes), then run "parktest restore" again.` | The application does not answer or does not move the window. Its place is still saved | First wait until the application answers, and try `parktest restore` again. Quitting closes the window, stops the work of the application, such as copying in Finder, and gives up the saved place |
+| 2049 | `One application window did not return. Quit the application (Notes), then run "parktest restore" again.` | The application does not answer or does not move the window. Its place is still saved | Wait until the application answers, and run `parktest restore` again. Do not quit it yet, because its [saved place](#before-you-quit-an-application) would be lost |
 | 2050 | `One application window did not return, because it is minimized or hidden (Notes). Show it, then run "parktest restore".` | Its place is still saved | Do what it says |
-| 2051 | `One application window did not return, because it is closed or on another Space (Notes). Switch to that Space, then run "parktest restore".` | macOS does not tell the two apart. Its place is still saved | Do what it says. If you closed the window, quit the application. Its saved place is then deleted |
+| 2051 | `One application window did not return, because it is closed or on another Space (Notes). Switch to that Space, then run "parktest restore".` | macOS does not tell the two apart. Its place is still saved | Do what it says. If you closed the window yourself, see [If a Window Does Not Return](parktest-restore.md#if-a-window-does-not-return) |
 | 2052 | `You may have moved one application window (Notes). Run "parktest restore" to return it.` | It was moved during a click or a key press, so it was left there. Its old place is still saved | Do what it says, even if you moved it yourself: no other test starts before that |
 | 2053 | `One application window was closed (Notes).` | It no longer exists, or its application was quit | Nothing |
-| 2054 | `One application window moved or changed during the test (Notes). Run "parktest log" to see how.` | The window did not stay in its place, or its size changed. It is back now | Nothing |
+| 2054 | `One application window moved, changed or could not be measured during the test (Notes). Run "parktest log" to see how.` | It is back now | Nothing |
 | 2055 | `One test window did not return.` | It was a window of `parktest`, which has closed it | Nothing |
 | 2056 | `macOS gave the parking display the wrong name (LG Ultra HD).` | This is only of interest for the test | Nothing |
 | 2057 | `Ospark Test Fighter is still running. Force-quit it.` | The test application did not end | Press Option-Command-Escape, select it and click **Force Quit** |
@@ -112,6 +116,7 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2072 | `Earlier window positions could not be checked. Run "parktest restore" again. If that does not help, put those windows back by hand and move this file to another folder: …` | An [earlier file](parktest-restore.md#if-the-saved-file-cannot-be-used) is damaged or cannot be read just now. Its windows were not returned | Do what it says |
 | 2073 | `Earlier window positions were just moved or deleted. Run "parktest restore" again.` | The file went away while `restore` looked at it. The log names it | Do what it says |
 | 2074 | `It is not known whether earlier window positions are left, because macOS gave error 5: …` | The folder could not be read | Look into it yourself |
+| 2075 | `The parking display took longer than expected to disappear.` | It is gone now, but not within the time in `parking.displayDisappears` | Nothing |
 | 2101 | `4 windows were hidden and returned. The displays are as before.` | The test passed. The measurements are in the [log](parktest-logs.md) | Nothing |
 | 2102 | `4 windows returned.` | These windows are back | Nothing |
 | 2103 | `There is nothing to restore.` | No places are saved | If a window is missing, run `gather-windows` |

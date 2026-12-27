@@ -33,11 +33,14 @@ public struct Gather: Sendable {
     let options: GatherOptions
     let limits: Limits
     let start: ContinuousClock.Instant
+    private let mayBeSaved: Bool
 
-    public init(_ options: GatherOptions, limits: Limits, start: ContinuousClock.Instant) {
+    /// `mayBeSaved`: whether `parktest` may still need its saved positions.
+    public init(_ options: GatherOptions, limits: Limits, start: ContinuousClock.Instant, mayBeSaved: Bool = false) {
         self.options = options
         self.limits = limits
         self.start = start
+        self.mayBeSaved = mayBeSaved
     }
 
     public func run(on mac: any Mac) -> Report {
@@ -61,6 +64,7 @@ public struct Gather: Sendable {
             seen.update(landings)
         }
         lookAgain(at: mac, changes, seen, &findings)
+        findings.mayBeSaved = mayBeSaved
         return Report(findings, options: options, targetIsMain: target.isMain)
     }
 

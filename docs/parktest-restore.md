@@ -34,7 +34,7 @@ If a window cannot be returned, put it back by hand. When all your windows are w
 
 `restore` moves only the same window: its process must have the same number and the same start time, and must still list the window. While a place stays saved, you can run `parktest restore` again.
 
-Some steps say to quit an application. That can interrupt its work, such as copying in Finder.
+**Do not quit an application or restart the Mac while one of its windows is missing.** Its saved place would be lost.
 
 | Case | Is Its Place Still Saved? | What to Do |
 | --- | --- | --- |
@@ -43,8 +43,8 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 | The window keeps moving itself, and a part of it is out of view | Yes | Stop what makes it move, for example let Finder finish copying. Then run `restore` again. If the window closes meanwhile, `restore` removes it from the file |
 | The window is minimized, or its application is hidden, even if it is in its place | Yes | Show it, and run `restore` again. If you hide it while it returns, `restore` stops correcting its place and size |
 | macOS does not say where the window is | Yes | Run `restore` again |
-| The application does not list the window, even if it is in its place | Yes | It may be on another Space: switch to that Space, and run `restore` again. Some applications also keep a window that you closed, and macOS does not tell the two apart. Then quit the application, and its place is removed from the file |
-| The application does not answer, or the window does not go back | Yes | Wait until it answers, and run `restore` again. If you quit the application, `restore` removes the places of its windows from the file. One window that does not answer does not keep the others of its application from returning |
+| The application does not list the window, even if it is in its place | Yes | It may be on another Space: switch to that Space, and run `restore` again. Some applications also keep a window that you closed, and macOS does not tell the two apart. So first show every window of the application that is still open. If none of your windows is missing after that, delete [the file](#the-saved-positions), so that it no longer holds up a test |
+| The application does not answer, or the window does not go back | Yes | Wait until it answers, and run `restore` again. One window that does not answer does not keep the others of its application from returning |
 
 ## If No Window Moves at All
 

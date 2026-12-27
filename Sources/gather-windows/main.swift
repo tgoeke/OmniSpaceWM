@@ -69,7 +69,7 @@ Thread.detachNewThread {
 let mac = RunningMac(request: limits.request)
 Thread.detachNewThread {
     let logged = log.map { LoggedMac(mac, log: $0, start: start, inputAgo: timeSinceLastInput) }
-    let report = Gather(options, limits: limits, start: start).run(on: logged ?? mac)
+    let report = Gather(options, limits: limits, start: start, mayBeSaved: mayHaveSavedPositions()).run(on: logged ?? mac)
     finished.withLock { $0 = report }
     say(report.text, to: report.status == 2 ? STDERR_FILENO : STDOUT_FILENO)
     if let mistakes { say(mistakes, to: STDERR_FILENO) }

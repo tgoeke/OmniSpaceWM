@@ -4,6 +4,11 @@ import OmniSpaceParkSettings
 import Synchronization
 import TestAppCore
 
+/// For `gather-windows`. True if macOS does not say.
+public func mayHaveSavedPositions() -> Bool {
+    if case .absent = SavedPlace(of: SavedFolder.standard.file) { false } else { true }
+}
+
 /// Writes the saved positions, in a private folder. Only `LogFile` writes anything else. It replaces, moves and
 /// deletes only the file that it read or saved last.
 final class SavedFolder: Sendable {

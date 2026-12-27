@@ -54,11 +54,12 @@ public enum Messages {
         return coded(.mayNotControl, "\(terminal ?? unknownTerminal) may not control \(number(count, "one")) "
             + "\(plural("application", count)) (\(list(applications))).")
     }
-    static func notReported(_ count: Int, of name: String) -> String {
-        coded(.notReported, "Could not move \(number(count, "one")) application \(plural("window", count)) (\(name)). \(reopen)")
+    static func notReported(_ count: Int, of name: String, mayBeSaved: Bool) -> String {
+        coded(.notReported, "Could not move \(number(count, "one")) application \(plural("window", count)) (\(name)). "
+            + reopen(mayBeSaved))
     }
-    static func stillOutOfReach(_ count: Int, of name: String) -> String {
-        coded(.stillOutOfReach, "\(outOfReach(count, of: name, "still")) \(reopen)")
+    static func stillOutOfReach(_ count: Int, of name: String, mayBeSaved: Bool) -> String {
+        coded(.stillOutOfReach, "\(outOfReach(count, of: name, "still")) \(reopen(mayBeSaved))")
     }
     static func dialog(_ count: Int, of name: String) -> String {
         coded(.dialog, "Could not move \(number(count, "one")) application \(plural("dialog", count)) (\(name)).")
@@ -80,7 +81,10 @@ public enum Messages {
     // MARK: Parts
 
     private static let unknownTerminal = "The application that runs this command"
-    private static let reopen = "Quit and reopen the application."
+    /// After quitting, `parktest restore` can return no window of the application any more.
+    private static func reopen(_ mayBeSaved: Bool) -> String {
+        mayBeSaved ? "Run \"parktest restore\" first." : "Quit and reopen the application."
+    }
 
     static func number(_ count: Int, _ one: String) -> String { count == 1 ? one : "\(count)" }
     static func plural(_ word: String, _ count: Int) -> String { count == 1 ? word : word + "s" }

@@ -44,6 +44,8 @@ struct KnownLines {
         return try! NSRegularExpression(pattern: "\\A(?:\(text))\\z")
     }
 
+    private static let reopen = "{Quit and reopen the application|Run \"parktest restore\" first}."
+
     private static let gather = [
         // Nothing is wrong
         "{Would move|Moved} {one window|+ windows} to {the main display|the largest visible display}:",
@@ -68,8 +70,8 @@ struct KnownLines {
         "  ERR: {1006|1007|1008}",
         "{One application did not answer (@)|+ applications did not answer (^)}. ERR: 1009",
         "{@|The application that runs this command} may not control {one application (@)|+ applications (^)}. ERR: 1010",
-        "Could not move {one application window|+ application windows} (@). Quit and reopen the application. ERR: 1011",
-        "{One application window (@) is|+ application windows (@) are} still out of reach. Quit and reopen the application. "
+        "Could not move {one application window|+ application windows} (@). \(reopen) ERR: 1011",
+        "{One application window (@) is|+ application windows (@) are} still out of reach. \(reopen) "
             + "ERR: 1012",
         "Could not move {one application dialog|+ application dialogs} (@). ERR: 1013",
         "{One application window (@) is|+ application windows (@) are} now out of reach. Run the command again. ERR: 1014",
@@ -140,7 +142,8 @@ struct KnownLines {
             + "\"parktest restore\". ERR: 2051",
         "You may have moved {one application window|+ application windows} (^). Run \"parktest restore\" to return {it|them}. ERR: 2052",
         "{One application window was|+ application windows were} closed (^). ERR: 2053",
-        "\(one) moved or changed during the test (^). Run \"parktest log\" to see how. ERR: 2054",
+        "\(one) moved, changed or could not be measured during the test (^). Run \"parktest log\" to see how. ERR: 2054",
+        "The parking display took longer than expected to disappear. ERR: 2075",
         "macOS gave the parking display the wrong name (@). ERR: 2056",
         "The displays changed or the Mac slept at the end. Run \"parktest restore\" to return every window. ERR: 2059",
         "Another program changed the saved window positions file. ERR: 2062",
@@ -178,7 +181,7 @@ struct KnownLines {
         "macOS removed the parking display during sleep. parktest does not create it again.",
         "After that, the windows were here:",
         "  @ from @: {closed, minimized or hidden|\(place), on {no display|OmniSpaceWM Parking|@}}",
-        "The physical displays are NOT the same as at the start:",
+        "{The physical displays are|When macOS last listed the physical displays, they were} NOT the same as at the start:",
         "  @: {not connected|was not connected at the start|\(display)}",
         "    At the start: \(display)",
         "1. Did the windows stay where they were put?",

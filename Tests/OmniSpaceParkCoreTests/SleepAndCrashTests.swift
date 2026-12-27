@@ -625,7 +625,7 @@ import Testing
         }
         #expect(try run().logText.contains("on another Space, or closed but kept"))
         #expect(try saved(mac).windows.map(\.number) == [1])
-        #expect(restore(mac).logText.contains("Switch to its Space first. If you closed the window, quit the application"))
+        #expect(restore(mac).logText.contains("so it is on another Space, or closed but kept"))
         #expect(try saved(mac).windows.map(\.number) == [1])
         mac.processStarts = [notes.pid: Int?.none]
         _ = restore(mac)

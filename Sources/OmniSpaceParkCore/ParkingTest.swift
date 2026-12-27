@@ -272,7 +272,7 @@ public final class ParkingTest {
         returnWindows(movedWindows)
         closeTestApp()
         let before = lookAtWindows()
-        removeDisplay()
+        let isRemoved = removeDisplay()
         waitAfterSleep()
         returnAfterRemoval(before)
         lookAgain()
@@ -283,9 +283,10 @@ public final class ParkingTest {
 
         return ParkingReport(
             ParkingResults(
-                stop: stop, windows: windows, areOwnWindows: isOwn, appTrial: appTrial, start: displays, end: end,
+                stop: stop, windows: windows, areOwnWindows: isOwn, appTrial: appTrial, start: displays, end: end, isEndKnown: isCurrent,
                 notCompared: (isCurrent ? end.filter { !$0.hasMode } : displays).map(\.name),
-                shifts: watch.shifts, isGone: !wasCreated ? true : isCurrent ? isGone(last) : nil, parking: parking,
+                shifts: watch.shifts,
+                removal: isRemoved ? .inTime : !isCurrent ? .unknown : isGone(last) ? .late : .stillThere, parking: parking,
                 sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: changedSettings, ended: mac.now)
         ).adding(details: notHidden)
     }
@@ -672,8 +673,9 @@ public final class ParkingTest {
         !displays.contains(where: \.hasParkingNumbers) && parkingDisplay(in: displays) == nil
     }
 
-    private func removeDisplay() {
-        guard wasCreated else { return }
+    /// Whether it was gone in time.
+    private func removeDisplay() -> Bool {
+        guard wasCreated else { return true }
         // Without a step of our own, a change until now was made by somebody else.
         observe()
         waitAfterSleep()
@@ -689,7 +691,7 @@ public final class ParkingTest {
                 _ = try? settle(within: limits.goingBack) { $0.physical.arrangement == expected }
             }
         }
-        observe()
+        return isGone(observe())
     }
 
     // MARK: Windows

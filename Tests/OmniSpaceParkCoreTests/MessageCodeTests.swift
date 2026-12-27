@@ -28,7 +28,7 @@ import Testing
             "2058 notMeasured", "2059 changedAtTheEnd", "2060 restoreUnsteady", "2061 managerOpened", "2062 savedByAnother",
             "2063 savedNotDeleted", "2064 savedNotUpdated", "2065 testWindowOpen", "2066 savedUnusable",
             "2067 savedByOtherVersion", "2068 savedDamaged", "2069 savedBeforeRestart", "2070 notSetAside", "2071 earlierUsable",
-            "2072 earlierUnusable", "2073 earlierGone", "2074 earlierUnknown", "2101 hiddenAndReturned", "2102 returned",
+            "2072 earlierUnusable", "2073 earlierGone", "2074 earlierUnknown", "2075 parkingDisplayLate", "2101 hiddenAndReturned", "2102 returned",
             "2103 nothingToRestore", "2104 stoppedEarly", "2105 leftInView", "2106 displayIsBack", "2107 gatherHint",
             "2108 fought", "2109 reopened", "2110 notHiddenKinds", "2111 alreadyOutOfReach",
         ])
@@ -103,7 +103,7 @@ import Testing
             Messages.savedNotUpdated, Messages.testWindowOpen("parktest"), Messages.savedUnusable("it is not an ordinary file", "…"),
             Messages.savedByOtherVersion(1, "…").text, Messages.savedDamaged, Messages.savedBeforeRestart, Messages.notSetAside("…"),
             Messages.earlierUsable("…", name: "parktest-positions.json"), Messages.earlierUnusable("…"), Messages.earlierGone,
-            Messages.earlierUnknown("macOS gave error 5", "…"),
+            Messages.earlierUnknown("macOS gave error 5", "…"), Messages.parkingDisplayLate,
         ]
         let others = [
             Messages.hiddenAndReturned(4).line, Messages.returned(4), Messages.nothingToRestore, Messages.stopped(.requested).text,
@@ -184,6 +184,11 @@ import Testing
             "2 application windows (Notes) are now out of reach. Run the command again. ERR: 1014",
             "[Skipped: 2 minimized, 0 fullscreen, 1 hidden]",
         ])
+        // Quitting would lose the places that parktest saved.
+        #expect(Messages.notReported(1, of: "Notes", mayBeSaved: true)
+            == "Could not move one application window (Notes). Run \"parktest restore\" first. ERR: 1011")
+        #expect(Messages.stillOutOfReach(2, of: "Notes", mayBeSaved: true)
+            == "2 application windows (Notes) are still out of reach. Run \"parktest restore\" first. ERR: 1012")
         var nothing = Findings()
         (nothing.minimized, nothing.inHiddenApplications) = (2, 1)
         #expect(Report(nothing, options: GatherOptions(), targetIsMain: true).text
