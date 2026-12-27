@@ -420,13 +420,91 @@ import Testing
             [Skipped: 3 minimized, 0 fullscreen, 12 hidden]
             """
         let run = Run(output: output, status: 1, seconds: 1)
-        #expect(run.applicationsWithProblems == ["Mail", "Music", "Safari (Beta)", "Preview", "Slack", "Xcode"])
-        #expect(run.windowsPerApplication.map(\.name) == ["Notes", "Notes"] && run.windowsPerApplication.map(\.count) == [1, 12])
+        let answer = run.answer
+        #expect(answer.problems.flatMap { $0.names(among: ["Mail", "Music"]) } == ["Mail", "Music", "Safari (Beta)", "Preview", "Slack", "Xcode"])
+        #expect(answer.problems.map(\.windows) == [0, 1, 2, 1, 1])
+        #expect(answer.rows.map(\.name) == ["Notes", "Notes"] && answer.rows.map(\.count) == [1, 12] && answer.areListsComplete)
+        #expect(answer.mayDisplaysHaveChanged && answer.wereAllWindowsChecked && answer.didMacOSAnswer)
         #expect(["minimized", "fullscreen", "hidden"].map(run.count) == [3, 0, 12])
         let success = "No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 1 hidden] MSG: 1101"
         #expect(Run(output: success, status: 0, seconds: 1).count(before: "hidden") == 1)
         #expect(Run(output: success + " Private", status: 0, seconds: 1).count(before: "hidden") == nil)
         #expect(Run(output: "[Skipped: 2 minimized, 1 hidden]", status: 0, seconds: 1).count(before: "hidden") == nil)
+    }
+
+    private func answer(_ lines: String...) -> GatherAnswer { GatherAnswer(lines.joined(separator: "\n")) }
+
+    /// An application can have any name, and its line can look like the number behind a list.
+    @Test func anApplicationIsNeverTakenForANumber() {
+        for (total, count, code) in [(1100, 1100, 1103), (1103, 1103, 1103), (1104, 1103, 1103)] {
+            let rows = [("MSG", count)] + (total > count ? [("Notes", total - count)] : [])
+            let found = GatherAnswer(
+                (["Would move \(total) windows to the main display:"] + rows.map { "  \($0.0): \($0.1)" } + ["  MSG: \(code)"])
+                    .joined(separator: "\n"))
+            #expect(found.rows.map(\.name) == rows.map(\.0) && found.areListsComplete)
+        }
+        #expect(answer("Could not move 1007 windows:", "  ERR: 1007", "  ERR: 1007").rows.map(\.name) == ["ERR"])
+    }
+
+    @Test(arguments: [
+        ["  Notes: 2", "  MSG: 1103"], ["  Notes: 4", "  MSG: 1103"], ["  Notes: 3", "  MSG: 1104"], ["  Notes: 3"], [],
+        ["  Notes: 3", "  Mail: 1", "  MSG: 1103"], ["  Notes: Private", "  MSG: 1103"], ["  Notes:3", "  MSG: 1103"],
+        ["  Notes: 3", " MSG: 1103"], ["  Notes: 0", "  Mail: 3", "  MSG: 1103"],
+    ])
+    func aListThatDoesNotAddUpIsNoticed(_ lines: [String]) {
+        #expect(!GatherAnswer((["Would move 3 windows to the main display:"] + lines).joined(separator: "\n")).areListsComplete)
+    }
+
+    @Test func namesWithCommasStayWhole() {
+        func names(_ line: String, _ known: String...) -> [String] { answer(line).problems.flatMap { $0.names(among: Set(known)) } }
+        #expect(names("One application did not answer (Notes, Beta). ERR: 1009", "Notes", "Beta") == ["Notes, Beta"])
+        let two = "2 applications did not answer (Mail, Notes, Beta). ERR: 1009"
+        #expect(names(two, "Mail", "Notes, Beta", "Notes") == ["Mail", "Notes, Beta"])
+        // Not all are known, or there are two ways to read it.
+        #expect(names(two, "Mail", "Notes") == ["Mail, Notes, Beta"])
+        #expect(names(two, "Mail", "Notes, Beta", "Mail, Notes", "Beta").count == 2)
+        #expect(names("2 applications did not answer (A, B, C). ERR: 1009", "A", "B, C", "A, B", "C") == ["A, B, C"])
+        // Two running applications with one name.
+        #expect(names("2 applications did not answer (Mail). ERR: 1009", "Mail") == ["Mail"])
+    }
+
+    @Test(arguments: [
+        "One application did not answer (Notes). MSG: 1104", "One application did not answer (Notes). ERR: 1010",
+        "One application did not answer (Notes).", "One application did not answer (Notes). ERR: 1009 Private",
+        "1 applications did not answer (Notes). ERR: 1009", "2 application windows (Notes) is now out of reach. Run the command again. ERR: 1014",
+        "Could not move one application dialog (Notes). ERR: 1011",
+    ])
+    func aLineWithAnotherNumberIsNoProblem(_ line: String) { #expect(answer(line).problems.isEmpty) }
+
+    @Test func aPermissionIsNoTimeout() {
+        #expect(answer("Warp may not control 2 applications (Mail, Notes). ERR: 1010").problems.map(\.cause) == [.mayNotControl])
+    }
+
+    @Test func anApplicationNamedLikeAMessageSaysNothing() {
+        let found = answer(
+            "Moved 3 windows to the main display:", "  The displays may have changed. Run the command again. ERR: 1005: 1",
+            "  Some windows could not be checked: 1", "  One application did not answer (Notes). ERR: 1009: 1", "  MSG: 1104")
+        #expect(!found.mayDisplaysHaveChanged && found.wereAllWindowsChecked && found.problems.isEmpty && found.rows.count == 3)
+    }
+
+    @Test func onlyTheRealFormsOfTheCountsCount() {
+        let counts = "[Skipped: 2 minimized, 0 fullscreen, 1 hidden]"
+        for line in [counts, "Every window is already on the main display. \(counts) MSG: 1102"] { #expect(answer(line).skipped?.hidden == 1) }
+        for line in [
+            "\(counts) MSG: 1101", "Every window is already on the main display. \(counts) MSG: 1101",
+            "No windows out of reach on the visible Spaces. \(counts)", "Private \(counts)",
+        ] { #expect(answer(line).skipped == nil) }
+    }
+
+    /// Although only the numbers are wrong, nothing may be moved after that.
+    @Test func c8_noRescueFollowsAListThatDoesNotAddUp() {
+        let desk = FakeDesk()
+        desk.changeRun = { run, arguments in
+            if arguments == ["--dry-run"] { run.output = run.output.replacing("Would move 2 windows", with: "Would move 3 windows") }
+        }
+        let report = check(desk)
+        #expect(report.status == 1 && report.lines.contains { $0.contains("does not add up") }, "\(report.lines)")
+        #expect(desk.runs.count { $0.isEmpty } == 1)
     }
 
     @Test func stopsIfTheDisplaysChange() {
@@ -567,8 +645,6 @@ import Testing
             try String(contentsOf: project.appending(path: "Sources/\(path).swift"), encoding: .utf8)
         }
         let wordings = [
-            ("OmniSpaceParkCore/Messages", "CheckCore/Readiness", ["macOS did not answer", " may not control "]),
-            ("OmniSpaceParkCore/Messages", "CheckCore/ManyCheck", ["Moved", ", but ", "Some windows could not be checked", "The displays may have changed"]),
             ("OmniSpaceParkCore/ParkingTest", "CheckCore/ManyCheck", ["Adding the parking display", "Hiding ", "Watching for windows"]),
             ("OmniSpaceParkCore/ParkingReport", "CheckCore/ManyCheck", ["1. ", "2. ", "3. ", "Parking display: ", "On the way back", ": yes"]),
         ]

@@ -133,8 +133,11 @@ enum ManyCriterion: Int, Judged {
     @discardableResult
     private func lookFirst() throws(CannotCheck) -> Run {
         let (look, _) = try gather(["--dry-run"])
-        let others = Set(look.windowsPerApplication.map(\.name)).subtracting([TestAppKind.windows.name])
+        let others = Set(look.answer.rows.map(\.name)).subtracting([TestAppKind.windows.name])
         if !others.isEmpty { throw CannotCheck.wouldMove(try desk.printable(others)) }
+        guard look.answer.areListsComplete else {
+            throw CannotCheck(reason: "The list of gather-windows does not add up, so it was not allowed to move anything.")
+        }
         try desk.confirmAllWereChecked(by: look)
         return look
     }
@@ -349,25 +352,29 @@ enum ManyCriterion: Int, Judged {
             let found = Self.inView(tests, after)
             left = tests.count - found.count { !screens.areOutOfReach($0.frame) }
             times.append("run \(runs) took \(run.time)\(left > 0 ? " and left \(left)" : "")")
+            names.formUnion(desk.printableNames)
+            let known = names.union([TestAppKind.windows.name])
             let named = run.unfinishedTestWindows
+            let excuses = run.reasonsNotToCountTestWindows(known)
             if left > 0 {
                 if run.status == 0 {
                     results.failed(.rescue, "run \(runs) ended with 0, but left \(left) windows out of reach")
                     break
                 }
-                let silent = run.saysThatTestWindowsDidNotAnswer ? unmoved(earlier, after, screens) : 0
-                if run.saysThatTestWindowsDidNotAnswer {
+                let silent = excuses.isEmpty ? 0 : unmoved(earlier, after, screens)
+                if !excuses.isEmpty {
                     results.notes.append(
-                        "Run \(runs): gather-windows did not say how many it left, because a test application did not answer.")
+                        "Run \(runs): gather-windows did not say how many it left, because of \(excuses.joined(separator: " and ")).")
                 }
                 if named < left - silent {
                     results.failed(.rescue, "run \(runs) left \(left) windows, but gather-windows named only \(named)")
                 }
             } else {
-                var reasons = run.reasonsNotToBeSure
-                let others = run.applicationsWithProblems.subtracting([TestAppKind.windows.name])
-                if !others.isEmpty {
-                    reasons.append("a problem with \(try desk.printable(others).sorted().joined(separator: ", "))")
+                var reasons = excuses + run.reasonsNotToBeSure
+                for (isForbidden, text) in [(false, "a problem with"), (true, "no permission to control")] {
+                    let others = run.applicationsWithProblems(known, areForbidden: isForbidden).subtracting([TestAppKind.windows.name])
+                    guard !others.isEmpty else { continue }
+                    reasons.append("\(text) \(try desk.printable(others).sorted().joined(separator: ", "))")
                 }
                 if named > 0 { reasons.append("\(named) test windows that it did not finish with") }
                 results.judge(
@@ -790,30 +797,29 @@ extension Run {
     /// How many test windows `gather-windows` says it has not dealt with, in any of its ways to say so.
     var unfinishedTestWindows: Int {
         let name = TestAppKind.windows.name
-        var total = applicationProblems.filter { $0.names == [name] }.map(\.windows).reduce(0, +)
-        var isUnfinished = false
-        for line in output.split(separator: "\n") {
-            if line.hasPrefix("  ") {
-                if isUnfinished, line.hasPrefix("  \(name): ") { total += Int(line.dropFirst(name.count + 4)) ?? 0 }
-            } else {
-                // "Moved 3 windows to the main display:" lists those that are back.
-                isUnfinished = !line.hasPrefix("Moved") || line.contains(", but ")
-            }
-        }
-        return total
+        let answer = answer
+        let listed = answer.rows.filter { row in
+            row.name == name && [.notFullyVisible, .notMoved, .notInTime].contains(row.list)
+        }.compactMap(\.count)
+        return (listed + answer.problems.filter { $0.windows > 0 && $0.text == name }.map(\.windows)).reduce(0, +)
     }
 
-    var saysThatDisplaysChanged: Bool { output.contains("The displays may have changed") }
-    var saysThatWindowsWereNotChecked: Bool { output.contains("Some windows could not be checked") }
-    var saysThatTestWindowsDidNotAnswer: Bool {
-        applicationProblems.contains { $0.windows == 0 && $0.names.contains(TestAppKind.windows.name) }
+    /// Without those that the terminal may not control, or only those.
+    func applicationsWithProblems(_ known: Set<String>, areForbidden: Bool) -> Set<String> {
+        Set(answer.problems.filter { ($0.cause == .mayNotControl) == areForbidden }.flatMap { $0.names(among: known) })
+    }
+
+    /// `gather-windows` then does not know which windows a test application has.
+    func reasonsNotToCountTestWindows(_ known: Set<String>) -> [String] {
+        let causes = answer.problems.filter { $0.names(among: known).contains(TestAppKind.windows.name) }.map(\.cause)
+        return (causes.contains(.noAnswer) ? ["a test application that did not answer"] : [])
+            + (causes.contains(.mayNotControl) ? ["a test application that the terminal may not control"] : [])
     }
 
     /// Why `gather-windows` can give 1 although no window is out of reach.
     var reasonsNotToBeSure: [String] {
-        (saysThatTestWindowsDidNotAnswer ? ["a test application that did not answer"] : [])
-            + (saysThatWindowsWereNotChecked ? ["windows that could not be checked"] : [])
-            + (saysThatDisplaysChanged ? ["displays that changed for a moment"] : [])
+        (answer.wereAllWindowsChecked ? [] : ["windows that could not be checked"])
+            + (answer.mayDisplaysHaveChanged ? ["displays that changed for a moment"] : [])
     }
 
     /// The progress and the questions of `parktest`, and the lines that say that a window or a display is as it

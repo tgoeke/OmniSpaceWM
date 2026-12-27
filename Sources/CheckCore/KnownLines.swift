@@ -20,7 +20,8 @@ struct KnownLines {
     }
 
     /// `@` stands for a name, `^` for a list of names, `%` for one with a count after each name, `#` for a number,
-    /// `~` for the name of a log, and `{a|b}` for one of several texts.
+    /// `*` for a whole one, `!` for one from 1, `+` for one from 2, `~` for the
+    /// name of a log, and `{a|b}` for one of several texts.
     private static func pattern(_ template: String, _ name: String) -> NSRegularExpression {
         let counted = name + #" \([0-9]+\)"#
         let text = template.map { character in
@@ -29,6 +30,9 @@ struct KnownLines {
             case "^": "\(name)(?:, \(name))*"
             case "%": "\(counted)(?:, \(counted))*"
             case "#": #"-?[0-9]+(?:\.[0-9]+)?"#
+            case "*": "[0-9]+"
+            case "!": "[1-9][0-9]*"
+            case "+": "(?:[2-9]|[1-9][0-9]+)"
             case "~": #"[0-9]{8}T[0-9]{6}\.[0-9]{3}Z-(?:parktest|gather-windows)-[0-9]+\.log"#
             case "{": "(?:"
             case "}": ")"
@@ -41,15 +45,14 @@ struct KnownLines {
     }
 
     private static let gather = [
-        "The displays changed during this run, or macOS did not answer. Run this again, because what follows may be out of date.",
         // Nothing is wrong
-        "{Would move|Moved} {one window|# windows} to {the main display|the largest visible display}:",
-        "  @: #",
+        "{Would move|Moved} {one window|+ windows} to {the main display|the largest visible display}:",
+        "  @: !",
         "  MSG: {1103|1104}",
-        "No windows out of reach on the visible Spaces. [Skipped: # minimized, # fullscreen, # hidden] MSG: 1101",
+        "No windows out of reach on the visible Spaces. [Skipped: * minimized, * fullscreen, * hidden] MSG: 1101",
         "Every window is already on {the main display|the largest visible display}. "
-            + "[Skipped: # minimized, # fullscreen, # hidden] MSG: 1102",
-        "[Skipped: # minimized, # fullscreen, # hidden]",
+            + "[Skipped: * minimized, * fullscreen, * hidden] MSG: 1102",
+        "[Skipped: * minimized, * fullscreen, * hidden]",
         // Nothing was done
         "{@|The application that runs this command} needs permission to control other applications. Allow it in System "
             + "Settings > Privacy & Security. ERR: 1001",
@@ -59,20 +62,21 @@ struct KnownLines {
         "macOS did not answer. Nothing was moved. ERR: 1004",
         // Something may be left
         "The displays may have changed. Run the command again. ERR: 1005",
-        "Moved {one window, but it's|# windows, but they're} not fully visible:",
-        "Could not move {one window|# windows}:",
-        "{One window|# windows} did not move in time. Run this again:",
+        "Moved {one window, but it's|+ windows, but they're} not fully visible:",
+        "Could not move {one window|+ windows}:",
+        "{One window|+ windows} did not move in time. Run this again:",
         "  ERR: {1006|1007|1008}",
-        "{One application|# applications} did not answer (^). ERR: 1009",
-        "{@|The application that runs this command} may not control {one application|# applications} (^). ERR: 1010",
-        "Could not move {one application window|# application windows} (@). Quit and reopen the application. ERR: 1011",
-        "{One application window (@) is|# application windows (@) are} still out of reach. Quit and reopen the application. "
+        "{One application did not answer (@)|+ applications did not answer (^)}. ERR: 1009",
+        "{@|The application that runs this command} may not control {one application (@)|+ applications (^)}. ERR: 1010",
+        "Could not move {one application window|+ application windows} (@). Quit and reopen the application. ERR: 1011",
+        "{One application window (@) is|+ application windows (@) are} still out of reach. Quit and reopen the application. "
             + "ERR: 1012",
-        "Could not move {one application dialog|# application dialogs} (@). ERR: 1013",
-        "{One application window (@) is|# application windows (@) are} now out of reach. Run the command again. ERR: 1014",
+        "Could not move {one application dialog|+ application dialogs} (@). ERR: 1013",
+        "{One application window (@) is|+ application windows (@) are} now out of reach. Run the command again. ERR: 1014",
         "Some windows could not be checked. Run the command again. ERR: 1015",
         "The log of this run is not complete: @/~ ERR: 1016",
         "There is no log of this run, because it could not be written in @ ERR: 1017",
+        "The defaults were used. ERR: 1018",
     ]
 
     private static let size = "# x # points"

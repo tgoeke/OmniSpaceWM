@@ -107,17 +107,19 @@ import TestAppCore
             throw CannotCheck(reason: "gather-windows could not run. Run it with --dry-run to see why.")
         }
         let tests = Set(TestAppKind.allCases.map(\.name))
-        let others = Set(look.windowsPerApplication.map(\.name)).subtracting(tests)
+        let answer = look.answer
+        let others = Set(answer.rows.map(\.name)).subtracting(tests)
         if !others.isEmpty { throw CannotCheck.wouldMove(try desk.printable(others)) }
 
         // Only names of test applications are left, and a count is a number, so no title can be printed here.
-        let listed = look.windowsPerApplication.map { "\($0.name): \($0.count.map(String.init) ?? "no number")" }
+        let listed = answer.rows.map { "\($0.name): \($0.count.map(String.init) ?? "no number")" }
         let expected = lost.isEmpty ? [] : ["\(TestAppKind.windows.name): \(lost.count)"]
         checkCounts(in: look)
         results.judge(
             .dryRun, listed == expected, nil,
             "listed \(listed.isEmpty ? "nothing" : listed.joined(separator: ", ")) and not "
                 + (expected.first ?? "nothing"))
+        if listed == expected, !answer.areListsComplete { results.failed(.dryRun, "its list does not add up") }
         let expectedStatus: Int32 = lost.isEmpty ? 0 : 1
         let when = !hasOpened ? "before any test window was open"
             : lost.isEmpty ? "with nothing lost and --dry-run" : "with a lost window and --dry-run"
@@ -179,9 +181,9 @@ import TestAppCore
             if !isTooSlow(pass.real) {
                 results.measured(.frozen, "took \(pass.real.time) of \(settings.text(.checkRescueTime)) at most")
             }
-            // An indented line counts moved windows, so it does not say that something is wrong.
-            let isNamed = pass.real.output.split(separator: "\n").contains {
-                $0.contains(TestAppKind.frozen.name) && !$0.hasPrefix(" ")
+            let known = try desk.applicationNames()
+            let isNamed = pass.real.answer.problems.contains {
+                $0.cause == .noAnswer && $0.names(among: known).contains(TestAppKind.frozen.name)
             }
             results.judge(.frozen, isNamed, "named the frozen application", "did not name the frozen application")
             judgeReturn(of: atEdge, in: pass.after, as: .frozen, "the other window")
@@ -395,41 +397,13 @@ extension Run {
         return "\(tenths / 10).\(tenths % 10) s"
     }
 
-    /// The lines such as "  Mail: 2", but not the code behind them, such as "  ERR: 1007".
-    var windowsPerApplication: [(name: String, count: Int?)] {
-        output.split(separator: "\n").filter {
-            $0.hasPrefix("  ") && $0.wholeMatch(of: #/  (?:ERR: 10|MSG: 11)[0-9]{2}/#) == nil
-        }.map { line in
-            let colon = line.lastIndex(of: ":") ?? line.endIndex
-            let count = Int(line[colon...].dropFirst(2)).flatMap { line[colon...] == ": \($0)" ? $0 : nil }
-            return (String(line[..<colon].dropFirst(2)), count)
-        }
-    }
-
-    /// Lines such as "Could not move 2 application windows (Mail). Quit and reopen the application." An application that
-    /// did not answer has no number of windows. Those lines can have several names, and the others have one.
-    var applicationProblems: [(names: [String], windows: Int)] {
-        output.split(separator: "\n").compactMap { line in
-            if let silent = line.firstMatch(of: /^(?:One application|[0-9]+ applications) did not answer \((.+)\)/) {
-                return (silent.output.1.split(separator: ", ").map(String.init), 0)
-            }
-            let window = /^(?:Could not move )?(?<count>[Oo]ne|[0-9]+) application (?:window|dialog)s? \((?<name>.+)\)/
-            guard let found = line.firstMatch(of: window)?.output else { return nil }
-            return ([String(found.name)], Int(found.count) ?? 1)
-        }
-    }
-
-    var applicationsWithProblems: Set<String> { Set(applicationProblems.flatMap(\.names)) }
-
-    /// The number before a word in "[Skipped: 3 minimized, 0 fullscreen, 1 hidden]". Only a code can follow.
+    /// The number before a word in "[Skipped: 3 minimized, 0 fullscreen, 1 hidden]".
     func count(before word: String) -> Int? {
-        let skipped = /\[Skipped: ([0-9]+) minimized, ([0-9]+) fullscreen, ([0-9]+) hidden\](?: MSG: 11[0-9]{2})?$/
-        guard let found = output.split(separator: "\n").lazy.compactMap({ $0.firstMatch(of: skipped)?.output }).first
-        else { return nil }
+        guard let skipped = answer.skipped else { return nil }
         return switch word {
-        case "minimized": Int(found.1)
-        case "fullscreen": Int(found.2)
-        case "hidden": Int(found.3)
+        case "minimized": skipped.minimized
+        case "fullscreen": skipped.fullscreen
+        case "hidden": skipped.hidden
         default: nil
         }
     }

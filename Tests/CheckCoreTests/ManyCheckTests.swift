@@ -169,6 +169,8 @@ import Testing
         ("Some windows could not be checked. Run the command again. ERR: 1015", "windows that could not be checked"),
         ("The displays may have changed. Run the command again. ERR: 1005", "because of displays that changed"),
         ("One application did not answer (Notes). ERR: 1009", "a problem with Notes"),
+        ("Terminal may not control one application (Notes). ERR: 1010", "no permission to control Notes"),
+        ("Terminal may not control 2 applications (Notes, Ospark Test Windows). ERR: 1010", "a test application that the terminal may not control"),
         ("One application window (Notes) is now out of reach. Run the command again. ERR: 1014", "a problem with Notes"),
     ])
     func c2_acceptsAKnownReasonOnceEveryWindowIsBack(warning: String, reason: String) throws {
@@ -226,7 +228,8 @@ import Testing
             [Skipped: 7 minimized, 0 fullscreen, 0 hidden]
             """
         let run = Run(output: output, status: 1, seconds: 8)
-        #expect(run.unfinishedTestWindows == 71 && run.saysThatTestWindowsDidNotAnswer)
+        #expect(run.unfinishedTestWindows == 71)
+        #expect(run.reasonsNotToCountTestWindows(["Mail", name]) == ["a test application that did not answer"])
         let one = "Moved one window, but it's not fully visible:\n  \(name): 1\n  ERR: 1006"
         #expect(Run(output: one, status: 1, seconds: 8).unfinishedTestWindows == 1)
         let silent = "One application did not answer (\(name)). ERR: 1009"

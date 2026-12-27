@@ -71,25 +71,32 @@ extension Desk {
         return known.isEmpty ? ["an unknown application"] : known
     }
 
+    /// Those that have a window, and the test applications.
+    func applicationNames() throws(CannotCheck) -> Set<String> {
+        Set(try allWindows().map(\.application) + TestAppKind.allCases.map(\.name))
+    }
+
     /// An application that did not answer can have a lost window, which the next run would move.
     func confirmAllWereChecked(by run: Run) throws(CannotCheck) {
-        if run.output.contains("macOS did not answer") {
+        let answer = run.answer
+        guard answer.didMacOSAnswer else {
             throw CannotCheck(reason: "macOS did not answer gather-windows.")
         }
-        if run.saysThatDisplaysChanged {
+        if answer.mayDisplaysHaveChanged {
             throw CannotCheck(reason: "gather-windows found that the displays may have changed.")
         }
-        if run.output.contains(" may not control ") {
+        if answer.problems.contains(where: { $0.cause == .mayNotControl }) {
             throw CannotCheck(reason: "The terminal may control only some applications, and this check needs all of them.")
         }
-        let others = run.applicationsWithProblems.subtracting(TestAppKind.allCases.map(\.name))
+        let known = try applicationNames()
+        let others = Set(answer.problems.flatMap { $0.names(among: known) }).subtracting(TestAppKind.allCases.map(\.name))
         if !others.isEmpty {
             throw CannotCheck(
                 reason: "gather-windows did not get an answer from, or cannot move a window of: "
                     + "\(try printable(others).sorted().joined(separator: ", ")). "
                     + "Wait for it or quit it, then run this again.")
         }
-        if run.saysThatWindowsWereNotChecked {
+        if !answer.wereAllWindowsChecked {
             throw CannotCheck(reason: "gather-windows could not check some windows.")
         }
     }

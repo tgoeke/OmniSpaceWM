@@ -44,8 +44,42 @@ import Testing
         #expect(unknown(Report(Findings(), options: all, targetIsMain: false).lines) == [])
         #expect(unknown([
             Messages.noAnswerFromMacOS, Messages.log("The log of this run is not complete: /saved.json/20261225T101112.123Z-gather-windows-4.log"),
-            Messages.log("There is no log of this run, because it could not be written in /saved.json"),
+            Messages.log("There is no log of this run, because it could not be written in /saved.json"), Messages.defaultsWereUsed,
         ]) == [])
+    }
+
+    /// The check reads the same lines, and shares no code with the program.
+    @Test(arguments: [1, 2, 12]) func theCheckUnderstandsWhatGatherWindowsPrints(count: Int) {
+        let several = (0..<count).map { pid in
+            Application(pid: Int32(pid), name: "Notes", bundleID: nil, isHidden: false, isBackground: false)
+        }
+        var findings = Findings()
+        (findings.lost, findings.toMove, findings.moved, findings.misfit) = (count, several, several, several)
+        (findings.stuck, findings.unconfirmed) = (several, several)
+        findings.unchecked = several + [mail]
+        (findings.forbidden, findings.terminal) = ([mail], "Terminal")
+        (findings.leftBehind.unreported, findings.leftBehind.maybeSheets) = (several, several)
+        (findings.leftBehind.dialogs, findings.leftBehind.lostMeanwhile) = (several, several)
+        (findings.hasWindowList, findings.displaysChanged) = (false, true)
+        (findings.minimized, findings.fullscreen, findings.inHiddenApplications) = (3, 2, 1)
+        var dryRun = GatherOptions()
+        dryRun.dryRun = true
+        for (options, first) in [(GatherOptions(), GatherAnswer.List.moved), (dryRun, .wouldMove)] {
+            let answer = GatherAnswer(Report(findings, options: options, targetIsMain: count == 1).text)
+            #expect(answer.rows.map(\.list) == [first, .notFullyVisible, .notMoved, .notInTime])
+            #expect(answer.rows.allSatisfy { $0.name == "Notes" && $0.count == count } && answer.areListsComplete)
+            #expect(answer.problems.map(\.cause) == [.noAnswer, .mayNotControl, .notReported, .stillOutOfReach, .dialog, .nowOutOfReach])
+            #expect(answer.problems.map(\.windows) == [0, 0, count, count, count, count])
+            #expect(answer.problems.map { $0.names(among: ["Notes", "Mail (Beta)"]) } == [["Notes"], ["Mail (Beta)"]] + Array(repeating: ["Notes"], count: 4))
+            #expect(answer.mayDisplaysHaveChanged && !answer.wereAllWindowsChecked && answer.didMacOSAnswer)
+            #expect(answer.skipped.map { [$0.minimized, $0.fullscreen, $0.hidden] } == [3, 2, 1])
+        }
+        #expect(!GatherAnswer(Messages.noAnswerFromMacOS).didMacOSAnswer)
+        var all = GatherOptions()
+        all.all = true
+        for options in [GatherOptions(), all] {
+            #expect(GatherAnswer(Report(Findings(), options: options, targetIsMain: true).text).skipped?.hidden == 0)
+        }
     }
 
     private func display(_ name: String, _ x: CGFloat, rate: Double = 59.95) -> ConnectedDisplay {
@@ -204,7 +238,9 @@ import Testing
     }
 
     @Test(arguments: [
-        "Private budget draft", "Private did not answer.", "  Private: 2", "Notes did not answer. Private", " Notes: 2",
+        "Moved 1 windows to the main display:", "Moved -1.5 windows to the main display:", "Moved 2.5 windows to the main display:", "  Notes: 0",
+        "1 applications did not answer (Notes). ERR: 1009", "One application did not answer (Notes, Mail (Beta)). ERR: 1009",
+        "The defaults were used.", "Private budget draft", "Private did not answer.", "  Private: 2", "Notes did not answer. Private", " Notes: 2",
         "Not hidden, because they are not ordinary windows or could not be identified: Notes (1), Private (1).",
         "  Notes from Private: not tested", "Hiding Private windows for 20 seconds. Press Ctrl-C to stop.", "",
         "The log of this run is not complete: /saved.json/Private.log", "1. Did the windows stay where they were put? Private",

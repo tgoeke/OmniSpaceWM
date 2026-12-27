@@ -1,0 +1,209 @@
+import Foundation
+
+/// What a run of `gather-windows` said. Only a whole line with its own number counts, because an application can have
+/// any name, also one that looks like a part of a message.
+struct GatherAnswer {
+    enum List { case moved, wouldMove, notFullyVisible, notMoved, notInTime }
+    enum Cause { case noAnswer, mayNotControl, notReported, stillOutOfReach, dialog, nowOutOfReach }
+
+    /// "  Mail: 2". Nil if there is no number behind the name.
+    struct Row {
+        let list: List?
+        let name: String
+        let count: Int?
+    }
+
+    struct Problem {
+        let cause: Cause
+        /// Nil if the line names one application, whose name can have a comma.
+        let applications: Int?
+        let text: String
+        /// 0 if the line says nothing about windows.
+        let windows: Int
+
+        /// Several names stand behind each other, in order. If they can be read in no way or in more than one, the
+        /// answer is the whole text, so that no application is named that has nothing to do with it.
+        func names(among known: Set<String>) -> [String] {
+            guard let applications else { return [text] }
+            func readings(_ parts: ArraySlice<String>, after last: String?) -> [[String]] {
+                guard !parts.isEmpty else { return [[]] }
+                return parts.indices.flatMap { end -> [[String]] in
+                    let name = parts[parts.startIndex...end].joined(separator: ", ")
+                    guard known.contains(name), last.map({ $0 < name }) ?? true else { return [] }
+                    return readings(parts[(end + 1)...], after: name).map { [name] + $0 }
+                }
+            }
+            let found = readings(text.split(separator: ", ", omittingEmptySubsequences: false).map(String.init)[...], after: nil)
+                .filter { $0.count <= applications }
+            return found.count == 1 ? found[0] : [text]
+        }
+    }
+
+    private(set) var rows: [Row] = []
+    private(set) var problems: [Problem] = []
+    private(set) var skipped: (minimized: Int, fullscreen: Int, hidden: Int)?
+    private(set) var didMacOSAnswer = true
+    private(set) var mayDisplaysHaveChanged = false
+    private(set) var wereAllWindowsChecked = true
+    /// False if a list does not have as many windows as its first line says, or does not end with its number. Then it
+    /// is not certain what the command would move.
+    private(set) var areListsComplete = true
+
+    init(_ output: String) {
+        var list: (kind: List, code: String, left: Int)?
+        /// The number behind a list that is wrong, which is no application either.
+        var brokenCode: String?
+        for line in output.split(separator: "\n") {
+            if let (kind, code, left) = list {
+                if left == 0, line == code {
+                    list = nil
+                    continue
+                }
+                if left > 0, let row = Self.row(line, in: kind), let count = row.count, (1...left).contains(count) {
+                    rows.append(row)
+                    list = (kind, code, left - count)
+                    continue
+                }
+                (areListsComplete, brokenCode, list) = (false, code, nil)
+            }
+            if line.hasPrefix(" ") {
+                areListsComplete = false
+                if String(line) != brokenCode, let row = Self.row(line, in: nil) { rows.append(row) }
+            } else if let start = Self.start(line) {
+                list = start
+            } else if let problem = Self.problem(line) {
+                problems.append(problem)
+            } else if let counts = Self.skipped(line) {
+                skipped = counts
+            } else {
+                switch line {
+                case "macOS did not answer. Nothing was moved. ERR: 1004": didMacOSAnswer = false
+                case "The displays may have changed. Run the command again. ERR: 1005": mayDisplaysHaveChanged = true
+                case "Some windows could not be checked. Run the command again. ERR: 1015": wereAllWindowsChecked = false
+                default: break
+                }
+            }
+        }
+        if list != nil { areListsComplete = false }
+    }
+
+    private static func row(_ line: Substring, in list: List?) -> Row? {
+        guard line.hasPrefix("  ") else { return nil }
+        let colon = line.lastIndex(of: ":") ?? line.endIndex
+        let count = Int(line[colon...].dropFirst(2)).flatMap { line[colon...] == ": \($0)" ? $0 : nil }
+        return Row(list: list, name: String(line[..<colon].dropFirst(2)), count: count)
+    }
+
+    // MARK: The messages
+
+    private static let several = "([2-9]|[1-9][0-9]+)"
+    private static let display = "(?:the main display|the largest visible display)"
+    private static let again = "Run the command again\\."
+    private static let reopen = "Quit and reopen the application\\."
+
+    /// `#` stands for the number of windows or applications, in a line for one and in a line for several.
+    private static func message<Kind>(_ kind: Kind, _ one: String, _ more: String, _ code: String = "") -> (Kind, Pattern, Pattern) {
+        (kind, Pattern(one + code), Pattern(more.replacing("#", with: several) + code))
+    }
+
+    private static let starts: [(List, Pattern, Pattern)] = [
+        message(.moved, "Moved one window to \(display):", "Moved # windows to \(display):"),
+        message(.wouldMove, "Would move one window to \(display):", "Would move # windows to \(display):"),
+        message(
+            .notFullyVisible, "Moved one window, but it's not fully visible:", "Moved # windows, but they're not fully visible:"),
+        message(.notMoved, "Could not move one window:", "Could not move # windows:"),
+        message(
+            .notInTime, "One window did not move in time\\. Run this again:", "# windows did not move in time\\. Run this again:"),
+    ]
+
+    private static func code(behind list: List) -> String {
+        switch list {
+        case .moved: "  MSG: 1104"
+        case .wouldMove: "  MSG: 1103"
+        case .notFullyVisible: "  ERR: 1006"
+        case .notMoved: "  ERR: 1007"
+        case .notInTime: "  ERR: 1008"
+        }
+    }
+
+    private static let applications: [(Cause, Pattern, Pattern)] = [
+        message(
+            .noAnswer, "One application did not answer \\((.+)\\)\\.", "# applications did not answer \\((.+)\\)\\.", " ERR: 1009"),
+        message(
+            .mayNotControl, ".+ may not control one application \\((.+)\\)\\.", ".+ may not control # applications \\((.+)\\)\\.",
+            " ERR: 1010"),
+    ]
+
+    private static let windows: [(Cause, Pattern, Pattern)] = [
+        message(
+            .notReported, "Could not move one application window \\((.+)\\)\\. \(reopen)",
+            "Could not move # application windows \\((.+)\\)\\. \(reopen)", " ERR: 1011"),
+        message(
+            .stillOutOfReach, "One application window \\((.+)\\) is still out of reach\\. \(reopen)",
+            "# application windows \\((.+)\\) are still out of reach\\. \(reopen)", " ERR: 1012"),
+        message(
+            .dialog, "Could not move one application dialog \\((.+)\\)\\.",
+            "Could not move # application dialogs \\((.+)\\)\\.", " ERR: 1013"),
+        message(
+            .nowOutOfReach, "One application window \\((.+)\\) is now out of reach\\. \(again)",
+            "# application windows \\((.+)\\) are now out of reach\\. \(again)", " ERR: 1014"),
+    ]
+
+    private static let counts = "\\[Skipped: ([0-9]+) minimized, ([0-9]+) fullscreen, ([0-9]+) hidden\\]"
+    /// Alone behind other lines, or in one of the two sentences for a run that had nothing to do.
+    private static let summaries = [
+        Pattern(counts), Pattern("No windows out of reach on the visible Spaces\\. \(counts) MSG: 1101"),
+        Pattern("Every window is already on \(display)\\. \(counts) MSG: 1102"),
+    ]
+
+    private static func start(_ line: Substring) -> (List, String, Int)? {
+        for (list, one, more) in starts {
+            if one.groups(in: line) != nil { return (list, code(behind: list), 1) }
+            if let found = more.groups(in: line), let count = Int(found[0]) { return (list, code(behind: list), count) }
+        }
+        return nil
+    }
+
+    private static func problem(_ line: Substring) -> Problem? {
+        for (cause, one, more) in applications {
+            if let found = one.groups(in: line) { return Problem(cause: cause, applications: nil, text: found[0], windows: 0) }
+            if let found = more.groups(in: line) {
+                return Problem(cause: cause, applications: Int(found[0]), text: found[1], windows: 0)
+            }
+        }
+        for (cause, one, more) in windows {
+            if let found = one.groups(in: line) { return Problem(cause: cause, applications: nil, text: found[0], windows: 1) }
+            if let found = more.groups(in: line), let count = Int(found[0]) {
+                return Problem(cause: cause, applications: nil, text: found[1], windows: count)
+            }
+        }
+        return nil
+    }
+
+    private static func skipped(_ line: Substring) -> (minimized: Int, fullscreen: Int, hidden: Int)? {
+        guard let found = summaries.lazy.compactMap({ $0.groups(in: line) }).first, let minimized = Int(found[0]),
+            let fullscreen = Int(found[1]), let hidden = Int(found[2])
+        else { return nil }
+        return (minimized, fullscreen, hidden)
+    }
+}
+
+/// Fits a whole line only.
+struct Pattern: Sendable {
+    private let expression: NSRegularExpression
+
+    /// Only for fixed texts.
+    init(_ text: String) { expression = try! NSRegularExpression(pattern: "\\A(?:\(text))\\z") }
+
+    /// What each group stands for.
+    func groups(in line: some StringProtocol) -> [String]? {
+        let line = String(line)
+        return expression.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)).map { match in
+            (1..<match.numberOfRanges).compactMap { Range(match.range(at: $0), in: line).map { String(line[$0]) } }
+        }
+    }
+}
+
+extension Run {
+    var answer: GatherAnswer { GatherAnswer(output) }
+}

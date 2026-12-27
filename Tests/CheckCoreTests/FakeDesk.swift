@@ -148,7 +148,7 @@ final class FakeDesk: Desk {
         if arguments == ["--no-such-option"] {
             let status: Int32 = fault == .acceptsAnything || fault == .alwaysSaysZero ? 0 : 2
             let extra = fault == .printsATitleForABadOption ? title : ""
-            return Run(output: "gather-windows: unknown option \(extra)", status: status, seconds: 0.1)
+            return Run(output: "gather-windows: unknown option --no-such-option\(extra) ERR: 1019", status: status, seconds: 0.1)
         }
 
         let isDryRun = arguments == ["--dry-run"]
@@ -169,25 +169,35 @@ final class FakeDesk: Desk {
         }
 
         var lines: [String] = []
+        let name = TestAppKind.windows.name
         let isListed = !lost.isEmpty && !(isDryRun && fault == .dryRunListsNothing)
-        let count = !isDryRun ? "\(lost.count)" : fault == .dryRunCountsWrongly ? "\(lost.count + 1)"
-            : fault == .dryRunListsNoNumber ? title : "\(lost.count)"
-        let space = isDryRun && fault == .dryRunListsAnotherNumberWithoutASpace ? "1" : " "
-        if isListed { lines += ["\(isDryRun ? "Would move" : "Moved"):", "  Ospark Test Windows:\(space)\(count)", "  MSG: \(isDryRun ? 1103 : 1104)"] }
-        if let alsoWouldMove { lines.append("  \(alsoWouldMove): 1") }
+        let count = lost.count + (isDryRun && fault == .dryRunCountsWrongly ? 1 : 0)
+        var rows = isListed ? ["  \(name): \(count)"] : []
+        if isListed, isDryRun, fault == .dryRunListsNoNumber { rows = ["  \(name): \(title)"] }
+        if isListed, isDryRun, fault == .dryRunListsAnotherNumberWithoutASpace { rows = ["  \(name):1\(count)"] }
+        if let alsoWouldMove { rows.append("  \(alsoWouldMove): 1") }
+        let total = (isListed ? count : 0) + (alsoWouldMove == nil ? 0 : 1)
+        if total > 0 {
+            let windows = total == 1 ? "one window" : "\(total) windows"
+            lines += ["\(isDryRun ? "Would move" : "Moved") \(windows) to the main display:"] + rows
+                + ["  MSG: \(isDryRun ? 1103 : 1104)"]
+        }
         if fault == .printsATitle, !title.isEmpty { lines.append("Found \(title)") }
         if fault == .printsATitleAsAnApplication, !title.isEmpty { lines.append("  \(title): 1") }
-        if hasFrozen, fault != .hidesTheFrozenApplication { lines.append("One application did not answer (Ospark Test Frozen). ERR: 1009") }
         if hasFrozen, fault == .printsTheTitleOfTheFrozenApplication {
             lines.append("Ospark Test Frozen: safe to close")
         }
-        if let doesNotAnswer { lines.append("One application did not answer (\(doesNotAnswer)). ERR: 1009") }
+        let silent = [doesNotAnswer, hasFrozen && fault != .hidesTheFrozenApplication ? TestAppKind.frozen.name : nil]
+            .compactMap(\.self).sorted()
+        if !silent.isEmpty {
+            let applications = silent.count == 1 ? "One application" : "\(silent.count) applications"
+            lines.append("\(applications) did not answer (\(silent.joined(separator: ", "))). ERR: 1009")
+        }
         let countsNothing = !lost.isEmpty
             && (isDryRun ? fault == .dryRunCountsNothingWithALostWindow : fault == .countsNothingWhenItRescues)
-        if countsNothing {
-            lines.append("[Skipped: 0 minimized, 0 fullscreen, 0 hidden]")
-        } else if fault != .doesNotCount {
-            lines.append(isListed ? counts : counts + " MSG: 1101")
+        if fault != .doesNotCount {
+            let counts = countsNothing ? "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]" : counts
+            lines.append(lines.isEmpty ? "No windows out of reach on the visible Spaces. \(counts) MSG: 1101" : counts)
         }
 
         var status: Int32 = isDryRun && !lost.isEmpty || hasFrozen || doesNotAnswer != nil ? 1 : 0
