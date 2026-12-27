@@ -101,9 +101,9 @@ public struct NoAnswer: Error {
 
 /// What macOS is asked to show to the person at the terminal. Only they can allow anything.
 public enum PermissionRequest: Equatable, Sendable {
-    /// For the terminal, and macOS decides what it offers.
+    /// If nothing is allowed yet. macOS decides what it offers.
     case plain
-    /// Only for the applications with these bundle IDs.
+    /// If others are allowed already. Only for the applications with these bundle IDs.
     case applications([String])
 }
 

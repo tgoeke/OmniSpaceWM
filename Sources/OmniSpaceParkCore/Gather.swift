@@ -54,8 +54,8 @@ public struct Gather: Sendable {
             let windows = mac.canNameApplications ? listedWindows(on: mac, until: lastAnswer)?.windows : nil
             let toAllow = applicationsToAllow(among: mac.applications, windows ?? [], on: mac)
             var report = Report.noPermission(terminal: mac.terminalName, for: toAllow)
-            // With a list and without such a window, nobody needs to allow anything now.
-            report.request = request(for: toAllow) ?? (windows == nil && mayRequest ? .plain : nil)
+            // Always, also for a dry run, so that macOS asks at the first run.
+            report.request = isAtTerminal ? .plain : nil
             return report
         }
         let managers = mac.applications.windowManagers
@@ -79,17 +79,9 @@ public struct Gather: Sendable {
         lookAgain(at: mac, changes, seen, &findings)
         findings.mayBeSaved = mayBeSaved
         var report = Report(findings, options: options, targetIsMain: target.isMain)
-        report.request = request(for: findings.toAllow)
+        let ids = Set(findings.toAllow.compactMap(\.bundleID)).sorted()
+        if isAtTerminal, !options.dryRun, !ids.isEmpty { report.request = .applications(ids) }
         return report
-    }
-
-    /// A dry run only reads.
-    private var mayRequest: Bool { isAtTerminal && !options.dryRun }
-
-    /// Never for all applications.
-    private func request(for applications: [Application]) -> PermissionRequest? {
-        let ids = Set(applications.compactMap(\.bundleID)).sorted()
-        return mayRequest && !ids.isEmpty ? .applications(ids) : nil
     }
 
     /// Those with a window out of reach or, with `--all`, any ordinary one. macOS lists the windows without the permission.
