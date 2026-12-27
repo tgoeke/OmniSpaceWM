@@ -232,8 +232,10 @@ delete_copy() {
     [[ "$name" != "$copy" ]] || end_guest
     if [[ ! -e "$place" ]]; then
         # Half of a copy can be in tmp. Tart deletes it at the start of an ordinary command, which this is.
-        limited "$answer_limit" "$tart" list --source local > /dev/null 2>&1 < /dev/null && return 0
-        echo "FAILED: Tart does not answer, so half of a copy could be left." >&2
+        # Without --quiet, it would look into every disk. It goes on if it could not delete something, so that is looked at.
+        said="$(limited "$answer_limit" "$tart" list --quiet --source local 2>&1 > /dev/null < /dev/null)" &&
+            [[ -z "$(/bin/ls -A "$TART_HOME/tmp" 2>&1)" ]] && return 0
+        echo "FAILED: half of a copy could be left in $TART_HOME/tmp. Tart says: ${said:-nothing}" >&2
         return 1
     fi
     started=$SECONDS
@@ -460,15 +462,20 @@ answers() {
     return 1
 }
 
-# Sets router and own, which are never printed. The virtual Mac must get no answer from them, and that only means something if
-# they do answer.
-look_at_network() {
-    local wrong stealth
+# Sets router and own, which are never printed, and stops if the virtual Mac could reach a network that is not blocked.
+read_network() {
+    local wrong
     router="$(/sbin/route -n get default | awk '$1 == "gateway:" { print $2 }')"
     own="$(/usr/sbin/ipconfig getifaddr "$(/sbin/route -n get default | awk '$1 == "interface:" { print $2 }')")" || own=""
     [[ "$router" =~ ^[0-9.]+$ && "$own" =~ ^[0-9.]+$ ]] || fail "The addresses of this Mac and its router could not be read, so the closed network could not be tried."
     wrong="$(outside)" || fail "The networks of this Mac could not be read."
     [[ -z "$wrong" ]] || fail "The virtual Mac could reach a network of this Mac that is not in the list of blocked ones: $(sort -u <<< "$wrong" | xargs). Add it to VIRTUAL_MAC_BLOCK, or leave that network."
+}
+
+# The virtual Mac must get no answer from these two, and that only means something if they do answer.
+look_at_network() {
+    local stealth
+    read_network
     answers "$router" || fail "The router does not answer this Mac on any of the ways that are tried, so its silence inside would prove nothing. Set VIRTUAL_MAC_PORTS to a port on which it answers."
     answers "$own" || fail "This Mac does not answer at its own address, so its silence inside would prove nothing. Does a firewall block it?"
     # Asking itself, a Mac answers even then.
@@ -578,7 +585,7 @@ prepare() {
 }
 
 check() {
-    local router own expected config response number started picked=no state status=0 result url problem=""
+    local router own network expected config response number started picked=no state status=0 result url problem=""
     [[ -d "$TART_HOME/vms/$base" ]] || fail "There is no prepared image. See docs/virtual-mac.md."
     choose_run
     url="https://github.com/$repository/actions/runs/$run"
@@ -600,6 +607,10 @@ check() {
     expected="$run $attempt $waiting_job $commit"
     choose_run
     [[ "$run $attempt $waiting_job $commit" == "$expected" ]] || fail "Another run waits now. Start again."
+    # And because this Mac could be in another network by now, or in a VPN.
+    network="$router $own"
+    read_network
+    [[ "$router $own" == "$network" ]] || fail "The network of this Mac changed since it was tried from inside. Start again."
     say "Registering a runner for one job"
     # Before the question, so that also a registration without an answer is found again.
     note "$repository"

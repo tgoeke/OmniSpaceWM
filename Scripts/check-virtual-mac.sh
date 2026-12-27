@@ -113,7 +113,13 @@ runs() { kill -0 "$(cat "$vms/$name/running" 2> /dev/null || echo none)" 2> /dev
 goes_on() { [[ -d "$vms/$name" && ! -e "$vms/$name/stopped" ]]; }
 [[ ! -e "$FAKE/dumb" || "$command" != list ]] || exit 1
 # As the real one, which clears its tmp at the start of every other command.
-[[ "$command" == clone ]] || rm -rf "${TART_HOME:?}/tmp/half"
+mkdir -p "$TART_HOME/tmp"
+if [[ "$command" != clone && -e "$FAKE/undeletable" ]]; then
+    # It goes on then.
+    echo "Failed to perform garbage collection: the reason" >&2
+elif [[ "$command" != clone ]]; then
+    rm -rf "${TART_HOME:?}/tmp/half"
+fi
 change() { jq "$@" "$FAKE/github" > "$FAKE/github.new"; mv "$FAKE/github.new" "$FAKE/github"; }
 case "$command" in
     list) jq -n --arg name "$(cat "$FAKE/downloaded" 2> /dev/null || true)" '[{Name: $name}]' ;;
@@ -145,6 +151,8 @@ case "$command" in
             shutdown) touch "$vms/$name/stopped" ;;
             closed)
                 touch "$FAKE/trying"
+                # What changes at home in the meantime.
+                [[ ! -d "$FAKE/change" ]] || cp "$FAKE/change/"* "$FAKE/"
                 [[ ! -e "$FAKE/slow-network" ]] || sleep 8
                 printf 'it is \033[31mred\007\n'; [[ ! -e "$FAKE/open" ]] ;;
             run)
@@ -183,7 +191,7 @@ TART
 printf '#!/bin/bash\n[[ "$2" != *g* ]] || { cat "$FAKE/softnet-rights"; exit; }\n[[ "$3" != "$(cat "$FAKE/loose" 2> /dev/null)" ]] || { cat "$FAKE/loose-rights"; exit; }\necho "0 755"\n' > "$folder/bin/stat"
 # This Mac is .7, and its router .1. Inside, it is the gateway, 192.168.64.1, and 192.0.2.9 is on the internet.
 printf '#!/bin/bash\nprintf "gateway: %%s\\ninterface: en0\\n" "$(cat "$FAKE/gateway" 2> /dev/null || echo 192.168.77.1)"\n' > "$folder/bin/route"
-printf '#!/bin/bash\necho 192.168.77.7\n' > "$folder/bin/ipconfig"
+printf '#!/bin/bash\ncat "$FAKE/own" 2> /dev/null || echo 192.168.77.7\n' > "$folder/bin/ipconfig"
 printf '#!/bin/bash\ncat "$FAKE/networks"\n' > "$folder/bin/ifconfig"
 printf '#!/bin/bash\ncat "$FAKE/stealth"\n' > "$folder/bin/socketfilterfw"
 printf '#!/bin/bash\n[[ "$*" == "-rn -f inet" ]] && cat "$FAKE/routes"\n' > "$folder/bin/netstat"
@@ -344,7 +352,12 @@ reset; touch "$FAKE/stranded"; fails "The image could not be copied"
 reset; touch "$FAKE/stranded" "$FAKE/dumb"
 if "$script" check > "$folder/output" 2>&1; then fail "it copies nothing, and counts as passed"; fi
 [[ -e "$drive/tart/tmp/half" ]] && grep -q "half of a copy could be left" "$folder/output" || fail "it hides that half of a copy is left"
-mv "$FAKE/dumb" "$FAKE/not-dumb"
+mv "$FAKE/dumb" "$FAKE/undeletable"
+if "$script" clean > "$folder/output" 2>&1; then fail "it goes on although half of a copy is left"; fi
+grep -q "Tart says: Failed to perform garbage collection: the reason" "$folder/output" || fail "it does not say why half of a copy is left"
+[[ -n "$(ls "$drive/copies")" ]] || fail "it forgets that half of a copy is left"
+grep "^tart list" "$FAKE/calls" | grep -qv -- "--quiet" && fail "it looks into every disk"
+mv "$FAKE/undeletable" "$FAKE/deletable"
 if VIRTUAL_MAC_FREE_SPACE=999999999 "$script" check > "$folder/output" 2>&1; then fail "it starts without space"; fi
 grep -q "GiB free" "$folder/output" || fail "it does not ask for the free space"
 [[ ! -e "$drive/tart/tmp/half" ]] || fail "it asks for the free space before it clears half of a copy"
@@ -366,6 +379,15 @@ reset; jq '.runs += [.runs[0] + {id: 300}] | .jobs += [.jobs[0] + {id: 3001, run
 reset; jq '.runs[0].id = 300 | .jobs[0] += {id: 3001, run_id: 300}' "$FAKE/github" > "$FAKE/later"; fails "Another run waits now"
 ! grep -q generate-jitconfig "$FAKE/calls" || fail "it registered for another run than the one that it chose"
 reset; jq '.runs[0].run_attempt = 3' "$FAKE/github" > "$FAKE/later"; fails "Another run waits now"
+# This Mac gets into another network, or into a VPN, after the network was tried.
+for change in "gateway 192.168.78.1" "own 192.168.77.8"; do
+    reset; mkdir "$FAKE/change"; echo "${change#* }" > "$FAKE/change/${change% *}"
+    fails "The network of this Mac changed since it was tried from inside"
+    ! grep -q generate-jitconfig "$FAKE/calls" || fail "it registered in another network"
+done
+reset; mkdir "$FAKE/change"; { cat "$FAKE/routes"; echo "203.0.113 10.1.1.1 UGSc utun7"; } > "$FAKE/change/routes"
+fails "in the list of blocked ones: utun7 (route)"
+! grep -q generate-jitconfig "$FAKE/calls" || fail "it registered with a route that is not blocked"
 
 echo "- Only a push of the owner to ospark gets in"
 # Usage: refused CHANGE TEXT

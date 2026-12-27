@@ -63,7 +63,7 @@ It goes on the internal drive, in a folder that only an administrator can change
 
 **It also changes a setting of macOS** at every start: an address for a virtual machine is reserved for 10 minutes instead of a day, and the name that a machine gives itself does not count. That is for virtual machines and Internet Sharing on this Mac, not for your own network. Softnet replaces the whole entry `bootpd` in the file that the first step below looks at.
 
-`sudo` asks for your password. Run these commands one after the other, and **stop if one reports an error.**
+`sudo` asks for your password. Run these commands one after the other. **From step 2 on, stop if one reports an error.**
 
 1. See what is there already. This changes nothing:
 
@@ -73,20 +73,25 @@ It goes on the internal drive, in a folder that only an administrator can change
      /usr/local/libexec/omnispacewm/softnet "$settings"
    ```
 
+   `ls` reports an error for each part that is missing. Here, that is what you want:
+
    - **The first three** must belong to `root wheel` with `drwxr-xr-x`, and have no numbered lines below them. An `@` after that is fine.
    - **`/usr/local/libexec`** is missing on most Macs. If it is there, it must look like the first three.
    - **`omnispacewm` and `softnet`** must be missing, except for an update. If they are there and you did not make them with these steps, stop. If you did, the folder must look like the first three too.
    - **The settings file** can be there or not.
 
-   **Only the first time,** write down how it was, for the removal. For an update, leave this out: the file has the values of Softnet by then. If you do it by mistake, `mkdir` says "File exists", and nothing changes:
+   **Only the first time,** write down how it was, for the removal. For an update, leave this out: the file has the values of Softnet by then. If you do it by mistake, nothing changes:
 
    ```sh
    before="$VIRTUAL_MAC_FOLDER/before-softnet"
-   mkdir "$before" && {
-     [[ ! -e "$settings" ]] || cp "$settings" "$before/settings.plist"
-     [[ ! -e /usr/local/libexec ]] || touch "$before/libexec-was-there"
-   }
+   [[ ! -e "$before" ]] && mkdir "$before-unfinished" &&
+     { [[ ! -e "$settings" ]] || cp "$settings" "$before-unfinished/settings.plist"; } &&
+     { [[ ! -e /usr/local/libexec ]] || touch "$before-unfinished/libexec-was-there"; } &&
+     mv "$before-unfinished" "$before"
+   ls -ld "$before"
    ```
+
+   The last command must show the folder. It can be empty. If it is missing, an earlier try was interrupted: delete `before-softnet-unfinished`, and do this again.
 
 2. Make the folder. If `/usr/local/libexec` is there, leave it out of this command:
 
@@ -217,7 +222,7 @@ For a newer Softnet, change `softnet_checksum`, and follow [Softnet](#2-softnet)
 After the other changes, delete the prepared image and make it again:
 
 ```sh
-"$tart" delete ospark-base
+TART_HOME="$VIRTUAL_MAC_FOLDER/tart" "$tart" delete ospark-base
 ./Scripts/virtual-mac.sh prepare
 ```
 
@@ -238,7 +243,7 @@ After the other changes, delete the prepared image and make it again:
    ls "$before"
    ```
 
-   If `libexec-was-there` is in it, leave `/usr/local/libexec` out of the second command:
+   If the folder is missing, stop: nobody knows how the settings were. If `libexec-was-there` is in it, leave `/usr/local/libexec` out of the second command:
 
    ```sh
    sudo rm /usr/local/libexec/omnispacewm/softnet
@@ -252,10 +257,15 @@ After the other changes, delete the prepared image and make it again:
    plutil -p "$settings"
    ```
 
-   If there is no such file, Softnet never ran, and there is nothing to undo. Otherwise, `bootpd` should have only the two values of Softnet, `DHCPLeaseTimeSecs` with 600 and `dhcp_ignore_client_identifier`.
+   If there is no such file, Softnet never ran, and there is nothing to undo. Otherwise, `bootpd` should have exactly the two values of Softnet:
+
+   ```text
+   "DHCPLeaseTimeSecs" => 600
+   "dhcp_ignore_client_identifier" => true
+   ```
 
    > [!WARNING]
-   > If `bootpd` has something else in it, Internet Sharing or another program changed it after Softnet. The next commands would lose that change, so stop and look at it first.
+   > If `bootpd` has another value or something else in it, Internet Sharing or another program changed it after Softnet. The next commands would lose that change, so stop and look at it first.
 
    - **If `settings.plist` was written down,** and `plutil -p "$before/settings.plist"` shows a `bootpd` in it, put that one back:
 
