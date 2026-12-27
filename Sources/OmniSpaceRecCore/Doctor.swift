@@ -2,7 +2,7 @@ import Foundation
 
 public enum DoctorError: Error, Equatable, CustomStringConvertible {
     case invalidHours
-    public var description: String { #""--hours" needs a number above 0 and at most \#(Int(Doctor.maxHours)). Run "osrec --help"."# }
+    public var description: String { Messages.hoursInvalid }
 }
 
 public enum Doctor {

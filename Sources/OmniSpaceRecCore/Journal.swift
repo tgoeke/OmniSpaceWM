@@ -65,8 +65,24 @@ public final class Journal: Sendable {
         if let path = ProcessInfo.processInfo.environment["OSREC_LOG_DIR"], !path.isEmpty {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/\(sharedFolderName)/osrec", isDirectory: true)
+        return usualDirectory()
+    }
+
+    /// Where the login item records, whatever `OSREC_LOG_DIR` says.
+    public static func usualDirectory() -> URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/\(sharedFolderName)/osrec", isDirectory: true)
+    }
+
+    /// Why a recorder would refuse this folder, or nil. Creates nothing. A missing folder is fine.
+    public static func problem(in directory: URL) -> JournalError? {
+        do {
+            try refuseOldFormat(in: directory)
+            guard let dir = try JournalReader.existing({ try openDirectory(directory, create: false) }) else { return nil }
+            for name in [lockName, RecorderLock.name] {
+                _ = try JournalReader.existing { try openFile(name, in: dir, flags: O_RDONLY) }
+            }
+            return nil
+        } catch { return error as? JournalError ?? .system(operation: "read", code: EIO) }
     }
 
     public func append(_ records: [Record]) throws -> AppendResult {

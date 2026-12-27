@@ -16,7 +16,7 @@ public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .foreignPlist(let path): Messages.foreignLoginItem(path)
         case .foreignJob(let service): Messages.foreignJob(service)
-        case .notExecutable(let path): Messages.notExecutable(path)
+        case .notExecutable: Messages.notExecutable
         case .cannotWrite(let path): Messages.loginItemNotWritten(path)
         case .cannotRemove(let path): Messages.loginItemNotRemoved(path)
         case .unclear: Messages.recorderNotChecked

@@ -33,8 +33,6 @@ func fail(_ message: String) -> Never {
     exit(3)
 }
 
-func usageError(_ message: String) -> Never { fail(message + #" Run "osrec --help"."#) }
-
 /// Shows osrec's own fixed messages. Other errors can contain arbitrary text, so they are not shown.
 func describe(_ error: any Error) -> String {
     switch error {
@@ -59,12 +57,12 @@ func executablePath() -> String? {
 
 signal(SIGPIPE, SIG_IGN)
 var arguments = Array(CommandLine.arguments.dropFirst())
-guard !arguments.isEmpty else { usageError("The command is missing.") }
+guard !arguments.isEmpty else { fail(Messages.commandMissing) }
 let command = arguments.removeFirst()
 let directory = Journal.defaultDirectory()
 
 @MainActor func expectNoArguments() {
-    if !arguments.isEmpty { usageError(#"Unknown argument for "\#(command)"."#) }
+    if !arguments.isEmpty { fail(Messages.argumentUnknown(for: command)) }
 }
 
 if arguments == ["--help"] || arguments == ["-h"] {
@@ -101,10 +99,10 @@ do {
             switch arguments.removeFirst() {
             case "--json": json = true
             case "--hours":
-                guard let value = arguments.first.flatMap(Double.init) else { throw DoctorError.invalidHours }
+                guard let value = arguments.first.flatMap(Double.init), value.isFinite, value > 0 else { throw DoctorError.invalidHours }
                 hours = value
                 arguments.removeFirst()
-            default: usageError(#"Unknown argument for "doctor"."#)
+            default: fail(Messages.argumentUnknown(for: command))
             }
         }
         let (report, text) = try Doctor.examine(directory: directory, hours: hours, now: SystemClock.wallMs())
@@ -126,7 +124,8 @@ do {
         expectNoArguments()
         guard let path = executablePath() else { fail(Messages.ownPathUnknown) }
         try LaunchAgent(folder: LaunchAgent.defaultFolder()).install(executable: path)
-        print(Messages.installed)
+        // The recorder starts by itself, and would refuse such a folder each time.
+        print(Journal.problem(in: Journal.usualDirectory())?.description ?? Messages.installed)
         let ignored = ["OSREC_LOG_DIR", "OSREC_OSCTL", "OMNIWM_SOCKET"].filter { ProcessInfo.processInfo.environment[$0] != nil }
         if !ignored.isEmpty { print(Messages.variablesIgnored(ignored)) }
     case "uninstall":
@@ -134,6 +133,6 @@ do {
         let removed = try LaunchAgent(folder: LaunchAgent.defaultFolder()).uninstall()
         print(removed ? Messages.uninstalled : Messages.wasNotInstalled)
     default:
-        usageError("Unknown command.")
+        fail(Messages.commandUnknown)
     }
 } catch { fail(describe(error)) }

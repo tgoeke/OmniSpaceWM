@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// Every text of `osrec`, except the usage, the usage errors and the version. They never include journal content or text from
+/// Every text of `osrec`, except the usage and the version. They never include journal content or text from
 /// OmniSpaceWM. A changed text must also change in docs/message-codes.md, and the tests say so.
 public enum Messages {
     // MARK: doctor
@@ -87,12 +87,16 @@ public enum Messages {
 
     // MARK: The log folder
 
-    static func unsafeLogFolder(_ name: String) -> String { coded(.unsafeLogFolder, "Could not use the log folder (\(name)).") }
+    /// A folder of the user can have any name, so the variable stands for it.
+    static func unsafeLogFolder(_ name: String) -> String {
+        let isOurs = ["osrec", Journal.sharedFolderName].contains(name)
+        return coded(.unsafeLogFolder, "Could not use the log folder (\(isOurs ? name : "OSREC_LOG_DIR")).")
+    }
     static func unsafeLogFile(_ name: String) -> String { coded(.unsafeLogFolder, "Could not use the log file (\(name)).") }
     static let sharedLogFolder = coded(.sharedLogFolder, "Other tools use this log folder too. Use another folder.")
     static let oldLogFolder = coded(.oldLogFolder, "This is the log folder of the old recorder. Use another folder.")
     static let oldRecordings = coded(.oldRecordings,
-        "The log folder holds recordings of the old recorder, which could be lost. Use another folder.")
+        "The log folder holds recordings of the old recorder, which could be lost. Move them to another folder.")
     static let logFolderBusy = coded(.logFolderBusy, "Another osrec is using the log folder. Run the command again.")
     static func recordingsError(_ code: Int32) -> String {
         coded(.recordingsError, "Could not read or write the recordings: \(String(cString: strerror(code))).")
@@ -112,9 +116,7 @@ public enum Messages {
     static func foreignJob(_ service: String) -> String {
         coded(.foreignJob, #"The loaded login item does not run osrec, so it was left alone. Look at it with "launchctl print \#(service)"."#)
     }
-    static func notExecutable(_ path: String) -> String {
-        coded(.notExecutable, #"The program (\#(short(path))) is not an executable file named "osrec"."#)
-    }
+    static let notExecutable = coded(.notExecutable, #"This program is not an executable file named "osrec". Rename it, then run the command again."#)
     static func loginItemNotWritten(_ path: String) -> String { coded(.loginItemNotWritten, "Could not write the login item (\(short(path))).") }
     static func loginItemNotRemoved(_ path: String) -> String { coded(.loginItemNotRemoved, "Could not remove the login item (\(short(path))).") }
     static func recorderNotStarted(_ status: Int32?) -> String {
@@ -147,6 +149,11 @@ public enum Messages {
 
     // MARK: Anything else
 
+    public static let commandMissing = wrongUsage("The command is missing.")
+    public static let commandUnknown = wrongUsage("Unknown command.")
+    /// `command` must be one that osrec knows.
+    public static func argumentUnknown(for command: String) -> String { wrongUsage(#"Unknown argument for "\#(command)"."#) }
+    static let hoursInvalid = wrongUsage(#""--hours" needs a number above 0 and at most \#(Int(Doctor.maxHours))."#)
     public static let ownPathUnknown = coded(.ownPathUnknown, "Could not find where osrec is. Run it with its full path.")
     public static let unexpectedError = coded(.unexpectedError, "An unexpected error occurred. Run the command again.")
 
@@ -154,6 +161,7 @@ public enum Messages {
 
     private static let waitAndLook = #"Wait a minute, then run "osrec status" again."#
 
+    private static func wrongUsage(_ text: String) -> String { coded(.wrongUsage, text + #" Run "osrec --help"."#) }
     private static func coded(_ code: MessageCode, _ text: String) -> String { "\(text) \(code.text)" }
     private static func plural(_ word: String, _ count: Int) -> String { count == 1 ? word : word + "s" }
     private static func period(_ hours: Double) -> String {

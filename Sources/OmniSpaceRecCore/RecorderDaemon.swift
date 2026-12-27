@@ -8,7 +8,7 @@ public enum RecorderDaemonError: Error, CustomStringConvertible {
 
 /// Held by `run` for its whole life. The lock, not the file, shows that a recorder is running.
 final class RecorderLock {
-    private static let name = "recorder.lock"
+    static let name = "recorder.lock"
     private let file: Journal.Descriptor
 
     init(directory: URL) throws {

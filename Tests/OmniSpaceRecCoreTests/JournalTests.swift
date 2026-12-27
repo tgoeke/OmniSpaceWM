@@ -164,6 +164,22 @@ import Testing
         #expect(status.lastObservationAge == nil && status.journalError == nil)
     }
 
+    @Test func knowsBeforehandWhichFolderARecorderRefuses() throws {
+        let folder = try TemporaryFolder(), files = FileManager.default
+        #expect(Journal.problem(in: folder.journal) == nil && !files.fileExists(atPath: folder.journal.path))
+        _ = try Journal(directory: folder.journal).append([Synthetic.mark(1)])
+        #expect(Journal.problem(in: folder.journal) == nil)
+        for name in ["journal.lock", "recorder.lock", "journal.1.jsonl"] {
+            let file = folder.journal.appendingPathComponent(name)
+            try? files.removeItem(at: file)
+            try files.createSymbolicLink(at: file, withDestinationURL: folder.root)
+            #expect(Journal.problem(in: folder.journal) == .unsafeFile(name))
+            try files.removeItem(at: file)
+        }
+        try Data("{\"kind\":\"mark\",\"schema\":1,\"t\":1000}\n".utf8).write(to: folder.previous)
+        #expect(Journal.problem(in: folder.journal) == .oldFormat)
+    }
+
     @Test(arguments: ["journal.jsonl", "journal.1.jsonl"])
     func refusesToWriteBesideAnOldRecording(name: String) throws {
         let folder = try TemporaryFolder(), files = FileManager.default

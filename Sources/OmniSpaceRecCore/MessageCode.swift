@@ -41,6 +41,7 @@ enum MessageCode: Int, CaseIterable, Sendable {
     case checkNotAnswered = 3038
     case changesNotReported = 3039
     case linesUnreadable = 3040
+    case wrongUsage = 3041
 
     case recordingWithoutApp = 3101
     case noLayoutProblems = 3102

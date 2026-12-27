@@ -269,9 +269,10 @@ import Testing
             let result = try run(arguments)
             #expect(result.status == 0 && result.text.contains("Usage:"))
         }
-        for arguments in [[], ["nonsense"], ["mark", "--source"], ["doctor", "--hours", "0"], ["doctor", "--hours"], ["status", "extra"]] {
+        for arguments in [[], ["nonsense"], ["mark", "--source"], ["doctor", "--hours", "0"], ["doctor", "--hours"], ["status", "extra"],
+                          ["doctor", "--hours", "0", "--hours", "1"], ["doctor", "--hours", "nan", "--hours", "1"]] {
             let result = try run(arguments)
-            #expect(result.status == 3 && result.text.hasSuffix(#" Run "osrec --help"."# + "\n"))
+            #expect(result.status == 3 && result.text.hasSuffix(#" Run "osrec --help". ERR: 3041"# + "\n"))
         }
         #expect(try run(["doctor"]).status == 2, "an empty journal is insufficient data")
         #expect(!FileManager.default.fileExists(atPath: logs.path), "reading must not create the folder")

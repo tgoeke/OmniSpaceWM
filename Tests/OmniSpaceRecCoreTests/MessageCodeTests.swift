@@ -16,7 +16,7 @@ import Testing
             "3028 recorderNotChecked", "3029 oldRecorderInstalled", "3030 oldLoginItemChanged", "3031 oldRecorderRunning",
             "3032 oldRecorderNotChecked", "3033 variablesIgnored", "3034 ownPathUnknown", "3035 unexpectedError",
             "3036 recorderNotRunningChangedItem", "3037 ownFolderNotUsed", "3038 checkNotAnswered", "3039 changesNotReported",
-            "3040 linesUnreadable",
+            "3040 linesUnreadable", "3041 wrongUsage",
             "3101 recordingWithoutApp", "3102 noLayoutProblems", "3103 recording", "3104 marked", "3105 installed",
             "3106 uninstalled", "3107 wasNotInstalled",
         ])
@@ -51,6 +51,16 @@ import Testing
         #expect(try rows(/`[A-Zo][^|]*\.`/).map { $0[0] } == MissingData.allCases.map { "`\($0.rawValue)`" })
     }
 
+    /// Texts that share a number with another one.
+    @Test func thePageNamesTheOtherTexts() throws {
+        let cells = try rows(/[0-9]/).map { $0[2] }.joined()
+        let others = [Messages.noLayoutProblemsInRecordedTime, Messages.commandMissing, Messages.argumentUnknown(for: "status"), Messages.hoursInvalid]
+        for text in others {
+            let shown = text.replacing(#/ (ERR|MSG): [0-9]+$/#, with: "").replacingOccurrences(of: #" Run "osrec --help"."#, with: "")
+            #expect(cells.contains("`\(shown)`"))
+        }
+    }
+
     /// The kinds, each with the numbers of its windows or displays.
     private func problems(_ found: [AnomalyKind: [Int]]) -> String {
         Messages.layoutProblems(found.flatMap { kind, ids in
@@ -72,7 +82,7 @@ import Testing
             JournalError.oldFormat.description, JournalError.lockTimeout.description,
             JournalError.system(operation: "write", code: ENOSPC).description,
             LaunchAgentError.foreignPlist(item).description, LaunchAgentError.foreignJob(service: "gui/501/" + LaunchAgent.label).description,
-            LaunchAgentError.notExecutable(NSHomeDirectory() + "/Downloads/osrec-new").description,
+            LaunchAgentError.notExecutable("/Synthetic/other").description,
             LaunchAgentError.cannotWrite(item).description, LaunchAgentError.cannotRemove(item).description,
             LaunchAgentError.cannotStart(status: 5).description, LaunchAgentError.cannotStop(status: 5).description,
             LaunchAgentError.unclear.description, OldRecorderError.installed(removal: "a command").description,
@@ -80,7 +90,7 @@ import Testing
             OldRecorderError.running(42).description, OldRecorderError.unclear.description,
             Messages.variablesIgnored(["OSREC_LOG_DIR"]), Messages.ownPathUnknown, Messages.unexpectedError,
             Messages.recorderNotRunningChangedItem, Messages.ownFolderNotUsed, Messages.checkNotAnswered(.timedOut),
-            Messages.changesNotReported, Messages.linesUnreadable(2),
+            Messages.changesNotReported, Messages.linesUnreadable(2), Messages.commandUnknown,
             Messages.recordingWithoutApp, Messages.noLayoutProblems(hours: 24), Messages.recording, Messages.marked,
             Messages.installed, Messages.uninstalled, Messages.wasNotInstalled,
         ]
@@ -111,6 +121,9 @@ import Testing
         #expect(Messages.nothingRecorded(isUnreadable: true).hasPrefix("No readable window layout was recorded in the last 3 minutes. "))
         #expect(Messages.markIncomplete(["coreGraphics", "windows"]) == "Marked, but some data is missing (windows, window positions). ERR: 3011")
         #expect(Messages.installed == "Recording starts at login. MSG: 3105")
+        #expect(JournalError.unsafeFolder("a title\n").description == "Could not use the log folder (OSREC_LOG_DIR). ERR: 3015")
+        #expect(DoctorError.invalidHours.description
+            == #""--hours" needs a number above 0 and at most 87600. Run "osrec --help". ERR: 3041"#)
         #expect(JournalError.unsafeFile("journal.jsonl").description == "Could not use the log file (journal.jsonl). ERR: 3015")
         #expect(OldRecorderError.installed(removal: "a command").description.hasSuffix(" kept:\n  a command\n  ERR: 3029"))
         #expect(LaunchAgentError.cannotStart(status: nil).description
