@@ -69,8 +69,9 @@ private struct Replay {
     /// The time of the last record of all, whether or not it is in the period.
     var lastRecordOfAll: Int64?
     var isStopped = false
-    /// Lines of the period were skipped. One without a time counts if no record from before the period follows it.
     var hasSkippedInPeriod = false
+    /// A skipped line without a time counts for the period if no record from before the period follows it.
+    var hasSkippedUndated = false
     var outage = Outage()
     var appFailure: OmniSpaceFailure?
 
@@ -78,16 +79,16 @@ private struct Replay {
 
     func inPeriod(_ t: Int64) -> Bool { from <= t && t <= to }
 
-    mutating func skip(_ t: Int64?) { if t.map(inPeriod) ?? true { hasSkippedInPeriod = true } }
+    mutating func skip(_ t: Int64?) {
+        if let t { hasSkippedInPeriod = hasSkippedInPeriod || inPeriod(t) } else { hasSkippedUndated = true }
+    }
 
     mutating func consume(_ r: Record) {
         lastRecordOfAll = max(lastRecordOfAll ?? r.t, r.t)
         isStopped = r.kind == .gap && r.reason == "recorder_stopped"
-        if r.t < from { hasSkippedInPeriod = false }
-        if r.kind == .start || r.kind == .gap {
-            outage.consume(r)
-            appFailure = outage.reason
-        }
+        if r.t < from { hasSkippedUndated = false }
+        outage.consume(r)
+        if r.kind == .start || r.kind == .gap { appFailure = outage.reason }
         if inPeriod(r.t) {
             firstRecord = min(firstRecord ?? r.t, r.t)
             lastRecord = max(lastRecord ?? r.t, r.t)
@@ -236,7 +237,7 @@ private struct Replay {
     /// Why nothing could be judged. OmniSpaceWM comes first, because the user can start it.
     var missingData: MissingData {
         let withoutApp = observations.filter(\.lacksApp)
-        if !withoutApp.isEmpty { return withoutApp.compactMap(\.appFailure).last == .notRunning ? .appNotRunning : .appDidNotAnswer }
+        if !withoutApp.isEmpty { return withoutApp.compactMap(\.appFailure).last == .notRunning ? .appNotRunning : .incomplete }
         switch observations.last?.status {
         case .suppressed("screen_locked"), .suppressed("displays_asleep"): return .screenOff
         case .suppressed("mission_control"): return .missionControl
@@ -245,7 +246,7 @@ private struct Replay {
         case .inconclusive, .evaluated: return .noWindows
         case nil: break
         }
-        if unusableDiffs > 0 || hasSkippedInPeriod { return .unreadable }
+        if unusableDiffs > 0 || hasSkippedInPeriod || hasSkippedUndated { return .unreadable }
         guard !isStopped, let lastRecordOfAll, to - lastRecordOfAll <= Self.maxSilenceMs else { return .notRecording }
         return .noSnapshots
     }

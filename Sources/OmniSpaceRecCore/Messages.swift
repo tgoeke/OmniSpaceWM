@@ -44,7 +44,8 @@ public enum Messages {
             + #"Move that file to another folder, then run "osrec install"."#)
     }
     /// Not `install`, which would undo changes to the login item.
-    static let recorderNotRunningWithItem = coded(.recorderNotRunningWithItem, "The recorder is not running. Log out and in again to start it.")
+    static let recorderNotRunningWithItem = coded(.recorderNotRunningWithItem,
+        "No recorder uses the usual log folder. If the login item has no folder of its own, log out and in again.")
     static let ownFolderNotUsed = coded(.ownFolderNotUsed,
         #"No recorder uses the folder in OSREC_LOG_DIR. Run "osrec run" to record there, or unset it to check the usual folder."#)
     static func nothingRecorded(isUnreadable: Bool) -> String {
@@ -53,7 +54,8 @@ public enum Messages {
     static func checkNotAnswered(_ failure: OmniSpaceFailure) -> String {
         coded(.checkNotAnswered, #"Recording, but OmniSpaceWM did not answer this check (\#(failure.rawValue)). Run "osrec status" again."#)
     }
-    static let changesNotReported = coded(.changesNotReported, "Recording, but OmniSpaceWM does not report its changes. \(waitAndLook)")
+    /// The journal shows no end of the interruption, but that can be missing.
+    static let connectionInterrupted = coded(.connectionInterrupted, "Recording, but the connection to OmniSpaceWM was interrupted.")
     static func linesUnreadable(_ count: Int, withoutApp: Bool = false) -> String {
         let lines = count == 1 ? "one line of the recordings is unreadable" : "\(count) lines of the recordings are unreadable"
         return coded(.linesUnreadable, withoutApp ? "Recording. OmniSpaceWM is not running, and \(lines)." : "Recording, but \(lines).")
@@ -61,15 +63,14 @@ public enum Messages {
     static func lastRecordingIncomplete(_ missing: [String]) -> String {
         coded(.lastRecordingIncomplete, "Some data was missing in the last recording (\(parts(missing))). \(waitAndLook)")
     }
-    static func noWindows(_ failure: OmniSpaceFailure) -> String {
-        let start = "No windows are recorded because OmniSpaceWM"
-        return switch failure {
+    static func noAnswer(_ failure: OmniSpaceFailure) -> String {
+        switch failure {
         case .notRunning: recordingWithoutApp
-        case .transport: coded(.appDoesNotAnswer, "\(start) does not answer. Turn on Settings > Advanced > Enable IPC.")
-        case .protocolMismatch, .unauthorized: coded(.appRefuses, "\(start) refused the connection. Quit and reopen it.")
+        case .transport: coded(.appDoesNotAnswer, "OmniSpaceWM does not answer. Turn on Settings > Advanced > Enable IPC.")
+        case .protocolMismatch, .unauthorized: coded(.appRefuses, "OmniSpaceWM refused the connection. Quit and reopen it.")
         case .invalidArguments: appDoesNotFit
         case .rejected, .internalError, .timedOut, .cancelled, .unreadableOutput, .outputTooLarge, .cannotStart, .crashed, .streamEnded:
-            coded(.appAnswerUnusable, "\(start) gave no usable answer (\(failure.rawValue)). Quit and reopen it.")
+            coded(.appAnswerUnusable, "OmniSpaceWM gave no usable answer (\(failure.rawValue)). Quit and reopen it.")
         }
     }
 
@@ -181,7 +182,7 @@ public enum Messages {
 /// Why `doctor` could judge nothing.
 enum MissingData: String, CaseIterable {
     case appNotRunning = "OmniSpaceWM was not running."
-    case appDidNotAnswer = "OmniSpaceWM did not answer."
+    case incomplete = "Some layout data was missing."
     case screenOff = "The screen was locked or off."
     case changing = "The displays or Spaces were changing."
     case missionControl = "Mission Control was open."

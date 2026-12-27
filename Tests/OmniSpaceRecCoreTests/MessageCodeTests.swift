@@ -15,7 +15,7 @@ import Testing
             "3024 loginItemNotWritten", "3025 loginItemNotRemoved", "3026 recorderNotStarted", "3027 recorderNotStopped",
             "3028 recorderNotChecked", "3029 oldRecorderInstalled", "3030 oldLoginItemChanged", "3031 oldRecorderRunning",
             "3032 oldRecorderNotChecked", "3033 variablesIgnored", "3034 ownPathUnknown", "3035 unexpectedError",
-            "3036 recorderNotRunningWithItem", "3037 ownFolderNotUsed", "3038 checkNotAnswered", "3039 changesNotReported",
+            "3036 recorderNotRunningWithItem", "3037 ownFolderNotUsed", "3038 checkNotAnswered", "3039 connectionInterrupted",
             "3040 linesUnreadable", "3041 wrongUsage",
             "3101 recordingWithoutApp", "3102 noLayoutProblems", "3103 recording", "3104 marked", "3105 installed",
             "3106 uninstalled", "3107 wasNotInstalled",
@@ -74,8 +74,8 @@ import Testing
         return [
             Messages.notEnoughData(.appNotRunning), problems([.stranded: [1, 2], .wrongDisplay: [3]]),
             Messages.recorderNotRunning, Messages.recorderNotRunning(foreignItem: item), Messages.nothingRecorded(isUnreadable: false),
-            Messages.noWindows(.transport), Messages.noWindows(.unauthorized), Messages.noWindows(.timedOut),
-            Messages.noWindows(.invalidArguments), Messages.lastRecordingIncomplete(["windows", "displays"]),
+            Messages.noAnswer(.transport), Messages.noAnswer(.unauthorized), Messages.noAnswer(.timedOut),
+            Messages.noAnswer(.invalidArguments), Messages.lastRecordingIncomplete(["windows", "displays"]),
             Messages.markIncomplete(["windows", "displays", "workspaces"]), Messages.recordingNotWritten,
             RecorderDaemonError.alreadyRunning.description, Messages.onlyOmniSpaceWM,
             JournalError.unsafeFolder("osrec").description, JournalError.sharedFolder.description, JournalError.oldFolder.description,
@@ -90,7 +90,7 @@ import Testing
             OldRecorderError.running(42).description, OldRecorderError.unclear.description,
             Messages.variablesIgnored(["OSREC_LOG_DIR"]), Messages.ownPathUnknown, Messages.unexpectedError,
             Messages.recorderNotRunningWithItem, Messages.ownFolderNotUsed, Messages.checkNotAnswered(.timedOut),
-            Messages.changesNotReported, Messages.linesUnreadable(2), Messages.commandUnknown,
+            Messages.connectionInterrupted, Messages.linesUnreadable(2), Messages.commandUnknown,
             Messages.recordingWithoutApp, Messages.noLayoutProblems(hours: 24), Messages.recording, Messages.marked,
             Messages.installed, Messages.uninstalled, Messages.wasNotInstalled,
         ]

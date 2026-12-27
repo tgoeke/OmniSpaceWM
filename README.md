@@ -29,7 +29,7 @@ In this folder, run all of this at once. It stops at the first step that fails:
   ~/.local/bin/osrec install
 ```
 
-Then look whether it records:
+Then check it. If `OSREC_LOG_DIR` is set, `unset` it first:
 
 ```sh
 ~/.local/bin/osrec status
@@ -37,8 +37,8 @@ Then look whether it records:
 
 If not, it says why. That is no reason to roll back. [Message Codes](docs/message-codes.md) explains the numbers.
 
-`install` writes the login item and starts recording, now and at each login. The agent runs the
-executable from wherever it was when you ran `install`, so run the copy in `~/.local/bin`, not the one in the build folder. It refuses to replace a login item that does not run `osrec`.
+`install` writes the login item and asks macOS to start the recorder, now and at each login. The agent runs the
+executable from where it was then, so use the copy in `~/.local/bin`, not the build folder. It refuses to replace a login item that does not run `osrec`.
 
 ### If you used the recorder under its old name
 

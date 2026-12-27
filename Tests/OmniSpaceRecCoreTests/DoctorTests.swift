@@ -223,13 +223,16 @@ import Testing
             ([Synthetic.mark(t)], .noSnapshots),
             ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp)], .appNotRunning),
             ([outage(t - 5 * hour, "app_not_running"), snapshot(t, unavailable: noApp)], .appNotRunning),
-            ([outage(t - 5 * hour, "app_not_running"), outage(t, "transport_failure"), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
-            ([outage(t - 5 * hour, "app_not_running"), outage(t - 4 * hour, "recorder_stopped"), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
+            ([outage(t - 5 * hour, "app_not_running"), outage(t, "transport_failure"), snapshot(t, unavailable: noApp)], .incomplete),
+            ([outage(t - 5 * hour, "app_not_running"), outage(t - 4 * hour, "recorder_stopped"), snapshot(t, unavailable: noApp)], .incomplete),
             ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), outage(t + 99, "recorder_stopped")], .appNotRunning),
-            ([outage(t, "app_not_running"), snapshot(t, unavailable: ["windows"])], .appDidNotAnswer),
+            ([outage(t, "app_not_running"), snapshot(t, unavailable: ["windows"])], .incomplete),
             ([outage(t - 5 * hour, "app_not_running"), outage(t - 4 * hour, "app_not_running", from: t - 5 * hour), snapshot(t, unavailable: noApp)],
-             .appDidNotAnswer),
-            ([outage(t - 5 * hour, "app_not_running"), snapshot(t - 4 * hour), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
+             .incomplete),
+            // Rotation has left a snapshot as the first record.
+            ([snapshot(t - 5 * hour), outage(t - 4 * hour, "app_not_running", from: t - 5 * hour + 20),
+              outage(t - 3 * hour, "app_not_running", from: t - 4 * hour), snapshot(t, unavailable: noApp)], .incomplete),
+            ([outage(t - 5 * hour, "app_not_running"), snapshot(t - 4 * hour), snapshot(t, unavailable: noApp)], .incomplete),
             ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), snapshot(t + 9, Conditions(screenLocked: true))], .appNotRunning),
             ([snapshot(t, Conditions(displaysAsleep: true))], .screenOff),
             ([snapshot(t, Conditions(missionControl: true))], .missionControl),
@@ -254,7 +257,7 @@ import Testing
 
     /// The unreadable line stands before, inside or behind the only record.
     @Test(arguments: [(["start", "bad"], MissingData.unreadable), (["bad", "old"], .notRecording), (["old", "bad"], .unreadable), (["bad", "start"], .unreadable),
-                      (["other today"], .unreadable), (["other"], .notRecording)])
+                      (["other today"], .unreadable), (["other today", "old"], .unreadable), (["other"], .notRecording)])
     func knowsWhenTheRecordingIsUnreadable(lines: [String], reason: MissingData) throws {
         let folder = try TemporaryFolder(), now: Int64 = 100_000_000
         try FileManager.default.createDirectory(at: folder.journal, withIntermediateDirectories: true)

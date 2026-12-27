@@ -61,11 +61,11 @@ public struct Status: Equatable, Sendable {
         if case .failure(.notRunning) = app, !lastMissing.contains("coreGraphics") {
             return skippedLines > 0 ? Messages.linesUnreadable(skippedLines, withoutApp: true) : Messages.recordingWithoutApp
         }
-        // Only the recorder knows why it got no answer. This check can fail for another reason.
-        if let outage, outage != .notRunning, Snapshot.lacksEverythingFromApp(lastMissing) { return Messages.noWindows(outage) }
+        // The text is about this check only, because the journal does not say why a source was missing.
+        if case .failure(let failure) = app, failure != .notRunning, Snapshot.lacksEverythingFromApp(lastMissing) { return Messages.noAnswer(failure) }
         if !lastMissing.isEmpty { return Messages.lastRecordingIncomplete(lastMissing) }
         if case .failure(let failure) = app { return Messages.checkNotAnswered(failure) }
-        if outage != nil { return Messages.changesNotReported }
+        if outage != nil { return Messages.connectionInterrupted }
         return skippedLines > 0 ? Messages.linesUnreadable(skippedLines) : Messages.recording
     }
 }

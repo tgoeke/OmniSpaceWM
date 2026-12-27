@@ -39,7 +39,7 @@ enum MessageCode: Int, CaseIterable, Sendable {
     case recorderNotRunningWithItem = 3036
     case ownFolderNotUsed = 3037
     case checkNotAnswered = 3038
-    case changesNotReported = 3039
+    case connectionInterrupted = 3039
     case linesUnreadable = 3040
     case wrongUsage = 3041
 
