@@ -1,7 +1,7 @@
 #!/bin/bash
 # Starts gather-windows with bad options and --version only, so it reads and moves no window.
 # without-windows.sh makes sure of it, even if the arguments were accepted. `make build` builds it first.
-# It also compares INSTALL.md with the program, and its commands for removing with those in the package.
+# It also compares INSTALL.md with the program, and looks whether the instructions name what the package installs.
 # Usage: check-gather-options.sh [FOLDER-WITH-THE-PROGRAM]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -47,8 +47,10 @@ commands="$(sed -nE 's/^ *(gather-windows( .*)?)$/\1/p' INSTALL.md)"
 while read -r -a words; do refuses --no-such-option "${words[@]:1}" --no-such-option; done <<< "$commands"
 # Also in the text.
 while read -r option; do refuses --no-such-option "$option" --no-such-option; done < <(grep -vE '^ *(spctl|shasum|sudo|codesign) ' INSTALL.md | grep -oE -e '--[a-z][a-z-]*' | sort -u)
-removal() { sed -nE 's/^ *((sudo|codesign) .+)$/\1/p' "$1"; }
-[[ -n "$(removal INSTALL.md)" ]] && diff <(removal Installer/Instructions.txt) <(removal INSTALL.md) ||
-    { echo "FAILED: INSTALL.md and Installer/Instructions.txt remove the package differently" >&2; exit 1; }
+for document in INSTALL.md Installer/Instructions.txt; do
+    for installed in /usr/local/bin/gather-windows /usr/local/share/doc/gather-windows; do
+        grep -qF "$installed" "$document" || { echo "FAILED: $document does not name $installed" >&2; exit 1; }
+    done
+done
 
 echo "Bad options are refused by gather-windows, --version only prints the version, and INSTALL.md has the right commands"

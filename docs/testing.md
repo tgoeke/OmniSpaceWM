@@ -60,9 +60,9 @@ This is the only way that `make check` accepts, with the reason in one line of t
 make package
 ```
 
-This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say how to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It has no install script, and refuses Intel processors and macOS before version 27.
+This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say what to delete to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It has no install script, and refuses Intel processors and macOS before version 27.
 
-- **To remove a package that you built yourself,** replace the first command of the instructions, which accepts only a signed release. Compare the installed program with the one in the exact package that you installed, here version 0.1.0. Go on only if this prints nothing:
+- **To see whether the installed program is the one that you built,** compare it with the one in the package that you installed, here version 0.1.0. It is the same if this prints nothing:
 
   ```sh
   folder="$(mktemp -d)"
