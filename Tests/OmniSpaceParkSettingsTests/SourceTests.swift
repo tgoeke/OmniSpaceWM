@@ -161,6 +161,13 @@ import Testing
         #expect(parking.contains(/withExtendedLifetime\(log\.map \{ logInterruptions\(in: \$0\) \}\) \{\s*finish\(ParkingRestore\(/))
     }
 
+    /// `parktest` needs it to know whether somebody moved a window. `gather-windows` does not.
+    @Test func onlyParktestReadsTheTimeOfAClickOrAKeyPress() throws {
+        func files(with text: String) throws -> [String] { try sources().filter { $0.text.contains(text) }.map(\.name).sorted() }
+        #expect(try files(with: "secondsSinceLastEventType") == ["OmniSpaceParkMac/LastInput.swift"])
+        #expect(try files(with: "timeSinceLastInput") == ["OmniSpaceParkMac/LastInput.swift", "OmniSpaceParkMac/RunningParkingMac.swift"])
+    }
+
     // MARK: The documents
 
     @Test func theDocumentListsEverySetting() throws {

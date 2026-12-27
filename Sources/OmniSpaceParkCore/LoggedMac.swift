@@ -6,45 +6,25 @@ public final class LoggedMac: Mac {
     private struct State: Sendable {
         var windows: [Int: LoggedWindow] = [:]
         var places: [Int: CGRect] = [:]
-        var input = Duration.zero
         var hasNotedDisplays = false
     }
 
     private let mac: any Mac
     private let log: RunLog
     private let start: ContinuousClock.Instant
-    /// How long ago somebody last clicked or pressed a key.
-    private let inputAgo: @Sendable () -> Duration?
     private let state = Mutex(State())
 
-    /// Two times that are closer together are the same.
-    private static let sameTime = Duration.clockTolerance / 50
-
-    public init(
-        _ mac: any Mac, log: RunLog, start: ContinuousClock.Instant, inputAgo: @escaping @Sendable () -> Duration?
-    ) {
+    public init(_ mac: any Mac, log: RunLog, start: ContinuousClock.Instant) {
         self.mac = mac
         self.log = log
         self.start = start
-        self.inputAgo = inputAgo
     }
 
     private var now: Duration { start.duration(to: .now) }
 
-    private func add(_ event: RunEvent, at time: Duration? = nil) {
-        let time = time ?? now
+    private func add(_ event: RunEvent) {
+        let time = now
         log.add(event, at: time, onTheWall: time)
-    }
-
-    private func noteInput() {
-        guard let ago = inputAgo() else { return }
-        let time = now - ago
-        let isNew = state.withLock { state in
-            guard time > state.input + Self.sameTime else { return false }
-            state.input = time
-            return true
-        }
-        if isNew { add(.input, at: time) }
     }
 
     private func known(_ window: Int) -> LoggedWindow {
@@ -68,7 +48,6 @@ public final class LoggedMac: Mac {
     }
 
     private func ask(_ window: Int, _ request: RunRequest, _ change: () throws(NoAnswer) -> Void) throws(NoAnswer) {
-        noteInput()
         let from = state.withLock { $0.places[window] }
         // Nothing waits for the disk here, because the run has just checked that it may still move the window.
         add(.asked(known(window), request, from: from))
@@ -85,7 +64,6 @@ public final class LoggedMac: Mac {
 
     public func frame(of window: Int) throws(NoAnswer) -> CGRect? {
         let frame = try mac.frame(of: window)
-        noteInput()
         saw(window, at: frame)
         return frame
     }

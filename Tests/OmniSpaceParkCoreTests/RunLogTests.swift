@@ -134,7 +134,7 @@ final class MemoryLog: LogWriter {
         let runLog = RunLog("x", pid: 1, to: log, start: Date())
         #expect(runLog.interrupt(signal: 2))
         #expect(throws: NoAnswer.self) { try LoggedParkingMac(parking, log: runLog).setPosition(.zero, of: 1) }
-        #expect(throws: NoAnswer.self) { try LoggedMac(rescue, log: runLog, start: .now) { nil }.setPosition(.zero, of: 0) }
+        #expect(throws: NoAnswer.self) { try LoggedMac(rescue, log: runLog, start: .now).setPosition(.zero, of: 0) }
         #expect(parking.requestCount == 0 && rescue.requests.isEmpty)
         #expect(runLog.finish("one", status: 0) == nil)
         #expect(log.lines.count == 2 && log.lines[1].hasSuffix("  The run was INTERRUPTED by signal 2, so it has no result"))
@@ -194,7 +194,7 @@ final class MemoryLog: LogWriter {
         let mac = FakeMac()
         mac.add(notes, rect(1e20, 200, 800, 600))
         let log = MemoryLog()
-        let logged = LoggedMac(mac, log: RunLog("x", pid: 1, to: log, start: Date()), start: .now) { nil }
+        let logged = LoggedMac(mac, log: RunLog("x", pid: 1, to: log, start: Date()), start: .now)
         var limits = Limits(Settings())
         limits.settle = .zero
         #expect(Gather(GatherOptions(), limits: limits, start: .now).run(on: logged).status == 0)
@@ -206,7 +206,7 @@ final class MemoryLog: LogWriter {
         let mac = FakeMac(behaviors: [1: .givesNoAnswerWhenMoved])
         mac.add(notes, lost)
         let log = MemoryLog()
-        let logged = LoggedMac(mac, log: RunLog("x", pid: 1, to: log, start: Date()), start: .now) { nil }
+        let logged = LoggedMac(mac, log: RunLog("x", pid: 1, to: log, start: Date()), start: .now)
         #expect(Gather(GatherOptions(), limits: Limits(Settings()), start: .now).run(on: logged).status == 1)
         #expect(log.lines.count { $0.contains("Notes, window 1000: NO ANSWER after 0.") } == 1)
         #expect(!log.text.contains("the request took"))
@@ -236,8 +236,7 @@ final class MemoryLog: LogWriter {
         mac.add(safari, inView)
         let log = MemoryLog()
         let runLog = RunLog("gather-windows", pid: 1, to: log, start: Date())
-        // The owner clicked half a second ago all the time, as while dragging.
-        let logged = LoggedMac(mac, log: runLog, start: .now - .seconds(1)) { .milliseconds(500) }
+        let logged = LoggedMac(mac, log: runLog, start: .now - .seconds(1))
         var limits = Limits(Settings())
         limits.settle = .zero
         let report = Gather(GatherOptions(), limits: limits, start: .now).run(on: logged)
@@ -248,7 +247,7 @@ final class MemoryLog: LogWriter {
         #expect(log.lines.count { $0.contains("the request took") } == mac.requests.count)
         #expect(log.waitedOnlyAfterAnswers(mac.requests.count { if case .position = $0 { true } else { false } }))
         #expect(log.text.contains("Notes, window 1000: it is at (0, 30), 400 x 300 points"))
-        #expect(log.text.contains("  A click or a key press\n"))
+        #expect(!log.text.contains("click"))
         #expect(log.text.hasSuffix("Result, with exit status \(report.status):\n\(report.text)\n"))
         // The six cases are those of parktest.
         #expect(!log.text.lowercased().contains("known case"))

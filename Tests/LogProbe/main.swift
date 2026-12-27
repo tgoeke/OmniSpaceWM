@@ -53,7 +53,7 @@ struct SlowLog: LogWriter {
 let file = LogFile(tool: "parktest", patience: .seconds(5))
 let log = RunLog("probe", pid: getpid(), to: SlowLog(file: file), start: Date())
 let interruptions = logInterruptions(in: log)
-let mac = LoggedMac(InventedMac(requests: requests, file: file), log: log, start: .now) { nil }
+let mac = LoggedMac(InventedMac(requests: requests, file: file), log: log, start: .now)
 if requests == 0 {
     kill(getpid(), SIGINT)
     while !log.wasInterrupted { usleep(1000) }

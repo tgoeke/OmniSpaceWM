@@ -64,7 +64,7 @@ import Testing
             func catchUp() {}
             func close() -> String? { nil }
         }
-        return LoggedMac(mac, log: RunLog("test", pid: 1, to: NoLog(), start: Date()), start: .now) { nil }
+        return LoggedMac(mac, log: RunLog("test", pid: 1, to: NoLog(), start: Date()), start: .now)
     }
 
     private func gather(_ arguments: [String], on mac: any Mac) throws -> Report {
