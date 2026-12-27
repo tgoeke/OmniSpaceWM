@@ -59,8 +59,9 @@ public struct ParkingReport: Equatable, Sendable {
         return refused([problem, Messages.correctSettings])
     }
 
+    /// No line twice.
     func adding(_ lines: [String] = [], details: [String] = [], status: Int32? = nil) -> ParkingReport {
-        ParkingReport(lines: self.lines + lines, details: self.details + details, status: status ?? self.status)
+        ParkingReport(lines: self.lines.filter { !lines.contains($0) } + lines, details: self.details + details, status: status ?? self.status)
     }
 
     /// For `parktest plan`, which only reads.

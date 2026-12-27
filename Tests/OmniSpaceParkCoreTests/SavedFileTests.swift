@@ -167,7 +167,7 @@ import Testing
         for text in ["one", good, "", "two", good + "}"] {
             try write(text)
             let report = restore(mac)
-            #expect(report.status == 2)
+            #expect(report.status == 2 && report.lines.count { $0 == Messages.gatherHint } == 1, "\(report.text)")
             let new = try #require(Set(names).subtracting(all.keys).first)
             #expect(new.wholeMatch(of: /parktest-positions-unusable-[0-9]{8}T[0-9]{6}\.[0-9]{3}Z(_[0-9]+)?\.json/) != nil, "\(new)")
             #expect(report.logLines.contains { $0.hasSuffix(folder.path + "/" + new) }, "\(report.logText)")
