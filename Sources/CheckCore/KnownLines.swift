@@ -51,9 +51,9 @@ struct KnownLines {
         "{Would move|Moved} {one window|+ windows} to {the main display|the largest visible display}:",
         "  @: !",
         "MSG: {1103|1104}",
-        "No windows out of reach on the visible Spaces. [Skipped: * minimized, * fullscreen, * hidden] MSG: 1101",
+        "No windows out of reach on the visible Spaces. {|[Skipped: * minimized, * fullscreen, * hidden] }MSG: 1101",
         "Every standard window is already on {the main display|the largest visible display}. "
-            + "[Skipped: * minimized, * fullscreen, * hidden] MSG: 1102",
+            + "{|[Skipped: * minimized, * fullscreen, * hidden] }MSG: 1102",
         "[Skipped: * minimized, * fullscreen, * hidden]",
         // Nothing was done
         "{@|The application that runs this command} needs permission to control other applications. Allow it in System "
@@ -61,9 +61,11 @@ struct KnownLines {
             + "command again. ERR: 1001",
         "{@|The application that runs this command} needs permission to move the windows of {this application|these applications}:",
         "  @",
-        "Add {it|them} in System Settings > Privacy & Security > System & App Protection Override, then run the command again.",
-        "Click ⓘ beside {@|the application that runs this command} in System Settings > Privacy & Security > "
-            + "System & App Protection Override and add {it|them}, then run the command again.",
+        "Add {@|the application that runs this command} in System Settings > Privacy & Security > "
+            + "System & App Protection Override, then run the command again.",
+        "In System Settings > Privacy & Security > System & App Protection Override, click ⓘ beside "
+            + "{@|the application that runs this command}, add {the application and set it|the applications and set them} to Always. "
+            + "Then run the command again.",
         "ERR: 1001",
         "{OmniSpaceWM|OmniWM} is running. Quit it first, or use --force. ERR: 1002",
         "No visible display was found. ERR: 1003",

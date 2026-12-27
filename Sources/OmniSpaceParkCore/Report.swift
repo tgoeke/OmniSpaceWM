@@ -43,8 +43,11 @@ struct Findings: Sendable {
 public struct Report: Equatable, Sendable {
     public let lines: [String]
     public let status: Int32
+    /// With the lines that are not printed.
+    private let loggedLines: [String]
 
     public var text: String { lines.joined(separator: "\n") }
+    public var logText: String { loggedLines.joined(separator: "\n") }
 
     static func noPermission(
         terminal: String?, for applications: [Application] = [], canNameApplications: Bool, listIsOpen: Bool = false
@@ -57,7 +60,7 @@ public struct Report: Equatable, Sendable {
     static func areRunning(_ managers: [WindowManager]) -> Report { Report(cannotRun: managers.map(Messages.isRunning)) }
     static let noDisplay = Report(cannotRun: [Messages.noDisplay, Messages.nothingWasMoved])
 
-    private init(cannotRun lines: [String]) { (self.lines, status) = (lines, 2) }
+    private init(cannotRun lines: [String]) { (self.lines, loggedLines, status) = (lines, lines, 2) }
 
     init(_ findings: Findings, options: GatherOptions, targetIsMain: Bool) {
         let display = targetIsMain ? "the main display" : "the largest visible display"
@@ -68,7 +71,7 @@ public struct Report: Equatable, Sendable {
         /// The number is the last line. What was skipped belongs to the first list.
         func list(_ header: String, _ applications: [Application], _ code: MessageCode) -> [String] {
             defer { hasList = true }
-            return [header] + perApplication(applications) + (hasList ? [] : [skipped]) + [code.text]
+            return [header] + perApplication(applications) + (hasList ? [] : [skipped].compactMap(\.self)) + [code.text]
         }
         var lines: [String] = []
 
@@ -90,10 +93,13 @@ public struct Report: Equatable, Sendable {
         }
         let named = Set(findings.toAllow.map(\.bundleID))
         let forbidden = findings.unchecked.filter { findings.forbidden.contains($0) && !named.contains($0.bundleID) }
+        /// Only for the log if 1001 has already said what to do, and the place where it belongs.
+        var unprinted: (lines: [String], at: Int) = ([], 0)
         if !forbidden.isEmpty {
-            lines += findings.canNameApplications
+            let message = findings.canNameApplications
                 ? Messages.mayNotControl(forbidden, findings.terminal, windowsWereFound: findings.hasWindows)
                 : [Messages.noPermission(findings.terminal, canNameApplications: false)]
+            if findings.toAllow.isEmpty { lines += message } else { unprinted = (message, lines.count) }
         }
         let mayBeSaved = findings.mayBeSaved
         let left: [([Application], (Int, String) -> String)] = [
@@ -112,11 +118,12 @@ public struct Report: Equatable, Sendable {
             || !findings.hasWindowList
         if lines.isEmpty {
             lines.append(options.all ? Messages.allAreThere(on: display, skipped) : Messages.nothingLost(skipped))
-        } else if !hasList, forbidden.isEmpty {
+        } else if !hasList, forbidden.isEmpty || !unprinted.lines.isEmpty, let skipped {
             lines.append(skipped)
         }
 
         self.lines = lines
+        loggedLines = lines[..<unprinted.at] + unprinted.lines + lines[unprinted.at...]
         status = failed || options.dryRun && findings.lost > 0 ? 1 : 0
     }
 }

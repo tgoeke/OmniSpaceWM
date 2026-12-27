@@ -55,7 +55,7 @@ Thread.detachNewThread {
     Thread.sleep(forTimeInterval: max(0, (start + limits.watchdog - .now).inSeconds))
     if let report = finished.withLock({ $0 }) {
         // Nobody reads the output, but the log still gets the result.
-        _ = log?.end(report.text, status: report.status)
+        _ = log?.end(report.logText, status: report.status)
         _exit(report.status)
     }
     let silence = Messages.noAnswerFromMacOS
@@ -77,7 +77,7 @@ Thread.detachNewThread {
     say(report.text, to: report.status == 2 ? STDERR_FILENO : STDOUT_FILENO)
     if let mistakes { say(mistakes, to: STDERR_FILENO) }
     // Last, so that a slow disk does not delay the result.
-    finishLog(report.text, status: report.status)
+    finishLog(report.logText, status: report.status)
     // Leaves threads behind that still wait for an application.
     _exit(report.status)
 }

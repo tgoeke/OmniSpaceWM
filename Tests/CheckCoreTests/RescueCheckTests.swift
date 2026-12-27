@@ -473,15 +473,15 @@ import Testing
         #expect(answer("Could not move 1007 windows:", "  ERR: 1007", Self.counts, "ERR: 1007").rows.map(\.name) == ["ERR"])
     }
 
-    private nonisolated static let counts = "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]"
+    private nonisolated static let counts = "[Skipped: 1 minimized, 0 fullscreen, 2 hidden]"
 
     @Test(arguments: [
         ["  Notes: 2", counts, "MSG: 1103"], ["  Notes: 4", counts, "MSG: 1103"], ["  Notes: 3", counts, "MSG: 1104"],
         ["  Notes: 3", counts], ["  Notes: 3"], [], ["  Notes: 3", "  Mail: 1", counts, "MSG: 1103"],
         ["  Notes: Private", counts, "MSG: 1103"], ["  Notes:3", counts, "MSG: 1103"], ["  Notes: 3", counts, " MSG: 1103"],
         ["  Notes: 0", "  Mail: 3", counts, "MSG: 1103"],
-        // What was skipped is missing, at another place or there twice, or the number is.
-        ["  Notes: 3", "MSG: 1103"], ["  Notes: 3", "MSG: 1103", counts], [counts, "  Notes: 3", "MSG: 1103"],
+        // What was skipped is at another place or there twice, or the number is.
+        ["  Notes: 3", "MSG: 1103", counts], [counts, "  Notes: 3", "MSG: 1103"],
         ["  Notes: 3", counts, counts, "MSG: 1103"], ["  Notes: 3", counts, "MSG: 1103", counts],
         ["  Notes: 3", counts, "MSG: 1103", "MSG: 1103"], ["  Notes: 3", "\(counts) MSG: 1101", "MSG: 1103"],
     ])
@@ -489,25 +489,42 @@ import Testing
         #expect(!GatherAnswer((["Would move 3 windows to the main display:"] + lines).joined(separator: "\n")).areListsComplete)
     }
 
-    private nonisolated static let add =
-        "in System Settings > Privacy & Security > System & App Protection Override, then run the command again."
+    /// Zeros are left out. A line without a result says nothing about them.
+    @Test func whatIsNotMentionedWasNotSkipped() {
+        for line in [
+            "Would move one window to the main display:\n  Notes: 1\nMSG: 1103", "No windows out of reach on the visible Spaces. MSG: 1101",
+            "Every standard window is already on the largest visible display. MSG: 1102", "One application did not answer (Notes). ERR: 1009",
+        ] {
+            #expect(answer(line).areListsComplete && answer(line).skipped.map { [$0.minimized, $0.fullscreen, $0.hidden] } == [0, 0, 0], "\(line)")
+            #expect(answer(line, Self.forbidden(1, first: "One application could not be checked.")).skipped == nil)
+        }
+        for line in [
+            "", "Private", "macOS did not answer. Nothing was moved. ERR: 1004", "Would move one window to the main display:\n  Notes: 1",
+            "No windows out of reach on the visible Spaces.", "No windows out of reach on the visible Spaces. MSG: 1102", Self.forbidden(2),
+        ] { #expect(answer(line).skipped == nil, "\(line)") }
+        #expect(!answer("Moved one window to the main display:", "  Notes: 1", "MSG: 1104", "Every standard window is already on the main display. MSG: 1102").areListsComplete)
+    }
+
+    private nonisolated static let path = "System Settings > Privacy & Security > System & App Protection Override"
+    private nonisolated static let add = "Add Warp in \(path), then run the command again."
+    private nonisolated static let clickOne = "In \(path), click ⓘ beside Warp, add the application and set it to Always. Then run the command again."
+    private nonisolated static let clickMore = "In \(path), click ⓘ beside Warp, add the applications and set them to Always. Then run the command again."
 
     @Test func readsWhichApplicationsMustBeAllowed() {
         let lines = [
             "Moved one window to the main display:", "  Notes: 1", Self.counts, "MSG: 1104",
-            "Warp needs permission to move the windows of these applications:", "  Mail (Beta)", "  Notes, Beta", "Add them \(Self.add)", "ERR: 1001",
+            "Warp needs permission to move the windows of these applications:", "  Mail (Beta)", "  Notes, Beta", Self.add, "ERR: 1001",
             Self.forbidden(3, first: "3 applications could not be checked."),
         ]
         let found = GatherAnswer(lines.joined(separator: "\n"))
-        #expect(found.areListsComplete && found.rows.map(\.name) == ["Notes"] && found.skipped?.hidden == 0)
+        #expect(found.areListsComplete && found.rows.map(\.name) == ["Notes"] && found.skipped?.hidden == 2)
         #expect(found.problems.map(\.cause) == [.mayNotControl, .mayNotControl] && found.forbiddenApplications == 3)
         #expect(found.problems.flatMap { $0.names(among: []) } == ["Mail (Beta)", "Notes, Beta"])
-        let one = ["Warp needs permission to move the windows of this application:", "  Mail", "Add it \(Self.add)", "ERR: 1001", Self.counts]
+        let one = ["Warp needs permission to move the windows of this application:", "  Mail", Self.add, "ERR: 1001", Self.counts]
         #expect(GatherAnswer(one.joined(separator: "\n")).areListsComplete)
         // The terminal may already control others.
         for (terminal, name) in [("Warp", "Warp"), ("The application that runs this command", "the application that runs this command")] {
-            let click = "Click ⓘ beside \(name) in System Settings > Privacy & Security > System & App Protection Override and add it, "
-                + "then run the command again."
+            let click = Self.clickOne.replacing("Warp", with: name)
             let lines = ["\(terminal) needs permission to move the windows of this application:", "  Mail", click, "ERR: 1001"]
             #expect(GatherAnswer(lines.joined(separator: "\n")).areListsComplete)
             #expect(!GatherAnswer(lines.joined(separator: "\n").replacing("beside", with: "beside my")).areListsComplete)
@@ -515,11 +532,12 @@ import Testing
     }
 
     @Test(arguments: [
-        ["these applications:", "  Mail", "Add them \(add)", "ERR: 1001"], ["these applications:", "  Mail", "  Notes", "Add it \(add)", "ERR: 1001"],
-        ["these applications:", "  Mail", "  Notes", "ERR: 1001"], ["these applications:", "  Mail", "  Notes", "Add them \(add)"],
-        ["this application:", "  Mail", "  Notes", "Add it \(add)", "ERR: 1001"], ["this application:", "Add it \(add)", "ERR: 1001"],
-        ["this application:", "  Mail", "Add it \(add)", "  Notes", "ERR: 1001"], ["this application:", "  Mail", "Add it \(add)", "Add it \(add)", "ERR: 1001"],
-        ["this application:", "  Mail", "Add it \(add)", "ERR: 1010"], ["this application:", "  Mail"], ["this application:"],
+        ["these applications:", "  Mail", add, "ERR: 1001"], ["these applications:", "  Mail", "  Notes", clickOne, "ERR: 1001"],
+        ["these applications:", "  Mail", "  Notes", "ERR: 1001"], ["these applications:", "  Mail", "  Notes", add],
+        ["this application:", "  Mail", "  Notes", add, "ERR: 1001"], ["this application:", add, "ERR: 1001"],
+        ["this application:", "  Mail", add, "  Notes", "ERR: 1001"], ["this application:", "  Mail", add, add, "ERR: 1001"],
+        ["this application:", "  Mail", add, "ERR: 1010"], ["this application:", "  Mail", clickMore, "ERR: 1001"],
+        ["this application:", "  Mail", add.replacing("Warp", with: "Private"), "ERR: 1001"], ["this application:", "  Mail"], ["this application:"],
     ])
     func aListOfApplicationsThatIsNotWholeIsNoticed(_ lines: [String]) {
         #expect(!GatherAnswer("Warp needs permission to move the windows of " + lines.joined(separator: "\n")).areListsComplete)
@@ -529,6 +547,9 @@ import Testing
         let first = ["Moved one window to the main display:", "  Notes: 1", Self.counts, "MSG: 1104"]
         #expect(GatherAnswer((first + ["Could not move one window:", "  Mail: 1", "ERR: 1007"]).joined(separator: "\n")).areListsComplete)
         #expect(!GatherAnswer((first + ["Could not move one window:", "  Mail: 1", Self.counts, "ERR: 1007"]).joined(separator: "\n")).areListsComplete)
+        let without = first.filter { $0 != Self.counts } + ["Could not move one window:", "  Mail: 1"]
+        #expect(GatherAnswer((without + ["ERR: 1007"]).joined(separator: "\n")).areListsComplete)
+        #expect(!GatherAnswer((without + [Self.counts, "ERR: 1007"]).joined(separator: "\n")).areListsComplete)
     }
 
     @Test func namesWithCommasStayWhole() {

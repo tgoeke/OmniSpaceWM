@@ -867,10 +867,12 @@ extension Run {
     }
 
     /// How many of these windows can at most belong to the test applications that did not answer or may not be controlled.
-    /// The answer has no process, only how many there are.
+    /// The answer has no process, only how many there are, and not even that if it names applications to allow: it then
+    /// leaves out the others.
     func excused(
         _ windows: [Window], _ known: Set<String>, by causes: Set<GatherAnswer.Cause> = [.noAnswer, .mayNotControl]
     ) -> Int {
+        if causes.contains(.mayNotControl), answer.namesApplicationsToAllow { return windows.count }
         let processes = answer.problems.filter { causes.contains($0.cause) }.map { problem in
             let names = problem.names(among: known)
             return names.contains(TestAppKind.windows.name) ? (problem.applications ?? 1) - names.count + 1 : 0
@@ -898,7 +900,7 @@ extension Run {
         let causes = answer.problems.filter { $0.names(among: known).contains(TestAppKind.windows.name) }.map(\.cause)
         return (causes.contains(.noAnswer) ? ["a test application that did not answer"] : [])
             + (causes.contains(.mayNotControl) ? ["a test application that the terminal may not control"] : [])
-            + (answer.forbiddenApplications > 0 ? ["applications that the terminal may not control"] : [])
+            + (answer.forbiddenApplications > 0 || answer.namesApplicationsToAllow ? ["applications that the terminal may not control"] : [])
     }
 
     /// Why `gather-windows` can give 1 although no window is out of reach.

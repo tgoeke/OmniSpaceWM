@@ -41,21 +41,24 @@ struct GatherAnswer {
 
     private(set) var rows: [Row] = []
     private(set) var problems: [Problem] = []
+    /// Zeros if a result does not mention it. Nil if this is no result, or if 1010 took its place.
     private(set) var skipped: (minimized: Int, fullscreen: Int, hidden: Int)?
     private(set) var didMacOSAnswer = true
     private(set) var mayDisplaysHaveChanged = false
     private(set) var wereAllWindowsChecked = true
     /// How many applications the terminal may not control, besides those that are named. Each can be a test application.
     private(set) var forbiddenApplications = 0
-    /// False if a list does not have as many windows as its first line says, or does not end with its number, or if the
-    /// first one does not say what was skipped. Also if the lines about applications that the terminal may not control are not whole. Then it is not certain what the command would move.
+    /// False if a list does not have as many windows as its first line says, or does not end with its number, or if
+    /// another than the first says what was skipped. Also if the lines about applications that the terminal may not control are not whole. Then it is not certain what the command would move.
     private(set) var areListsComplete = true
+    var namesApplicationsToAllow: Bool { problems.contains { $0.cause == .mayNotControl } }
     var isOfADryRun: Bool { areListsComplete && rows.allSatisfy { $0.list == .wouldMove } }
     var isOfARealRun: Bool { areListsComplete && !rows.contains { $0.list == .wouldMove } }
 
     init(_ output: String) {
         var list: (kind: List, code: String, left: Int)?
-        var hasList = false
+        var lists = 0
+        var isResult = false
         /// The list of the applications to allow: the two lines of which one must follow, none after it came, and how
         /// many applications it has named.
         var toAllow: (isOne: Bool, ends: [String], names: Int)?
@@ -87,12 +90,12 @@ struct GatherAnswer {
                 (areListsComplete, toAllow) = (false, nil)
             }
             if let (kind, code, left) = list {
-                if left == 0, skipped == nil, let counts = Self.skipped(line, isAlone: true) {
+                if left == 0, lists == 1, skipped == nil, let counts = Self.skipped(line, isAlone: true) {
                     skipped = counts
                     continue
                 }
-                if left == 0, skipped != nil, line == code {
-                    list = nil
+                if left == 0, line == code {
+                    (list, isResult) = (nil, true)
                     continue
                 }
                 if left > 0, let row = Self.row(line, in: kind), let count = row.count, (1...left).contains(count) {
@@ -115,23 +118,28 @@ struct GatherAnswer {
                     "To include \(them), add \(them) for ", " in System Settings > Privacy & Security > System & App Protection Override and set \(them) to Always.",
                 ])
             } else if let start = Self.start(line) {
-                if !hasList, skipped != nil { areListsComplete = false }
-                (list, hasList) = (start, true)
+                if lists == 0, skipped != nil { areListsComplete = false }
+                (list, lists) = (start, lists + 1)
             } else if let problem = Self.problem(line) {
                 problems.append(problem)
+                isResult = true
+            } else if Self.nothingToDo.contains(where: { $0.groups(in: line) != nil }) {
+                if lists > 0 || skipped != nil { areListsComplete = false }
+                isResult = true
             } else if let counts = Self.skipped(line, isAlone: false) {
-                if hasList || skipped != nil { areListsComplete = false }
+                if lists > 0 || skipped != nil { areListsComplete = false }
                 skipped = counts
             } else {
                 switch line {
                 case "macOS did not answer. Nothing was moved. ERR: 1004": didMacOSAnswer = false
-                case "The displays may have changed. Run the command again. ERR: 1005": mayDisplaysHaveChanged = true
-                case "Some windows could not be checked. Run the command again. ERR: 1015": wereAllWindowsChecked = false
+                case "The displays may have changed. Run the command again. ERR: 1005": (mayDisplaysHaveChanged, isResult) = (true, true)
+                case "Some windows could not be checked. Run the command again. ERR: 1015": (wereAllWindowsChecked, isResult) = (false, true)
                 default: break
                 }
             }
         }
         if list != nil || toAllow != nil || forbidden != nil { areListsComplete = false }
+        if skipped == nil, isResult, areListsComplete, forbiddenApplications == 0 { skipped = (0, 0, 0) }
     }
 
     private static func row(_ line: Substring, in list: List?) -> Row? {
@@ -194,11 +202,12 @@ struct GatherAnswer {
     private static func startsApplicationsToAllow(_ line: Substring) -> (isOne: Bool, ends: [String])? {
         let one = toAllowOne.groups(in: line)
         guard let terminal = (one ?? toAllowSeveral.groups(in: line))?.first else { return nil }
-        let them = one == nil ? "them" : "it"
+        let add = one == nil ? "add the applications and set them to Always" : "add the application and set it to Always"
         let name = terminal == "The application that runs this command" ? "the application that runs this command" : terminal
-        let path = "in System Settings > Privacy & Security > System & App Protection Override"
+        let path = "System Settings > Privacy & Security > System & App Protection Override"
         return (one != nil, [
-            "Add \(them) \(path), then run the command again.", "Click ⓘ beside \(name) \(path) and add \(them), then run the command again.",
+            "Add \(name) in \(path), then run the command again.",
+            "In \(path), click ⓘ beside \(name), \(add). Then run the command again.",
         ])
     }
 
@@ -226,6 +235,10 @@ struct GatherAnswer {
     ]
 
     private static let counts = "\\[Skipped: ([0-9]+) minimized, ([0-9]+) fullscreen, ([0-9]+) hidden\\]"
+    private static let nothingToDo = [
+        Pattern("No windows out of reach on the visible Spaces\\. MSG: 1101"),
+        Pattern("Every standard window is already on \(display)\\. MSG: 1102"),
+    ]
     /// Alone, or in one of the two sentences for a run that had nothing to do.
     private static let alone = Pattern(counts)
     private static let summaries = [

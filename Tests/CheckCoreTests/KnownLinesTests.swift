@@ -47,7 +47,9 @@ import Testing
         #expect(unknown(Report(Findings(), options: all, targetIsMain: false).lines) == [])
         for applications in [[mail], [mail, Application(pid: 9, name: "Notes", bundleID: nil, isHidden: false, isBackground: false)]] {
             for (terminal, isTrusted) in [("Notes", true), ("Notes", false), (nil, true), (nil, false)] {
-                #expect(unknown(Messages.noPermission(terminal, for: applications, isTrusted: isTrusted)) == [])
+                let lines = Messages.noPermission(terminal, for: applications, isTrusted: isTrusted)
+                let answer = GatherAnswer(lines.joined(separator: "\n"))
+                #expect(unknown(lines) == [] && answer.areListsComplete && answer.problems.map { "  " + $0.text } == lines.filter { $0.hasPrefix(" ") })
             }
         }
         #expect(unknown([

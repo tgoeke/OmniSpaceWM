@@ -240,7 +240,7 @@ final class MemoryLog: LogWriter {
         var limits = Limits(Settings())
         limits.settle = .zero
         let report = Gather(GatherOptions(), limits: limits, start: .now).run(on: logged)
-        #expect(runLog.finish(report.text, status: report.status) == nil)
+        #expect(runLog.finish(report.logText, status: report.status) == nil)
         let requests = log.lines.filter { $0.contains(": asked to ") }
         #expect(requests.count == mac.requests.count && requests.allSatisfy { $0.contains("Notes, window 1000: asked to ") })
         #expect(requests.first?.hasSuffix("It was last seen at (5051, 200), 800 x 600 points") == true)
@@ -248,7 +248,7 @@ final class MemoryLog: LogWriter {
         #expect(log.waitedOnlyAfterAnswers(mac.requests.count { if case .position = $0 { true } else { false } }))
         #expect(log.text.contains("Notes, window 1000: it is at (0, 30), 400 x 300 points"))
         #expect(!log.text.contains("click"))
-        #expect(log.text.hasSuffix("Result, with exit status \(report.status):\n\(report.text)\nEnd of the log\n"))
+        #expect(log.text.hasSuffix("Result, with exit status \(report.status):\n\(report.logText)\nEnd of the log\n"))
         // The six cases are those of parktest.
         #expect(!log.text.lowercased().contains("known case"))
     }

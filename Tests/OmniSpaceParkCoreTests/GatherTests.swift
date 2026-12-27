@@ -13,7 +13,7 @@ import Testing
         let report = try gather(on: mac)
         #expect(mac.frames == [rect(0, 30, 800, 600)])
         #expect(report.status == 0)
-        #expect(report.lines.starts(with: ["Moved one window to the main display:", "  Notes: 1", noneSkipped, "MSG: 1104"]))
+        #expect(report.lines.starts(with: ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104"]))
     }
 
     @Test func c1_keepsTheSizeWhenTheScaleChanges() throws {
@@ -112,7 +112,7 @@ import Testing
             let report = try gather(arguments, on: mac)
             #expect(report.status == 1)
             #expect(report.lines.starts(with: [
-                "Moved one window, but it's not fully visible or has the wrong size:", "  Notes: 1", noneSkipped, "ERR: 1006",
+                "Moved one window, but it's not fully visible or has the wrong size:", "  Notes: 1", "ERR: 1006",
             ]))
             #expect(mac.frames[0].origin == CGPoint(x: 0, y: 30))
         }
@@ -156,7 +156,7 @@ import Testing
         // Already there, and not an ordinary window.
         #expect(mac.frames[3] == rect(200, 200, 800, 600) && mac.frames[4] == inView)
         #expect(try gather(["--all"], on: mac).lines == [
-            "Every standard window is already on the main display. [Skipped: 0 minimized, 0 fullscreen, 0 hidden] MSG: 1102",
+            "Every standard window is already on the main display. MSG: 1102",
         ])
     }
 
@@ -170,7 +170,7 @@ import Testing
         #expect(mac.requests.isEmpty && mac.frames == before)
         let safariCount = more.isEmpty ? 1 : 2
         #expect(report.lines.starts(with: [
-            "Would move \(safariCount + 1) windows to the main display:", "  Notes: 1", "  Safari: \(safariCount)", noneSkipped, "MSG: 1103",
+            "Would move \(safariCount + 1) windows to the main display:", "  Notes: 1", "  Safari: \(safariCount)", "MSG: 1103",
         ]))
         #expect(report.status == 1)
     }
@@ -248,7 +248,7 @@ import Testing
         let report = try gather(on: mac, limits: short)
         #expect(report.status == 1)
         #expect(report.lines.starts(with: [
-            "2 windows may not have moved in time. Run this again:", "  Safari: 2", noneSkipped, "ERR: 1008",
+            "2 windows may not have moved in time. Run this again:", "  Safari: 2", "ERR: 1008",
         ]))
         #expect(mac.frames == [lost, lost, lost])
         let before = mac.requests
@@ -310,7 +310,7 @@ import Testing
                 }
                 mac.add(notes, lost)
                 let report = try gather(on: mac)
-                let lines = ["Moved one window to the main display:", "  Notes: 1", noneSkipped, "MSG: 1104"]
+                let lines = ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104"]
                 #expect(report.lines == lines + unchecked(count == "one" ? "One" : "2", terminal ?? "your terminal application", found: true), "\(report.text)")
             }
         }
@@ -330,25 +330,30 @@ import Testing
             let report = try gather(on: mac)
             #expect(report.status == 1 && report.lines.contains("  Notes: 1"))
             let start = terminal ?? "The application that runs this command"
-            let click = "Click ⓘ beside \(terminal ?? "the application that runs this command") in System Settings > Privacy & Security > "
-                + "System & App Protection Override and add"
+            let click = "In System Settings > Privacy & Security > System & App Protection Override, click ⓘ beside "
+                + "\(terminal ?? "the application that runs this command"), add"
             // What was done comes first. The window of Safari is out of reach.
             #expect(report.lines == [
-                "Moved one window to the main display:", "  Notes: 1", noneSkipped, "MSG: 1104",
+                "Moved one window to the main display:", "  Notes: 1", "MSG: 1104",
                 "\(start) needs permission to move the windows of this application:", "  Safari",
-                "\(click) it, then run the command again.", "ERR: 1001",
+                "\(click) the application and set it to Always. Then run the command again.", "ERR: 1001",
             ], "\(report.text)")
             #expect(mac.frames == [rect(0, 30, 800, 600), lost])
             // Its window is in view, so only `--all` would move it.
             mac.add(helper, inView)
             let dryRun = try gather(["--dry-run"], on: mac)
-            #expect(dryRun.lines.suffix(3) == unchecked("One", terminal ?? "your terminal application", found: true)[...] && dryRun.lines.contains("  Safari"))
+            #expect(dryRun.status == 1 && dryRun.lines == Array(report.lines.suffix(4)), "\(dryRun.text)")
+            // Only the log has 1010 beside 1001.
+            let both = dryRun.lines + unchecked("One", terminal ?? "your terminal application", found: true)
+            #expect(dryRun.logText == both.joined(separator: "\n") && report.logText == report.text)
             let all = try gather(["--dry-run", "--all"], on: mac)
             #expect(all.status == 1 && all.lines == [
                 "\(start) needs permission to move the windows of these applications:", "  Helper", "  Safari",
-                "\(click) them, then run the command again.", "ERR: 1001",
-                noneSkipped,
+                "\(click) the applications and set them to Always. Then run the command again.", "ERR: 1001",
             ], "\(all.text)")
+            // What was skipped is said if there is something to say.
+            mac.add(notes, inView, kind: .minimized)
+            #expect(try gather(["--dry-run"], on: mac).lines == dryRun.lines + ["[Skipped: 1 minimized, 0 fullscreen, 0 hidden]"])
         }
     }
 
@@ -406,7 +411,7 @@ import Testing
         #expect(report.status == 2 && mac.requests.isEmpty)
         #expect(report.lines == [
             "Warp needs permission to move the windows of these applications:", "  Notes", "  Safari",
-            "Add them in System Settings > Privacy & Security > System & App Protection Override, then run the command again.", "ERR: 1001",
+            "Add Warp in System Settings > Privacy & Security > System & App Protection Override, then run the command again.", "ERR: 1001",
         ])
         #expect(try gather(on: FakeMac(isTrusted: false, terminalName: nil)).text.contains("application that runs"))
     }
@@ -461,7 +466,7 @@ import Testing
                 "Warp needs permission to move the windows of these applications:", "  Notes", "  Notes",
             ]), "\(report.text)")
             #expect(mac.openings == 1)
-            #expect(report.lines.suffix(3).elementsEqual(unchecked("One", found: true)) == isTrusted)
+            #expect(!report.text.contains("1010") && report.logText.hasSuffix(unchecked("One", found: true).joined(separator: "\n")) == isTrusted)
         }
         let mac = FakeMac(applications: [none], isTrusted: false)
         mac.add(none, lost)
@@ -521,20 +526,20 @@ import Testing
             return report.lines
         }
         let general = "\(start) needs permission to control other applications. "
-        let again = ", then run the command again."
+        let (again, then) = (", then run the command again.", ". Then run the command again.")
         #expect(try lines([]) == [general + "In the list that just opened, click + and add \(name)\(again) ERR: 1001"])
         #expect(try lines([safari], canName: false) == [general + "In the list that just opened, turn on \(name)\(again) ERR: 1001"])
         #expect(try lines([notes, safari]) == [
             "\(start) needs permission to move the windows of these applications:", "  Notes", "  Safari",
             "In the list that just opened, click + and add \(name)\(again)", "ERR: 1001",
         ])
-        #expect(try lines([notes, safari], isTrusted: true).contains("In the list that just opened, click ⓘ beside \(name) and add them\(again)"))
-        #expect(try lines([safari], isTrusted: true).contains("In the list that just opened, click ⓘ beside \(name) and add it\(again)"))
+        #expect(try lines([notes, safari], isTrusted: true).contains("In the list that just opened, click ⓘ beside \(name), add the applications and set them to Always\(then)"))
+        #expect(try lines([safari], isTrusted: true).contains("In the list that just opened, click ⓘ beside \(name), add the application and set it to Always\(then)"))
         // macOS refused to open it, so the whole path is there.
-        let path = "in System Settings > Privacy & Security > System & App Protection Override"
-        #expect(try lines([], opensList: false) == [general + "Allow it \(path)\(again) ERR: 1001"])
-        #expect(try lines([safari], opensList: false).contains("Add it \(path)\(again)"))
-        #expect(try lines([safari], isTrusted: true, opensList: false).contains("Click ⓘ beside \(name) \(path) and add it\(again)"))
+        let path = "System Settings > Privacy & Security > System & App Protection Override"
+        #expect(try lines([], opensList: false) == [general + "Allow it in \(path)\(again) ERR: 1001"])
+        #expect(try lines([safari], opensList: false).contains("Add \(name) in \(path)\(again)"))
+        #expect(try lines([safari], isTrusted: true, opensList: false).contains("In \(path), click ⓘ beside \(name), add the application and set it to Always\(then)"))
     }
 
     /// Only the messages about the permission have the names that System Settings shows.
@@ -569,7 +574,7 @@ import Testing
         for arguments in [[], ["--dry-run"], ["--all", "--dry-run"]] {
             let report = try gather(arguments, on: mac)
             #expect(report.status == 0)
-            #expect(report.text.contains("[Skipped: 0 minimized, 0 fullscreen, 0 hidden]") && !report.text.contains("ERR"))
+            #expect(!report.text.contains("Skipped") && !report.text.contains("ERR"))
         }
     }
 
@@ -582,7 +587,7 @@ import Testing
             let report = try gather(arguments, on: mac)
             #expect(report.status == 1)
             #expect(report.lines.starts(with: [
-                "Moved one window to the main display:", "  Safari: 1", noneSkipped, "MSG: 1104", "Could not move one window:", "  Notes: 1", "ERR: 1007",
+                "Moved one window to the main display:", "  Safari: 1", "MSG: 1104", "Could not move one window:", "  Notes: 1", "ERR: 1007",
             ]))
         }
     }
@@ -592,7 +597,7 @@ import Testing
         let mac = FakeMac(behaviors: [1: .ignoresMoves])
         mac.add(notes, rect(500, 29, 800, 60))
         let report = try gather(on: mac)
-        #expect(report.status == 1 && report.lines.starts(with: ["Could not move one window:", "  Notes: 1", noneSkipped, "ERR: 1007"]))
+        #expect(report.status == 1 && report.lines.starts(with: ["Could not move one window:", "  Notes: 1", "ERR: 1007"]))
     }
 
     @Test func c13_waitsForAWindowThatMovesBackLater() throws {
@@ -603,7 +608,7 @@ import Testing
         limits.settle = .milliseconds(60)
         let report = try gather(on: mac, limits: limits)
         #expect(report.status == 1)
-        #expect(report.lines.starts(with: ["Could not move one window:", "  Notes: 1", noneSkipped, "ERR: 1007"]))
+        #expect(report.lines.starts(with: ["Could not move one window:", "  Notes: 1", "ERR: 1007"]))
         // It does not fight the application.
         #expect(mac.frames == [lost])
     }
@@ -616,7 +621,7 @@ import Testing
         let report = try gather(on: mac)
         #expect(report.status == 1)
         #expect(report.lines.starts(with: [
-            "Moved one window to the main display:", "  Safari: 1", noneSkipped, "MSG: 1104",
+            "Moved one window to the main display:", "  Safari: 1", "MSG: 1104",
             "One window may not have moved in time. Run this again:", "  Notes: 1", "ERR: 1008",
         ]))
     }
@@ -742,7 +747,7 @@ import Testing
         if !dialogIsInFront { mac.add(notes, lost, kind: .other) }
         let report = try gather(on: mac)
         #expect(report.status == 1)
-        #expect(report.lines.starts(with: ["Moved one window to the main display:", "  Notes: 1", noneSkipped, "MSG: 1104"]))
+        #expect(report.lines.starts(with: ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104"]))
         #expect(report.text.contains("Could not move one application dialog or panel (Notes)."))
     }
 
@@ -893,7 +898,7 @@ import Testing
         limits.settle = .milliseconds(60)
         let report = try gather(["--all"], on: mac, limits: limits)
         #expect(report.status == 1 && mac.frames == [large])
-        #expect(report.lines.starts(with: ["Could not move one window:", "  Notes: 1", noneSkipped, "ERR: 1007"]), "\(report.text)")
+        #expect(report.lines.starts(with: ["Could not move one window:", "  Notes: 1", "ERR: 1007"]), "\(report.text)")
         // It does not fight the application.
         #expect(mac.requests.filter { if case .size = $0 { true } else { false } }.count == 2)
     }
@@ -971,7 +976,7 @@ import Testing
         for arguments in [[], ["--dry-run"]] {
             let report = try gather(arguments, on: mac)
             #expect(report.status == 0, "\(report.text)")
-            #expect(report.lines == ["No windows out of reach on the visible Spaces. [Skipped: 0 minimized, 0 fullscreen, 0 hidden] MSG: 1101"])
+            #expect(report.lines == ["No windows out of reach on the visible Spaces. MSG: 1101"])
         }
     }
 
@@ -1029,7 +1034,7 @@ import Testing
         mac.add(mail, lost, reported: false, offScreen: .refused)
         mac.add(app(77, "Agent"), lost, reported: false, offScreen: .refused)
         let report = try gather(on: mac)
-        #expect(report.status == 0 && report.lines == ["No windows out of reach on the visible Spaces. [Skipped: 0 minimized, 0 fullscreen, 0 hidden] MSG: 1101"], "\(report.text)")
+        #expect(report.status == 0 && report.lines == ["No windows out of reach on the visible Spaces. MSG: 1101"], "\(report.text)")
     }
 
     private var short: Limits {

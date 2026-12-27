@@ -205,17 +205,16 @@ enum CrowdFault: CaseIterable, Sendable {
         let allLost = tests.filter { $0.frame.minX > 4400 }
         let lost = allLost.filter { !silentAtFirst.contains($0.pid) }.map(\.number)
         let silent = Set(allLost.map(\.pid)).intersection(silentAtFirst).count
-        let skipped = "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]"
         let own = (list ?? []).filter { !$0.isTest && $0.isOnScreen && $0.frame.minX > 4400 }
         if arguments == ["--dry-run"] {
             if let refusal { return Run(output: refusal, status: 1, seconds: 0.5) }
             if fault == .dryRunMovesTheOwnersWindow { change(1) { $0.frame.origin.x += 3 } }
             let all = Dictionary(grouping: allLost + own, by: \.application).map { "  \($0.key): \($0.value.count)" }
             guard !all.isEmpty else {
-                return Run(output: "No windows out of reach on the visible Spaces. \(skipped) MSG: 1101", status: 0, seconds: 0.5)
+                return Run(output: "No windows out of reach on the visible Spaces. MSG: 1101", status: 0, seconds: 0.5)
             }
             let first = "Would move \(windows(allLost.count + own.count)) to the main display:"
-            return Run(output: ([first] + all + [skipped, "MSG: 1103"]).joined(separator: "\n"), status: 1, seconds: 0.5)
+            return Run(output: ([first] + all + ["MSG: 1103"]).joined(separator: "\n"), status: 1, seconds: 0.5)
         }
         for window in own { change(window.number) { $0.frame.origin = CGPoint(x: 0, y: 30) } }
         if fault == .rescueNeverEnds { return Run(output: "", status: 137, seconds: 10, ended: false) }
@@ -240,7 +239,7 @@ enum CrowdFault: CaseIterable, Sendable {
             silentAtFirst = []
         }
         if let warning { lines.append(warning) }
-        lines = adding(skipped, to: lines)
+        lines = adding(nil, to: lines)
         if fault == .rescuePrintsATitle { lines.append(title) }
         if let extraLine { lines.append(extraLine) }
         let isOne = fault == .saysOneWithEveryWindowBack || silent > 0 || warning != nil || left > 0 && ![.saysZeroWithWindowsLeft, .losesAWindow].contains(fault)

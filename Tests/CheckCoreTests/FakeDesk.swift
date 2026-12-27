@@ -5,8 +5,9 @@ import TestAppCore
 @testable import CheckCore
 
 /// Before the number of the first list, or as the last line.
-func adding(_ counts: String, to lines: [String]) -> [String] {
-    guard !lines.isEmpty else { return ["No windows out of reach on the visible Spaces. \(counts) MSG: 1101"] }
+func adding(_ counts: String?, to lines: [String]) -> [String] {
+    guard !lines.isEmpty else { return ["No windows out of reach on the visible Spaces. \(counts.map { $0 + " " } ?? "")MSG: 1101"] }
+    guard let counts else { return lines }
     var lines = lines
     lines.insert(counts, at: lines.firstIndex { $0.hasPrefix("MSG: ") || $0.hasPrefix("ERR: ") } ?? lines.endIndex)
     return lines
@@ -209,7 +210,7 @@ final class FakeDesk: Desk {
         let countsNothing = !lost.isEmpty
             && (isDryRun ? fault == .dryRunCountsNothingWithALostWindow : fault == .countsNothingWhenItRescues)
         if fault != .doesNotCount {
-            let counts = countsNothing ? "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]" : counts
+            let counts = countsNothing ? nil : counts
             lines = adding(counts, to: lines)
         }
 

@@ -5,17 +5,19 @@ import OmniSpaceParkSettings
 public enum Messages {
     // MARK: Nothing is wrong
 
-    static func nothingLost(_ skipped: String) -> String {
-        coded(.nothingLost, "No windows out of reach on the visible Spaces. \(skipped)")
+    static func nothingLost(_ skipped: String?) -> String {
+        coded(.nothingLost, "No windows out of reach on the visible Spaces." + (skipped.map { " " + $0 } ?? ""))
     }
-    static func allAreThere(on display: String, _ skipped: String) -> String {
-        coded(.allAreThere, "Every standard window is already on \(display). \(skipped)")
+    static func allAreThere(on display: String, _ skipped: String?) -> String {
+        coded(.allAreThere, "Every standard window is already on \(display)." + (skipped.map { " " + $0 } ?? ""))
     }
     // A list and the line of its code follow the next two.
     static func moved(_ count: Int, to display: String) -> String { "Moved \(windows(count)) to \(display):" }
     static func wouldMove(_ count: Int, to display: String) -> String { "Would move \(windows(count)) to \(display):" }
-    static func skipped(minimized: Int, fullscreen: Int, hidden: Int) -> String {
-        "[Skipped: \(minimized) minimized, \(fullscreen) fullscreen, \(hidden) hidden]"
+    /// Nil if there is nothing to say.
+    static func skipped(minimized: Int, fullscreen: Int, hidden: Int) -> String? {
+        minimized + fullscreen + hidden == 0
+            ? nil : "[Skipped: \(minimized) minimized, \(fullscreen) fullscreen, \(hidden) hidden]"
     }
 
     // MARK: Nothing was done
@@ -37,17 +39,17 @@ public enum Messages {
     ) -> [String] {
         let names = Dictionary(applications.map { ($0.bundleID, $0.name) }, uniquingKeysWith: { first, _ in first }).values.sorted()
         let isOne = names.count == 1
-        let (name, them) = (terminal ?? sameTerminal, isOne ? "it" : "them")
-        let path = "in System Settings > Privacy & Security > System & App Protection Override"
+        let name = terminal ?? sameTerminal
+        let path = "System Settings > Privacy & Security > System & App Protection Override"
+        let add = isOne ? "add the application and set it to Always" : "add the applications and set them to Always"
         let step = switch (isTrusted, listIsOpen) {
-        case (false, false): "Add \(them) \(path)"
-        case (false, true): inOpenList + "click + and add \(name)"
-        case (true, false): "Click ⓘ beside \(name) \(path) and add \(them)"
-        case (true, true): inOpenList + "click ⓘ beside \(name) and add \(them)"
+        case (false, false): "Add \(name) in \(path), then run the command again."
+        case (false, true): inOpenList + "click + and add \(name), then run the command again."
+        case (true, _): (listIsOpen ? inOpenList : "In \(path), ") + "click ⓘ beside \(name), \(add). Then run the command again."
         }
         return ["\(terminal ?? unknownTerminal) needs permission to move the windows of \(isOne ? "this application" : "these applications"):"]
             + names.map { "  \($0)" }
-            + ["\(step), then run the command again.", MessageCode.noPermission.text]
+            + [step, MessageCode.noPermission.text]
     }
     static func isRunning(_ manager: WindowManager) -> String {
         coded(.windowManagerIsRunning, "\(manager.rawValue) is running. Quit it first, or use --force.")

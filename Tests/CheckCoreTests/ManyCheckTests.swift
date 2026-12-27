@@ -171,6 +171,9 @@ import Testing
         ("Some windows could not be checked. Run the command again. ERR: 1015", "windows that could not be checked"),
         ("The displays may have changed. Run the command again. ERR: 1005", "because of displays that changed"),
         ("One application did not answer (Notes). ERR: 1009", "a problem with Notes"),
+        ("Terminal needs permission to move the windows of this application:\n  Notes\nIn System Settings > Privacy & Security > "
+            + "System & App Protection Override, click ⓘ beside Terminal, add the application and set it to Always. "
+            + "Then run the command again.\nERR: 1001", "no permission to control Notes"),
         ("2 applications could not be checked.\nTo include them, add them for Terminal in System Settings > Privacy & Security > "
             + "System & App Protection Override and set them to Always.\nERR: 1010", "applications that the terminal may not control"),
         ("One application window (Notes) is now out of reach. Run the command again. ERR: 1014", "a problem with Notes"),
@@ -232,7 +235,7 @@ import Testing
         let run = Run(output: output, status: 1, seconds: 8)
         #expect(run.unfinishedTestWindows == 71)
         #expect(run.reasonsNotToCountTestWindows(["Mail", name]) == ["a test application that did not answer"])
-        let one = "Moved one window, but it's not fully visible or has the wrong size:\n  \(name): 1\n[Skipped: 0 minimized, 0 fullscreen, 0 hidden]\nERR: 1006"
+        let one = "Moved one window, but it's not fully visible or has the wrong size:\n  \(name): 1\nERR: 1006"
         #expect(Run(output: one, status: 1, seconds: 8).unfinishedTestWindows == 1)
         let silent = "One application did not answer (\(name)). ERR: 1009"
         #expect(Run(output: silent, status: 1, seconds: 8).unfinishedTestWindows == 0)
@@ -309,7 +312,7 @@ import Testing
             guard arguments.isEmpty else { return }
             switch fault {
             case "nothing lost":
-                run.output = "No windows out of reach on the visible Spaces. [Skipped: 0 minimized, 0 fullscreen, 0 hidden] MSG: 1101"
+                run.output = "No windows out of reach on the visible Spaces. MSG: 1101"
             case "nothing": run.output = ""
             default: run.output.replace("200", with: fault == "less" ? "199" : "201")
             }
@@ -1164,7 +1167,7 @@ import Testing
             ("not known whether an earlier parktest left saved positions. To see why, run:\n  '/my tools/parktest' restore", Settings(), {
                 $0.parktestHasSavedPositions = nil
             }),
-            ("out of reach: Mail.", Settings(), { $0.refusal = "Would move one window to the main display:\n  Mail: 1\n[Skipped: 0 minimized, 0 fullscreen, 0 hidden]\nMSG: 1103" }),
+            ("out of reach: Mail.", Settings(), { $0.refusal = "Would move one window to the main display:\n  Mail: 1\nMSG: 1103" }),
             ("an answer from, or cannot move a window of: Mail", Settings(), { $0.refusal = "One application did not answer (Mail). ERR: 1009" }),
             ("Not wholly on one display: Terminal, window 2 of process 2, 2500,100 800 x 600", Settings(), {
                 $0.change(2) { $0.frame.origin.x = 2500 }
