@@ -32,6 +32,18 @@ import Testing
         #expect(report.lines.contains("One application window (Notes) may have moved. ERR: 1020") == (moment == .lookAfterMoving))
     }
 
+    /// Nobody can add it to the list. The window is known from its application, although macOS does not list it.
+    @Test(arguments: Form.allCases, [Moment.lookBeforeMoving, .askingIfHidden, .moving, .lookAfterMoving])
+    func aDenialOfAnApplicationThatCannotBeAddedNamesItsWindow(form: Form, moment: Moment) throws {
+        let report = try gather([], on: ForbiddingMac(form, at: moment, bundleID: nil))
+        #expect(report.status == 1)
+        #expect(report.lines == [
+            moment == .lookAfterMoving
+                ? "One application window (Notes) may have moved. ERR: 1020"
+                : "Could not move one application window (Notes). Quit and reopen the application. ERR: 1011",
+        ], "\(report.text)")
+    }
+
     /// The permission can go between reading a window and its number. The log passes the refusal on.
     @Test func aRefusedNumberIsNotTakenForAMissingOne() throws {
         for isLogged in [false, true] {
@@ -92,8 +104,9 @@ private final class ForbiddingMac: Mac {
 
     init(
         _ form: ForbiddenTests.Form, at moment: ForbiddenTests.Moment, onlyNumbers numbers: AXError? = nil,
-        isInView: Bool = false
+        isInView: Bool = false, bundleID: String? = "notes"
     ) {
+        applications = [Application(pid: 1, name: "Notes", bundleID: bundleID, isHidden: false, isBackground: false)]
         (self.form, self.moment, self.numbers) = (form, moment, numbers)
         place = Mutex(CGRect(x: isInView ? 100 : 5000, y: isInView ? 100 : 5000, width: 400, height: 300))
     }
@@ -103,7 +116,7 @@ private final class ForbiddingMac: Mac {
     func mayControl(_ application: Application) -> Bool? { nil }
     let terminalName: String? = "Terminal"
     func nameInSettings(of application: Application) -> String? { nil }
-    let applications = [Application(pid: 1, name: "Notes", bundleID: nil, isHidden: false, isBackground: false)]
+    let applications: [Application]
     let displays = [
         Display(
             vendor: 1, product: 1, isMain: true, frame: CGRect(x: 0, y: 0, width: 2000, height: 1000),

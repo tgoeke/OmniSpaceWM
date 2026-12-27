@@ -73,11 +73,17 @@ public struct Gather: Sendable {
             findings.forbidden.formUnion(forbidden)
             findings.unchecked += forbidden
             for move in moves {
-                let landing = landings[move.window.id]
-                if case .skipped(let choice) = landing { findings.count(choice) }
-                seen.outcomes[move.window.id] = landing.map { $0.outcome(of: move, on: target) }
-                    // Not a matter of time if the permission has gone.
-                    ?? (!forbidden.contains(move.application) ? .unconfirmed : mover.changed.contains(move.window.id) ? .mayHaveMoved : nil)
+                let id = move.window.id
+                if let landing = landings[id] {
+                    if case .skipped(let choice) = landing { findings.count(choice) }
+                    seen.outcomes[id] = landing.outcome(of: move, on: target)
+                } else if !forbidden.contains(move.application) {
+                    seen.outcomes[id] = .unconfirmed
+                } else if mover.changed.contains(id) {
+                    seen.outcomes[id] = .mayHaveMoved
+                } else if mac.canNameApplications, !move.application.canBeAllowed {
+                    seen.outcomes[id] = .notReported
+                }
             }
             seen.update(landings)
         }
