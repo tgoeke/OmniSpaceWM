@@ -33,7 +33,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 5. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
 6. **Check it before you open it.** Do [step 2 of `INSTALL.md`](../INSTALL.md#2-check-the-download). Go on only if the first answer contains `accepted` and `Notarized Developer ID`, and all 64 characters of the checksum match the ones in the draft.
 
-   **Is it signed by you?** Type `pkgutil --check-signature` and a space, drag the package into the Terminal window, and press Return. The line that starts with `1. Developer ID Installer:` must have your name. Otherwise do not publish.
+   **Is it signed by you?** Type `pkgutil --check-signature` and a space, drag the package into the window of your terminal application, and press Return. The line that starts with `1. Developer ID Installer:` must have your name. Otherwise do not publish.
 7. Install it, as in `INSTALL.md`, and try it.
 8. **Just before you publish, check the commit once more.** Copy it from the notes of the draft, under **Source**. It has 40 characters. The two commands need [GitHub's command `gh`](https://cli.github.com), signed in with `gh auth login`.
 

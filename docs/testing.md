@@ -105,7 +105,7 @@ xcrun swift build -c release
 - one of your own windows is wholly outside every display, even if macOS does not list it as on screen. Closed and minimized windows, windows of hidden applications, windows of applications without a Dock icon, transparent windows and windows smaller than 100 by 50 points are left out. The check asks macOS whether a window is open, with a private function that only reads. It does not matter which Space the window is on.
 - `gather-windows --dry-run` names an application that did not answer, or that has a window it cannot move. Wait until it answers
 
-**Give the terminal full control for this check and for `many`.** If it may control only some applications, the check can notice that only partly: test applications that it may not control are not open yet at the start. Then test windows open, and the check can fail or end early.
+**Give the terminal full control for this check and for `many`,** with **Bypass System Protections**. If it may control only some applications, the check can notice that only partly: test applications that it may not control are not open yet at the start. Then test windows open, and the check can fail or end early.
 
 If the first `--dry-run` reports a problem without naming an application, nothing opens and the exit status is `1`, because that is a fault in `gather-windows`.
 
