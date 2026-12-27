@@ -93,16 +93,16 @@ import Testing
     private func report(
         _ windows: [TestedWindow] = [], stop: Stop? = nil, shifts: [Shift] = [], end: [ConnectedDisplay]? = nil,
         notCompared: [String] = [], isGone: Bool = true, parking: ConnectedDisplay? = nil, sleepNotes: [String] = [],
-        savedNote: String? = nil
+        savedNote: Notice? = nil
     ) -> [String] {
         let start = [display("Main", 0), display("LG Ultra HD", 1000)]
         return ParkingReport(
             ParkingResults(
                 stop: stop, windows: windows, areOwnWindows: false, appTrial: nil, start: start, end: end ?? start,
                 notCompared: notCompared, shifts: shifts, isPutBackChosen: stop == nil, isGone: isGone, parking: parking,
-                gatherWindows: Self.program, sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: [],
+                sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: [],
                 ended: .seconds(90))
-        ).lines
+        ).logText.split(separator: "\n").map(String.init)
     }
 
     @Test func c8_knowsWhatParktestPrintsAboutWindows() {
@@ -154,7 +154,7 @@ import Testing
             .notSaved, .slept, .unsteadyAfterSleep(waited: .seconds(120)), .requested, .displaysMoved,
             .displaysMovedDuringInput, .putBackFailed, .displaysChanged, .displaysUnsteady, .displaysNotListed,
             .notCreated, .neverAppeared, .wrongNumbers, .notPlaced, .misplaced(place), .mirrored, .parkingDisplayChanged,
-            .noAnswer(application: "Notes"), .windowClosed(application: "Notes"), .notHidden(application: "Notes"),
+            .noAnswer(application: "Notes"),
         ]
         let original = display("LG Ultra HD", 1000)
         let states: [ConnectedDisplay.State?] = [nil, display("", 2920).state, display("", 0, rate: 0).state]
@@ -182,7 +182,7 @@ import Testing
             parking.hasName = hasName
             let lines = report(
                 [lost], end: [display("Main", 0)], notCompared: ["Main", "LG Ultra HD"], isGone: false, parking: parking,
-                savedNote: .savedNotDeleted("/saved.json"))
+                savedNote: Messages.savedNotDeleted("/saved.json"))
             #expect(unknown(lines) == [])
         }
         #expect(unknown(report(end: moved + [display("Notes", 5000)])) == [])
@@ -191,41 +191,37 @@ import Testing
     /// Those that it prints meanwhile, and its reasons not to start.
     @Test func c8_knowsTheOtherLinesOfParktest() throws {
         #expect(unknown([
-            "Adding the parking display. The screens may blink.", "Hiding 1 window for 20 seconds. Press Ctrl-C to stop.",
-            "Hiding 214 windows for 1 minute. Press Ctrl-C to stop.",
-            "Not hidden, because they are not ordinary windows or could not be identified: Mail (Beta) (2), Notes (1).",
-            "Not hidden, because no display shows a usable piece of them. gather-windows can bring them back: Notes (1).",
-            "macOS moved windows because of the parking display. Returning them again: Mail (Beta), Notes.",
-            "Watching for windows that macOS moves late. Do not touch anything yet.",
-            "Stopping. The windows return or close first, and then the parking display is removed.",
-            "The Mac slept, or is about to. Nothing is moved until the displays are steady.",
+            Messages.addingDisplay, Messages.hiding(1, for: "20 seconds"), Messages.hiding(214, for: "1 minute"),
+            Messages.returningAgain(["Notes", "Mail (Beta)", "Notes"]), Messages.watching, Messages.stopping, Messages.waitingAfterSleep,
             "The Mac slept for 12.3 seconds.", "macOS announced sleep, but the Mac did not sleep.",
             "The displays did not become steady within 2 minutes.", "After that, the windows were here:",
             "  Notes from Main: closed, minimized or hidden", "  Notes from Main: at (1, 2), 3 x 4 points, on LG Ultra HD",
             "  Notes from Main: at (1, 2), 3 x 4 points, on OmniSpaceWM Parking",
             "  Notes from Main: at (1, 2), 3 x 4 points, on no display",
-            "Notes did not answer.", "No ordinary window is in view.", "macOS gave no window list.",
-            "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run parktest "
-                + "restore to try again.",
-            "The place of each window that is not back is still saved. Run parktest restore to try again.",
-            "The log of this run is not complete: /saved.json/20261225T101112.123Z-parktest-4242.log",
-        ]) == [])
-        #expect(unknown(ParkingReport.refused([.noPlace] + WindowManager.allCases.map(String.isRunning)).lines) == [])
-        #expect(unknown(["OmniSpaceWM is running, and it would move the windows. Quit OmniWM first."]).count == 1)
-        #expect(unknown([String.numbersTaken(by: display("Main", 0))]) == [])
+            Messages.log("The log of this run is not complete: /saved.json/20261225T101112.123Z-parktest-4242.log"),
+            Messages.lastTestNotFinished, Messages.anotherParktest, Messages.noLock, Messages.noGatherWindows, Messages.noParkingDisplay,
+            Messages.noWindowNumbers, Messages.noTerminal, Messages.nothingToHide, Messages.parkingDisplayExists("Main"),
+            Messages.noResolution("Main"), Messages.noMacStart, Messages.savedNotUpdated, Messages.testWindowOpen("Notes"),
+            Messages.changedAtTheEnd(isAgain: false), Messages.savedByAnother("/saved.json").text,
+        ] + WindowManager.allCases.map(Messages.quitFirst) + Messages.savedByAnother("/saved.json").details) == [])
+        for names in [["Notes"], ["Notes", "Notes", "Mail (Beta)"]] {
+            #expect(unknown([
+                Messages.notReturned(names), Messages.notReturnedHidden(names, isAgain: false), Messages.notReturnedElsewhere(names, isAgain: false),
+                Messages.movedByOwner(names), Messages.windowClosed(names), Messages.windowChanged(names, isOwn: false),
+                Messages.leftInView(names), Messages.notHiddenKinds(names), Messages.alreadyOutOfReach(names),
+            ]) == [])
+        }
+        #expect(unknown(["OmniSpaceWM is running. Quit OmniWM first. ERR: 2004"]).count == 1)
         for reason in [
             "it is not an ordinary file", "it belongs to another account", "it is larger than 1000000 bytes",
             "this account may not open it", "macOS gave error 5", "their folder is a link", "something else has the name of their folder",
             "a link to their folder leads to nothing", "it was moved or deleted just now",
         ] {
-            let lines = SavedFile.unreadable(Unreadable(reason: reason)).reasonToStay(at: "/saved.json")
-            #expect(try #require(lines).count == 4 && unknown(lines ?? []) == [])
+            let notice = try #require(SavedFile.unreadable(Unreadable(reason: reason)).reasonToStay(at: "/saved.json"))
+            #expect(unknown([notice.text] + notice.details) == [])
         }
-        #expect(unknown([
-            .savedDamaged + " Run parktest restore first.", .savedBeforeRestart + " Run parktest restore first.", .macStartUnknown,
-            .testWindowOpen, .savedReplaced("/saved.json"),
-        ]) == [])
-        #expect(unknown(SavedFile.otherVersion(1).reasonToStay(at: "/saved.json") ?? ["none"]) == [])
+        let other = try #require(SavedFile.otherVersion(1).reasonToStay(at: "/saved.json"))
+        #expect(unknown([other.text] + other.details) == [])
     }
 
     @Test(arguments: [("Notes", true), ("Mail (Beta)", true), ("Private", false), ("Private Notes", false)])
@@ -240,8 +236,9 @@ import Testing
     @Test(arguments: [
         "Moved 1 windows to the main display:", "Moved -1.5 windows to the main display:", "Moved 2.5 windows to the main display:", "  Notes: 0",
         "1 applications did not answer (Notes). ERR: 1009", "One application did not answer (Notes, Mail (Beta)). ERR: 1009",
-        "The defaults were used.", "Private budget draft", "Private did not answer.", "  Private: 2", "Notes did not answer. Private", " Notes: 2",
-        "Not hidden, because they are not ordinary windows or could not be identified: Notes (1), Private (1).",
+        "The defaults were used.", "Private budget draft", "Private did not answer, so the test stopped. ERR: 2037", "  Private: 2", "Notes did not answer, so the test stopped. ERR: 2037 Private", " Notes: 2",
+        "2 application windows did not return (Notes, Private). Run \"parktest restore\", then \"gather-windows\" if they are still missing. ERR: 2048",
+        "Private is not as before. Correct it in System Settings > Displays. ERR: 2043", "2 windows were hidden and returned. The displays are as before. MSG: 2102",
         "  Notes from Private: not tested", "Hiding Private windows for 20 seconds. Press Ctrl-C to stop.", "",
         "The log of this run is not complete: /saved.json/Private.log", "1. Did the windows stay where they were put? Private",
         "One application did not answer (Private). ERR: 1009", "2 applications did not answer (Notes, Private). ERR: 1009",

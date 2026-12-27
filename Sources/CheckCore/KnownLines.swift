@@ -87,93 +87,99 @@ struct KnownLines {
         "while {the parking display was {added|placed|removed}|the Mac slept or woke}"
     private static let start = "At the start: \(place), scale #x"
 
+    private static let one = "{One application window|+ application windows}"
+    private static let isOrAre = "{it is|they are}"
+
+    /// Those that `parktest apps` can print, and its details, which it prints only if there is no log.
     private static let parktest = [
-        "The log of this run is not complete: @/~",
-        "There is no log of this run, because it could not be written in @",
         // Before and during a test
-        "{Another parktest is running. Wait until it has ended.|The lock file that keeps two tests apart could not be opened.}",
-        "An earlier test ended before every window was back. Run parktest restore first.",
-        "The saved positions cannot be used, because {it is not an ordinary file|it belongs to another account"
-            + "|it is larger than # bytes|this account may not open it|macOS gave error #|their folder is a link|something else has the name of their folder"
-            + "|a link to their folder leads to nothing|it was moved or deleted just now}.",
-        "{The saved positions are damaged.|The Mac has restarted since the positions were saved, so they fit no open window.} "
-            + "Run parktest restore first.",
-        "macOS did not say when it started, so the saved windows cannot be told apart from others.",
-        "A test window of the last test may still be open, so its place is still saved. If it does not close by itself, quit "
-            + "its application. Then run parktest restore again.",
-        "The file with the saved positions was changed, replaced or moved meanwhile, so it was left as it is: @",
-        "The saved positions have version #, and this parktest uses version #.",
-        "parktest leaves the file as it is: @",
-        "Run parktest restore again once that is corrected.",
-        "The version of parktest that wrote it can still use it, unless the Mac has restarted since.",
-        "No test can start before the file is restored or moved to another folder.",
-        "OmniSpaceWM is running, and it would move the windows. Quit OmniSpaceWM first.",
-        "OmniWM is running, and it would move the windows. Quit OmniWM first.",
-        "gather-windows was not found beside parktest. It is needed if a window does not return.",
-        "This version of macOS does not give the numbers of windows (_AXUIElementGetWindow).",
-        "There is no place for the parking display, because macOS listed no display.",
-        "macOS did not give the resolution of @, so it could not be compared. Try again.",
-        "@, \(place), already has the numbers of the parking display.",
-        "The application that runs this command was not found, so its windows could not be left out.",
-        "macOS gave no window list.",
-        "@ did not answer.",
-        "No ordinary window is in view.",
-        "No window was moved and no display was created.",
-        "Not hidden, because {they are not ordinary windows or could not be identified"
-            + "|no display shows a usable piece of them. gather-windows can bring them back}: %.",
+        "The last test did not finish. Run \"parktest restore\" first. ERR: 2001",
+        "Another parktest is running. Wait until it ends. ERR: 2002",
+        "It is not known whether another parktest is running, because the lock file could not be opened. ERR: 2003",
+        "{OmniSpaceWM|OmniWM} is running. Quit it first. ERR: 2004",
+        "gather-windows is missing. Put it in the folder of parktest. ERR: 2006",
+        "This version of macOS cannot create the parking display. ERR: 2007",
+        "parktest cannot identify windows on this version of macOS. ERR: 2008",
+        "The terminal application was not found, so no window was hidden. ERR: 2016",
+        "There is no window to hide. ERR: 2017",
+        "A parking display is already present (@). Wait until it is gone, then try again. ERR: 2018",
+        "macOS did not give the resolution of @. Try again. ERR: 2019",
+        "macOS did not say when the Mac started. Run the command again. ERR: 2020",
         "Adding the parking display. The screens may blink.",
-        "Hiding # window{|s} for # {second|minute}{|s}. Press Ctrl-C to stop.",
-        "macOS moved windows because of the parking display. Returning them again: ^.",
+        "Hiding {one window|+ windows} for # {second|minute}{|s}. Press Ctrl-C to stop.",
+        "macOS moved windows. Returning them (^).",
+        "Checking that the windows stay. Do not touch anything yet.",
+        "The Mac slept. Waiting for the displays to stabilize.",
+        "Stopping. Waiting until every window is back.",
+        // Why it stopped
+        "The window positions could not be saved, so no window was moved. ERR: 2021",
+        "The Mac slept, so the test stopped. ERR: 2022",
+        "The displays did not stabilize after the Mac slept, so the test stopped. ERR: 2023",
+        "macOS rearranged the displays. Run the test again with --put-back. ERR: 2024",
+        "A display was moved during the test so the test stopped. ERR: 2025",
+        "A display could not be put back, so the test stopped. ERR: 2026",
+        "A display was connected, disconnected or changed, so the test stopped. ERR: 2027",
+        "The displays kept changing, so the test stopped. ERR: 2028",
+        "macOS did not list the displays, so the test stopped. ERR: 2029",
+        "macOS did not create the parking display, so the test stopped. ERR: 2030",
+        "The parking display did not appear, so the test stopped. ERR: 2031",
+        "macOS gave the parking display wrong numbers, so the test stopped. ERR: 2032",
+        "macOS did not put the parking display in its place, so the test stopped. ERR: 2033",
+        "macOS mirrored the parking display, so the test stopped. ERR: 2034",
+        "The parking display moved or disappeared, so the test stopped. ERR: 2035",
+        "@ did not answer, so the test stopped. ERR: 2037",
+        // What is left
+        "@ is not as before. Correct it in System Settings > Displays. ERR: 2043",
+        "@ is no longer connected. Reconnect it, then run \"parktest plan\" to check the displays. ERR: 2044",
+        "@ was connected during the test. ERR: 2045",
+        "The displays could not be compared (^). Run \"parktest plan\" to check them. ERR: 2046",
+        "The parking display is still present. Run \"parktest plan\" to check the displays. ERR: 2047",
+        "\(one) did not return (^). Run \"parktest restore\", then \"gather-windows\" if \(isOrAre) still missing. ERR: 2048",
+        "\(one) did not return, because \(isOrAre) minimized or hidden (^). Show {it|them}, then run \"parktest restore\". ERR: 2050",
+        "\(one) did not return, because \(isOrAre) closed or on another Space (^). Switch to that Space or quit the application, then run "
+            + "\"parktest restore\". ERR: 2051",
+        "You may have moved {one application window|+ application windows} (^). Run \"parktest restore\" to return {it|them}. ERR: 2052",
+        "{One application window was|+ application windows were} closed (^). ERR: 2053",
+        "\(one) moved or changed while hidden (^). Run \"parktest log\" to see how. ERR: 2054",
+        "macOS gave the parking display the wrong name (@). ERR: 2056",
+        "The displays changed or the Mac slept at the end. Run \"parktest restore\" to return every window. ERR: 2059",
+        "Another program changed the saved window positions file. ERR: 2062",
+        "The saved window positions could not be deleted. Delete this file: @ ERR: 2063",
+        "The saved window positions could not be updated. The next \"parktest restore\" will return every window again. ERR: 2064",
+        "A test window may still be open. Quit its application (@), then run \"parktest restore\". ERR: 2065",
+        "The saved window positions cannot be used, because {it is not an ordinary file|it belongs to another account"
+            + "|it is larger than # bytes|this account may not open it|macOS gave error #|their folder is a link|something else has the name of their folder"
+            + "|a link to their folder leads to nothing|it was moved or deleted just now}. Correct that, then run "
+            + "\"parktest restore\": @ ERR: 2066",
+        "Another version of parktest saved the window positions. Run \"parktest restore\" with that version. ERR: 2067",
+        // Nothing is wrong
+        "{One window was|+ windows were} hidden and returned. The displays are as before. MSG: 2101",
+        "The test was stopped early. MSG: 2104",
+        "{One application window kept moving itself and was|+ application windows kept moving themselves and were} left in view (^). MSG: 2105",
+        "@ {moved|changed} during the test and {is back|was put back. Run \"parktest plan\" to check the displays}. MSG: 2106",
+        "{One application window stays|+ application windows stay} in view, because \(isOrAre) not ordinary or could not be "
+            + "identified (^). MSG: 2110",
+        "{One application window is|+ application windows are} already out of reach (^). Run \"gather-windows\" after the test. MSG: 2111",
+        // The details
+        "Details:",
+        "The displays did not become steady within # {second|minute}{|s} after the Mac woke.",
+        "The test stopped, because macOS moved a physical display.",
+        "It moved while the mouse or the keyboard was used, so parktest did not put it back.",
+        "macOS put the parking display \(place).",
+        "The saved positions are damaged.",
+        "The Mac has restarted since the positions were saved.",
+        "The file was changed, replaced or moved, so it was left as it is: @",
+        "The file has version #, and this parktest uses version #: @",
+        "The place of each window that is not back is still saved.",
         "@ moved its window # back by itself # times, so it was left there. It is in view \(place).",
-        "Watching for windows that macOS moves late. Do not touch anything yet.",
-        "Stopping. The windows return or close first, and then the parking display is removed.",
-        // Sleep
-        "The Mac slept, or is about to. Nothing is moved until the displays are steady.",
         "{The Mac slept for # seconds.|macOS announced sleep, but the Mac did not sleep.}",
         "The displays did not become steady within # {second|minute}{|s}.",
         "macOS removed the parking display during sleep. parktest does not create it again.",
         "After that, the windows were here:",
         "  @ from @: {closed, minimized or hidden|\(place), on {no display|OmniSpaceWM Parking|@}}",
-        // Why it stopped
-        "The positions of the windows could not be saved, so no window was moved.",
-        "The Mac slept, so the test stopped.",
-        "The displays did not become steady within # {second|minute}{|s} after the Mac woke, so the test stopped.",
-        "The test was stopped early.",
-        "macOS moved a physical display because of the parking display, so the test stopped.",
-        "A physical display moved while the mouse or the keyboard was used. You may have moved it yourself, so it was not "
-            + "put back and the test stopped.",
-        "A physical display could not be returned to its place, so the test stopped.",
-        "A physical display was connected, disconnected or changed, so the test stopped.",
-        "The displays kept changing, so the test stopped.",
-        "macOS did not list the displays any more, so the test stopped.",
-        "macOS did not create the parking display.",
-        "The parking display was created, but macOS did not list it.",
-        "macOS gave the parking display other numbers, so the test stopped.",
-        "macOS refused to place the parking display.",
-        "macOS put the parking display somewhere else, \(place), so the test stopped.",
-        "macOS made the parking display a mirror, so the test stopped.",
-        "The parking display moved or disappeared, so the test stopped.",
-        "@ did not answer, so the test stopped.",
-        "The window of @ {was closed|could not be hidden}, so the test stopped.",
-        // The result
         "The physical displays are NOT the same as at the start:",
         "  @: {not connected|was not connected at the start|\(display)}",
         "    At the start: \(display)",
-        "{This may be a result of the parking display. C|parktest did not undo this. If you did not make the change "
-            + "yourself, c}orrect the display settings in System Settings > Displays before you run anything else.",
-        "{Once every display is where it was, you can run the test again with"
-            + "|Every display went back when the parking display was removed. To continue anyway, use} --put-back: "
-            + "parktest then returns a display that macOS moves to exactly where it was.",
-        "Every display is back where it was.",
-        "macOS did not describe every display at the end, so this comparison is incomplete: ^. Run parktest plan now to check.",
-        "Not every window returned to its place: ^. Look for it, or run @",
-        "The saved positions could not be deleted. Delete this file: @",
-        "The saved positions could not be updated, so parktest restore would return every window again.",
-        "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run parktest "
-            + "restore to try again.",
-        "The place of each window that is not back is still saved. Run parktest restore to try again.",
-        "The parking display is still there. macOS should remove it when parktest ends, and a physical display can still "
-            + "move then. Run parktest plan now to check the displays.",
         "1. Did the windows stay where they were put?",
         "  @ from @: {not tested|not measured|it was \(unseen)|{yes|no}, {within 1 point of|up to # points from} its place"
             + "{|, its size changed from \(size) to \(size)}, {no part on a physical display|a part of it was on ^}, "
@@ -200,6 +206,6 @@ struct KnownLines {
         "All physical displays are the same as at the start: position, resolution and refresh rate.",
         "Parking display: {macOS listed it as {OmniSpaceWM Parking|@, not as OmniSpaceWM Parking}, |macOS gave this program no name "
             + "for it. Look in System Settings > Displays during a test. It has }vendor #, product #, serial #.",
-        "The put-back lasts only until parktest ends. Run parktest plan now to check the displays.",
+        "The put-back lasts only until parktest ends.",
     ]
 }

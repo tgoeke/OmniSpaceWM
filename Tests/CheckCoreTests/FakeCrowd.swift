@@ -70,6 +70,10 @@ enum CrowdFault: CaseIterable, Sendable {
     var before: (FakeCrowd, _ step: String) -> Void = { _, _ in }
     /// Printed by both tools.
     var extraLine: String?
+    /// In the log of `parktest`, or printed if there is none.
+    var extraDetail: String?
+    var leavesALog = true
+    var logsATitle = false
     var macOSPullsBack = false
     var doesNotMove = false
 
@@ -292,14 +296,17 @@ enum CrowdFault: CaseIterable, Sendable {
         }
         if fault != .leavesTheParkingDisplay { parkingDisplay = nil }
         if fault == .parktestPrintsATitle { lines.append("  \(title): it is at (1, 2)") }
-        lines += [
-            "1. Did the windows stay where they were put?",
-            "  Notes from Main: yes, within 1 point of its place, no part on a physical display, measured for 20.0 seconds",
-            "3. Did the physical displays stay where they were?", "  Main: yes",
-            "  Right: no, moved by 1920 across and 0 down while the parking display was added, for 1.0 seconds, then it was put back",
-        ] + [extraLine].compactMap(\.self)
+        let status: Int32 = isStopping ? 2 : 1
+        lines += isStopping ? ["The test was stopped early. MSG: 2104"] : ["\(chosen.count) windows were hidden and returned. The displays are as before. MSG: 2101"]
+        lines += ["Right moved during the test and was put back. Run \"parktest plan\" to check the displays. MSG: 2106"]
+        lines += [extraLine].compactMap(\.self)
+        let details = ["Details:", "3. Did the physical displays stay where they were?", "  Main: yes"] + [extraDetail, logsATitle ? title : nil].compactMap(\.self)
+        if !leavesALog { lines += details }
+        let log = leavesALog ? (["Result, with exit status \(status):"] + lines + details).joined(separator: "\n") : ""
         if isStopping { pressCtrlC() }
-        return ParktestRun(run: run(lines, isStopping ? 2 : 1), wasAskedToStop: fault == .parktestIsSlow || fault == .parktestEndsLate, stoppedLate: fault == .parktestEndsLate)
+        return ParktestRun(
+            run: run(lines, status), wasAskedToStop: fault == .parktestIsSlow || fault == .parktestEndsLate,
+            stoppedLate: fault == .parktestEndsLate, log: log)
     }
 
     /// What somebody does by hand in the crash test. `restore` returns all but some.

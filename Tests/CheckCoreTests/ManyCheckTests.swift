@@ -31,7 +31,8 @@ import Testing
         #expect(report.lines[2].contains("201 windows, 200 of them test windows, hidden in 21.0 s"), "\(report.lines[2])")
         #expect(report.lines[2].contains("and returned in 10."), "\(report.lines[2])")
         #expect(report.lines[4].contains("before 800 MB, with the windows open 900 MB, while they were hidden 1000 MB"))
-        #expect(report.lines.contains { $0.contains("moved by 1920 across") })
+        #expect(report.lines.contains { $0.contains("Right moved during the test and was put back.") }, "\(report.lines)")
+        #expect(!report.lines.contains { $0.contains("Details:") })
         #expect(!report.lines.contains { $0.contains("Notes from Main") })
         #expect(desk.steps == ["gather --dry-run", "open", "move", "move", "gather --dry-run", "gather ", "move", "parktest apps --all --put-back", "close"])
         #expect(desk.tests.isEmpty)
@@ -306,7 +307,7 @@ import Testing
         desk.notOrdinary = [9]
         desk.before = { desk, step in
             if step == "parktest apps --all --put-back" {
-                desk.extraLine = "Not hidden, because they are not ordinary windows or could not be identified: Updater (1)."
+                desk.extraLine = "One application window stays in view, because it is not ordinary or could not be identified (Updater). MSG: 2110"
                 desk.list?.append(
                     Window(
                         number: 9, pid: 9, application: "Updater", isTest: false, isOnScreen: true,
@@ -315,7 +316,7 @@ import Testing
             if step == "parktest", desk.now > .seconds(30) { desk.list?.removeAll { $0.number == 9 } }
         }
         let report = try check(desk)
-        #expect(report.status == 0 && report.lines.contains { $0.contains("Updater (1)") }, "\(report.lines)")
+        #expect(report.status == 0 && report.lines.contains { $0.contains("(Updater)") }, "\(report.lines)")
     }
 
     /// It could be the title of a window of the owner, which the check cannot know.
@@ -330,7 +331,7 @@ import Testing
         // The dry run at the start and the one before the rescue come first.
         #expect(line.contains("run 3 printed 1 line") && line.contains("run 4 printed 1 line"), "\(line)")
         #expect(report.lines.contains { $0.contains("  One application did not answer (Notes). ERR: 1009") })
-        #expect(report.lines.contains { $0.contains("moved by 1920") })
+        #expect(report.lines.contains { $0.contains("Right moved during the test and was put back") })
     }
 
     // MARK: Faults
@@ -372,7 +373,7 @@ import Testing
         desk.before = { desk, step in
             earlier(desk, step)
             let frame = desk.list?.first { $0.number == number }?.frame
-            if step == "parktest apps --all --put-back" { (home, desk.extraLine) = (frame, line) }
+            if step == "parktest apps --all --put-back" { (home, desk.extraDetail) = (frame, line) }
             guard step == "parktest", let home else { return }
             if frame != home { wasHidden = true } else if wasHidden { desk.change(number) { $0.frame.origin = place } }
         }
@@ -392,6 +393,12 @@ import Testing
         let text = "Notes, window 1 of process 1: 100,100 800 x 600 to 2500,100 800 x 600, moved itself, and is in view"
         #expect(report.lines[2].hasPrefix("passed  3.") && report.lines[2].contains(text), "\(report.lines)")
         #expect(report.lines[3].hasPrefix("passed  5.") && report.lines[3].contains(text), "\(report.lines)")
+
+        // `parktest` prints it if there is no log.
+        let withoutLog = FakeCrowd()
+        withoutLog.leavesALog = false
+        moveItself(withoutLog, to: CGPoint(x: 2500, y: 100), line: line(place))
+        #expect(try check(withoutLog).status == 0)
     }
 
     @Test func c3_anyOtherWindowThatIsNotBackIsAFailure() throws {
@@ -414,12 +421,19 @@ import Testing
         }
     }
 
+    @Test func c8_aTitleInTheLogIsAFailure() throws {
+        let desk = FakeCrowd()
+        desk.logsATitle = true
+        let report = try check(desk)
+        #expect(numbers("FAILED", in: report) == [8], "\(report.lines)")
+    }
+
     /// Its name could be a title.
     @Test func c3_aLineWithAnUnknownNameExcusesNothing() throws {
         let desk = FakeCrowd()
         moveItself(desk, to: CGPoint(x: 2500, y: 100), line: line("(2500, 100), 800 x 600", of: "Private"))
         let report = try check(desk)
-        #expect(numbers("FAILED", in: report) == [3, 5] && numbers("not run", in: report) == [8], "\(report.lines)")
+        #expect(numbers("FAILED", in: report) == [3, 5] && !report.lines.contains { $0.contains("Private") }, "\(report.lines)")
     }
 
     @Test func c3_aTestWindowMustReturn() throws {
@@ -489,7 +503,7 @@ import Testing
         if result == "not run" {
             #expect(report.lines[4].contains(
                 "Notes, window 1 of process 1: \(Int(before)),100 800 x 600 before the crash test to \(Int(after)),100 800 x 600. "
-                    + "Compare this with the line \"moved its window 1 back by itself\" that parktest restore printed"), "\(report.lines)")
+                    + "Compare this with the line \"moved its window 1 back by itself\" in the log of parktest restore"), "\(report.lines)")
             #expect(!report.lines[4].contains("moved itself, and is in view") && report.status == 2)
         }
     }
@@ -522,11 +536,11 @@ import Testing
     @Test func c3_showsWhyParktestDidNotStart() throws {
         let desk = FakeCrowd()
         desk.before = { desk, step in
-            if step.hasPrefix("parktest") { desk.refusal = "Slack did not answer.\nNo window was moved and no display was created." }
+            if step.hasPrefix("parktest") { desk.refusal = "One application did not answer (Slack). ERR: 1009" }
         }
         let report = try check(desk)
         #expect(report.status == 2)
-        #expect(report.lines.contains("  Slack did not answer."), "\(report.lines)")
+        #expect(report.lines.contains("  One application did not answer (Slack). ERR: 1009"), "\(report.lines)")
         // What was completed before keeps its result and its times.
         #expect(numbers("passed", in: report) == [1, 2, 5])
         #expect(numbers("not run", in: report) == [3, 6, 8])
@@ -764,12 +778,12 @@ import Testing
 
         let late = FakeCrowd()
         late.fault = .parktestEndsLate
-        late.extraLine = "The place of each window that is not back is still saved. Run parktest restore to try again."
+        late.extraLine = "One application window did not return (Notes). Run \"parktest restore\", then \"gather-windows\" if it is still missing. ERR: 2048"
         late.before = { desk, step in if step == "close" { desk.parktestHasSavedPositions = true } }
         var lines = try check(late).lines
         #expect(commands(in: lines.joined(separator: "\n")) == 1, "\(lines)")
         #expect(late.said.contains { commands(in: $0) == 1 && $0.contains("pkill") }, "\(late.said)")
-        #expect(lines.contains { $0.hasSuffix("still saved. Run '/my tools/parktest' restore to try again.") }, "\(lines)")
+        #expect(lines.contains { $0.contains("Run '/my tools/parktest' restore, then") }, "\(lines)")
 
         // Also if macOS gives no window list at the end.
         let blind = FakeCrowd()
@@ -786,7 +800,7 @@ import Testing
         #expect(crash.said.last.map(commands) == 1)
         for text in lines + early.said + late.said + blind.said + crash.said {
             // The title of criterion 4 names it too, but tells nobody to run it.
-            #expect(!text.lowercased().contains("run parktest restore"), "\(text)")
+            #expect(!text.lowercased().contains("run \"parktest restore\""), "\(text)")
         }
     }
 
@@ -1025,7 +1039,7 @@ import Testing
     @Test func c7_theStepsSayWhichLinesMustPass() throws {
         let lines = try check(FakeCrowd()).lines
         #expect(lines.contains("parktest said:") && lines.contains("0 failed, 0 not run"))
-        #expect(lines.contains { $0.contains("moved by 1920") && $0.contains("put back") })
+        #expect(lines.contains { $0.contains("Right moved during the test and was put back") && $0.contains("put back") })
         let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
         let steps = try String(contentsOf: project.appending(path: "docs/testing.md"), encoding: .utf8)

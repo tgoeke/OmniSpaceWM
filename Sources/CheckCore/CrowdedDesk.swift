@@ -7,11 +7,14 @@ public struct ParktestRun: Sendable {
     public var wasAskedToStop: Bool
     /// It needed more time than `check.parktestStops` to end after that, or after Ctrl-C.
     public var stoppedLate: Bool
+    /// What it measured. Empty if it left no log, and it then prints that.
+    public var log: String
 
-    public init(run: Run, wasAskedToStop: Bool = false, stoppedLate: Bool = false) {
+    public init(run: Run, wasAskedToStop: Bool = false, stoppedLate: Bool = false, log: String = "") {
         self.run = run
         self.wasAskedToStop = wasAskedToStop
         self.stoppedLate = stoppedLate
+        self.log = log
     }
 }
 

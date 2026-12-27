@@ -164,7 +164,7 @@ import Testing
         var tookAllSteps = false
         let result = ParktestRun(
             shell, ["-c", "trap ': > \"\(asked)\"' INT; \(sayReady); \(waitUntilDone); \(script)"], limit: limit,
-            settings: settings, children: children, now: { self.time }, stillRuns: { self.answers += 1 }
+            settings: settings, children: children, logs: "/nowhere", now: { self.time }, stillRuns: { self.answers += 1 }
         ) {
             usleep(20_000)
             guard !isLate else { return }
@@ -195,10 +195,11 @@ import Testing
     }
 
     private func parktest(
-        _ script: String, limit: Duration, _ children: Children, _ settings: Settings, look: () -> Void = {}
+        _ script: String, limit: Duration, _ children: Children, _ settings: Settings, logs: String = "/nowhere",
+        look: () -> Void = {}
     ) -> ParktestRun {
         ParktestRun(
-            shell, ["-c", script], limit: limit, settings: settings, children: children, now: { self.time },
+            shell, ["-c", script], limit: limit, settings: settings, children: children, logs: logs, now: { self.time },
             stillRuns: { self.answers += 1 }
         ) {
             look()
@@ -211,6 +212,18 @@ import Testing
         let result = parktest("echo one; exit 1", limit: .seconds(5), Children(settings), settings)
         #expect(result.run.output == "one\n" && result.run.status == 1 && result.run.ended)
         #expect(!result.wasAskedToStop && !result.stoppedLate)
+    }
+
+    /// Only the new one with the number of its own process.
+    @Test func c3_readsTheLogOfThisRun() throws {
+        let folder = URL.temporaryDirectory.appending(path: "ospark-logs-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let settings = try settings()
+        try Data("old".utf8).write(to: folder.appending(path: "1-parktest-1.log"))
+        let script = "cd '\(folder.path)'; echo mine > 2-parktest-$$.log; echo other > 2-parktest-1.log; echo no > 2-gather-windows-$$.log"
+        #expect(parktest(script, limit: .seconds(5), Children(settings), settings, logs: folder.path).log == "mine\n")
+        #expect(parktest("true", limit: .seconds(5), Children(settings), settings, logs: folder.path).log == "")
     }
 
     @Test func c5_parktestIsAskedToStopAfterItsTime() throws {

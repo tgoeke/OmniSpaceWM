@@ -479,8 +479,9 @@ enum ManyCriterion: Int, Judged {
     private func note(_ windows: [Window]) { names.formUnion(windows.map(\.application)) }
 
     /// Whether the output may be shown, except for lines that are not known.
-    private func judgeTitles(in run: Run) -> Bool {
+    private func judgeTitles(in run: Run, log: String = "") -> Bool {
         toolRuns += 1
+        results.judge(.titles, !log.contains(title), nil, "a title is in the log of run \(toolRuns)")
         let isPrivate = !run.output.contains(title) && !run.output.contains("safe to close")
         results.judge(.titles, isPrivate, nil, "a title was printed by run \(toolRuns)")
         results.replace(.titles, "no title in the output of \(toolRuns) \(toolRuns == 1 ? "run" : "runs")")
@@ -535,7 +536,8 @@ enum ManyCriterion: Int, Judged {
         // It can end between two looks.
         look()
         memory.append((Self.whileHidden, memoryWhileHidden))
-        if judgeTitles(in: result.run) {
+        // Its details are only in its log.
+        if judgeTitles(in: result.run, log: result.log) {
             let lines = sort(result.run).known.filter { !Run.isGoodNews($0) }
             if !lines.isEmpty { results.notes += ["parktest said:"] + lines.map { "  \(withCommand($0))" } }
         }
@@ -549,7 +551,7 @@ enum ManyCriterion: Int, Judged {
         // Even after Ctrl-C, the windows must be back.
         desk.wait(settings.time(.checkPauseAfterRescue))
         look()
-        try judgeReturn(before.filter { wanted.contains($0.number) }, watch, sort(result.run).known)
+        try judgeReturn(before.filter { wanted.contains($0.number) }, watch, "\(result.log)\n\(result.run.output)")
         try confirmNotStopped()
         try judgeHiding(result.run, watch, before)
         results.finish(.hide)
@@ -587,14 +589,15 @@ enum ManyCriterion: Int, Judged {
 
     /// `parktest` does not know whether it is installed, so its own advice may not work as it stands.
     private func withCommand(_ line: String) -> String {
-        line.replacing("Run parktest restore", with: "Run \(desk.restoreCommand)")
+        line.replacing("\"parktest restore\"", with: desk.restoreCommand)
     }
 
-    private func judgeReturn(_ wanted: [Window], _ watch: HideWatch, _ said: [String]) throws(CannotCheck) {
+    private func judgeReturn(_ wanted: [Window], _ watch: HideWatch, _ said: String) throws(CannotCheck) {
         let after = try desk.allWindows()
         // Ctrl-C closes the test windows, so they prove nothing then. Any other window is judged at the end.
         let returning = wanted.filter { watch.hidden.contains($0.number) && (!$0.isTest || !desk.wasStopped) }
-        var moves = said.compactMap(SelfMove.init)
+        // Only a line about a window of the list of macOS counts, and none is repeated.
+        var moves = said.split(separator: "\n").map(String.init).compactMap(SelfMove.init)
         for old in returning where !old.isTest {
             guard let new = after.first(where: { $0.number == old.number && $0.pid == old.pid }),
                 !new.frame.isWithinOnePoint(of: old.frame), isWhollyInView(new),
@@ -779,7 +782,7 @@ enum ManyCriterion: Int, Judged {
                 let old = earlier.first { $0.number == window.number && $0.pid == window.pid }?.frame.text ?? "an unknown place"
                 results.couldNotRun(
                     .leave, "\(window.label): \(old) before the crash test to \(window.frame.text). Compare this with the line "
-                        + "\"moved its window \(window.number) back by itself\" that parktest restore printed")
+                        + "\"moved its window \(window.number) back by itself\" in the log of parktest restore")
             }
         }
         let others = start.filter { old in !excused.contains { $0.number == old.number } }
@@ -822,11 +825,11 @@ extension Run {
             + (answer.mayDisplaysHaveChanged ? ["displays that changed for a moment"] : [])
     }
 
-    /// The progress and the questions of `parktest`, and the lines that say that a window or a display is as it
-    /// should be.
+    /// The progress of `parktest`, its result if all went well, and the details that say that a window or a display is as
+    /// it should be.
     static func isGoodNews(_ line: String) -> Bool {
-        let progress = ["Adding the parking display", "Hiding ", "Watching for windows", "1. ", "2. ", "3. ", "Parking display: "]
-        return progress.contains { line.hasPrefix($0) }
+        let progress = ["Adding the parking display", "Hiding ", "Checking that the windows stay", "Details:", "1. ", "2. ", "3. ", "Parking display: "]
+        return progress.contains { line.hasPrefix($0) } || line.hasSuffix(" MSG: 2101")
             || line.hasPrefix("  ") && line.contains(": yes") && !line.contains("On the way back")
     }
 }

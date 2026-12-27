@@ -645,7 +645,7 @@ import Testing
             try String(contentsOf: project.appending(path: "Sources/\(path).swift"), encoding: .utf8)
         }
         let wordings = [
-            ("OmniSpaceParkCore/ParkingTest", "CheckCore/ManyCheck", ["Adding the parking display", "Hiding ", "Watching for windows"]),
+            ("OmniSpaceParkCore/ParkingMessages", "CheckCore/ManyCheck", ["Adding the parking display", "Hiding ", "Checking that the windows stay"]),
             ("OmniSpaceParkCore/ParkingReport", "CheckCore/ManyCheck", ["1. ", "2. ", "3. ", "Parking display: ", "On the way back", ": yes"]),
         ]
         for (tool, check, texts) in wordings {

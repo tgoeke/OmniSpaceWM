@@ -286,7 +286,7 @@ extension MacDesk: CrowdedDesk {
 
     func parktest(_ arguments: [String], limit: Duration, look: () -> Void, stillRuns: () -> Void) -> ParktestRun {
         ParktestRun(
-            parktest, arguments, limit: limit, settings: settings, children: children, stillRuns: stillRuns
+            parktest, arguments, limit: limit, settings: settings, children: children, logs: Folders.logs, stillRuns: stillRuns
         ) {
             look()
             wait(settings.time(.checkPauseBetweenWindowLists))
@@ -323,9 +323,10 @@ extension ParktestRun {
     @MainActor
     init(
         _ program: URL, _ arguments: [String], limit: Duration, settings: Settings, children: Children,
-        now: () -> ContinuousClock.Instant = { .now }, stillRuns: () -> Void, pause: () -> Void
+        logs: String, now: () -> ContinuousClock.Instant = { .now }, stillRuns: () -> Void, pause: () -> Void
     ) {
         let start = now()
+        let earlier = Self.logs(in: logs)
         guard let child = try? children.start(program, arguments, endsItself: true) else {
             self.init(run: Run(output: "", status: 127, seconds: 0))
             return
@@ -358,7 +359,13 @@ extension ParktestRun {
         self.init(
             run: Run(
                 output: output.text, status: child.status, seconds: seconds, outputIsComplete: output.isComplete),
-            wasAskedToStop: wasAskedToStop, stoppedLate: stoppedLate)
+            wasAskedToStop: wasAskedToStop, stoppedLate: stoppedLate,
+            log: Self.logs(in: logs).subtracting(earlier).filter { $0.hasSuffix("-parktest-\(child.pid).log") }
+                .compactMap { try? String(contentsOfFile: "\(logs)/\($0)", encoding: .utf8) }.joined(separator: "\n"))
+    }
+
+    private static func logs(in folder: String) -> Set<String> {
+        Set((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
     }
 }
 
