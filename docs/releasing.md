@@ -31,11 +31,9 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
    **To approve,** open the run and click **Review deployments**. Select `release-signing`, then click **Approve and deploy**. If anything was different, click **Reject** instead. Approve within seven days, because GitHub deletes the tested package after that.
 5. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
-6. **Check it without a network connection.** Turn off Wi-Fi and unplug any network cable **before** you check or open the file for the first time. Then do step 2 of [`INSTALL.md`](../INSTALL.md#2-check-the-download), and compare the checksum with the open page. Both answers must be right.
+6. **Check it before you open it.** Do step 2 of [`INSTALL.md`](../INSTALL.md#2-check-the-download), and compare the checksum with the open page. Both answers must be right.
 
    **Is it signed by you?** Type `pkgutil --check-signature` and a space, drag the package into the Terminal window, and press Return. The line that starts with `1. Developer ID Installer:` must have your name. Otherwise do not publish.
-
-   Connect again.
 7. Install it, as in `INSTALL.md`, and try it.
 8. **Just before you publish, check the commit once more.** Copy it from the notes of the draft, under **Source**. It has 40 characters. The two commands need [GitHub's command `gh`](https://cli.github.com), signed in with `gh auth login`.
 
@@ -134,6 +132,6 @@ What happens to the keys:
 
 ## What Is Not Proven
 
-- **Without a network,** macOS can accept the package only because Apple's answer is attached. GitHub checks that it is attached, but its machine is online and has just asked Apple about the same file. Only step 6 above, on a Mac that has never seen the file, tests the rest.
+- **Without a network,** macOS can accept the package only because Apple's answer is attached. GitHub checks that it is attached and valid. Nobody has tried a check or an installation without a network.
 - **On the Intel Mac with macOS 26:** the check of the finished package there does not show what macOS 27 says about it. Steps 6 and 7 above do, on your own Mac. The trial signing before each release runs in the first job, not on the machine that signs.
 - **The tests without keys** use certificates made for the test, and stand-ins for GitHub and Apple. They cannot show that the real keys work, or how Apple answers.
