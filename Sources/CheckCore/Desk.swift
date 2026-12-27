@@ -33,6 +33,9 @@ public enum TestWindow: String, Sendable {
     /// Whether the terminal may control at least one other application.
     var isTrusted: Bool { get }
     var testApplicationIsRunning: Bool { get }
+    /// The process of each running application with the name or bundle ID of a test application that this check did not
+    /// start.
+    var otherTestApplications: Set<Int32> { get }
     var screens: [Screen] { get }
     /// Shows whether a display came, went or moved.
     var displayFrames: [CGRect] { get }

@@ -123,30 +123,44 @@ enum ManyCriterion: Int, Judged {
         guard displays.allSatisfy({ $0.mode != nil }) else {
             throw CannotCheck(reason: "macOS did not give the resolution of every display. Try again.")
         }
-        guard try lookFirst(lost: 0).status == 0 else {
-            throw CannotCheck(reason: "gather-windows found a problem. Run it with --dry-run to see it.")
-        }
+        try lookFirst()
     }
 
     /// Lets `gather-windows` say what it would move, and refuses if that is not only test windows. It can know about
-    /// a lost window that the window list does not show. `lost` is the number of test windows out of reach.
+    /// a lost window that the window list does not show. Gives the test windows that are out of reach.
     @discardableResult
-    private func lookFirst(lost: Int) throws(CannotCheck) -> Run {
-        let (look, _) = try gather(["--dry-run"])
+    private func lookFirst() throws(CannotCheck) -> [Window] {
+        let screens = desk.screens
+        let before = Self.inView(tests, try desk.allWindows())
+        let lost = before.filter { screens.areOutOfReach($0.frame) }
+        let (look, after) = try gather(["--dry-run"])
+        let moved = Self.changes(before, after, evenGoneSmallOnes: true).count
+        if moved > 0 {
+            results.failed(.rescue, "a run with --dry-run changed \(moved) test windows")
+            throw CannotCheck(reason: "gather-windows moved windows with --dry-run, so the check ended early.")
+        }
         let others = Set(look.answer.rows.map(\.name)).subtracting([TestAppKind.windows.name])
         if !others.isEmpty { throw CannotCheck.wouldMove(try desk.printable(others)) }
-        guard look.answer.areListsComplete, look.answer.rows.allSatisfy({ $0.list == .wouldMove }) else {
+        guard look.answer.isOfADryRun else {
             throw CannotCheck(reason: "The list of gather-windows does not add up, so it was not allowed to move anything.")
         }
-        // It can know of fewer if a test application did not answer.
-        let listed = look.answer.rows.compactMap(\.count).reduce(0, +)
-        guard listed == lost || listed < lost && !look.answer.problems.isEmpty else {
-            throw CannotCheck(
-                reason: "gather-windows would move \(listed) windows, but \(lost) test windows are out of reach, so it was not "
-                    + "allowed to move anything.")
-        }
         try desk.confirmAllWereChecked(by: look)
-        return look
+        let known = try desk.applicationNames()
+        let isSilent = look.answer.problems.contains {
+            $0.cause == .noAnswer && $0.names(among: known).contains(TestAppKind.windows.name)
+        }
+        let listed = look.answer.rows.compactMap(\.count).reduce(0, +)
+        guard listed == lost.count || listed < lost.count && isSilent else {
+            throw CannotCheck(
+                reason: "gather-windows would move \(listed) windows, but \(lost.count) test windows are out of reach, so it was "
+                    + "not allowed to move anything.")
+        }
+        guard look.status == (lost.isEmpty ? 0 : 1) else {
+            throw CannotCheck(
+                reason: lost.isEmpty ? "gather-windows found a problem. Run it with --dry-run to see it."
+                    : "gather-windows ended with \(look.status) with --dry-run, although windows are out of reach.")
+        }
+        return lost
     }
 
     /// The test applications close themselves after a while, and that must not happen while windows are hidden.
@@ -352,14 +366,13 @@ enum ManyCriterion: Int, Judged {
             shownRun = nil
             defer { quoteGatherWindows(run: runs, since: failures) }
             try confirmStillReady()
-            try lookFirst(lost: Self.inView(tests, try desk.allWindows()).count { screens.areOutOfReach($0.frame) })
-            let earlier = Self.inView(tests, try desk.allWindows()).filter { screens.areOutOfReach($0.frame) }
+            let earlier = try lookFirst()
             try confirmStillReady()
             let (run, after) = try gather([])
             let found = Self.inView(tests, after)
             left = tests.count - found.count { !screens.areOutOfReach($0.frame) }
             times.append("run \(runs) took \(run.time)\(left > 0 ? " and left \(left)" : "")")
-            guard run.answer.areListsComplete else {
+            guard run.answer.isOfARealRun else {
                 results.failed(.rescue, "run \(runs) printed a list that does not add up")
                 break
             }
@@ -490,13 +503,15 @@ enum ManyCriterion: Int, Judged {
     private func note(_ windows: [Window]) { names.formUnion(windows.map(\.application)) }
 
     /// Whether the output may be shown, except for lines that are not known.
-    private func judgeTitles(in run: Run, log: String? = "") -> Bool {
+    private func judgeTitles(in run: Run, log: ParktestRun.Log? = nil) -> Bool {
         toolRuns += 1
-        if let log {
-            results.judge(.titles, !log.contains(title), nil, "a title is in the log of run \(toolRuns)")
-        } else if !run.outputIsComplete || !run.output.split(separator: "\n").contains(where: { $0.hasSuffix(" ERR: 1017") }) {
-            // Without a log, parktest prints its details, and says that it has none.
-            results.couldNotRun(.titles, "the log of run \(toolRuns) could not be read")
+        if !run.outputIsComplete { results.couldNotRun(.titles, "the output of run \(toolRuns) did not arrive completely") }
+        switch log {
+        case .text(let text): results.judge(.titles, !text.contains(title), nil, "a title is in the log of run \(toolRuns)")
+        // parktest then prints its details, and says that it has no log.
+        case .missing where run.output.split(separator: "\n").contains { $0.hasSuffix(" ERR: 1017") }: break
+        case .missing, .unreadable: results.couldNotRun(.titles, "the log of run \(toolRuns) could not be read")
+        case nil: break
         }
         let isPrivate = !run.output.contains(title) && !run.output.contains("safe to close")
         results.judge(.titles, isPrivate, nil, "a title was printed by run \(toolRuns)")
@@ -567,7 +582,7 @@ enum ManyCriterion: Int, Judged {
         // Even after Ctrl-C, the windows must be back.
         desk.wait(settings.time(.checkPauseAfterRescue))
         look()
-        try judgeReturn(before.filter { wanted.contains($0.number) }, watch, "\(result.log ?? "")\n\(result.run.output)")
+        try judgeReturn(before.filter { wanted.contains($0.number) }, watch, "\(result.logText)\n\(result.run.output)")
         try confirmNotStopped()
         try judgeHiding(result.run, watch, before)
         results.finish(.hide)
@@ -583,8 +598,8 @@ enum ManyCriterion: Int, Judged {
         for (pid, windows) in Dictionary(grouping: own, by: \.pid) {
             guard let ordinary = desk.ordinaryWindows(of: pid) else {
                 throw CannotCheck(
-                    reason: "\(windows[0].application) did not say which windows it has. Wait for it or quit it, then run "
-                        + "this again.")
+                    reason: "\(windows[0].application) did not say which windows it has. Wait until it answers, then "
+                        + "run this again.")
             }
             // Like parktest, only those that macOS and the application put at the same place.
             wanted.formUnion(windows.filter { ordinary[$0.number]?.isWithinOnePoint(of: $0.frame) == true }.map(\.number))

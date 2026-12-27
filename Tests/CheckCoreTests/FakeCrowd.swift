@@ -103,6 +103,10 @@ enum CrowdFault: CaseIterable, Sendable {
         }
     }
     var testApplicationIsRunning: Bool { alreadyRuns || tests.count > 0 || fault == .leavesATestApplication && opened > 0 }
+    /// In the real one, also an application without a window.
+    var otherTestApplications: Set<Int32> {
+        Set((list ?? []).filter { !$0.isTest && TestAppKind.allCases.map(\.name).contains($0.application) }.map(\.pid))
+    }
     var tests: [Window] { (list ?? []).filter(\.isTest) }
 
     /// Until Ctrl-C.
@@ -237,7 +241,16 @@ enum CrowdFault: CaseIterable, Sendable {
         return Run(output: lines.joined(separator: "\n"), status: isOne ? 1 : 0, seconds: left > 0 ? 8 : 3.21)
     }
 
+    /// What arrives of a run of `parktest`.
+    var changeParktest: (inout ParktestRun) -> Void = { _ in }
+
     func parktest(_ arguments: [String], limit: Duration, look: () -> Void, stillRuns: () -> Void) -> ParktestRun {
+        var result = parktestStandIn(arguments, limit: limit, look: look, stillRuns: stillRuns)
+        changeParktest(&result)
+        return result
+    }
+
+    private func parktestStandIn(_ arguments: [String], limit: Duration, look: () -> Void, stillRuns: () -> Void) -> ParktestRun {
         start("parktest \(arguments.joined(separator: " "))")
         parktestLimit = limit
         places = tests.map(\.frame)
@@ -313,7 +326,8 @@ enum CrowdFault: CaseIterable, Sendable {
         lines += [extraLine].compactMap(\.self)
         let details = ["Details:", "3. Did the physical displays stay where they were?", "  Main: yes"] + [extraDetail, logsATitle ? title : nil].compactMap(\.self)
         if !leavesALog { lines += details + ["The log could not be written in Main ERR: 1017"] }
-        let log: String? = leavesALog && canReadTheLog ? (["Result, with exit status \(status):"] + lines + details).joined(separator: "\n") : nil
+        let text = (["Result, with exit status \(status):"] + lines + details).joined(separator: "\n")
+        let log: ParktestRun.Log = !leavesALog ? .missing : canReadTheLog ? .text(text) : .unreadable
         if isStopping { pressCtrlC() }
         return ParktestRun(
             run: run(lines, status), wasAskedToStop: fault == .parktestIsSlow || fault == .parktestEndsLate,

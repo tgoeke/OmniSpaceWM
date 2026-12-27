@@ -116,10 +116,10 @@ import TestAppCore
         let expected = lost.isEmpty ? [] : ["\(TestAppKind.windows.name): \(lost.count)"]
         checkCounts(in: look)
         results.judge(
-            .dryRun, listed == expected && answer.rows.allSatisfy { $0.list == .wouldMove }, nil,
+            .dryRun, listed == expected, nil,
             "listed \(listed.isEmpty ? "nothing" : listed.joined(separator: ", ")) and not "
                 + (expected.first ?? "nothing"))
-        if listed == expected, !answer.areListsComplete { results.failed(.dryRun, "its list does not add up") }
+        if listed == expected, !answer.isOfADryRun { results.failed(.dryRun, "its list does not add up") }
         let expectedStatus: Int32 = lost.isEmpty ? 0 : 1
         let when = !hasOpened ? "before any test window was open"
             : lost.isEmpty ? "with nothing lost and --dry-run" : "with a lost window and --dry-run"
@@ -220,7 +220,7 @@ import TestAppCore
         let dryRun = try lookOnly(lost)
         let real = try run([], mayMove: lost)
         checkCounts(in: real)
-        if !real.answer.areListsComplete { results.failed(.rescue, "its list does not add up") }
+        if !real.answer.isOfARealRun { results.failed(.rescue, "its list does not add up") }
         return Pass(dryRun: dryRun, real: real, after: try windows())
     }
 
@@ -238,6 +238,7 @@ import TestAppCore
         try confirmSameDisplays()
         runs += 1
 
+        if !run.outputIsComplete { results.couldNotRun(.titles, "the output of run \(runs) did not arrive completely") }
         let isPrivate = !run.output.contains(title) && !run.output.contains("safe to close")
         results.judge(.titles, isPrivate, nil, "a title was printed by run \(runs)")
         results.replace(.titles, "no title in the output of \(runs) runs")
@@ -273,7 +274,7 @@ import TestAppCore
                 guard let answer = reported[window.pid] ?? desk.reportedWindows(of: window.pid) else {
                     throw CannotCheck(
                         reason: "\(window.application) did not say which windows it has. "
-                            + "Wait for it or quit it, then run this again.")
+                            + "Wait until it answers, then run this again.")
                 }
                 reported[window.pid] = answer
                 guard answer.contains(window.number) else { continue }

@@ -81,6 +81,8 @@ final class Children: Sendable {
     private struct State {
         var isStopped = false
         var children: [Child] = []
+        /// Also of those that have ended.
+        var pids: Set<Int32> = []
         var signals = 0
     }
 
@@ -95,6 +97,8 @@ final class Children: Sendable {
 
     func has(_ pid: Int32) -> Bool { state.withLock { $0.children.contains { $0.pid == pid } } }
 
+    func hasStarted(_ pid: Int32) -> Bool { state.withLock { $0.pids.contains(pid) } }
+
     func noteSignal() { state.withLock { $0.signals += 1 } }
 
     func start(_ program: URL, _ arguments: [String], endsItself: Bool = false) throws -> Child {
@@ -102,6 +106,7 @@ final class Children: Sendable {
             guard !state.isStopped else { throw Stopped() }
             let child = try Child(program, arguments, settings, endsItself: endsItself)
             state.children.append(child)
+            state.pids.insert(child.pid)
             return child
         }
     }

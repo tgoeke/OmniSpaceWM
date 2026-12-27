@@ -48,6 +48,8 @@ struct GatherAnswer {
     /// False if a list does not have as many windows as its first line says, or does not end with its number. Then it
     /// is not certain what the command would move.
     private(set) var areListsComplete = true
+    var isOfADryRun: Bool { areListsComplete && rows.allSatisfy { $0.list == .wouldMove } }
+    var isOfARealRun: Bool { areListsComplete && !rows.contains { $0.list == .wouldMove } }
 
     init(_ output: String) {
         var list: (kind: List, code: String, left: Int)?
@@ -99,7 +101,7 @@ struct GatherAnswer {
     private static let several = "([2-9]|[1-9][0-9]+)"
     private static let display = "(?:the main display|the largest visible display)"
     private static let again = "Run the command again\\."
-    private static let reopen = "Quit and reopen the application\\."
+    private static let reopen = "(?:Quit and reopen the application|Run \"parktest restore\" first)\\."
 
     /// `#` stands for the number of windows or applications, in a line for one and in a line for several.
     private static func message<Kind>(_ kind: Kind, _ one: String, _ more: String, _ code: String = "") -> (Kind, Pattern, Pattern) {

@@ -515,7 +515,7 @@ import Testing
                 number: 9, pid: 9, application: TestAppKind.windows.name, isTest: false, isOnScreen: true,
                 frame: CGRect(x: 4480, y: 300, width: 90, height: 40)))
         let report = check(desk)
-        #expect(report.status == 2 && desk.runs.isEmpty && report.lines[0].contains("has the name of a test application"), "\(report.lines)")
+        #expect(report.status == 2 && desk.runs.isEmpty && report.lines[0].contains("did not start is running (process 9)"), "\(report.lines)")
     }
 
     /// A list of windows that it has moved is none of what it would move.
@@ -527,6 +527,16 @@ import Testing
         }
         let report = check(desk)
         #expect(report.status == 1 && desk.runs.count { $0.isEmpty } == 1, "\(report.lines)")
+    }
+
+    /// The windows are back, but this list is about what a run would do.
+    @Test func c8_aRealRunMustSayMoved() {
+        let desk = FakeDesk()
+        desk.changeRun = { run, arguments in
+            guard arguments.isEmpty else { return }
+            run.output = run.output.replacing("Moved", with: "Would move").replacing("MSG: 1104", with: "MSG: 1103")
+        }
+        #expect(check(desk).status == 1)
     }
 
     @Test func stopsIfTheDisplaysChange() {

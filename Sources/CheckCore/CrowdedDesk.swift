@@ -7,10 +7,17 @@ public struct ParktestRun: Sendable {
     public var wasAskedToStop: Bool
     /// It needed more time than `check.parktestStops` to end after that, or after Ctrl-C.
     public var stoppedLate: Bool
-    /// What it measured. Nil if no log could be read.
-    public var log: String?
+    public enum Log: Equatable, Sendable {
+        case text(String)
+        /// There is none, and that is certain.
+        case missing
+        case unreadable
+    }
+    /// What it measured.
+    public var log: Log
+    var logText: String { if case .text(let text) = log { text } else { "" } }
 
-    public init(run: Run, wasAskedToStop: Bool = false, stoppedLate: Bool = false, log: String? = "") {
+    public init(run: Run, wasAskedToStop: Bool = false, stoppedLate: Bool = false, log: Log = .missing) {
         self.run = run
         self.wasAskedToStop = wasAskedToStop
         self.stoppedLate = stoppedLate

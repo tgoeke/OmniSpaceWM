@@ -52,6 +52,10 @@ final class MacDesk: Desk {
     var windowManagers: [WindowManager] { WindowManager.allCases.filter { isRunning($0.bundleIDs) } }
     var testApplicationIsRunning: Bool { isRunning(TestAppKind.allCases.map(\.bundleID)) }
 
+    var otherTestApplications: Set<Int32> {
+        Set(NSWorkspace.shared.runningApplications.filter(isTestApplication).map(\.processIdentifier).filter { !children.hasStarted($0) })
+    }
+
     private func isRunning(_ bundleIDs: [String]) -> Bool {
         bundleIDs.contains { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
     }
@@ -70,7 +74,13 @@ final class MacDesk: Desk {
 
     var displayFrames: [CGRect] { readDisplays() }
 
-    func windows() -> [Window]? { readWindows() }
+    func windows() -> [Window]? {
+        readWindows()?.map { window in
+            var window = window
+            window.isTest = window.isTest && children.hasStarted(window.pid)
+            return window
+        }
+    }
 
     /// If macOS refuses to say, the window counts as open, so that nothing is moved.
     func isOpen(_ window: Window) -> Bool {
@@ -360,12 +370,22 @@ extension ParktestRun {
             run: Run(
                 output: output.text, status: child.status, seconds: seconds, outputIsComplete: output.isComplete),
             wasAskedToStop: wasAskedToStop, stoppedLate: stoppedLate,
-            log: Self.logs(in: logs).subtracting(earlier).first { $0.hasSuffix("-parktest-\(child.pid).log") }
-                .flatMap { try? String(contentsOfFile: "\(logs)/\($0)", encoding: .utf8) })
+            log: Self.log(of: child.pid, in: logs, notIn: earlier))
     }
 
-    private static func logs(in folder: String) -> Set<String> {
-        Set((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
+    private static func log(of pid: Int32, in folder: String, notIn earlier: Set<String>?) -> Log {
+        guard let earlier, let now = logs(in: folder) else { return .unreadable }
+        let new = now.subtracting(earlier).filter { $0.hasSuffix("-parktest-\(pid).log") }
+        guard let name = new.first else { return .missing }
+        guard new.count == 1, let text = try? String(contentsOfFile: "\(folder)/\(name)", encoding: .utf8) else { return .unreadable }
+        return .text(text)
+    }
+
+    /// Nil if the folder is there, but cannot be read.
+    private static func logs(in folder: String) -> Set<String>? {
+        do { return Set(try FileManager.default.contentsOfDirectory(atPath: folder)) } catch CocoaError.fileReadNoSuchFile {
+            return []
+        } catch { return nil }
     }
 }
 
@@ -486,6 +506,11 @@ private func accessibilityWindowNumber(_ element: AXUIElement) -> Int? {
     var number: CGWindowID = 0
     let result = unsafeBitCast(function, to: GetWindow.self)(element, &number)
     return result == .success && number != 0 ? Int(number) : nil
+}
+
+/// Also one that only has the name.
+private func isTestApplication(_ application: NSRunningApplication) -> Bool {
+    TestAppKind.allCases.contains { $0.bundleID == application.bundleIdentifier || $0.name == application.localizedName }
 }
 
 /// Needs no permission. Reads no titles.

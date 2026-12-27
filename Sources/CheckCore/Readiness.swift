@@ -46,11 +46,8 @@ extension Desk {
 
     func confirmNoneIsLost(_ windows: [Window]) throws(CannotCheck) {
         // gather-windows only prints names, so a window of such an application would pass for a test window.
-        let ours = Set(TestAppKind.allCases.map(\.name))
-        if let other = windows.first(where: { !$0.isTest && ours.contains($0.application) }) {
-            throw CannotCheck(
-                reason: "Another application has the name of a test application (\(other.application), process \(other.pid)). "
-                    + "Quit it first.")
+        if let other = otherTestApplications.min() {
+            throw CannotCheck(reason: "A test application that this check did not start is running (process \(other)). Quit it first.")
         }
         let screens = screens
         let lost = windows.filter {
@@ -68,7 +65,7 @@ extension Desk {
             throw CannotCheck(
                 reason: "Not a test window, but outside every display: "
                     + "\(Set(outside.map(\.application)).sorted().joined(separator: ", ")). "
-                    + "Bring it back first. If you cannot find it, quit the application and open it again.")
+                    + "Bring it back first.")
         }
     }
 
@@ -101,7 +98,7 @@ extension Desk {
             throw CannotCheck(
                 reason: "gather-windows did not get an answer from, or cannot move a window of: "
                     + "\(try printable(others).sorted().joined(separator: ", ")). "
-                    + "Wait for it or quit it, then run this again.")
+                    + "Wait until it answers, then run this again.")
         }
         if !answer.wereAllWindowsChecked {
             throw CannotCheck(reason: "gather-windows could not check some windows.")

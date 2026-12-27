@@ -39,6 +39,10 @@ final class FakeDesk: Desk {
     var isTrusted = true
     var windowManagers: [WindowManager] = []
     var testApplicationIsRunning = false
+    /// In the real one, also an application without a window.
+    var otherTestApplications: Set<Int32> {
+        Set((list ?? []).filter { !$0.isTest && TestAppKind.allCases.map(\.name).contains($0.application) }.map(\.pid))
+    }
     var screens = [main, right]
     var displayFrames: [CGRect] { screens.map(\.frame) }
     var pointer = CGPoint(x: 10, y: 10)

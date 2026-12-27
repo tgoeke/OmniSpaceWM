@@ -5,7 +5,7 @@ public struct Window: Codable, Equatable, Sendable {
     public var number: Int
     public var pid: Int32
     public var application: String
-    /// Belongs to one of the four test applications.
+    /// Belongs to a test application. During a check, only to one that this check started.
     public var isTest: Bool
     public var isOnScreen: Bool
     public var alpha: Double

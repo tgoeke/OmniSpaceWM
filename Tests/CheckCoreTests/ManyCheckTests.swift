@@ -280,15 +280,42 @@ import Testing
     }
 
     /// One more than the test windows that are out of reach, or rows of another list.
-    @Test(arguments: ["count", "list"]) func c2_nothingMovesIfTheListIsNotAboutTheTestWindows(_ fault: String) throws {
+    @Test(arguments: ["count", "list", "dialog", "another", "status"]) func c2_nothingMovesIfTheListIsNotAboutTheTestWindows(_ fault: String) throws {
         let desk = FakeCrowd()
         desk.changeRun = { run, arguments in
             guard arguments == ["--dry-run"], run.status == 1 else { return }
-            run.output = fault == "count" ? run.output.replacing("200", with: "201")
-                : run.output.replacing("Would move", with: "Moved").replacing("MSG: 1103", with: "MSG: 1104")
+            let one = run.output.replacing("200 windows", with: "one window").replacing(": 200", with: ": 1")
+            switch fault {
+            case "count": run.output.replace("200", with: "201")
+            case "list": run.output = run.output.replacing("Would move", with: "Moved").replacing("MSG: 1103", with: "MSG: 1104")
+            // Neither is a reason to know of fewer.
+            case "dialog": run.output = one + "\nCould not move one application dialog (\(TestAppKind.windows.name)). ERR: 1013"
+            case "another": run.output = one + "\nOne application did not answer (\(TestAppKind.frozen.name)). ERR: 1009"
+            default: run.status = 0
+            }
         }
         let report = try check(desk)
         #expect(!desk.steps.contains("gather ") && report.status == 2, "\(report.lines)")
+    }
+
+    /// The real run would then find nothing to do, and pass.
+    @Test func c2_aDryRunThatMovesTheTestWindowsIsAFailure() throws {
+        let desk = FakeCrowd()
+        desk.changeRun = { [unowned desk] _, arguments in
+            guard arguments == ["--dry-run"] else { return }
+            for window in desk.tests where window.frame.minX > 4400 { desk.change(window.number) { $0.frame.origin.x = 100 } }
+        }
+        let report = try check(desk)
+        #expect(!desk.steps.contains("gather ") && numbers("FAILED", in: report).contains(2), "\(report.lines)")
+    }
+
+    @Test func c2_aRescueMustSayWhatItMoved() throws {
+        let desk = FakeCrowd()
+        desk.changeRun = { run, arguments in
+            guard arguments.isEmpty else { return }
+            run.output = run.output.replacing("Moved", with: "Would move").replacing("MSG: 1104", with: "MSG: 1103")
+        }
+        #expect(numbers("FAILED", in: try check(desk)).contains(2))
     }
 
     @Test func c2_aRescueWithAnUnfinishedListProvesNothing() throws {
@@ -470,6 +497,19 @@ import Testing
         desk.canReadTheLog = false
         let report = try check(desk)
         #expect(numbers("not run", in: report) == [8] && numbers("FAILED", in: report) == [], "\(report.lines)")
+    }
+
+    /// `parktest` says that it has no log, but a file is there. Or its output is cut off, and the log is there.
+    @Test(arguments: ["log", "output"]) func c8_doesNotTrustWhatItCouldNotRead(_ part: String) throws {
+        let desk = FakeCrowd()
+        desk.changeParktest = { result in
+            if part == "output" { result.run.outputIsComplete = false } else {
+                result.run.output += "\nThe log could not be written in Main ERR: 1017"
+                result.log = .unreadable
+            }
+        }
+        let report = try check(desk)
+        #expect(numbers("not run", in: report).contains(8), "\(report.lines)")
     }
 
     /// Every window is back, but the file would stop the next test.
