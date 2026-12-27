@@ -111,7 +111,12 @@ enum CrowdFault: CaseIterable, Sendable {
 
     /// Until Ctrl-C.
     var listFails = false
-    func windows() -> [Window]? { listFails && !wasStopped ? nil : list }
+    /// What to do right before macOS gives its list.
+    var beforeList: () -> Void = {}
+    func windows() -> [Window]? {
+        beforeList()
+        return listFails && !wasStopped ? nil : list
+    }
     func isOpen(_ window: Window) -> Bool { elsewhere.contains(window.number) }
     func ordinaryWindows(of pid: Int32) -> [Int: CGRect]? {
         silent.contains(pid) ? nil
@@ -327,7 +332,7 @@ enum CrowdFault: CaseIterable, Sendable {
         let details = ["Details:", "3. Did the physical displays stay where they were?", "  Main: yes"] + [extraDetail, logsATitle ? title : nil].compactMap(\.self)
         if !leavesALog { lines += details + ["The log could not be written in Main ERR: 1017"] }
         let text = (["ospark log 5e0c8a41: parktest apps, process 9", "Result, with exit status \(status):"] + lines + details)
-            .joined(separator: "\n") + "\n"
+            .joined(separator: "\n") + "\nEnd of the log\n"
         let log: ParktestRun.Log = !leavesALog ? .missing : canReadTheLog ? .text(text) : .unreadable
         if isStopping { pressCtrlC() }
         return ParktestRun(

@@ -127,13 +127,12 @@ enum ManyCriterion: Int, Judged {
     }
 
     /// Lets `gather-windows` say what it would move, and refuses if that is not only test windows. It can know about
-    /// a lost window that the window list does not show. Gives the test windows that are out of reach.
-    @discardableResult
-    private func lookFirst() throws(CannotCheck) -> [Window] {
+    /// a lost window that the window list does not show.
+    private func lookFirst() throws(CannotCheck) {
         let screens = desk.screens
         let before = Self.inView(tests, try desk.allWindows())
         let lost = before.filter { screens.areOutOfReach($0.frame) }
-        let (look, after) = try gather(["--dry-run"])
+        let (_, look, after) = try gather(["--dry-run"])
         let moved = Self.changes(before, after, evenGoneSmallOnes: true).count
         if moved > 0 {
             results.failed(.rescue, "a run with --dry-run changed \(moved) test windows")
@@ -146,11 +145,8 @@ enum ManyCriterion: Int, Judged {
         }
         try desk.confirmAllWereChecked(by: look)
         let known = try desk.applicationNames()
-        let isSilent = look.answer.problems.contains {
-            $0.cause == .noAnswer && $0.names(among: known).contains(TestAppKind.windows.name)
-        }
         let listed = look.answer.rows.compactMap(\.count).reduce(0, +)
-        guard listed == lost.count || listed < lost.count && isSilent else {
+        guard (0...look.excused(lost, known, by: [.noAnswer])).contains(lost.count - listed) else {
             throw CannotCheck(
                 reason: "gather-windows would move \(listed) windows, but \(lost.count) test windows are out of reach, so it was "
                     + "not allowed to move anything.")
@@ -160,7 +156,6 @@ enum ManyCriterion: Int, Judged {
             results.failed(.rescue, "a run with --dry-run ended with \(look.status) and not \(expected)")
             throw CannotCheck(reason: "gather-windows gave a wrong exit status with --dry-run, so the check ended early.")
         }
-        return lost
     }
 
     /// The test applications close themselves after a while, and that must not happen while windows are hidden.
@@ -366,9 +361,10 @@ enum ManyCriterion: Int, Judged {
             shownRun = nil
             defer { quoteGatherWindows(run: runs, since: failures) }
             try confirmStillReady()
-            let earlier = try lookFirst()
+            try lookFirst()
             try confirmStillReady()
-            let (run, after) = try gather([])
+            let (before, run, after) = try gather([])
+            let earlier = Self.inView(tests, before).filter { screens.areOutOfReach($0.frame) }
             let found = Self.inView(tests, after)
             left = tests.count - found.count { !screens.areOutOfReach($0.frame) }
             times.append("run \(runs) took \(run.time)\(left > 0 ? " and left \(left)" : "")")
@@ -380,16 +376,16 @@ enum ManyCriterion: Int, Judged {
             let known = names.union([TestAppKind.windows.name])
             let named = run.unfinishedTestWindows
             let excuses = run.reasonsNotToCountTestWindows(known)
-            let back = earlier.count { old in found.contains { $0.number == old.number && !screens.areOutOfReach($0.frame) } }
-            if excuses.isEmpty, run.listedTestWindows < back {
-                results.failed(.rescue, "run \(runs) brought back \(back) windows, but gather-windows listed only \(run.listedTestWindows)")
+            let back = earlier.filter { old in found.contains { $0.number == old.number && !screens.areOutOfReach($0.frame) } }
+            if !run.lists(back, known) {
+                results.failed(.rescue, "run \(runs) brought back \(back.count) windows, but gather-windows listed \(run.returnedTestWindows)")
             }
             if left > 0 {
                 if run.status == 0 {
                     results.failed(.rescue, "run \(runs) ended with 0, but left \(left) windows out of reach")
                     break
                 }
-                let silent = excuses.isEmpty ? 0 : unmoved(earlier, after, screens)
+                let silent = run.excused(unmoved(earlier, after, screens), known)
                 if !excuses.isEmpty {
                     results.notes.append(
                         "Run \(runs): gather-windows did not say how many it left, because of \(excuses.joined(separator: " and ")).")
@@ -424,11 +420,11 @@ enum ManyCriterion: Int, Judged {
     }
 
     /// The windows of the applications of which not one window came back. One that did not answer is among them.
-    private func unmoved(_ before: [Window], _ after: [Window], _ screens: [Screen]) -> Int {
+    private func unmoved(_ before: [Window], _ after: [Window], _ screens: [Screen]) -> [Window] {
         let now = Dictionary(after.map { ($0.number, $0.frame) }, uniquingKeysWith: { first, _ in first })
         return Dictionary(grouping: before, by: \.pid).values
             .filter { $0.allSatisfy { window in now[window.number].map(screens.areOutOfReach) == true } }
-            .map(\.count).reduce(0, +)
+            .flatMap(\.self)
     }
 
     /// If something was wrong with this run, also if that ended the check. One note, so that no line is left out
@@ -439,8 +435,9 @@ enum ManyCriterion: Int, Judged {
         results.notes.append((["gather-windows said in run \(number):"] + lines).joined(separator: "\n"))
     }
 
-    /// Ends the check if a window of the owner changed, because it must not run again then.
-    private func gather(_ arguments: [String]) throws(CannotCheck) -> (Run, [Window]) {
+    /// Ends the check if a window of the owner changed, because it must not run again then. Gives all windows as they were
+    /// right before the run and after it.
+    private func gather(_ arguments: [String]) throws(CannotCheck) -> (before: [Window], Run, after: [Window]) {
         let all = try desk.allWindows()
         let before = ownWindows(in: all)
         // Not open, but it can open at any moment, and then a run that moves windows can move it.
@@ -474,10 +471,14 @@ enum ManyCriterion: Int, Judged {
             throw CannotCheck(reason: "The output of gather-windows did not arrive completely, so the check ended early.")
         }
         guard [0, 1].contains(run.status) else {
+            // A command that could not run lists nothing.
+            if !run.answer.rows.isEmpty, run.answer.areListsComplete {
+                results.failed(.rescue, "it listed windows, but ended with \(run.status)")
+            }
             throw CannotCheck(
                 reason: "gather-windows could not run. Its exit status was \(run.status). Run it with --dry-run to see why.")
         }
-        return (run, after)
+        return (all, run, after)
     }
 
     /// The windows of the owner that must stay where they are: all that are in view, and those that are
@@ -838,18 +839,41 @@ enum ManyCriterion: Int, Judged {
 }
 
 extension Run {
-    /// Whether this is the whole log of this run of `parktest`: its first line, and the result as the last part.
+    /// Whether this is the whole log of this run of `parktest`: its first line, the result and the last line.
     func isWhole(log: String) -> Bool {
-        log.hasPrefix("ospark log 5e0c8a41: parktest ") && log.hasSuffix("\n")
+        log.hasPrefix("ospark log 5e0c8a41: parktest ") && log.hasSuffix("\nEnd of the log\n")
             && log.contains("\nResult, with exit status \(status):\n")
             && !output.split(separator: "\n").contains { $0.hasSuffix(" ERR: 1016") }
     }
 
-    /// How many test windows a real run of `gather-windows` says it has tried to move.
-    var listedTestWindows: Int {
-        let name = TestAppKind.windows.name
-        return answer.rows.filter { $0.name == name && $0.list != .wouldMove }.compactMap(\.count).reduce(0, +)
-            + answer.problems.filter { $0.cause == .mayHaveMoved && $0.text == name }.map(\.windows).reduce(0, +)
+    private func testWindows(in lists: [GatherAnswer.List]) -> Int {
+        answer.rows.filter { row in row.name == TestAppKind.windows.name && lists.contains { $0 == row.list } }
+            .compactMap(\.count).reduce(0, +)
+    }
+
+    /// How many test windows a real run of `gather-windows` says it has brought into view.
+    var returnedTestWindows: Int { testWindows(in: [.moved, .notFullyVisible]) }
+
+    /// Whether a real run lists exactly the test windows that came back. More can be back only if it says that it does not
+    /// know where they are, and fewer only if it names those that are out of reach again.
+    func lists(_ back: [Window], _ known: Set<String>) -> Bool {
+        func named(_ cause: GatherAnswer.Cause) -> Int {
+            answer.problems.filter { $0.cause == cause && $0.text == TestAppKind.windows.name }.map(\.windows).reduce(0, +)
+        }
+        let unknown = testWindows(in: [.notMoved, .notInTime]) + named(.mayHaveMoved) + excused(back, known)
+        return (-named(.nowOutOfReach)...unknown).contains(back.count - returnedTestWindows)
+    }
+
+    /// How many of these windows can at most belong to the test applications that did not answer or may not be controlled.
+    /// The answer has no process, only how many there are.
+    func excused(
+        _ windows: [Window], _ known: Set<String>, by causes: Set<GatherAnswer.Cause> = [.noAnswer, .mayNotControl]
+    ) -> Int {
+        let processes = answer.problems.filter { causes.contains($0.cause) }.map { problem in
+            let names = problem.names(among: known)
+            return names.contains(TestAppKind.windows.name) ? (problem.applications ?? 1) - names.count + 1 : 0
+        }.reduce(0, +)
+        return Dictionary(grouping: windows, by: \.pid).values.map(\.count).sorted(by: >).prefix(processes).reduce(0, +)
     }
 
     /// How many test windows `gather-windows` says it has not dealt with, in any of its ways to say so.

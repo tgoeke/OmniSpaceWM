@@ -280,7 +280,7 @@ import Testing
     }
 
     /// One more than the test windows that are out of reach, or rows of another list.
-    @Test(arguments: ["count", "list", "dialog", "another", "status"]) func c2_nothingMovesIfTheListIsNotAboutTheTestWindows(_ fault: String) throws {
+    @Test(arguments: ["count", "list", "dialog", "another", "status", "status 2", "status 3"]) func c2_nothingMovesIfTheListIsNotAboutTheTestWindows(_ fault: String) throws {
         let desk = FakeCrowd()
         desk.changeRun = { run, arguments in
             guard arguments == ["--dry-run"], run.status == 1 else { return }
@@ -291,17 +291,19 @@ import Testing
             // Neither is a reason to know of fewer.
             case "dialog": run.output = one + "\nCould not move one application dialog or panel (\(TestAppKind.windows.name)). ERR: 1013"
             case "another": run.output = one + "\nOne application did not answer (\(TestAppKind.frozen.name)). ERR: 1009"
-            default: run.status = 0
+            case "status": run.status = 0
+            default: run.status = fault == "status 2" ? 2 : 3
             }
         }
         let report = try check(desk)
+        let isStatus = fault.hasPrefix("status")
         // A wrong status is a fault of the command, whatever the list says.
-        #expect(!desk.steps.contains("gather ") && report.status == (fault == "status" ? 1 : 2), "\(report.lines)")
-        #expect(numbers("FAILED", in: report) == (fault == "status" ? [2] : []))
+        #expect(!desk.steps.contains("gather ") && report.status == (isStatus ? 1 : 2), "\(report.lines)")
+        #expect(numbers("FAILED", in: report) == (isStatus ? [2] : []))
     }
 
-    /// It says that nothing was lost, prints nothing, or lists one less than came back.
-    @Test(arguments: ["nothing lost", "nothing", "less"]) func c2_aRescueMustListWhatItBrought(_ fault: String) throws {
+    /// It says that nothing was lost, prints nothing, or lists one less or one more than came back.
+    @Test(arguments: ["nothing lost", "nothing", "less", "more"]) func c2_aRescueMustListWhatItBrought(_ fault: String) throws {
         let desk = FakeCrowd()
         desk.changeRun = { run, arguments in
             guard arguments.isEmpty else { return }
@@ -309,10 +311,39 @@ import Testing
             case "nothing lost":
                 run.output = "No windows out of reach on the visible Spaces. [Skipped: 0 minimized, 0 fullscreen, 0 hidden] MSG: 1101"
             case "nothing": run.output = ""
-            default: run.output.replace("200", with: "199")
+            default: run.output.replace("200", with: fault == "less" ? "199" : "201")
             }
         }
         #expect(numbers("FAILED", in: try check(desk)) == [2])
+    }
+
+    /// One of the four test applications did not answer, so only its 50 windows can be missing in the list.
+    @Test(arguments: [(150, 0), (149, 1)]) func c2_aSilentApplicationExcusesOnlyItsOwnWindows(listed: Int, status: Int32) throws {
+        let desk = FakeCrowd()
+        desk.changeRun = { run, arguments in
+            guard arguments.isEmpty else { return }
+            run.output = run.output.replacing("200", with: "\(listed)")
+                + "\nOne application did not answer (\(TestAppKind.windows.name)). ERR: 1009"
+            run.status = 1
+        }
+        let report = try check(desk)
+        #expect(report.status == status && numbers("FAILED", in: report) == (status == 0 ? [] : [2]), "\(report.lines)")
+    }
+
+    /// A request of the first run takes effect after the second dry run, so the second run does not list that window.
+    @Test func c2_aWindowThatComesBackBetweenTwoRunsIsNotCounted() throws {
+        let desk = FakeCrowd()
+        desk.movesPerRun = 120
+        // The dry run itself still ends with a look at the windows.
+        var looks: Int?
+        desk.beforeList = { [unowned desk] in
+            guard desk.steps.last == "gather --dry-run", desk.steps.contains("gather "), looks != 0 else { return }
+            looks = (looks ?? 2) - 1
+            guard looks == 0, let late = desk.tests.first(where: { $0.frame.minX > 4400 }) else { return }
+            desk.change(late.number) { $0.frame.origin.x = 100 }
+        }
+        let report = try check(desk)
+        #expect(looks == 0 && report.status == 0, "\(report.lines)")
     }
 
     /// The real run would then find nothing to do, and pass.
@@ -517,7 +548,7 @@ import Testing
     }
 
     /// No first line, no result, the result of another run, or cut off in the middle of a line. Or `parktest` says so.
-    @Test(arguments: ["", "start", "end", "status", "cut", "1016"]) func c8_aLogThatIsNotWholeProvesNothing(_ part: String) throws {
+    @Test(arguments: ["", "start", "end", "heading", "status", "cut", "1016"]) func c8_aLogThatIsNotWholeProvesNothing(_ part: String) throws {
         let desk = FakeCrowd()
         desk.changeParktest = { result in
             guard case .text(var text) = result.log else { return }
@@ -525,6 +556,7 @@ import Testing
             case "": text = ""
             case "start": text.replace("ospark log", with: "log")
             case "end": text = text.components(separatedBy: "Result,")[0]
+            case "heading": text = text.components(separatedBy: "Result,")[0] + "Result, with exit status 1:\n"
             case "status": text.replace("exit status 1", with: "exit status 0")
             case "cut": text.removeLast()
             default: result.run.output += "\nThe log of this run is not complete: Main ERR: 1016"

@@ -176,7 +176,7 @@ final class MemoryLog: LogWriter {
         // Too late: the end goes on, and writes its result.
         #expect(!ending.interrupt(signal: 2) && !ending.wasInterrupted)
         #expect(ending.finish("one", status: 0) == nil)
-        #expect(memory.text.hasSuffix("Result, with exit status 0:\none\n") && !memory.text.contains("INTERRUPTED"))
+        #expect(memory.text.hasSuffix("Result, with exit status 0:\none\nEnd of the log\n") && !memory.text.contains("INTERRUPTED"))
         // Everything is written, so a signal ends a program that waits for a reader of its output.
         #expect(ending.interrupt(signal: 2))
 
@@ -248,7 +248,7 @@ final class MemoryLog: LogWriter {
         #expect(log.waitedOnlyAfterAnswers(mac.requests.count { if case .position = $0 { true } else { false } }))
         #expect(log.text.contains("Notes, window 1000: it is at (0, 30), 400 x 300 points"))
         #expect(!log.text.contains("click"))
-        #expect(log.text.hasSuffix("Result, with exit status \(report.status):\n\(report.text)\n"))
+        #expect(log.text.hasSuffix("Result, with exit status \(report.status):\n\(report.text)\nEnd of the log\n"))
         // The six cases are those of parktest.
         #expect(!log.text.lowercased().contains("known case"))
     }
@@ -819,7 +819,7 @@ final class MemoryLog: LogWriter {
         let log = RunLog("x", pid: 1, to: memory, start: Date())
         _ = log.finish("one", status: 0)
         log.add(.input, at: .zero, onTheWall: .zero)
-        #expect(memory.text.hasSuffix("Result, with exit status 0:\none\n"))
+        #expect(memory.text.hasSuffix("Result, with exit status 0:\none\nEnd of the log\n"))
     }
 }
 

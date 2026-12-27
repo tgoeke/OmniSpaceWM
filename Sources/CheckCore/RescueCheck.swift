@@ -218,14 +218,17 @@ import TestAppCore
     /// Looks first, then lets `gather-windows` move the lost windows.
     private mutating func rescue(_ lost: [Int]) throws(CannotCheck) -> Pass {
         let dryRun = try lookOnly(lost)
+        let screens = desk.screens
+        let before = try windows().filter { lost.contains($0.number) && (!$0.isOnScreen || screens.areOutOfReach($0.frame)) }
         let real = try run([], mayMove: lost)
         checkCounts(in: real)
         if !real.answer.isOfARealRun { results.failed(.rescue, "its list does not add up") }
         let after = try windows()
-        let screens = desk.screens
-        let back = after.count { lost.contains($0.number) && $0.isOnScreen && !screens.areOutOfReach($0.frame) }
-        if real.listedTestWindows < back {
-            results.failed(.rescue, "\(back) windows came back, but it listed only \(real.listedTestWindows)")
+        let back = before.filter { old in
+            after.contains { $0.number == old.number && $0.isOnScreen && !screens.areOutOfReach($0.frame) }
+        }
+        if !real.lists(back, try desk.applicationNames()) {
+            results.failed(.rescue, "\(back.count) windows came back, but it listed \(real.returnedTestWindows)")
         }
         return Pass(dryRun: dryRun, real: real, after: after)
     }

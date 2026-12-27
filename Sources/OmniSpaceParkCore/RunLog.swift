@@ -26,6 +26,9 @@ public final class RunLog: Sendable {
     /// Every log starts with this. Only files that do are printed or deleted.
     public static let marker = "ospark log 5e0c8a41: "
 
+    /// Only a whole log has it, so `ospark-check` looks for it.
+    static let lastLine = "End of the log"
+
     private struct State: Sendable {
         var cases: KnownCases?
         /// The place of each window that was written last. A window is missing until it was seen for the first
@@ -102,7 +105,7 @@ public final class RunLog: Sendable {
             state.phase = .finished
             for line in state.cases?.finish() ?? [] { write(line) }
             if state.cases?.isAnyNamed == false { write("No known case was seen.") }
-            write("Result, with exit status \(status):\n\(result)")
+            write("Result, with exit status \(status):\n\(result)\n\(Self.lastLine)")
             return true
         }
         guard isFirst else { return nil }
