@@ -27,6 +27,7 @@ deleting a file that the old recorder did not write.
 
 Never store or print window titles, document paths, `app.name`, workspace `displayName`, raw `osctl` output or its
 stderr. Never read `kCGWindowName`. Messages use fixed text, exit codes, and paths and names of the program's own files.
+Names from the journal are printed only if osrec knows them, and `OSREC_LOG_DIR` stands for the name of the user's folder.
 The event reader decodes only `kind`, `channel`, `ok` and `code`, then drops the line.
 
 ## Recording
@@ -97,12 +98,16 @@ One pure, deterministic `AnomalyEvaluator` is used live by `run` and offline by 
 
 ## Messages
 
-`Messages.swift` holds every text except the usage and its errors, and `MessageCode.swift` the numbers: problems 3001 to 3099, other
+`Messages.swift` holds every text except the usage, and `MessageCode.swift` the numbers: problems 3001 to 3099, other
 results 3101 to 3199. A number is never changed or reused. `docs/message-codes.md` explains them, and holds what the short texts
 leave out. `MessageCodeTests` fails if the page and the program differ.
 
-`status` names only the first thing that is wrong: the log folder, the recorder, its last recording, then OmniSpaceWM. `doctor`
-prints one line, and its full report only with `--json`.
+`status` names only the first thing that is wrong: the log folder, the recorder, the age of its last snapshot, OmniSpaceWM, the
+sources missing from that snapshot, the subscription, then unreadable lines. The last two do not change its exit status. It never
+suggests `install` if that would undo a change to the login item. `Outage` tells a subscription that is down from one that was.
+
+`doctor` prints one line, and its full report only with `--json`. It names the whole period only if OmniSpaceWM was recorded, or
+evaluation was suppressed, for at least half of it. `install` looks at the usual log folder before it says that recording starts.
 
 ## Exit status of `doctor`
 
