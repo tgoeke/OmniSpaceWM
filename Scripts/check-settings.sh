@@ -34,7 +34,7 @@ expect() {
 
 # Also proves that the owner's own file is not used below.
 expect 0 "Settings file: $file" parktest settings
-expect 0 "It does not exist" parktest settings
+expect 0 "Not found. The defaults are used." parktest settings
 [[ -z "$(ls -A "$home")" ]] || fail "a file was created"
 
 mkdir -p "$(dirname "$file")"

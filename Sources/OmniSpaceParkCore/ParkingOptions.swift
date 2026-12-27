@@ -22,7 +22,7 @@ public enum ParkingCommand: Equatable, Sendable {
                parktest restore
                parktest settings
                parktest log
-          plan        show the displays and where the parking display would go, and change nothing
+          plan        show the displays and the place of the parking display
           own         hide one test window from each display for 20 seconds
           apps        hide one window of each named application for 20 seconds
           fights-back hide a test window that moves itself back, up to 10 times in 10 seconds
@@ -34,7 +34,6 @@ public enum ParkingCommand: Equatable, Sendable {
           --all       every ordinary window in view, except those of this terminal application
           --hold      keep the windows hidden for 1 to 60 minutes, or until Ctrl-C
           --put-back  return a physical display that macOS moves because of the parking display
-        The times are the defaults.
         """
 
     public struct Bad: Error, Equatable, CustomStringConvertible {

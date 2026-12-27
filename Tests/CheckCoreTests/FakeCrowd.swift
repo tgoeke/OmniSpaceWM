@@ -308,11 +308,11 @@ enum CrowdFault: CaseIterable, Sendable {
         if fault != .leavesTheParkingDisplay { parkingDisplay = nil }
         if fault == .parktestPrintsATitle { lines.append("  \(title): it is at (1, 2)") }
         let status: Int32 = isStopping ? 2 : 1
-        lines += isStopping ? ["The test was stopped early. MSG: 2104"] : ["\(chosen.count) windows were hidden and returned. The displays are as before. MSG: 2101"]
-        lines += ["Right moved during the test and was put back. Run \"parktest plan\" to check the displays. MSG: 2106"]
+        lines += isStopping ? ["The test was stopped early. MSG: 2104"] : []
+        lines += [(isStopping ? "" : "\(chosen.count) windows were hidden and returned. ") + "Right moved and was put back. Run \"parktest plan\" to check the displays. MSG: 2106"]
         lines += [extraLine].compactMap(\.self)
         let details = ["Details:", "3. Did the physical displays stay where they were?", "  Main: yes"] + [extraDetail, logsATitle ? title : nil].compactMap(\.self)
-        if !leavesALog { lines += details + ["There is no log of this run, because it could not be written in Main ERR: 1017"] }
+        if !leavesALog { lines += details + ["The log could not be written in Main ERR: 1017"] }
         let log: String? = leavesALog && canReadTheLog ? (["Result, with exit status \(status):"] + lines + details).joined(separator: "\n") : nil
         if isStopping { pressCtrlC() }
         return ParktestRun(

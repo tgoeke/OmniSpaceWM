@@ -12,6 +12,8 @@ struct ChosenWindow: Equatable, Sendable {
 struct AppChoice {
     private(set) var windows: [ChosenWindow] = []
     private(set) var problems: [String] = []
+    /// How many windows of each application are not hidden.
+    private(set) var details: [String] = []
     /// The application of each window in view that `--all` cannot hide.
     private var leftOut: [String] = []
     /// The application of each window that is partly in view, but with no usable piece on any display.
@@ -29,7 +31,7 @@ struct AppChoice {
             for (names, message) in [(leftOut, Messages.notHiddenKinds), (outOfReach, Messages.alreadyOutOfReach)] where !names.isEmpty {
                 mac.say(message(names))
                 let counts = Dictionary(grouping: names, by: \.self).map { "\($0.key) (\($0.value.count))" }.sorted()
-                mac.note(.detail("Not hidden: \(counts.joined(separator: ", "))"))
+                details.append("Not hidden: \(counts.joined(separator: ", "))")
             }
             return
         }

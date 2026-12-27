@@ -71,7 +71,7 @@ public enum Messages {
 
     /// `text` is the one of `LogFile`, which `parktest` prints too.
     public static func log(_ text: String) -> String {
-        coded(text.hasPrefix("There is no log") ? .noLog : .logIsNotComplete, text)
+        coded(text.hasPrefix("The log of this run is not complete") ? .logIsNotComplete : .noLog, text)
     }
     /// The usage follows.
     public static func badArguments(_ tool: String, _ mistake: String) -> String { coded(.badArguments, "\(tool): \(mistake)") }

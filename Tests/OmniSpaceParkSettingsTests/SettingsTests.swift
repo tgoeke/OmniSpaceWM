@@ -148,10 +148,10 @@ import Testing
 
     @Test func c5_listsTheDefaultsInAnyStateOfTheFile() throws {
         let missing = SettingsFile(path: path).list
-        #expect(missing.contains("It does not exist, so every setting has its default."))
+        #expect(missing.contains("Not found. The defaults are used."))
         let bad = try file(#"{ "parking.timeHidden": 5, "nonsense": 1 }"#).list
         #expect(bad[0].contains("\"nonsense\" is not a setting"))
-        #expect(bad.contains { $0.contains("These are the defaults.") })
+        #expect(bad.contains { $0.contains("The defaults are:") })
         #expect(missing.suffix(Setting.allCases.count * 2) == bad.suffix(Setting.allCases.count * 2))
     }
 

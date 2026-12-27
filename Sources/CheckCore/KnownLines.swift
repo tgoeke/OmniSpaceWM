@@ -75,7 +75,7 @@ struct KnownLines {
         "{One application window (@) is|+ application windows (@) are} now out of reach. Run the command again. ERR: 1014",
         "Some windows could not be checked. Run the command again. ERR: 1015",
         "The log of this run is not complete: @/~ ERR: 1016",
-        "There is no log of this run, because it could not be written in @ ERR: 1017",
+        "The log could not be written in @ ERR: 1017",
         "The defaults were used. ERR: 1018",
     ]
 
@@ -136,11 +136,11 @@ struct KnownLines {
         "The parking display is still present. Run \"parktest plan\" to check the displays. ERR: 2047",
         "\(one) did not return (^). Run \"parktest restore\", then \"gather-windows\" if \(isOrAre) still missing. ERR: 2048",
         "\(one) did not return, because \(isOrAre) minimized or hidden (^). Show {it|them}, then run \"parktest restore\". ERR: 2050",
-        "\(one) did not return, because \(isOrAre) closed or on another Space (^). Switch to that Space or quit the application, then run "
+        "\(one) did not return, because \(isOrAre) closed or on another Space (^). Switch to that Space, then run "
             + "\"parktest restore\". ERR: 2051",
         "You may have moved {one application window|+ application windows} (^). Run \"parktest restore\" to return {it|them}. ERR: 2052",
         "{One application window was|+ application windows were} closed (^). ERR: 2053",
-        "\(one) moved or changed while hidden (^). Run \"parktest log\" to see how. ERR: 2054",
+        "\(one) moved or changed during the test (^). Run \"parktest log\" to see how. ERR: 2054",
         "macOS gave the parking display the wrong name (@). ERR: 2056",
         "The displays changed or the Mac slept at the end. Run \"parktest restore\" to return every window. ERR: 2059",
         "Another program changed the saved window positions file. ERR: 2062",
@@ -156,7 +156,7 @@ struct KnownLines {
         "{One window was|+ windows were} hidden and returned. The displays are as before. MSG: 2101",
         "The test was stopped early. MSG: 2104",
         "{One application window kept moving itself and was|+ application windows kept moving themselves and were} left in view (^). MSG: 2105",
-        "@ {moved|changed} during the test and {is back|was put back. Run \"parktest plan\" to check the displays}. MSG: 2106",
+        "{|{One window was|+ windows were} hidden and returned. }@ {moved|changed} and {is back|was put back. Run \"parktest plan\" to check the displays}. MSG: 2106",
         "{One application window stays|+ application windows stay} in view, because \(isOrAre) not ordinary or could not be "
             + "identified (^). MSG: 2110",
         "{One application window is|+ application windows are} already out of reach (^). Run \"gather-windows\" after the test. MSG: 2111",
@@ -164,6 +164,7 @@ struct KnownLines {
         "Details:",
         "The displays did not become steady within # {second|minute}{|s} after the Mac woke.",
         "The test stopped, because macOS moved a physical display.",
+        "Not hidden: %",
         "It moved while the mouse or the keyboard was used, so parktest did not put it back.",
         "macOS put the parking display \(place).",
         "The saved positions are damaged.",

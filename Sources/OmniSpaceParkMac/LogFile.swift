@@ -74,7 +74,7 @@ public final class LogFile: LogWriter {
         return state.withLock { state in
             guard state.hasFailed || state.waiting > 0 else { return nil }
             return state.hasText
-                ? "The log of this run is not complete: \(path)" : "There is no log of this run, because it could not be written in \(folder.path)"
+                ? "The log of this run is not complete: \(path)" : "The log could not be written in \(folder.path)"
         }
     }
 

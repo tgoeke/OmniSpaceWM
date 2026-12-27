@@ -22,7 +22,7 @@
 | 1014 | `One application window (Notes) is now out of reach. Run the command again.` | It went out of reach during the run | Do what it says |
 | 1015 | `Some windows could not be checked. Run the command again.` | macOS gave no complete list of windows | Do what it says. If the message stays, [report it](../INSTALL.md#report-a-problem) |
 | 1016 | `The log of this run is not complete: …` | The disk was full or slow. The windows are not affected | Nothing, unless you need the log |
-| 1017 | `There is no log of this run, because it could not be written in …` | The folder cannot be used, or the disk is full or slow. The windows are not affected | Nothing, unless you need the log. Then check that folder |
+| 1017 | `The log could not be written in …` | The folder cannot be used, or the disk is full or slow. The windows are not affected | Nothing, unless you need the log. Then check that folder |
 | 1018 | `The defaults were used.` | The lines above name the mistakes in your settings file. The command ran without it | Correct the file or delete it. See [Settings](settings.md) |
 | 1019 | `gather-windows: unknown option --dryrun` | The command was typed wrongly, and nothing ran. The usage follows | Correct it and run it again |
 | 1101 | `No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]` | Only the desktops (Spaces) that you see now were checked. Minimized and fullscreen windows and those of hidden applications were left alone | If a window is missing, switch to its Space and run the command again |
@@ -34,11 +34,13 @@
 
 Its messages say only how a test ended. Every measurement is in the [log](parktest-logs.md), which `parktest log` prints. Messages that both commands have, such as 1001, 1003, 1004 and 1016 to 1019, keep their number from the table above.
 
+**If a window is still missing, do not restart the Mac or quit its application before `parktest restore` has returned it.** After a restart, the saved places cannot be used. After you quit, `restore` deletes the saved place, because the window is closed.
+
 | Code | Message | What It Means | What to Do |
 | --- | --- | --- | --- |
-| 2001 | `The last test did not finish. Run "parktest restore" first.` | Windows of an earlier test are still saved, or a file with saved places cannot be used. The [log](parktest-logs.md) says which | Do what it says |
+| 2001 | `The last test did not finish. Run "parktest restore" first.` | Places are still saved, also after a test that ended normally, or a file with saved places cannot be used. The [log](parktest-logs.md) says which | Do what it says |
 | 2002 | `Another parktest is running. Wait until it ends.` | Only one can run at a time | Wait, or press Ctrl-C once in its terminal |
-| 2003 | `It is not known whether another parktest is running, because the lock file could not be opened.` | Something is wrong with the temporary folder of macOS | Restart the Mac. If that does not help, [report it](../INSTALL.md#report-a-problem) |
+| 2003 | `It is not known whether another parktest is running, because the lock file could not be opened.` | Something is wrong with the temporary folder of macOS | Wait a moment and try again. If that does not help, [report it](../INSTALL.md#report-a-problem) |
 | 2004 | `OmniSpaceWM is running. Quit it first.` | This window manager would move the windows. OmniWM is refused too | Quit it, then run the command again |
 | 2005 | `Correct the settings file first. "parktest settings" lists every setting.` | The lines above name the mistakes | Correct the file or delete it. See [Settings](settings.md) |
 | 2006 | `gather-windows is missing. Put it in the folder of parktest.` | `parktest` starts no test without the rescue command | Install both, as the [README](../README.md#install) says |
@@ -55,14 +57,14 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2017 | `There is no window to hide.` | No other application has an ordinary window in view | Open one |
 | 2018 | `A parking display is already present (OmniSpaceWM Parking). Wait until it is gone, then try again.` | Another program has a display with the same numbers | If it stays, restart the Mac |
 | 2019 | `macOS did not give the resolution of LG Ultra HD. Try again.` | The display is just waking or changing | Wait a moment, then do what it says |
-| 2020 | `macOS did not say when the Mac started. Run the command again.` | Saved places are only valid until the next restart | Do what it says. If that does not help, restart the Mac |
+| 2020 | `macOS did not say when the Mac started. Run the command again.` | Saved places are only valid until the next restart | Do what it says |
 | 2021 | `The window positions could not be saved, so no window was moved.` | The disk is full, or the folder cannot be used | Check the disk and `~/Library/Application Support/omnispacewm/ospark` |
 | 2022 | `The Mac slept, so the test stopped.` | Sleep makes this test worthless | Run the test again |
 | 2023 | `The displays did not stabilize after the Mac slept, so the test stopped.` | They still changed after two minutes | Check the cables and displays, then run the test again |
-| 2024 | `macOS rearranged the displays. Run the test again with --put-back.` | A display moved because of the parking display. No window was hidden, or all were returned | First correct any display that is named. [`--put-back`](parktest-behavior.md#if-macos-moves-a-display) then returns it during the test |
+| 2024 | `macOS rearranged the displays. Run the test again with --put-back.` | A display moved because of the parking display. No window was hidden | First correct any display that is named. [`--put-back`](parktest-behavior.md#if-macos-moves-a-display) then returns it during the test |
 | 2025 | `A display was moved during the test so the test stopped.` | You used the mouse or the keyboard at that time, so `parktest` did not put the display back | Correct any display that is named. Run the test again without touching anything |
 | 2026 | `A display could not be put back, so the test stopped.` | macOS refused | Correct any display that is named |
-| 2027 | `A display was connected, disconnected or changed, so the test stopped.` | The windows were returned | Run the test again when the displays are steady |
+| 2027 | `A display was connected, disconnected or changed, so the test stopped.` | The displays were not the same any more | Run the test again when the displays are steady |
 | 2028 | `The displays kept changing, so the test stopped.` | They never became steady | The same |
 | 2029 | `macOS did not list the displays, so the test stopped.` | macOS took too long | Run the test again |
 | 2030 | `macOS did not create the parking display, so the test stopped.` | No window was hidden | Wait a minute, then run the test again. If that does not help, restart the Mac |
@@ -72,7 +74,7 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2034 | `macOS mirrored the parking display, so the test stopped.` | No window was hidden | The same |
 | 2035 | `The parking display moved or disappeared, so the test stopped.` | macOS can remove it during sleep | Run the test again |
 | 2036 | `No test window opened on LG Ultra HD, so the test stopped.` | macOS did not show it there in time | Run the test again |
-| 2037 | `Notes did not answer, so the test stopped.` | The application is frozen or busy, or your terminal may not control it | Wait or quit it, or [allow it](../INSTALL.md#4-give-the-permission). Then run the test again |
+| 2037 | `Notes did not answer, so the test stopped.` | The application is frozen or busy, or your terminal may not control it | Wait until it answers, or [allow it](../INSTALL.md#4-give-the-permission). Then run the test again |
 | 2038 | `Ospark Test Fighter did not open its window, so the test stopped.` | The test application is slow | Run the test again |
 | 2039 | `The window of Ospark Test Fighter was closed, so the test stopped.` | Nothing more could be measured | Run the test again |
 | 2040 | `The window of Ospark Test Reopener could not be hidden, so the test stopped.` | The window did not go to the parking display | Run the test again |
@@ -82,42 +84,42 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2044 | `LG Ultra HD is no longer connected. Reconnect it, then run "parktest plan" to check the displays.` | macOS does not list it any more. It can be asleep | Do what it says |
 | 2045 | `LG Ultra HD was connected during the test.` | It was not there at the start | Nothing |
 | 2046 | `The displays could not be compared (LG Ultra HD). Run "parktest plan" to check them.` | macOS did not describe them completely | Do what it says |
-| 2047 | `The parking display is still present. Run "parktest plan" to check the displays.` | macOS removes it when `parktest` ends, sometimes a little later | If it stays, restart the Mac |
+| 2047 | `The parking display is still present. Run "parktest plan" to check the displays.` | macOS removes it when `parktest` ends, sometimes a little later | Do what it says. If it stays, restart the Mac, but not while a window is missing |
 | 2048 | `One application window did not return (Notes). Run "parktest restore", then "gather-windows" if it is still missing.` | Its place is still saved | Do what it says |
-| 2049 | `One application window did not return. Quit the application (Notes), then run "parktest restore" again.` | The application does not answer or does not move the window. Its place is still saved | Try `parktest restore` once more first. Quitting closes the window, and stops the work of the application, such as copying in Finder |
+| 2049 | `One application window did not return. Quit the application (Notes), then run "parktest restore" again.` | The application does not answer or does not move the window. Its place is still saved | First wait until the application answers, and try `parktest restore` again. Quitting closes the window, stops the work of the application, such as copying in Finder, and gives up the saved place |
 | 2050 | `One application window did not return, because it is minimized or hidden (Notes). Show it, then run "parktest restore".` | Its place is still saved | Do what it says |
-| 2051 | `One application window did not return, because it is closed or on another Space (Notes). Switch to that Space or quit the application, then run "parktest restore".` | macOS does not tell the two apart. Its place is still saved | Do what it says. Quit only if the window was closed |
+| 2051 | `One application window did not return, because it is closed or on another Space (Notes). Switch to that Space, then run "parktest restore".` | macOS does not tell the two apart. Its place is still saved | Do what it says. If you closed the window, quit the application. Its saved place is then deleted |
 | 2052 | `You may have moved one application window (Notes). Run "parktest restore" to return it.` | It was moved during a click or a key press, so it was left there. Its old place is still saved | Do what it says, even if you moved it yourself: no other test starts before that |
 | 2053 | `One application window was closed (Notes).` | It no longer exists, or its application was quit | Nothing |
-| 2054 | `One application window moved or changed while hidden (Notes). Run "parktest log" to see how.` | The window did not stay in its place, or lost its size. It is back now | Nothing |
+| 2054 | `One application window moved or changed during the test (Notes). Run "parktest log" to see how.` | The window did not stay in its place, or its size changed. It is back now | Nothing |
 | 2055 | `One test window did not return.` | It was a window of `parktest`, which has closed it | Nothing |
 | 2056 | `macOS gave the parking display the wrong name (LG Ultra HD).` | This is only of interest for the test | Nothing |
 | 2057 | `Ospark Test Fighter is still running. Force-quit it.` | The test application did not end | Press Option-Command-Escape, select it and click **Force Quit** |
 | 2058 | `The result could not be measured. Run the test again.` | The time was over, or macOS did not say where the window was | Do what it says |
 | 2059 | `The displays changed or the Mac slept at the end. Run "parktest restore" to return every window.` | The windows may not be in their place. All places are still saved | Do what it says |
-| 2060 | `The displays did not stabilize. Run "parktest restore" again.` | No window was moved. All places are still saved | Do what it says |
-| 2061 | `OmniWM was opened, so restore stopped. Quit it, then run "parktest restore" again.` | A window manager moves windows itself. All places are still saved | Do what it says |
-| 2062 | `Another program changed the saved window positions file.` | `parktest` did not touch it any more | Run `parktest restore`, which says what is wrong with it |
-| 2063 | `The saved window positions could not be deleted. Delete this file: …` | The windows are back, but the file would hold up the next test | Do what it says |
+| 2060 | `The displays did not stabilize. Run "parktest restore" again.` | They still changed after two minutes, or macOS listed none. The places are still saved | Do what it says |
+| 2061 | `OmniWM was opened, so restore stopped. Quit it, then run "parktest restore" again.` | A window manager moves windows itself. The places are still saved | Do what it says |
+| 2062 | `Another program changed the saved window positions file.` | The file was changed, replaced or moved, or `parktest` could not confirm that it is the same file. It was left as it is | Run `parktest restore`. If a window is still missing, run `gather-windows` |
+| 2063 | `The saved window positions could not be deleted. Delete this file: …` | No window needs them any more, but the file would hold up the next test | Do what it says |
 | 2064 | `The saved window positions could not be updated. The next "parktest restore" will return every window again.` | The disk is full, or the folder cannot be used | Run it, even if you have moved some windows meanwhile |
 | 2065 | `A test window may still be open. Quit its application (parktest), then run "parktest restore".` | The saved places are needed until it is closed | Do what it says |
 | 2066 | `The saved window positions cannot be used, because it is not an ordinary file. Correct that, then run "parktest restore": …` | No test starts before that | If you cannot correct it, put the windows back by hand and move the file to another folder |
 | 2067 | `Another version of parktest saved the window positions. Run "parktest restore" with that version.` | This version cannot read them | Do it before the Mac restarts. Or put the windows back by hand and move [the file](parktest-restore.md#if-the-saved-file-cannot-be-used) to another folder |
-| 2068 | `The saved window positions are damaged. Put the windows back by hand.` | The file was renamed, so the next test can start | Do what it says |
-| 2069 | `The Mac has restarted, so the saved window positions cannot be used. Put the windows back by hand.` | After a restart, no program can tell which window is which. The file was renamed | Do what it says |
+| 2068 | `The saved window positions are damaged. Put the windows back by hand.` | What is in the file is not complete or not correct | Do what it says |
+| 2069 | `The Mac has restarted, so the saved window positions cannot be used. Put the windows back by hand.` | After a restart, no program can tell which window is which | Do what it says |
 | 2070 | `The saved window positions could not be set aside. Move this file to another folder: …` | The file would hold up the next test | Do what it says |
 | 2071 | `Earlier window positions can still be used. When there is no "parktest-positions.json" in the folder, give this file that name and run "parktest restore": …` | An earlier version of `parktest` renamed a good file | Do it before the Mac restarts |
-| 2072 | `Earlier window positions cannot be used. Put those windows back by hand, then move this file to another folder: …` | An [earlier file](parktest-restore.md#if-the-saved-file-cannot-be-used) is still there, and its windows were not returned | Do what it says |
+| 2072 | `Earlier window positions could not be checked. Run "parktest restore" again. If that does not help, put those windows back by hand and move this file to another folder: …` | An [earlier file](parktest-restore.md#if-the-saved-file-cannot-be-used) is damaged or cannot be read just now. Its windows were not returned | Do what it says |
 | 2073 | `Earlier window positions were just moved or deleted. Run "parktest restore" again.` | The file went away while `restore` looked at it. The log names it | Do what it says |
 | 2074 | `It is not known whether earlier window positions are left, because macOS gave error 5: …` | The folder could not be read | Look into it yourself |
 | 2101 | `4 windows were hidden and returned. The displays are as before.` | The test passed. The measurements are in the [log](parktest-logs.md) | Nothing |
-| 2102 | `4 windows returned. The displays are as before.` | Every saved window is back | Nothing |
+| 2102 | `4 windows returned.` | These windows are back | Nothing |
 | 2103 | `There is nothing to restore.` | No places are saved | If a window is missing, run `gather-windows` |
 | 2104 | `The test was stopped early.` | You pressed Ctrl-C, or closed the terminal window | Nothing |
 | 2105 | `One application window kept moving itself and was left in view (Finder).` | It [moved away each time](parktest-restore.md#windows-that-keep-moving-themselves) after it was returned | Nothing |
-| 2106 | `LG Ultra HD moved during the test and was put back. Run "parktest plan" to check the displays.` | macOS moved it because of the parking display. The put-back ends with `parktest`, and the display then normally goes back by itself | Do what it says |
+| 2106 | `4 windows were hidden and returned. LG Ultra HD moved and was put back. Run "parktest plan" to check the displays.` | macOS moved the display because of the parking display. The put-back lasts only until `parktest` ends, and the display then normally goes back by itself | Do what it says |
 | 2107 | `If a window is out of reach, run "gather-windows".` | It follows a message about windows that are not back | Do what it says only if a window is still missing |
 | 2108 | `The test window moved itself back 10 times and ended on LG Ultra HD. The displays are as before.` | The measurement of `fights-back` | Nothing |
-| 2109 | `The test application opened again on LG Ultra HD. The displays are as before.` | The measurement of `reopens` | Nothing |
+| 2109 | `The test application opened again and its window ended on LG Ultra HD. The displays are as before.` | The measurement of `reopens` | Nothing |
 | 2110 | `One application window stays in view, because it is not ordinary or could not be identified (Notes).` | Dialogs and panels are not hidden, for example | Nothing |
 | 2111 | `One application window is already out of reach (Notes). Run "gather-windows" after the test.` | It was lost before the test, which leaves it alone | Do what it says |

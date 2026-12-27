@@ -56,9 +56,7 @@ import Testing
             "  TYPE-C: at (0, -1890), 3360 x 1890 points, scale 2x, 60 Hz",
             "  U32J59x: at (-2160, -1890), 2160 x 3840 points, scale 1x, 60 Hz",
             "  LG Ultra HD: at (3360, -1079), 1692 x 3008 points, scale 2x, 60 Hz",
-            "The parking display would go at (5052, 1929), 1920 x 3900 points. It would touch only the bottom "
-                + "right corner of LG Ultra HD.",
-            "Nothing was created or changed.",
+            "The parking display would be at (5052, 1929), 1920 x 3900 points, at the bottom right corner of LG Ultra HD.",
         ])
         #expect(mac.actions.isEmpty)
     }
@@ -264,6 +262,7 @@ import Testing
         #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600) && mac.saved == nil)
         // It is right again, but its size did change because of the test.
         #expect(report.status == 1 && report.logText.contains("On the way back, its size was 500 x 600 points"), "\(report.logText)")
+        #expect(report.lines == ["One application window moved or changed during the test (Notes). Run \"parktest log\" to see how. ERR: 2054"])
     }
 
     @Test func c4_measuresAWindowThatDoesNotStayHidden() throws {
@@ -376,8 +375,7 @@ import Testing
         #expect(mac.movedWindows.count == 4)
         #expect(report.status == 1)
         #expect(report.lines == [
-            "4 windows were hidden and returned. The displays are as before. MSG: 2101",
-            "LG Ultra HD moved during the test and was put back. Run \"parktest plan\" to check the displays. MSG: 2106",
+            "4 windows were hidden and returned. LG Ultra HD moved and was put back. Run \"parktest plan\" to check the displays. MSG: 2106",
         ])
         #expect(report.logText.contains("then it was put back"))
         #expect(report.logText.contains("All physical displays are the same as at the start"))
@@ -405,7 +403,7 @@ import Testing
         #expect(mac.origins.count == 2)
         #expect(mac.movedWindows.isEmpty)
         #expect(report.lines == [
-            "A display could not be put back, so the test stopped. ERR: 2026", "LG Ultra HD moved during the test and is back. MSG: 2106",
+            "A display could not be put back, so the test stopped. ERR: 2026", "LG Ultra HD moved and is back. MSG: 2106",
         ])
         #expect(report.logText.contains("then it went back by itself") && !report.logText.contains("was put back"))
     }
@@ -642,10 +640,11 @@ import Testing
         #expect(report.logText.contains("was connected, disconnected or changed"))
     }
 
-    @Test func c8_givesTheAdviceWhenTheRemovalMovesADisplayAfterAnotherChange() throws {
+    @Test func c8_namesADisplayThatTheRemovalMovedAfterAnotherChange() throws {
         mac.at(.seconds(10)) { [mac] in mac.displays.append(display(7, "iPad", rect(0, 1890, 1000, 700))) }
         mac.onRemove = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
-        #expect(try run().text.contains("macOS rearranged the displays. Run the test again with --put-back. ERR: 2024"))
+        let report = try run()
+        #expect(report.text.contains("LG Ultra HD is not as before.") && !report.text.contains("ERR: 2024"), "\(report.text)")
     }
 
     @Test func c8_noticesAFurtherMoveOfAChangedDisplayDuringTheRemoval() throws {
@@ -654,7 +653,7 @@ import Testing
         let report = try run()
         #expect(report.logText.contains(
             "while parktest was changing no display and again while the parking display was removed"))
-        #expect(report.text.contains("macOS rearranged the displays."))
+        #expect(report.text.contains("LG Ultra HD is not as before.") && !report.text.contains("ERR: 2024"), "\(report.text)")
     }
 
     /// Only the reading failed. The display did not change.
@@ -733,7 +732,7 @@ import Testing
     @Test func c8_neverSetsAPhysicalPositionWithoutPutBack() throws {
         mac.onRemove = { [mac] in mac.move(4, to: .zero) }
         let report = try run()
-        #expect(report.status == 1 && report.text.contains("Run the test again with --put-back."))
+        #expect(report.status == 1 && report.text.contains("LG Ultra HD is not as before.") && !report.text.contains("ERR: 2024"), "\(report.text)")
         #expect(mac.origins == [place])
     }
 
@@ -1398,6 +1397,14 @@ import Testing
         let report = try run(.apps(nil, putBack: false))
         #expect(report.status == 0 && mac.movedWindows == [1, 2, 3], "\(report.logText)")
         #expect(mac.messages.contains { $0 == "2 application windows stay in view, because they are not ordinary or could not be identified (Notes, Safari). MSG: 2110" }, "\(mac.messages)")
+        // Printed if there is no log.
+        #expect(report.details.contains("Not hidden: Notes (1), Safari (1)"))
+    }
+
+    @Test func c15_aRefusalAlsoCountsTheWindowsThatAreLeftOut() throws {
+        mac.add(5, notes, rect(200, 200, 300, 200), kind: .other)
+        let report = try run(.apps(nil, putBack: false))
+        #expect(report.isRefusal && report.details == ["Not hidden: Notes (1)"], "\(report.logText)")
     }
 
     @Test(arguments: [true, false])
@@ -1698,6 +1705,24 @@ import Testing
             mac.after(.seconds(10)) { mac.displays.removeAll { $0.id == FakeParkingMac.parkingID } }
         }
         #expect(try run().status == 0)
+    }
+
+    /// Later than `parktest` waits for it, but before its last look.
+    @Test func c13_saysNothingOfADisplayThatIsGoneAtTheEnd() throws {
+        mac.add(1, notes, rect(3280, 200, 160, 600))
+        mac.removes = false
+        mac.onRemove = { [mac] in
+            mac.after(ParkingLimits(Settings()).leaving + .milliseconds(500)) { mac.displays.removeAll { $0.id == FakeParkingMac.parkingID } }
+        }
+        let report = try runApps("Notes")
+        #expect(!report.logText.contains("still present"), "\(report.logText)")
+    }
+
+    @Test func c13_doesNotGuessIfMacOSListsNothingAtTheEnd() throws {
+        mac.removes = false
+        mac.onRemove = { [mac] in mac.cannotListDisplays = true }
+        let report = try run()
+        #expect(report.status == 1 && report.logText.contains("ERR: 2046") && !report.logText.contains("ERR: 2047"), "\(report.logText)")
     }
 
     // MARK: 14

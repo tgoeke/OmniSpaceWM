@@ -43,8 +43,8 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 | The window keeps moving itself, and a part of it is out of view | Yes | Stop what makes it move, for example let Finder finish copying. Then run `restore` again. If the window closes meanwhile, `restore` removes it from the file |
 | The window is minimized, or its application is hidden, even if it is in its place | Yes | Show it, and run `restore` again. If you hide it while it returns, `restore` stops correcting its place and size |
 | macOS does not say where the window is | Yes | Run `restore` again |
-| The application does not list the window, even if it is in its place | Yes | It may be on another Space: switch to that Space, and run `restore` again. Some applications also keep a window that you closed, and macOS does not tell the two apart. Then quit the application first |
-| The application does not answer, or the window does not go back | Yes | Run `restore` again. If nothing else helps, quit the application first: its windows are then removed from the file. One window that does not answer does not keep the others of its application from returning |
+| The application does not list the window, even if it is in its place | Yes | It may be on another Space: switch to that Space, and run `restore` again. Some applications also keep a window that you closed, and macOS does not tell the two apart. Then quit the application, and its place is removed from the file |
+| The application does not answer, or the window does not go back | Yes | Wait until it answers, and run `restore` again. If you quit the application, `restore` removes the places of its windows from the file. One window that does not answer does not keep the others of its application from returning |
 
 ## If No Window Moves at All
 

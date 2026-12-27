@@ -32,7 +32,7 @@ import Testing
         #expect(report.lines[2].contains("201 windows, 200 of them test windows, hidden in 21.0 s"), "\(report.lines[2])")
         #expect(report.lines[2].contains("and returned in 10."), "\(report.lines[2])")
         #expect(report.lines[4].contains("before 800 MB, with the windows open 900 MB, while they were hidden 1000 MB"))
-        #expect(report.lines.contains { $0.contains("Right moved during the test and was put back.") }, "\(report.lines)")
+        #expect(report.lines.contains { $0.contains("Right moved and was put back.") }, "\(report.lines)")
         #expect(!report.lines.contains { $0.contains("Details:") })
         #expect(!report.lines.contains { $0.contains("Notes from Main") })
         #expect(desk.steps == ["gather --dry-run", "open", "move", "move", "gather --dry-run", "gather ", "move", "parktest apps --all --put-back", "close"])
@@ -375,7 +375,7 @@ import Testing
         // The dry run at the start and the one before the rescue come first.
         #expect(line.contains("run 3 printed 1 line") && line.contains("run 4 printed 1 line"), "\(line)")
         #expect(report.lines.contains { $0.contains("  One application did not answer (Notes). ERR: 1009") })
-        #expect(report.lines.contains { $0.contains("Right moved during the test and was put back") })
+        #expect(report.lines.contains { $0.contains("Right moved and was put back") })
     }
 
     // MARK: Faults
@@ -1098,7 +1098,7 @@ import Testing
     @Test func c7_theStepsSayWhichLinesMustPass() throws {
         let lines = try check(FakeCrowd()).lines
         #expect(lines.contains("parktest said:") && lines.contains("0 failed, 0 not run"))
-        #expect(lines.contains { $0.contains("Right moved during the test and was put back") })
+        #expect(lines.contains { $0.contains("Right moved and was put back") })
         let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
         let steps = try String(contentsOf: project.appending(path: "docs/testing.md"), encoding: .utf8)

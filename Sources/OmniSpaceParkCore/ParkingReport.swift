@@ -13,8 +13,8 @@ struct ParkingResults {
     /// Displays that macOS did not describe completely at the end.
     var notCompared: [String]
     var shifts: [Shift]
-    var isPutBackChosen: Bool
-    var isGone: Bool
+    /// Nil if macOS did not list the displays at the end.
+    var isGone: Bool?
     /// Nil if it never reached its place.
     var parking: ConnectedDisplay?
     /// What happened when the Mac slept.
@@ -75,11 +75,9 @@ public struct ParkingReport: Equatable, Sendable {
         let problem = String.problem(with: displays)
         if let place = ParkingPlace(beside: displays), problem == nil {
             lines.append(
-                "The parking display would go \(place.frame.text). It would touch only the bottom right corner "
-                    + "of \(place.neighbor.name).")
+                "The parking display would be \(place.frame.text), at the bottom right corner of \(place.neighbor.name).")
         }
         if let problem { lines.append(problem) }
-        lines.append("Nothing was created or changed.")
         return ParkingReport(lines: lines, status: problem == nil ? 0 : 2)
     }
 
@@ -91,7 +89,7 @@ public struct ParkingReport: Equatable, Sendable {
         let staying = results.windows.filter(\.canStay)
         let leftovers = results.appTrial?.leftovers ?? []
         let didStay = different.isEmpty && added.isEmpty
-        let isFinal = results.isGone && results.notCompared.isEmpty
+        let isFinal = results.isGone == true && results.notCompared.isEmpty
         let givenName = results.parking.flatMap { $0.hasName ? $0.name : nil }
         let hasRightName = givenName == nil || givenName == ParkingDisplay.name
         let areAllYes = results.shifts.allSatisfy(\.isOnlySleep) && didStay && lost.isEmpty && staying.isEmpty && results.savedNote == nil && isFinal && hasRightName
@@ -103,12 +101,8 @@ public struct ParkingReport: Equatable, Sendable {
 
         var problems = different.map { ends[$0.key] == nil ? Messages.displayGone($0.name) : Messages.displayNotAsBefore($0.name) }
         problems += added.map { Messages.displayAdded($0.name) }
-        let mayBeOurs = results.shifts.contains { $0.end == nil && ($0.step?.isOurs == true || $0.laterStep?.isOurs == true) }
         let stop = results.stop.map(Messages.stopped)
-        if let stop, results.stop != .displaysMoved { problems.append(stop.text) }
-        if results.stop == .displaysMoved || mayBeOurs && !results.isPutBackChosen {
-            problems.append(Messages.stopped(.displaysMoved).text)
-        }
+        if let stop { problems.append(stop.text) }
         if !results.notCompared.isEmpty { problems.append(Messages.displaysNotCompared(results.notCompared)) }
         problems += Self.lines(about: lost, areOwn: results.areOwnWindows)
         // One that is not back has its own line.
@@ -116,28 +110,23 @@ public struct ParkingReport: Equatable, Sendable {
         if !changed.isEmpty { problems.append(Messages.windowChanged(changed.map(\.window.application), isOwn: results.areOwnWindows)) }
         problems += leftovers
         if let note = results.savedNote, !note.text.isEmpty { problems.append(note.text) }
-        if !results.isGone { problems.append(Messages.parkingDisplayLeft) }
+        if results.isGone == false { problems.append(Messages.parkingDisplayLeft) }
         if let givenName, !hasRightName { problems.append(Messages.wrongName(givenName)) }
         if results.stop == nil, !isMeasured { problems.append(Messages.notMeasured) }
 
         var others: [String] = []
         let returned = results.windows.count(where: \.hasReturned)
-        if problems.isEmpty {
-            if let outcome = results.appTrial?.outcome {
-                others.append(outcome)
-            } else if returned > 0 {
-                others.append(Messages.hiddenAndReturned(returned))
-            }
-        }
+        var outcome = problems.isEmpty ? results.appTrial?.outcome ?? (returned > 0 ? Messages.hiddenAndReturned(returned) : nil) : nil
         if !staying.isEmpty { others.append(Messages.leftInView(staying.map(\.window.application))) }
-        for display in results.start where !different.contains(where: { $0.key == display.key }) && results.isGone {
+        for display in results.start where !different.contains(where: { $0.key == display.key }) && results.isGone == true {
             let shifts = results.shifts.filter { $0.original.key == display.key && !$0.isOnlySleep }
             let wasPutBack = shifts.contains(where: \.wasPutBack)
             guard wasPutBack || [nil, .putBackFailed].contains(results.stop) && !shifts.isEmpty else { continue }
             let hasMoved = shifts.allSatisfy { $0.seen?.isOnlyMoved(from: $0.original.state) == true }
-            others.append(Messages.displayIsBack(display.name, hasMoved: hasMoved, wasPutBack: wasPutBack))
+            others.append(Messages.displayIsBack(display.name, hasMoved: hasMoved, wasPutBack: wasPutBack, after: outcome))
+            outcome = nil
         }
-        lines = problems + others
+        lines = problems + [outcome?.line].compactMap(\.self) + others
         details = (stop?.details ?? []) + (results.savedNote?.details ?? [])
             + Self.details(results, different: different, ends: ends, added: added, isSame: didStay && isFinal)
     }
@@ -191,7 +180,7 @@ public struct ParkingReport: Equatable, Sendable {
         for display in results.start {
             let shifts = results.shifts.filter { $0.original.key == display.key }
             if shifts.isEmpty {
-                lines.append("  \(display.name): yes\(results.isGone ? "" : ", while the parking display was there")")
+                lines.append("  \(display.name): yes\(results.isGone == true ? "" : ", while the parking display was there")")
             }
             lines += shifts.map { "  \(display.name): no, \($0.text(ended: results.ended))" }
         }

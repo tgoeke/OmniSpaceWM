@@ -65,11 +65,11 @@ echo "nonsense" > "$home/.config/omnispacewm/settings.json"
 before="$(others)"
 
 echo "- Without files of their own, the commands find nothing in the old folders"
-expect 0 "Settings file: $settings"$'\n'"It does not exist" parktest settings
+expect 0 "Settings file: $settings"$'\n'"Not found. The defaults are used." parktest settings
 expect 0 "There is no log in $logs" parktest log
 expect 2 " ERR: 1001" gather-windows --dry-run
 [[ "$output" != *"settings file"* ]] || fail "gather-windows found a mistake in another file: $output"
-expect 2 "Nothing was created or changed." parktest plan
+expect 2 "Physical displays:" parktest plan
 [[ ! -e "$settings" && ! -e "$logs" && ! -e "$saved" ]] || fail "a command that only reads made a file or folder"
 all_ran=true
 is_set_aside=false
@@ -81,7 +81,7 @@ if expect 0 "There is nothing to restore. MSG: 2103" parktest restore; then
     # Without a log, it prints the details.
     expect 0 $'There is nothing to restore. MSG: 2103\nDetails:\nNo current positions are saved.' parktest restore || all_ran=false
     chmod 700 "$logs"
-    [[ "$output" == *"There is no log of this run"*" ERR: 1017" ]] || fail "parktest restore did not say that it has no log: $output"
+    [[ "$output" == *"The log could not be written in "*" ERR: 1017" ]] || fail "parktest restore did not say that it has no log: $output"
 else
     all_ran=false
 fi

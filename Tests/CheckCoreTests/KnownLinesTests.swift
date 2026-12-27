@@ -44,7 +44,7 @@ import Testing
         #expect(unknown(Report(Findings(), options: all, targetIsMain: false).lines) == [])
         #expect(unknown([
             Messages.noAnswerFromMacOS, Messages.log("The log of this run is not complete: /saved.json/20261225T101112.123Z-gather-windows-4.log"),
-            Messages.log("There is no log of this run, because it could not be written in /saved.json"), Messages.defaultsWereUsed,
+            Messages.log("The log could not be written in /saved.json"), Messages.defaultsWereUsed,
         ]) == [])
     }
 
@@ -92,14 +92,14 @@ import Testing
 
     private func report(
         _ windows: [TestedWindow] = [], stop: Stop? = nil, shifts: [Shift] = [], end: [ConnectedDisplay]? = nil,
-        notCompared: [String] = [], isGone: Bool = true, parking: ConnectedDisplay? = nil, sleepNotes: [String] = [],
+        notCompared: [String] = [], isGone: Bool? = true, parking: ConnectedDisplay? = nil, sleepNotes: [String] = [],
         savedNote: Notice? = nil
     ) -> [String] {
         let start = [display("Main", 0), display("LG Ultra HD", 1000)]
         return ParkingReport(
             ParkingResults(
                 stop: stop, windows: windows, areOwnWindows: false, appTrial: nil, start: start, end: end ?? start,
-                notCompared: notCompared, shifts: shifts, isPutBackChosen: stop == nil, isGone: isGone, parking: parking,
+                notCompared: notCompared, shifts: shifts, isGone: isGone, parking: parking,
                 sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: [],
                 ended: .seconds(90))
         ).logText.split(separator: "\n").map(String.init)
@@ -202,7 +202,7 @@ import Testing
             Messages.lastTestNotFinished, Messages.anotherParktest, Messages.noLock, Messages.noGatherWindows, Messages.noParkingDisplay,
             Messages.noWindowNumbers, Messages.noTerminal, Messages.nothingToHide, Messages.parkingDisplayExists("Main"),
             Messages.noResolution("Main"), Messages.noMacStart, Messages.savedNotUpdated, Messages.testWindowOpen("Notes"),
-            Messages.changedAtTheEnd(isAgain: false), Messages.savedByAnother("/saved.json").text,
+            Messages.changedAtTheEnd(isAgain: false), Messages.savedByAnother("/saved.json").text, "Not hidden: Mail (Beta) (2), Notes (1)",
         ] + WindowManager.allCases.map(Messages.quitFirst) + Messages.savedByAnother("/saved.json").details) == [])
         for names in [["Notes"], ["Notes", "Notes", "Mail (Beta)"]] {
             #expect(unknown([
@@ -238,7 +238,8 @@ import Testing
         "1 applications did not answer (Notes). ERR: 1009", "One application did not answer (Notes, Mail (Beta)). ERR: 1009",
         "The defaults were used.", "Private budget draft", "Private did not answer, so the test stopped. ERR: 2037", "  Private: 2", "Notes did not answer, so the test stopped. ERR: 2037 Private", " Notes: 2",
         "2 application windows did not return (Notes, Private). Run \"parktest restore\", then \"gather-windows\" if they are still missing. ERR: 2048",
-        "Private is not as before. Correct it in System Settings > Displays. ERR: 2043", "2 windows were hidden and returned. The displays are as before. MSG: 2102",
+        "Private is not as before. Correct it in System Settings > Displays. ERR: 2043", "2 windows were hidden and returned. The displays are as before. MSG: 2102", "Not hidden: Private (2)",
+        "Private windows were hidden and returned. Notes moved and is back. MSG: 2106", "Private. Notes moved and is back. MSG: 2106",
         "  Notes from Private: not tested", "Hiding Private windows for 20 seconds. Press Ctrl-C to stop.", "",
         "The log of this run is not complete: /saved.json/Private.log", "1. Did the windows stay where they were put? Private",
         "One application did not answer (Private). ERR: 1009", "2 applications did not answer (Notes, Private). ERR: 1009",

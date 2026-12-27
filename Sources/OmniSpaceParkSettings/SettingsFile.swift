@@ -50,8 +50,8 @@ public struct SettingsFile: Sendable {
 
     /// For `parktest settings`.
     public var list: [String] {
-        let state = problem != nil ? "It is not used, because of the mistakes above. These are the defaults."
-            : exists ? "Changed settings are marked with *." : "It does not exist, so every setting has its default."
+        let state = problem != nil ? "Not used because of the mistakes above. The defaults are:"
+            : exists ? "Changed settings are marked with *." : "Not found. The defaults are used."
         var lines = (problem.map { [$0] } ?? []) + ["Settings file: \(path)", state]
         for setting in Setting.allCases {
             let isChanged = settings.isChanged(setting)

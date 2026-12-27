@@ -149,7 +149,6 @@ public final class ParkingTest {
     /// For the results.
     private let changedSettings: [String]
     private let trial: Trial
-    private let isPutBackChosen: Bool
     /// Turned off for good if adding the display was used, stopped or failed, or at any change by somebody else.
     private var mayPutBack: Bool
 
@@ -203,7 +202,6 @@ public final class ParkingTest {
         case .fightsBack(let putBack): (trial, mayPutBack) = (.testApp(.fighter), putBack)
         case .reopens(let putBack): (trial, mayPutBack) = (.testApp(.reopener), putBack)
         }
-        isPutBackChosen = mayPutBack
         if let chosenTime { limits.hidden = chosenTime }
         self.mac = mac
         self.limits = limits
@@ -224,12 +222,14 @@ public final class ParkingTest {
         expected = displays.arrangement
 
         var chosen: [ChosenWindow] = []
+        var notHidden: [String] = []
         if case .apps(let appNames) = trial {
             let choice = AppChoice(appNames, on: mac, displays: displays, pause: limits.lastLookPause)
             problems = choice.problems
+            notHidden = choice.details
             chosen = choice.windows
         }
-        guard problems.isEmpty else { return .refused(problems) }
+        guard problems.isEmpty else { return .refused(problems, notHidden) }
         if case .testApp(let kind) = trial {
             if kind == .reopener, !mac.forgetSavedPosition() {
                 return .refused([positionNotDeleted(kind)])
@@ -272,7 +272,7 @@ public final class ParkingTest {
         returnWindows(movedWindows)
         closeTestApp()
         let before = lookAtWindows()
-        let isGone = removeDisplay()
+        removeDisplay()
         waitAfterSleep()
         returnAfterRemoval(before)
         lookAgain()
@@ -285,8 +285,9 @@ public final class ParkingTest {
             ParkingResults(
                 stop: stop, windows: windows, areOwnWindows: isOwn, appTrial: appTrial, start: displays, end: end,
                 notCompared: (isCurrent ? end.filter { !$0.hasMode } : displays).map(\.name),
-                shifts: watch.shifts, isPutBackChosen: isPutBackChosen, isGone: isGone, parking: parking,
-                sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: changedSettings, ended: mac.now))
+                shifts: watch.shifts, isGone: !wasCreated ? true : isCurrent ? isGone(last) : nil, parking: parking,
+                sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: changedSettings, ended: mac.now)
+        ).adding(details: notHidden)
     }
 
     private var isOwn: Bool { if case .own = trial { true } else { false } }
@@ -666,17 +667,18 @@ public final class ParkingTest {
         return origins
     }
 
-    /// Whether the parking display is gone.
-    private func removeDisplay() -> Bool {
-        guard wasCreated else { return true }
+    /// Whether none of these is the parking display.
+    private func isGone(_ displays: [ConnectedDisplay]) -> Bool {
+        !displays.contains(where: \.hasParkingNumbers) && parkingDisplay(in: displays) == nil
+    }
+
+    private func removeDisplay() {
+        guard wasCreated else { return }
         // Without a step of our own, a change until now was made by somebody else.
         observe()
         waitAfterSleep()
         (step, stepStart) = (.removing, mac.awake)
         mac.removeParkingDisplay()
-        func isGone(_ displays: [ConnectedDisplay]) -> Bool {
-            !displays.contains(where: \.hasParkingNumbers) && parkingDisplay(in: displays) == nil
-        }
         _ = try? settle(within: limits.leaving) { isGone($0) && $0.physical.allSatisfy(\.hasMode) }
         waitAfterSleep()
         let physical = observe().physical
@@ -687,7 +689,7 @@ public final class ParkingTest {
                 _ = try? settle(within: limits.goingBack) { $0.physical.arrangement == expected }
             }
         }
-        return isGone(observe())
+        observe()
     }
 
     // MARK: Windows

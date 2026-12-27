@@ -256,7 +256,7 @@ enum Course: CaseIterable {
         ])
         #expect(report.logLines.contains { $0.hasPrefix("  yes, after 0.1 seconds. Its window was on the parking display, at (5052, 1959)") })
         #expect(report.logLines.contains("  On the parking display, at (5052, 1959), 480 x 320 points"))
-        #expect(report.lines == ["The test application opened again on the parking display. The displays are as before. MSG: 2109"])
+        #expect(report.lines == ["The test application opened again and its window ended on the parking display. The displays are as before. MSG: 2109"])
         #expect(report.logLines.contains("  This is where it was when the application quit."))
         #expect(report.logLines.contains("  No part of it was on a physical display, measured for 1.5 seconds."))
     }
@@ -282,6 +282,7 @@ enum Course: CaseIterable {
         mac.showsFirstAt = [2: middle]
         let report = try reopen()
         #expect(report.status == 0)
+        #expect(report.lines == ["The test application opened again and its window ended on the parking display. The displays are as before. MSG: 2109"])
         #expect(report.logLines.contains("  At first on the physical display PA32QCV, at (1440, 800), 480 x 320 points"))
         #expect(report.logLines.contains("  Then on the parking display, at (5052, 1959), 480 x 320 points"))
         #expect(report.logLines.contains("  A part of it could be seen on PA32QCV, measured for 1.5 seconds."))

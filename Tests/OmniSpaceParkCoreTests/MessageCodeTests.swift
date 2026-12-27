@@ -64,7 +64,7 @@ import Testing
             lines { $0.leftBehind.maybeSheets = notes }, lines { $0.leftBehind.dialogs = notes },
             lines { $0.leftBehind.lostMeanwhile = notes }, lines { $0.hasWindowList = false },
             [Messages.log("The log of this run is not complete: …")],
-            [Messages.log("There is no log of this run, because it could not be written in …")], [Messages.defaultsWereUsed],
+            [Messages.log("The log could not be written in …")], [Messages.defaultsWereUsed],
             [Messages.badArguments("gather-windows", "unknown option --dryrun")],
             lines { _ in }, lines(["--all"]) { _ in }, lines(["--dry-run"]) { $0.toMove = notes }, lines { $0.moved = notes },
         ]
@@ -106,9 +106,9 @@ import Testing
             Messages.earlierUnknown("macOS gave error 5", "…"),
         ]
         let others = [
-            Messages.hiddenAndReturned(4), Messages.returned(4), Messages.nothingToRestore, Messages.stopped(.requested).text,
-            Messages.leftInView(["Finder"]), Messages.displayIsBack(display, hasMoved: true, wasPutBack: true), Messages.gatherHint,
-            Messages.fought(10, on: display), Messages.reopened(on: display), Messages.notHiddenKinds(notes),
+            Messages.hiddenAndReturned(4).line, Messages.returned(4), Messages.nothingToRestore, Messages.stopped(.requested).text,
+            Messages.leftInView(["Finder"]), Messages.displayIsBack(display, hasMoved: true, wasPutBack: true, after: Messages.hiddenAndReturned(4)), Messages.gatherHint,
+            Messages.fought(10, on: display).line, Messages.reopened(on: display).line, Messages.notHiddenKinds(notes),
             Messages.alreadyOutOfReach(notes),
         ]
         return (before + stops.map { Messages.stopped($0).text } + left + others).map { line in
@@ -119,9 +119,9 @@ import Testing
 
     /// The texts of `parktest` that the owner chose.
     @Test func whatParktestSaysAboutWindows() {
-        #expect(Messages.hiddenAndReturned(4) == "4 windows were hidden and returned. The displays are as before. MSG: 2101")
-        #expect(Messages.hiddenAndReturned(1) == "One window was hidden and returned. The displays are as before. MSG: 2101")
-        #expect(Messages.returned(4) == "4 windows returned. The displays are as before. MSG: 2102")
+        #expect(Messages.hiddenAndReturned(4).line == "4 windows were hidden and returned. The displays are as before. MSG: 2101")
+        #expect(Messages.hiddenAndReturned(1).line == "One window was hidden and returned. The displays are as before. MSG: 2101")
+        #expect(Messages.returned(4) == "4 windows returned. MSG: 2102")
         #expect(Messages.notReturnedByRestore(["Notes"])
             == "One application window did not return. Quit the application (Notes), then run \"parktest restore\" again. ERR: 2049")
         #expect(Messages.notReturnedByRestore(["Notes", "Notes"])

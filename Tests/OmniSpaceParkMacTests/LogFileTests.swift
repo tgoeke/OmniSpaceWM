@@ -157,7 +157,7 @@ import Testing
         try Data().write(to: root.appending(path: "Library"))
         let log = log()
         log.write("one\n")
-        #expect(log.close() == "There is no log of this run, because it could not be written in \(folder.path)")
+        #expect(log.close() == "The log could not be written in \(folder.path)")
         #expect(folder.last() != .found(path: log.path, text: Data()))
     }
 
@@ -167,7 +167,7 @@ import Testing
         defer { chflags(folder.path, 0) }
         let log = log()
         log.write("one\n")
-        #expect(log.close()?.hasPrefix("There is no log of this run") == true)
+        #expect(log.close()?.hasPrefix("The log could not be written") == true)
     }
 
     /// The owner took the permission away. The log must not give it back to itself.
@@ -177,7 +177,7 @@ import Testing
         defer { chmod(folder.path, 0o700) }
         let log = log()
         log.write("one\n")
-        #expect(log.close()?.hasPrefix("There is no log of this run") == true)
+        #expect(log.close()?.hasPrefix("The log could not be written") == true)
         #expect(try mode(folder.path) == 0o500 && names(folder) == [])
     }
 
@@ -224,7 +224,7 @@ import Testing
             log.catchUp()
         }
         #expect(ContinuousClock.now - start < .seconds(1))
-        #expect(log.close()?.hasPrefix("There is no log of this run") == true)
+        #expect(log.close()?.hasPrefix("The log could not be written") == true)
         #expect(ContinuousClock.now - start < .milliseconds(1500))
         answer.signal()
         // The disk is back. Nothing was lost or written in another order.
@@ -331,7 +331,7 @@ import Testing
         try FileManager.default.createSymbolicLink(atPath: folder.path, withDestinationPath: other.path)
         let log = log()
         log.write("one\n")
-        #expect(log.close()?.hasPrefix("There is no log") == true)
+        #expect(log.close()?.hasPrefix("The log could not be written") == true)
         #expect(folder.last() == .unreadable(path: folder.path))
         #expect(try FileManager.default.contentsOfDirectory(atPath: other.path) == [old])
     }

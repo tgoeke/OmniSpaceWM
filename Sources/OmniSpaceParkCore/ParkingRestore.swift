@@ -98,7 +98,7 @@ public struct ParkingRestore {
     // MARK: Nothing is moved
 
     private func kept(_ lines: [String], _ details: [String] = []) -> ParkingReport {
-        .refused(lines + [Messages.savedWasKept], details)
+        .refused(lines, details + [Messages.savedWasKept])
     }
 
     /// Says that there is nothing to restore only if that is true. The other files are named after this.
@@ -467,8 +467,8 @@ public struct ParkingRestore {
         case .gone: return "This window no longer exists"
         case .notShown: return "\(result), because \(String.notShown). Show it first"
         case .notReported:
-            return "\(String.notReported). \(result). Switch to its Space first, or quit the application if "
-                + "you closed the window"
+            return "\(String.notReported). \(result). Switch to its Space first. If you closed the "
+                + "window, quit the application, and its saved place is deleted"
         case .open(let frame):
             if window.selfMoves.isGivenUp, !window.isBack {
                 return "It moved away by itself \(window.selfMoves.count.times("time")) after it was back, and is \(frame.text)"

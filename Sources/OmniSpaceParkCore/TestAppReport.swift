@@ -11,7 +11,7 @@ extension AppTrial {
     }
 
     /// Nil if it is not measured.
-    var outcome: String? {
+    var outcome: Messages.Outcome? {
         guard isMeasured else { return nil }
         return switch kind {
         case .fighter: fight.map { Messages.fought($0.count - $0.countAtStart, on: $0.finalDisplay.shortText) }

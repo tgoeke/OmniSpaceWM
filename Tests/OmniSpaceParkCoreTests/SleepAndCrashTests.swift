@@ -625,7 +625,7 @@ import Testing
         }
         #expect(try run().logText.contains("on another Space, or closed but kept"))
         #expect(try saved(mac).windows.map(\.number) == [1])
-        #expect(restore(mac).logText.contains("Switch to its Space first, or quit the application"))
+        #expect(restore(mac).logText.contains("Switch to its Space first. If you closed the window, quit the application"))
         #expect(try saved(mac).windows.map(\.number) == [1])
         mac.processStarts = [notes.pid: Int?.none]
         _ = restore(mac)
@@ -652,7 +652,7 @@ import Testing
                 + "at (-2000, 0), 800 x 600 points"))
         #expect(report.logLines.contains {
             $0.hasPrefix("  Safari: found at (5082, 1989), 900 x 700 points, on no display. Now in its original place") })
-        #expect(report.lines == ["2 windows returned. The displays are as before. MSG: 2102"])
+        #expect(report.lines == ["2 windows returned. MSG: 2102"])
         #expect(report.logLines.contains("Every physical display is where it was before the test."))
         #expect(restore(crashed).lines == ["There is nothing to restore. MSG: 2103"])
     }
@@ -1294,7 +1294,7 @@ import Testing
         crashed.isTrusted = false
         let report = restore(crashed)
         #expect(report.isRefusal && report.lines[0].hasPrefix("Warp needs permission to control other applications"))
-        #expect(report.logLines.contains("The saved window positions were kept."))
+        #expect(report.details.contains("The saved window positions were kept.") && report.lines.count == 1)
         #expect(crashed.actions.isEmpty && crashed.saved != nil)
     }
 

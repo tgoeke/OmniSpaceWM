@@ -141,9 +141,9 @@ extension Messages {
     static func wrongName(_ name: String) -> String {
         coded(.wrongName, "macOS gave the parking display the wrong name (\(name)).")
     }
-    /// The put-back only lasts until `parktest` ends.
-    static func displayIsBack(_ name: String, hasMoved: Bool, wasPutBack: Bool) -> String {
-        coded(.displayIsBack, "\(name) \(hasMoved ? "moved" : "changed") during the test and "
+    /// The put-back only lasts until `parktest` ends, so this takes the place of "The displays are as before."
+    static func displayIsBack(_ name: String, hasMoved: Bool, wasPutBack: Bool, after outcome: Outcome? = nil) -> String {
+        coded(.displayIsBack, (outcome.map { $0.text + " " } ?? "") + "\(name) \(hasMoved ? "moved" : "changed") and "
             + (wasPutBack ? "was put back. Run \"parktest plan\" to check the displays." : "is back."))
     }
 
@@ -163,7 +163,7 @@ extension Messages {
     }
     static func notReturnedElsewhere(_ names: [String], isAgain: Bool) -> String {
         coded(.notReturnedElsewhere, "\(windows(names)) did not return, because \(isOrAre(names)) closed or on another Space "
-            + "(\(list(names))). Switch to that Space or quit the application, then \(restore(isAgain)).")
+            + "(\(list(names))). Switch to that Space, then \(restore(isAgain)).")
     }
     static func movedByOwner(_ names: [String]) -> String {
         coded(.movedByOwner, "You may have moved \(windows(names).lowercasedFirst) (\(list(names))). "
@@ -174,7 +174,7 @@ extension Messages {
     }
     static func windowChanged(_ names: [String], isOwn: Bool) -> String {
         let what = isOwn ? "\(number(names.count, "One")) test \(plural("window", names.count))" : windows(names)
-        return coded(.windowChanged, "\(what) moved or changed while hidden\(isOwn ? "" : " (\(list(names)))"). "
+        return coded(.windowChanged, "\(what) moved or changed during the test\(isOwn ? "" : " (\(list(names)))"). "
             + "Run \"parktest log\" to see how.")
     }
     static func testWindowNotReturned(_ count: Int) -> String {
@@ -196,18 +196,28 @@ extension Messages {
 
     // MARK: Results
 
-    static func hiddenAndReturned(_ count: Int) -> String {
-        coded(.hiddenAndReturned, "\(number(count, "One")) \(plural("window", count)) \(count == 1 ? "was" : "were") hidden and "
-            + "returned. The displays are as before.")
+    /// Of a test in which nothing went wrong.
+    struct Outcome {
+        var code: MessageCode
+        var text: String
+        /// Only if no display has moved.
+        var line: String { coded(code, "\(text) The displays are as before.") }
     }
+
+    static func hiddenAndReturned(_ count: Int) -> Outcome {
+        Outcome(
+            code: .hiddenAndReturned,
+            text: "\(number(count, "One")) \(plural("window", count)) \(count == 1 ? "was" : "were") hidden and returned.")
+    }
+    static func fought(_ count: Int, on place: String) -> Outcome {
+        Outcome(code: .fought, text: "The test window moved itself back \(count.times("time")) and ended on \(place).")
+    }
+    static func reopened(on place: String) -> Outcome {
+        Outcome(code: .reopened, text: "The test application opened again and its window ended on \(place).")
+    }
+    /// The saved file does not have everything about the displays, so this says nothing about them.
     static func returned(_ count: Int) -> String {
-        coded(.returned, "\(number(count, "One")) \(plural("window", count)) returned. The displays are as before.")
-    }
-    static func fought(_ count: Int, on place: String) -> String {
-        coded(.fought, "The test window moved itself back \(count.times("time")) and ended on \(place). The displays are as before.")
-    }
-    static func reopened(on place: String) -> String {
-        coded(.reopened, "The test application opened again on \(place). The displays are as before.")
+        coded(.returned, "\(number(count, "One")) \(plural("window", count)) returned.")
     }
     static let nothingToRestore = coded(.nothingToRestore, "There is nothing to restore.")
     static let notMeasured = coded(.notMeasured, "The result could not be measured. Run the test again.")
@@ -258,8 +268,8 @@ extension Messages {
             + "file that name and run \"parktest restore\": \(path)")
     }
     static func earlierUnusable(_ path: String) -> String {
-        coded(.earlierUnusable, "Earlier window positions cannot be used. Put those windows back by hand, then move this file to "
-            + "another folder: \(path)")
+        coded(.earlierUnusable, "Earlier window positions could not be checked. Run \"parktest restore\" again. If that does not help, "
+            + "put those windows back by hand and move this file to another folder: \(path)")
     }
     static let earlierGone = coded(.earlierGone, "Earlier window positions were just moved or deleted. Run \"parktest restore\" again.")
     static func earlierUnknown(_ reason: String, _ folder: String) -> String {
