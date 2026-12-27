@@ -4,9 +4,9 @@ A small command that brings Mac windows that are out of reach back to the main d
 
 **You need a Mac with Apple silicon and macOS 27 or later.**
 
-**Before you open the file, [read how to check, install, use and remove it](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/INSTALL.md).** The page also explains the macOS permission that your terminal needs.
+See the [Installation Guide](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/INSTALL.md). It also explains the macOS permission that your terminal application needs.
 
-This is an experimental personal project, without support or warranty. It moves the windows of your other applications, so save your work first.
+This is experimental software, without warranty. Your Mac may become unstable or crash.
 
 ## What Is New
 
