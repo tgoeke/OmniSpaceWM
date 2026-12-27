@@ -27,7 +27,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
    - **It is on `ospark`.** Open the [commits of that branch](https://github.com/tgoeke/OmniSpaceWM/commits/ospark) and find it there. Look at what changed since the last release, above all in `.github` and `Scripts`.
    - **Its check on `ospark`** is green, and so is the first job of this run.
 
-   Then look at the [Actions page](https://github.com/tgoeke/OmniSpaceWM/actions): **no other run may be waiting for a Mac.** The signing needs one too, with macOS 26. If none is free within about 15 minutes, GitHub stops the job, and you have to approve again.
+   Then look at the [Actions page](https://github.com/tgoeke/OmniSpaceWM/actions): **no other run may be waiting for a Mac.** The signing needs one too. If none is free within about 15 minutes, GitHub stops the job, and you have to approve again.
 
    **To approve,** open the run and click **Review deployments**. Select `release-signing`, then click **Approve and deploy**. If anything was different, click **Reject** instead. Approve within seven days, because GitHub deletes the tested package after that.
 5. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
@@ -71,7 +71,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 | **sign** | Waits for the approval. Signs that package, has Apple notarize it, deletes the keys, and checks the result | The keys, each only in the step that needs it |
 | **draft** | Makes the draft with the package, its checksum, the notes and the commit, and reads the file back | May write to the repository. No key |
 
-**The first job runs on macOS 27, and the signing on macOS 26.** GitHub has too few Macs with macOS 27, and each one that is missing would cost another approval. The signing builds and starts nothing. It uses Apple's tools, which are on both.
+**The first job runs on macOS 27 with Apple silicon, and the signing on an Intel Mac with macOS 26.** GitHub has too few Macs with Apple silicon, and each time that none is free would cost another approval. The signing builds and starts nothing. It uses Apple's tools, which are on both.
 
 The commit is read before any of its code runs, and the checksum of the package is taken before it is opened or installed. The package is kept for the signing only if everything passed, and only with that checksum. The tag, the branch and the published releases are checked again after the approval, and the tag and the branch once more when the draft is finished.
 
@@ -133,5 +133,5 @@ What happens to the keys:
 ## What Is Not Proven
 
 - **Without a network,** macOS can accept the package only because Apple's answer is attached. GitHub checks that it is attached, but its machine is online and has just asked Apple about the same file. Only step 6 above, on a Mac that has never seen the file, tests the rest.
-- **On macOS 26:** the check of the finished package there does not show what macOS 27 says about it. Steps 6 and 7 above do, on your own Mac. The trial signing before each release also runs on macOS 27, not on the machine that signs.
+- **On the Intel Mac with macOS 26:** the check of the finished package there does not show what macOS 27 says about it. Steps 6 and 7 above do, on your own Mac. The trial signing before each release runs in the first job, not on the machine that signs.
 - **The tests without keys** use certificates made for the test, and stand-ins for GitHub and Apple. They cannot show that the real keys work, or how Apple answers.
