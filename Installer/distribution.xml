@@ -10,8 +10,9 @@
     </volume-check>
     <installation-check script="nothingIsReplaced()"/>
     <script><![CDATA[
-// Only looks whether files exist, and starts no program. Installer shows the message, and then the person goes on or
-// quits. The installer command prints it and goes on. It runs this with administrator rights, as sudo gives them.
+// Only looks whether files exist, and starts no program. "Fatal" stops Installer and the installer command. A real
+// question would need a script of its own, and Apple is ending the support for that (allow-external-scripts). The
+// command runs this with administrator rights, as sudo gives them.
 function nothingIsReplaced() {
     var path = '/usr/local/bin/gather-windows', files = system.files;
     // Only the second question finds a link whose target is missing. Apple does not document it, so it may be gone one day.
@@ -19,10 +20,10 @@ function nothingIsReplaced() {
     if (!isThere || files.fileExistsAtPath('/var/db/receipts/works.summitcode.omnispacewm.gather-windows.plist')) {
         return true;
     }
-    my.result.type = 'Warn';
-    my.result.title = 'Another program has this name';
-    my.result.message = 'The file ' + path + ' did not come from this package, and will be replaced if you go on. ' +
-        'To keep it, quit Installer. Nothing has changed yet. In Terminal, the installation goes on without asking.';
+    my.result.type = 'Fatal';
+    my.result.title = 'gather-windows already exists';
+    my.result.message = 'A file with the name gather-windows already exists in /usr/local/bin. ' +
+        'To install this version, move or delete that file, then open this package again.';
     return false;
 }
     ]]></script>

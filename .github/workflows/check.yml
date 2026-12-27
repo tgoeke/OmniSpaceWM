@@ -151,7 +151,7 @@ jobs:
           [[ -d /usr/local/bin ]] || fail "/usr/local/bin does not exist on this runner, so the test cannot see whether it changes"
           check() { ./Scripts/check-installed-package.sh "$1" "$RUNNER_TEMP/before"; }
           said="$RUNNER_TEMP/said"
-          asks_nothing() { if grep "Warning - " "$said"; then fail "The installer asks without a reason"; fi; }
+          warns_nothing() { if grep "Warning - " "$said"; then fail "The installer warns without a reason"; fi; }
           documents=/usr/local/share/doc/gather-windows
           version="$(< VERSION)"
           # The older one comes from the check before.
@@ -167,10 +167,10 @@ jobs:
           echo '{ "rescue.moving": 5 }' > ~/.config/omnispacewm/ospark.json
           check before
           sudo installer -pkg .build/package-check/.build/package/gather-windows-0.0.1.pkg -target / 2>&1 | tee "$said"
-          asks_nothing
+          warns_nothing
           check 0.0.1
           sudo installer -pkg "$package" -target / 2>&1 | tee "$said"
-          asks_nothing
+          warns_nothing
           check "$version"
           [[ "$(gather-windows --version)" == "gather-windows $version (commit ${COMMIT:0:9})" ]] || fail "$(gather-windows --version)"
 
@@ -194,7 +194,7 @@ jobs:
           sudo rmdir /usr/local/share/doc/gather-windows
           check removed
 
-          # A program that no package installed. On the command line nobody can answer, so it is named and then replaced.
+          # A program that no package installed. The installer stops and leaves it alone.
           remove_all() {
             sudo rm -rf /usr/local/bin/gather-windows /usr/local/share/doc/gather-windows
             if pkgutil --pkg-info works.summitcode.omnispacewm.gather-windows > /dev/null 2>&1; then
@@ -204,9 +204,9 @@ jobs:
           # Also after a failure, which stays the result of this step.
           trap 'status=$?; set +e; remove_all; exit "$status"' EXIT
           echo "stand-in" | sudo tee /usr/local/bin/gather-windows
-          sudo installer -pkg "$package" -target / 2>&1 | tee "$said"
-          grep -F "Warning - The file /usr/local/bin/gather-windows did not come from this package" "$said" || fail "The installer did not name the other program"
-          check "$version"
+          if sudo installer -pkg "$package" -target / 2>&1 | tee "$said"; then fail "The installer did not stop for another program"; fi
+          grep -F "A file with the name gather-windows already exists in /usr/local/bin" "$said" || fail "The installer did not name the other program"
+          [[ "$(cat /usr/local/bin/gather-windows)" == stand-in ]] || fail "The other program was changed"
           remove_all
           trap - EXIT
           check removed

@@ -91,7 +91,7 @@ rules="$content/Distribution"
 [[ "$(attribute '//volume-check/allowed-os-versions/os-version/@min' "$rules")" == 27.0 &&
     "$(xmllint --xpath 'count(//os-version)' "$rules")" == 1 ]] || fail "not only from macOS 27"
 
-echo "- The only script in the rules asks before another program is replaced, and starts none"
+echo "- The only script in the rules stops before another program is replaced, and starts none"
 [[ "$(xmllint --xpath 'concat(count(//script), count(//@script), count(//installation-check), count(//@allow-external-scripts))' "$rules")" == 1110 &&
     "$(attribute '//installation-check/@script' "$rules")" == "nothingIsReplaced()" ]] || fail "the rules have another script"
 attribute '//script' "$rules" > "$folder/rule.js"
@@ -115,35 +115,35 @@ STAND_IN
 place="$folder/mac/usr/local/bin/gather-windows"
 receipt="$folder/mac/var/db/receipts/$id.plist"
 mkdir -p "$(dirname "$place")" "$(dirname "$receipt")"
-# Usage: rule asks|"asks nothing" WHAT ["without links"]
+# Usage: rule stops|"goes on" WHAT ["without links"]
 rule() {
     local answer
     answer="$(osascript -l JavaScript "$folder/rule.js" "$folder/mac" "${3:-}")" || fail "the rule fails with $2"
-    if [[ "$1" == asks ]]; then
-        [[ "$answer" == "false|Warn|Another program has this name|The file /usr/local/bin/gather-windows "*"will be replaced"* ]]
+    if [[ "$1" == stops ]]; then
+        [[ "$answer" == "false|Fatal|gather-windows already exists|A file with the name gather-windows already exists in /usr/local/bin. "* ]]
     else
         [[ "$answer" == "true|||" ]]
-    fi || fail "the rule should say \"$1\" with $2: $answer"
+    fi || fail "the rule should be \"$1\" with $2: $answer"
 }
-rule "asks nothing" "nothing there"
+rule "goes on" "nothing there"
 touch "$place"
-rule asks "another program, or ours without a package"
+rule stops "another program, or ours without a package"
 touch "$receipt"
-rule "asks nothing" "a program and a receipt of ours"
+rule "goes on" "a program and a receipt of ours"
 rm "$receipt" "$place"
 mkdir "$place"
-rule asks "a folder"
+rule stops "a folder"
 rmdir "$place"
 ln -s /bin/ls "$place"
-rule asks "a link"
+rule stops "a link"
 rm "$place"
 ln -s /no/such/program "$place"
-rule asks "a link without its target"
-rule "asks nothing" "a macOS that cannot look for links" "without links"
+rule stops "a link without its target"
+rule "goes on" "a macOS that cannot look for links" "without links"
 touch "$receipt"
-rule "asks nothing" "a link and a receipt of ours"
+rule "goes on" "a link and a receipt of ours"
 rm "$place"
-rule "asks nothing" "only an old receipt"
+rule "goes on" "only an old receipt"
 
 echo "- The checks of the built program also pass for the one in the package"
 mkdir "$folder/programs"

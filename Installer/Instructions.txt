@@ -41,9 +41,9 @@ UPDATE IT
 
 Install the newer package. It replaces this version and keeps your settings. If
 you put another program at /usr/local/bin/gather-windows since, move it away
-first, because the installer does not ask then. It asks only if you never
-installed this package, or removed it as described below. The installer command
-in Terminal prints that warning and goes on.
+first, because the installer does not notice it then. It stops for another
+program only if you never installed this package, or removed it as described
+below.
 
 This prints the version:
 
