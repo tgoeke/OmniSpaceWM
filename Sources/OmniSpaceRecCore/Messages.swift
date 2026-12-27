@@ -9,22 +9,27 @@ public enum Messages {
     static func noLayoutProblems(hours: Double) -> String {
         coded(.noLayoutProblems, "No layout problems in \(period(hours)).")
     }
+    /// Most of the period was not recorded.
+    static let noLayoutProblemsInRecordedTime = coded(.noLayoutProblems, "No layout problems in the recorded time.")
     static func notEnoughData(_ reason: MissingData) -> String { coded(.notEnoughData, "Not enough data. \(reason.rawValue)") }
-    static func layoutProblems(_ counts: [String: Int], hours: Double) -> String {
+    static func layoutProblems(_ problems: [Anomaly], hours: Double) -> String {
         var parts: [String] = []
         for kind in AnomalyKind.allCases {
-            guard let count = counts[kind.rawValue], count > 0 else { continue }
-            let windows = plural("window", count)
+            let found = problems.filter { $0.kind == kind }
+            guard !found.isEmpty else { continue }
+            let subjects = Set(found.map { $0.windowId.map(String.init) ?? $0.display ?? "" }).count
+            let windows = plural("window", subjects), isRepeated = subjects < found.count
             let text = switch kind {
             case .leaked: "hidden \(windows) in view"
-            case .stranded: "lost \(windows)"
-            case .missing: "missing \(windows)"
-            case .wrongDisplay: parts.isEmpty ? "\(windows) on the wrong display" : "on the wrong display"
-            case .uncoveredDisplay: "\(plural("display", count)) without a workspace"
+            case .stranded: isRepeated ? "\(windows) lost" : "lost \(windows)"
+            case .missing: isRepeated ? "\(windows) missing" : "missing \(windows)"
+            case .wrongDisplay: parts.isEmpty || isRepeated ? "\(windows) on the wrong display" : "on the wrong display"
+            case .uncoveredDisplay: "\(plural("display", subjects)) without a workspace"
             }
-            parts.append("\(count) \(text)")
+            let times = subjects > 1 ? " \(found.count) times in total" : found.count == 2 ? " twice" : " \(found.count) times"
+            parts.append("\(subjects) \(text)\(isRepeated ? times : "")")
         }
-        let total = counts.values.reduce(0, +)
+        let total = problems.count
         return coded(.layoutProblems, "\(total == 1 ? "One" : "\(total)") layout \(plural("problem", total)) in \(period(hours)): "
             + parts.joined(separator: ", ") + ".")
     }
@@ -136,7 +141,10 @@ public enum Messages {
 
     private static func coded(_ code: MessageCode, _ text: String) -> String { "\(text) \(code.text)" }
     private static func plural(_ word: String, _ count: Int) -> String { count == 1 ? word : word + "s" }
-    private static func period(_ hours: Double) -> String { hours == 1 ? "the last hour" : "the last \(String(format: "%g", hours)) hours" }
+    private static func period(_ hours: Double) -> String {
+        let number = String(format: "%g", hours)
+        return number == "1" ? "the last hour" : "the last \(number) hours"
+    }
     private static func short(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
     private static func launchctl(_ status: Int32?) -> String { status.map { "launchctl status \($0)" } ?? "launchctl did not finish" }
     private static func parts(_ missing: [String]) -> String {
@@ -150,7 +158,10 @@ enum MissingData: String, CaseIterable {
     case appDidNotAnswer = "OmniSpaceWM did not answer."
     case screenOff = "The screen was locked or off."
     case changing = "The displays or Spaces were changing."
+    case missionControl = "Mission Control was open."
     case noWindows = "The windows could not be read."
+    case noDisplays = "OmniSpaceWM reported no display."
     case unreadable = "The recording could not be read."
+    case noSnapshots = "No window layout was recorded in that time."
     case notRecording = "osrec was not recording."
 }

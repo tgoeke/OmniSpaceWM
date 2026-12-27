@@ -17,12 +17,12 @@ public enum Doctor {
     public static func examine(directory: URL, hours: Double, now: Int64) throws -> (report: DoctorReport, text: String) {
         guard hours > 0, hours <= maxHours else { throw DoctorError.invalidHours }
         var replay = Replay(from: now - Int64(hours * 3_600_000), to: now)
-        let skipped = try JournalReader.forEach(in: directory) { replay.consume($0) }
+        let skipped = try JournalReader.forEach(in: directory, onSkip: { replay.hasSkippedInPeriod = true }) { replay.consume($0) }
         let report = replay.finish(skipped)
         let text = switch report.exitStatus {
-        case 0: Messages.noLayoutProblems(hours: hours)
-        case 1: Messages.layoutProblems(report.counts, hours: hours)
-        default: Messages.notEnoughData(replay.missingData(skipped))
+        case 0: report.coversMostOfThePeriod ? Messages.noLayoutProblems(hours: hours) : Messages.noLayoutProblemsInRecordedTime
+        case 1: Messages.layoutProblems(report.occurrences.map(\.anomaly), hours: hours)
+        default: Messages.notEnoughData(replay.missingData)
         }
         return (report, text)
     }
@@ -42,6 +42,11 @@ private struct Replay {
         var windowChanges = 0
         var workspaceSwitches = 0
         var displayChanged = false
+        /// Why OmniSpaceWM gave no answer, if the recorder knew.
+        var appFailure: OmniSpaceFailure?
+        var lacksApp: Bool {
+            if case .inconclusive(let reason) = status { ["unavailable_displays", "unavailable_windows", "unavailable_workspaces"].contains(reason) } else { false }
+        }
     }
 
     let from: Int64, to: Int64
@@ -61,8 +66,12 @@ private struct Replay {
     var lostDiffAt: Int64?
     var inconclusiveWindows = 0, unknownConditions = 0, unusableDiffs = 0
     var firstRecord: Int64?, lastRecord: Int64?
-    var hasRecords = false
-    /// Why the recorder last could not reach OmniSpaceWM. It writes this once per outage, which can be before the period.
+    /// The time of the last record of all, whether or not it is in the period.
+    var lastRecordOfAll: Int64?
+    var isStopped = false
+    /// Lines were skipped behind the last record before the period.
+    var hasSkippedInPeriod = false
+    var outage = Outage()
     var appFailure: OmniSpaceFailure?
 
     init(from: Int64, to: Int64) { (self.from, self.to) = (from, to) }
@@ -70,22 +79,30 @@ private struct Replay {
     func inPeriod(_ t: Int64) -> Bool { from <= t && t <= to }
 
     mutating func consume(_ r: Record) {
-        hasRecords = true
+        lastRecordOfAll = max(lastRecordOfAll ?? r.t, r.t)
+        isStopped = r.kind == .gap && r.reason == "recorder_stopped"
+        if r.t < from { hasSkippedInPeriod = false }
+        if r.kind == .start || r.kind == .gap {
+            outage.consume(r)
+            appFailure = outage.reason
+            // The first snapshot can come before the record of the outage.
+            for i in observations.indices.reversed() {
+                guard observations[i].lacksApp, observations[i].appFailure == nil else { break }
+                observations[i].appFailure = appFailure
+            }
+        }
         if inPeriod(r.t) {
             firstRecord = min(firstRecord ?? r.t, r.t)
             lastRecord = max(lastRecord ?? r.t, r.t)
         }
         switch r.kind {
         case .start:
-            appFailure = nil
             // After a gap record, a restart soon afterwards leaves nothing else to report.
             if let cursor, cursor.status != nil || r.t - cursor.t > AnomalyEvaluator.maxSnapshotGapMs {
                 addGap(cursor.t, r.t, "recorder_restarted")
             }
             interrupt(at: r.t)
         case .gap:
-            if let failure = r.reason.flatMap(OmniSpaceFailure.init) { appFailure = failure }
-            if r.reason == "recorder_stopped" { appFailure = nil }
             guard let start = r.from, let end = r.to else { return }
             advance(to: start)
             addGap(start, end, r.reason ?? "unspecified")
@@ -132,6 +149,7 @@ private struct Replay {
             for i in open.indices { open[i].lastSeen = max(open[i].lastSeen, s.startedAt) }
         }
 
+        if Set(s.unavailable).isDisjoint(with: ["windows", "displays", "workspaces"]) { appFailure = nil }
         guard inPeriod(s.startedAt) else { return }
         inconclusiveWindows += result.inconclusiveWindows
         if result.status == .evaluated,
@@ -139,6 +157,7 @@ private struct Replay {
             unknownConditions += 1
         }
         var observation = Observation(t: s.startedAt, status: result.status, pending: result.pending)
+        observation.appFailure = appFailure
         // A failed source reads as empty, which is not a change.
         if let previous, previous.unavailable.isEmpty, s.unavailable.isEmpty {
             let diff = DiffCodec.diff(from: previous, to: s)
@@ -218,21 +237,20 @@ private struct Replay {
     }
 
     /// Why nothing could be judged. OmniSpaceWM comes first, because the user can start it.
-    func missingData(_ skipped: SkippedLines) -> MissingData {
-        let appSources = ["unavailable_displays", "unavailable_windows", "unavailable_workspaces"]
-        var suppression: String?, hasFailedSource = false
-        for observation in observations {
-            switch observation.status {
-            case .evaluated: break
-            case .suppressed(let reason): suppression = reason
-            case .inconclusive(let reason):
-                if appSources.contains(reason) { return appFailure == .notRunning ? .appNotRunning : .appDidNotAnswer }
-                hasFailedSource = true
-            }
+    var missingData: MissingData {
+        let withoutApp = observations.filter(\.lacksApp)
+        if !withoutApp.isEmpty { return withoutApp.compactMap(\.appFailure).last == .notRunning ? .appNotRunning : .appDidNotAnswer }
+        switch observations.last?.status {
+        case .suppressed("screen_locked"), .suppressed("displays_asleep"): return .screenOff
+        case .suppressed("mission_control"): return .missionControl
+        case .suppressed: return .changing
+        case .inconclusive("no_displays"): return .noDisplays
+        case .inconclusive, .evaluated: return .noWindows
+        case nil: break
         }
-        if let suppression { return ["screen_locked", "displays_asleep"].contains(suppression) ? .screenOff : .changing }
-        if hasFailedSource { return .noWindows }
-        return unusableDiffs > 0 || (!hasRecords && skipped.total > 0) ? .unreadable : .notRecording
+        if unusableDiffs > 0 || hasSkippedInPeriod { return .unreadable }
+        guard !isStopped, let lastRecordOfAll, to - lastRecordOfAll <= Self.maxSilenceMs else { return .notRecording }
+        return .noSnapshots
     }
 
     private func notes(_ occurrences: [DoctorReport.Occurrence], _ skipped: SkippedLines) -> [String] {

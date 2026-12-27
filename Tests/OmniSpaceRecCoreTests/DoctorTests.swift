@@ -205,25 +205,35 @@ import Testing
 
     @Test func saysWhyThereIsNotEnoughData() throws {
         let t: Int64 = 100_000_000, hour: Int64 = 3_600_000
-        func outage(_ from: Int64, _ reason: String) -> Record {
-            var r = Synthetic.gap(from, from)
+        func outage(_ t: Int64, _ reason: String, from: Int64? = nil) -> Record {
+            var r = Synthetic.gap(from ?? t, t)
             r.reason = reason
             return r
         }
         func snapshot(_ at: Int64, unavailable: [String] = [], _ conditions: Conditions = Synthetic.clear) -> Record {
             Synthetic.record(Synthetic.snapshot(at, conditions: conditions, unavailable: unavailable))
         }
+        var noDisplays = Synthetic.snapshot(t)
+        noDisplays.displays = []
         let noApp = ["windows", "displays", "workspaces"]
         let cases: [([Record], MissingData)] = [
             ([], .notRecording),
-            ([Synthetic.mark(t)], .notRecording),
+            ([Record(t: t - 100_000, kind: .start)], .notRecording),
+            ([Record(t: t, kind: .start), outage(t, "recorder_stopped")], .notRecording),
+            ([Synthetic.mark(t)], .noSnapshots),
             ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp)], .appNotRunning),
             ([outage(t - 5 * hour, "app_not_running"), snapshot(t, unavailable: noApp)], .appNotRunning),
             ([outage(t - 5 * hour, "app_not_running"), outage(t, "transport_failure"), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
             ([outage(t - 5 * hour, "app_not_running"), outage(t - 4 * hour, "recorder_stopped"), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
+            ([snapshot(t, unavailable: noApp), outage(t + 50, "app_not_running"), outage(t + 99, "recorder_stopped")], .appNotRunning),
+            ([outage(t - 5 * hour, "app_not_running"), outage(t - 4 * hour, "app_not_running", from: t - 5 * hour), snapshot(t, unavailable: noApp)],
+             .appDidNotAnswer),
+            ([outage(t - 5 * hour, "app_not_running"), snapshot(t - 4 * hour), snapshot(t, unavailable: noApp)], .appDidNotAnswer),
             ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), snapshot(t + 9, Conditions(screenLocked: true))], .appNotRunning),
             ([snapshot(t, Conditions(displaysAsleep: true))], .screenOff),
-            ([snapshot(t, Conditions(missionControl: true))], .changing),
+            ([snapshot(t, Conditions(missionControl: true))], .missionControl),
+            ([snapshot(t, Conditions(msSinceSpaceChange: 5))], .changing),
+            ([Synthetic.record(noDisplays)], .noDisplays),
             ([snapshot(t, unavailable: ["coreGraphics"])], .noWindows),
             ([Synthetic.diff(Synthetic.snapshot(t), Synthetic.snapshot(t + 1))], .unreadable),
         ]
@@ -231,14 +241,37 @@ import Testing
             let folder = try TemporaryFolder()
             _ = try Journal(directory: folder.journal).append(records)
             let result = try Doctor.examine(directory: folder.journal, hours: 1, now: t + 1000)
-            #expect(result.report.exitStatus == 2 && result.text == Messages.notEnoughData(reason))
+            #expect(result.report.exitStatus == 2 && result.text == Messages.notEnoughData(reason), "\(reason)")
         }
     }
 
     @Test func textHasNothingFromTheJournal() throws {
         let folder = try TemporaryFolder()
         _ = try Journal(directory: folder.journal).append([Synthetic.mark(1000, source: "a\u{1B}[31m\u{202E}b"), Synthetic.record(Synthetic.snapshot(1000))])
-        #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: 2000).text == Messages.noLayoutProblems(hours: 1))
+        #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: 2000).text == Messages.noLayoutProblemsInRecordedTime)
+    }
+
+    /// The unreadable line stands before, inside or behind the only record.
+    @Test(arguments: [(["start", "bad"], MissingData.unreadable), (["bad", "old"], .notRecording), (["old", "bad"], .unreadable), (["bad", "start"], .unreadable)])
+    func knowsWhenTheRecordingIsUnreadable(lines: [String], reason: MissingData) throws {
+        let folder = try TemporaryFolder(), now: Int64 = 100_000_000
+        try FileManager.default.createDirectory(at: folder.journal, withIntermediateDirectories: true)
+        let text = lines.map { $0 == "bad" ? "cut off" : #"{"kind":"start","schema":2,"t":\#($0 == "start" ? now : 1000)}"# }.joined(separator: "\n")
+        try Data(text.utf8).write(to: folder.current)
+        #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: now).text == Messages.notEnoughData(reason))
+    }
+
+    /// One snapshot a minute. The screen is locked in some, and OmniSpaceWM does not answer in others.
+    @Test(arguments: [(60, 0, 0, true), (31, 0, 0, true), (29, 0, 0, false), (1, 59, 0, true), (1, 0, 59, false)])
+    func claimsTheWholePeriodOnlyIfMostOfItWasRecorded(clear: Int, locked: Int, silent: Int, isWhole: Bool) throws {
+        let folder = try TemporaryFolder(), now: Int64 = 100_000_000, count = clear + locked + silent
+        let records = (0 ..< count).map { i in
+            Synthetic.record(Synthetic.snapshot(now - Int64(count - i) * 60_000, conditions: (clear ..< clear + locked).contains(i) ? Conditions(screenLocked: true) : Synthetic.clear,
+                                                unavailable: i >= clear + locked ? ["windows"] : []))
+        }
+        _ = try Journal(directory: folder.journal).append(records)
+        #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: now).text
+            == (isWhole ? Messages.noLayoutProblems(hours: 1) : Messages.noLayoutProblemsInRecordedTime))
     }
 
     @Test func normalWorkspaceSwitchesProduceNoAnomaly() throws {

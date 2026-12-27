@@ -42,18 +42,25 @@ import Testing
 
     @Test func thePageExplainsEveryKindAndReason() throws {
         let kinds = AnomalyKind.allCases.map { kind in
-            let text = Messages.layoutProblems([kind.rawValue: 1], hours: 24)
+            let text = Messages.layoutProblems([Anomaly(kind: kind, windowId: 1)], hours: 24)
             return ["`\(text.split(separator: ": ")[1].split(separator: ".")[0])`", "`\(kind.rawValue)`"]
         }
         #expect(try rows(/`1\s/).map { [$0[0], $0[2]] } == kinds)
-        #expect(try rows(/`[A-Zo]/).map { $0[0] } == MissingData.allCases.map { "`\($0.rawValue)`" })
+        #expect(try rows(/`[A-Zo][^|]*\.`/).map { $0[0] } == MissingData.allCases.map { "`\($0.rawValue)`" })
+    }
+
+    /// The kinds, each with the numbers of its windows or displays.
+    private func problems(_ found: [AnomalyKind: [Int]]) -> String {
+        Messages.layoutProblems(found.flatMap { kind, ids in
+            ids.map { kind == .uncoveredDisplay ? Anomaly(kind: kind, display: "\($0)") : Anomaly(kind: kind, windowId: $0) }
+        }, hours: 24)
     }
 
     /// Every message with the values of the page, in the order of the numbers.
     private func examples() -> [String] {
         let item = NSHomeDirectory() + "/Library/LaunchAgents/works.summitcode.omnispacewm.osrec.plist"
         return [
-            Messages.notEnoughData(.appNotRunning), Messages.layoutProblems(["stranded": 2, "wrong_display": 1], hours: 24),
+            Messages.notEnoughData(.appNotRunning), problems([.stranded: [1, 2], .wrongDisplay: [3]]),
             Messages.recorderNotRunning, Messages.recorderNotRunning(foreignItem: item), Messages.nothingRecorded,
             Messages.noWindows(.transport), Messages.noWindows(.unauthorized), Messages.noWindows(.timedOut),
             Messages.noWindows(.invalidArguments), Messages.lastRecordingIncomplete(["windows", "displays"]),
@@ -82,13 +89,18 @@ import Testing
         #expect(Messages.noLayoutProblems(hours: 1) == "No layout problems in the last hour. MSG: 3102")
         #expect(Messages.noLayoutProblems(hours: 1.5) == "No layout problems in the last 1.5 hours. MSG: 3102")
         #expect(Messages.notEnoughData(.appNotRunning) == "Not enough data. OmniSpaceWM was not running. ERR: 3001")
-        #expect(Messages.layoutProblems(["stranded": 2, "wrong_display": 1, "leaked": 0], hours: 24)
+        #expect(Messages.noLayoutProblems(hours: 1.000001) == "No layout problems in the last hour. MSG: 3102")
+        #expect(Messages.noLayoutProblemsInRecordedTime == "No layout problems in the recorded time. MSG: 3102")
+        #expect(problems([.stranded: [1, 2], .wrongDisplay: [3]])
             == "3 layout problems in the last 24 hours: 2 lost windows, 1 on the wrong display. ERR: 3002")
-        #expect(Messages.layoutProblems(["wrong_display": 1], hours: 24)
-            == "One layout problem in the last 24 hours: 1 window on the wrong display. ERR: 3002")
-        #expect(Messages.layoutProblems(["leaked": 2, "stranded": 1, "missing": 2, "wrong_display": 2, "uncovered_display": 2], hours: 3)
-            == "9 layout problems in the last 3 hours: 2 hidden windows in view, 1 lost window, 2 missing windows, "
+        #expect(problems([.wrongDisplay: [1]]) == "One layout problem in the last 24 hours: 1 window on the wrong display. ERR: 3002")
+        #expect(problems([.leaked: [1, 2], .stranded: [1], .missing: [1, 2], .wrongDisplay: [1, 2], .uncoveredDisplay: [1, 2]])
+            == "9 layout problems in the last 24 hours: 2 hidden windows in view, 1 lost window, 2 missing windows, "
             + "2 on the wrong display, 2 displays without a workspace. ERR: 3002")
+        #expect(problems([.stranded: [1, 1]]) == "2 layout problems in the last 24 hours: 1 window lost twice. ERR: 3002")
+        #expect(problems([.leaked: [1, 1, 1], .stranded: [1, 1, 2], .missing: [1, 1], .wrongDisplay: [1, 1], .uncoveredDisplay: [1, 1]])
+            == "12 layout problems in the last 24 hours: 1 hidden window in view 3 times, 2 windows lost 3 times in total, "
+            + "1 window missing twice, 1 window on the wrong display twice, 1 display without a workspace twice. ERR: 3002")
         #expect(Messages.installed == "Recording starts at login. MSG: 3105")
         #expect(JournalError.unsafeFile("journal.jsonl").description == "Could not use the log file (journal.jsonl). ERR: 3015")
         #expect(OldRecorderError.installed(removal: "a command").description.hasSuffix(" kept:\n  a command\n  ERR: 3029"))

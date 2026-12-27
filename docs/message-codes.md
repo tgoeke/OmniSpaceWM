@@ -40,7 +40,7 @@
 | 3034 | `Could not find where osrec is. Run it with its full path.` | macOS did not say where the program is, and the login item needs that | Do what it says |
 | 3035 | `An unexpected error occurred. Run the command again.` | This is a mistake in `osrec` | Do what it says. If the message stays, report it |
 | 3101 | `Recording. OmniSpaceWM is not running.` | The recorder waits. It connects by itself within 30 seconds after OmniSpaceWM starts | Start OmniSpaceWM |
-| 3102 | `No layout problems in the last 24 hours.` | This covers only the time that could be judged, which can be shorter | Nothing. `osrec doctor --json` shows how long that was, as `evaluatedMs` |
+| 3102 | `No layout problems in the last 24 hours.` | OmniSpaceWM was recorded, or the screen locked, for at least half of the period. Otherwise the text is `No layout problems in the recorded time.` | Nothing. `osrec doctor --json` shows how much time was judged, as `evaluatedMs` |
 | 3103 | `Recording.` | Everything works. A recorder that you started with `osrec run` counts too | Nothing |
 | 3104 | `Marked.` | The marker and the window layout were saved | Nothing |
 | 3105 | `Recording starts at login.` | It has also started now. It needs the program where it is, so moving or deleting that stops it | Run `osrec status` to check it |
@@ -57,14 +57,19 @@
 | `1 window on the wrong display` | Most of a tiled window is on another display than its workspace | `wrong_display` |
 | `1 display without a workspace` | A display shows no workspace | `uncovered_display` |
 
+If the same window has a problem again after it was gone, the text says so, for example `1 window lost twice` or `2 windows lost 3 times in total`. Each time counts as one problem.
+
 ## Not Enough Data
 
 | Reason | What It Means |
 | --- | --- |
 | `OmniSpaceWM was not running.` | The recorder had nothing to record |
-| `OmniSpaceWM did not answer.` | Run `osrec status` to see why |
+| `OmniSpaceWM did not answer.` | It may also have been closed. Run `osrec status` to see why |
 | `The screen was locked or off.` | Nothing is judged then |
-| `The displays or Spaces were changing.` | Nothing is judged then, or while Mission Control is open |
-| `The windows could not be read.` | macOS gave no list of windows, or OmniSpaceWM no display |
+| `The displays or Spaces were changing.` | Nothing is judged until they are steady |
+| `Mission Control was open.` | Nothing is judged then |
+| `The windows could not be read.` | macOS gave no list of windows |
+| `OmniSpaceWM reported no display.` | It answered, but without any display |
 | `The recording could not be read.` | It is damaged, or another version of `osrec` wrote it. It was left as it is |
+| `No window layout was recorded in that time.` | The period is very short, or the recorder has just started |
 | `osrec was not recording.` | Run `osrec status` to see whether it records now |

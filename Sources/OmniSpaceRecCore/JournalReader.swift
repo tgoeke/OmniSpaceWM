@@ -14,14 +14,15 @@ enum JournalReader {
     /// Timestamps outside this range are treated as corrupt, which also keeps later arithmetic from overflowing.
     private static let plausibleTimes: ClosedRange<Int64> = 0 ... 100_000_000_000_000
 
-    /// Returns the skipped lines. A missing folder or file reads as empty.
-    static func forEach(in directory: URL, _ body: (Record) throws -> Void) throws -> SkippedLines {
+    /// Returns the skipped lines, and calls `onSkip` where each of them stands. A missing folder or file reads as empty.
+    static func forEach(in directory: URL, onSkip: () -> Void = {}, _ body: (Record) throws -> Void) throws -> SkippedLines {
         var skipped = SkippedLines()
         let decoder = JSONDecoder()
         for file in try openFiles(directory) {
             try forEachLine(file) { line in
                 guard let line, let record = try? decoder.decode(Record.self, from: line), isUsable(record) else {
                     skipped.total += 1
+                    onSkip()
                     if let line, isOtherFormat(line, decoder) { skipped.otherFormat += 1 }
                     return
                 }
