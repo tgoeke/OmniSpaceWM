@@ -49,7 +49,7 @@
 | 3102 | `No layout problems in the last 24 hours.` | For at least half of the period, OmniSpaceWM was recorded, or nothing is judged, for example while the screen is locked or off, Mission Control is open or the displays change. Otherwise the text is `No layout problems in the recorded time.` | Nothing. `osrec doctor --json` shows how much time was judged, as `evaluatedMs` |
 | 3103 | `Recording.` | Everything works. A recorder that you started with `osrec run` counts too | Nothing |
 | 3104 | `Marked.` | The marker and the window layout were saved | Nothing |
-| 3105 | `Recording starts at login.` | macOS was told to start it now, too. It needs the program where it is, so moving or deleting that stops it | Run `osrec status` to check it |
+| 3105 | `The login item was installed. Run "osrec status" to check the recording.` | The recorder starts now and at each login. It needs the program where it is, so moving or deleting that stops it | Do what it says |
 | 3106 | `Recording no longer starts at login. The recordings were kept.` | It has also stopped now | Nothing. To delete the recordings, see [Remove](../README.md#remove) |
 | 3107 | `osrec was not installed. The recordings were kept.` | There was no login item to remove | Nothing |
 

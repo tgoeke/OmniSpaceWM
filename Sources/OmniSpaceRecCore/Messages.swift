@@ -103,7 +103,8 @@ public enum Messages {
 
     // MARK: install and uninstall
 
-    public static let installed = coded(.installed, "Recording starts at login.")
+    /// Whether the recorder can record is not known yet.
+    public static let installed = coded(.installed, #"The login item was installed. Run "osrec status" to check the recording."#)
     public static func variablesIgnored(_ names: [String]) -> String {
         coded(.variablesIgnored, "Recording at login does not use \(names.joined(separator: ", ")).")
     }

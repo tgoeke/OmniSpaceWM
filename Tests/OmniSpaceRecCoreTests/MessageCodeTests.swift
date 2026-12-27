@@ -119,7 +119,7 @@ import Testing
             == "Recording. OmniSpaceWM is not running, and 2 lines of the recordings are unreadable. ERR: 3040")
         #expect(Messages.nothingRecorded(isUnreadable: true).hasPrefix("No readable window layout was recorded in the last 3 minutes. "))
         #expect(Messages.markIncomplete(["coreGraphics", "windows"]) == "Marked, but some data is missing (windows, window positions). ERR: 3011")
-        #expect(Messages.installed == "Recording starts at login. MSG: 3105")
+        #expect(Messages.installed == #"The login item was installed. Run "osrec status" to check the recording. MSG: 3105"#)
         #expect(JournalError.unsafeFolder("a title\n").description == "Could not use the log folder (OSREC_LOG_DIR). ERR: 3015")
         #expect(DoctorError.invalidHours.description
             == #""--hours" needs a number above 0 and at most 87600. Run "osrec --help". ERR: 3041"#)
