@@ -466,11 +466,59 @@ import Testing
                 "Warp needs permission to move the windows of these applications:", "  Notes", "  Notes",
             ]), "\(report.text)")
             #expect(mac.openings == 1)
-            #expect(!report.text.contains("1010") && report.logText.hasSuffix(unchecked("One", found: true).joined(separator: "\n")) == isTrusted)
+            // Not in 1010 either, which says to add it.
+            #expect(!report.logText.contains("1010"))
+            #expect(report.lines.contains("Could not move one application window (Tool). Quit and reopen the application. ERR: 1011") == isTrusted)
         }
         let mac = FakeMac(applications: [none], isTrusted: false)
         mac.add(none, lost)
         #expect(try gather(on: mac).lines.first?.hasPrefix("Warp needs permission to control other applications.") == true)
+    }
+
+    /// macOS shows the lost window, so 1010 must not say that there is none.
+    @Test func c12_neverDeniesALostWindowThatMacOSShows() throws {
+        let tool = Application(pid: 4, name: "Tool", bundleID: nil, isHidden: false, isBackground: false)
+        for offScreen in [nil, FakeMac.OffScreen.outsideEveryDisplay] {
+            let mac = FakeMac(applications: [notes, tool], behaviors: [4: .forbidden])
+            mac.add(tool, offScreen == nil ? lost : rect(9000, 0, 800, 600), reported: false, offScreen: offScreen)
+            let report = try gather(on: mac)
+            #expect(report.status == 1 && report.lines == [
+                "Could not move one application window (Tool). Quit and reopen the application. ERR: 1011",
+            ], "\(report.text)")
+            #expect(try gather(on: mac, mayBeSaved: true).text.contains("(Tool). Run \"parktest restore\" first. ERR: 1011"))
+        }
+        // The lost window belongs to one that is frozen.
+        let mac = FakeMac(behaviors: [1: .forbidden, 2: .frozen])
+        mac.add(safari, lost)
+        let report = try gather(on: mac)
+        #expect(report.lines == ["One application did not answer (Safari). ERR: 1009"] + unchecked("One", found: true), "\(report.text)")
+    }
+
+    /// It is found out after the windows of the others were moved.
+    @Test func c12_aMissingPermissionCanTakeLongerThanReading() throws {
+        var limits = short
+        limits.reading = .milliseconds(200)
+        let mac = FakeMac(behaviors: [2: .slowlyForbidden])
+        defer { mac.thaw() }
+        mac.add(notes, lost)
+        mac.add(safari, lost)
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.lines.contains("  Notes: 1") && report.lines.contains("  Safari") && report.text.contains("ERR: 1001"), "\(report.text)")
+        #expect(!report.text.contains("ERR: 1009"))
+    }
+
+    /// A window can have moved already, so the result must not wait for a slow disk.
+    @Test func c12_aSlowNameOfTheTerminalDoesNotDelayTheResult() throws {
+        for isTrusted in [true, false] {
+            let mac = FakeMac(behaviors: isTrusted ? [2: .forbidden] : [:], isTrusted: isTrusted, terminalNameTakes: 4)
+            mac.add(notes, lost)
+            mac.add(safari, lost)
+            let start = ContinuousClock.now
+            let report = try gather(on: mac, limits: short)
+            #expect(ContinuousClock.now - start < .seconds(3))
+            #expect(report.lines.contains("  Notes: 1") == isTrusted)
+            #expect(report.text.contains("The application that runs this command needs permission to move the windows of"), "\(report.text)")
+        }
     }
 
     /// The permission may be missing for all applications, or for Safari only.
@@ -528,7 +576,7 @@ import Testing
         let general = "\(start) needs permission to control other applications. "
         let (again, then) = (", then run the command again.", ". Then run the command again.")
         #expect(try lines([]) == [general + "In the list that just opened, click + and add \(name)\(again) ERR: 1001"])
-        #expect(try lines([safari], canName: false) == [general + "In the list that just opened, turn on \(name)\(again) ERR: 1001"])
+        #expect(try lines([safari], canName: false) == [general + "In the list that just opened, turn on \(name) or add it with +\(again) ERR: 1001"])
         #expect(try lines([notes, safari]) == [
             "\(start) needs permission to move the windows of these applications:", "  Notes", "  Safari",
             "In the list that just opened, click + and add \(name)\(again)", "ERR: 1001",
@@ -1013,6 +1061,15 @@ import Testing
         let report = try gather(arguments, on: mac)
         #expect(report.status == 1)
         #expect(report.text.contains("Could not move one application window (Safari)."), "\(report.text)")
+    }
+
+    /// The first one has closed at the next look, but macOS then does not say whether another one is open.
+    @Test func c15_aWindowThatAppearsAtTheRepeatedLookCounts() throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refusedAtLook(2))
+        mac.add(safari, rect(9000, 0, 800, 600), reported: false, offScreen: .refusedAtLook(3))
+        let report = try gather(on: mac)
+        #expect(report.status == 1 && report.lines == ["Some windows could not be checked. Run the command again. ERR: 1015"], "\(report.text)")
     }
 
     /// Part of the window is in view, so the public list has it.

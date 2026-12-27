@@ -208,6 +208,11 @@ import Testing
         }
     }
 
+    private nonisolated static func generic(_ terminal: String, _ list: String) -> String {
+        "\(terminal) needs permission to control other applications. Allow it in System Settings > Privacy & Security > \(list), "
+            + "then run the command again. ERR: 1001"
+    }
+
     private nonisolated static func forbidden(_ count: Int, first: String? = nil) -> String {
         let them = count == 1 ? "it" : "them"
         return [
@@ -225,6 +230,7 @@ import Testing
                 ("macOS did not answer. Nothing was moved. ERR: 1004", 2, "macOS did not answer gather-windows"),
                 ("No visible display was found. ERR: 1003\nNothing was moved.", 2, "gather-windows could not run"),
                 (Self.forbidden(1), 1, "may control only some applications"),
+                (Self.generic("Warp", "Device Control and Data Access"), 1, "The terminal needs permission to control other applications"),
                 ("The displays may have changed. Run the command again. ERR: 1005", 1, "the displays may have changed"),
                 ("Some windows could not be checked. Run the command again. ERR: 1015", 1, "could not check some windows"),
             ] {
@@ -241,6 +247,13 @@ import Testing
                 #expect(desk.kinds.isEmpty)
             }
         }
+    }
+
+    @Test func c8_anEmptyDryRunIsNoAnswer() {
+        let desk = FakeDesk()
+        desk.changeRun = { run, _ in run = Run(output: "", status: 0, seconds: 0.5) }
+        let report = check(desk)
+        #expect(report.status == 1 && desk.runs == [["--dry-run"]], "\(report.lines)")
     }
 
     @Test func c8_noRescueFollowsADryRunThatChangedOrMissedSomething() {
@@ -514,11 +527,10 @@ import Testing
         let lines = [
             "Moved one window to the main display:", "  Notes: 1", Self.counts, "MSG: 1104",
             "Warp needs permission to move the windows of these applications:", "  Mail (Beta)", "  Notes, Beta", Self.add, "ERR: 1001",
-            Self.forbidden(3, first: "3 applications could not be checked."),
         ]
         let found = GatherAnswer(lines.joined(separator: "\n"))
         #expect(found.areListsComplete && found.rows.map(\.name) == ["Notes"] && found.skipped?.hidden == 2)
-        #expect(found.problems.map(\.cause) == [.mayNotControl, .mayNotControl] && found.forbiddenApplications == 3)
+        #expect(found.problems.map(\.cause) == [.mayNotControl, .mayNotControl] && found.hasMissingPermission)
         #expect(found.problems.flatMap { $0.names(among: []) } == ["Mail (Beta)", "Notes, Beta"])
         let one = ["Warp needs permission to move the windows of this application:", "  Mail", Self.add, "ERR: 1001", Self.counts]
         #expect(GatherAnswer(one.joined(separator: "\n")).areListsComplete)
@@ -541,6 +553,52 @@ import Testing
     ])
     func aListOfApplicationsThatIsNotWholeIsNoticed(_ lines: [String]) {
         #expect(!GatherAnswer("Warp needs permission to move the windows of " + lines.joined(separator: "\n")).areListsComplete)
+    }
+
+    @Test func aMissingPermissionWithoutNamesIsNoticed() {
+        for terminal in ["Warp", "The application that runs this command"] {
+            for list in ["System & App Protection Override", "Device Control and Data Access"] {
+                let found = answer("Moved one window to the main display:", "  Notes: 1", "MSG: 1104", Self.generic(terminal, list))
+                #expect(found.isPermissionMissing && found.hasMissingPermission && found.isOfARealRun)
+            }
+        }
+        #expect(!answer(Self.generic("Warp", "Accessibility")).hasMissingPermission)
+    }
+
+    /// `gather-windows` never prints these together, or not at all.
+    @Test func anAnswerThatContradictsItselfIsNoticed() {
+        let (nothing, allThere) = ("No windows out of reach on the visible Spaces.", "Every standard window is already on the main display.")
+        let list = "Would move one window to the main display:\n  Notes: 1\nMSG: 1103"
+        let named = "Warp needs permission to move the windows of this application:\n  Mail\n\(Self.add)\nERR: 1001"
+        let (one, generic) = (Self.forbidden(1, first: "One application could not be checked."), Self.generic("Warp", "Device Control and Data Access"))
+        let zeros = "[Skipped: 0 minimized, 0 fullscreen, 0 hidden]"
+        for lines in [
+            ["\(nothing) MSG: 1101", list], [list, "\(nothing) MSG: 1101"], ["\(nothing) \(Self.counts) MSG: 1101", list],
+            [list, "\(nothing) \(Self.counts) MSG: 1101"], ["\(nothing) MSG: 1101", "\(allThere) MSG: 1102"],
+            ["\(nothing) MSG: 1101", "One application did not answer (Notes). ERR: 1009"], [one, "\(nothing) MSG: 1101"],
+            [one, one], [named, one], [one, named], [named, named], [generic, one], [generic, generic], [named, generic],
+            [zeros], ["\(nothing) \(zeros) MSG: 1101"], ["One application did not answer (Notes). ERR: 1009", zeros],
+            [list.replacing("MSG", with: zeros + "\nMSG")], [], ["Private"], [Self.counts],
+        ] {
+            let found = GatherAnswer(lines.joined(separator: "\n"))
+            #expect(!found.isOfADryRun && !found.isOfARealRun, "\(lines)")
+        }
+        for lines in [["\(nothing) MSG: 1101"], ["\(allThere) \(Self.counts) MSG: 1102"], [list], [list, one], [list, named, Self.counts], [generic]] {
+            #expect(GatherAnswer(lines.joined(separator: "\n")).hasResult, "\(lines)")
+        }
+    }
+
+    /// Their sum must not be too large for the computer.
+    @Test func hugeCountsAreNotRead() {
+        let huge = "\(Int.max)"
+        #expect(!answer(Self.forbidden(Int.max), Self.forbidden(Int.max)).areListsComplete)
+        let lists = ["Moved \(huge) windows to the main display:", "  Notes: \(huge)", "MSG: 1104"]
+        #expect(!GatherAnswer((lists + lists).joined(separator: "\n")).areListsComplete)
+        let run = Run(output: "\(huge) application windows (Ospark Test Windows) are now out of reach. Run the command again. ERR: 1014\n"
+            + "\(huge) application windows (Ospark Test Windows) may have moved. ERR: 1020", status: 1, seconds: 1)
+        #expect(run.unfinishedTestWindows == 0 && !run.answer.isOfARealRun)
+        #expect(answer("[Skipped: \(huge) minimized, 0 fullscreen, 0 hidden]").skipped == nil)
+        #expect(answer("Moved 999999 windows to the main display:", "  Notes: 999999", "MSG: 1104").isOfARealRun)
     }
 
     @Test func onlyTheFirstListSaysWhatWasSkipped() {

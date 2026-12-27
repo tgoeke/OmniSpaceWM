@@ -41,6 +41,10 @@ struct GatherAnswer {
 
     private(set) var rows: [Row] = []
     private(set) var problems: [Problem] = []
+    /// Whether it says that the permission is missing, without the name of an application.
+    private(set) var isPermissionMissing = false
+    /// Whether it says in any way that the terminal may not control something.
+    var hasMissingPermission: Bool { isPermissionMissing || forbiddenApplications > 0 || namesApplicationsToAllow }
     /// Zeros if a result does not mention it. Nil if this is no result, or if 1010 took its place.
     private(set) var skipped: (minimized: Int, fullscreen: Int, hidden: Int)?
     private(set) var didMacOSAnswer = true
@@ -49,16 +53,22 @@ struct GatherAnswer {
     /// How many applications the terminal may not control, besides those that are named. Each can be a test application.
     private(set) var forbiddenApplications = 0
     /// False if a list does not have as many windows as its first line says, or does not end with its number, or if
-    /// another than the first says what was skipped. Also if the lines about applications that the terminal may not control are not whole. Then it is not certain what the command would move.
+    /// another than the first says what was skipped. Also if the lines about applications that the terminal may not
+    /// control are not whole, or if two parts of the answer never stand together. Then it is not certain what the command
+    /// would move.
     private(set) var areListsComplete = true
+    /// Whether it has at least one known result.
+    private(set) var hasResult = false
     var namesApplicationsToAllow: Bool { problems.contains { $0.cause == .mayNotControl } }
-    var isOfADryRun: Bool { areListsComplete && rows.allSatisfy { $0.list == .wouldMove } }
-    var isOfARealRun: Bool { areListsComplete && !rows.contains { $0.list == .wouldMove } }
+    var isOfADryRun: Bool { hasResult && areListsComplete && rows.allSatisfy { $0.list == .wouldMove } }
+    var isOfARealRun: Bool { hasResult && areListsComplete && !rows.contains { $0.list == .wouldMove } }
 
     init(_ output: String) {
         var list: (kind: List, code: String, left: Int)?
         var lists = 0
-        var isResult = false
+        /// How often it says that there was nothing to do, which then is all it says, that a permission is missing, for
+        /// which one message is enough, and anything else about windows.
+        var (nothingToDo, permissions, others) = (0, 0, 0)
         /// The list of the applications to allow: the two lines of which one must follow, none after it came, and how
         /// many applications it has named.
         var toAllow: (isOne: Bool, ends: [String], names: Int)?
@@ -67,7 +77,7 @@ struct GatherAnswer {
         for line in output.split(separator: "\n") {
             if let (count, ends) = forbidden {
                 if ends.count == 2 ? line.hasPrefix(ends[0]) && line.hasSuffix(ends[1]) : line == ends[0] {
-                    if ends.count == 1 { forbiddenApplications += count }
+                    if ends.count == 1 { (forbiddenApplications, permissions) = (count, permissions + 1) }
                     forbidden = ends.count == 1 ? nil : (count, [Self.forbiddenCode])
                     continue
                 }
@@ -84,7 +94,7 @@ struct GatherAnswer {
                     continue
                 }
                 if ends.isEmpty, line == Self.permissionCode {
-                    toAllow = nil
+                    (toAllow, permissions) = (nil, permissions + 1)
                     continue
                 }
                 (areListsComplete, toAllow) = (false, nil)
@@ -95,7 +105,7 @@ struct GatherAnswer {
                     continue
                 }
                 if left == 0, line == code {
-                    (list, isResult) = (nil, true)
+                    (list, others) = (nil, others + 1)
                     continue
                 }
                 if left > 0, let row = Self.row(line, in: kind), let count = row.count, (1...left).contains(count) {
@@ -122,36 +132,44 @@ struct GatherAnswer {
                 (list, lists) = (start, lists + 1)
             } else if let problem = Self.problem(line) {
                 problems.append(problem)
-                isResult = true
+                others += 1
+            } else if Self.permissionMissing.groups(in: line) != nil {
+                (isPermissionMissing, permissions) = (true, permissions + 1)
             } else if Self.nothingToDo.contains(where: { $0.groups(in: line) != nil }) {
-                if lists > 0 || skipped != nil { areListsComplete = false }
-                isResult = true
+                nothingToDo += 1
             } else if let counts = Self.skipped(line, isAlone: false) {
                 if lists > 0 || skipped != nil { areListsComplete = false }
                 skipped = counts
+                if Self.skipped(line, isAlone: true) == nil { nothingToDo += 1 }
             } else {
                 switch line {
-                case "macOS did not answer. Nothing was moved. ERR: 1004": didMacOSAnswer = false
-                case "The displays may have changed. Run the command again. ERR: 1005": (mayDisplaysHaveChanged, isResult) = (true, true)
-                case "Some windows could not be checked. Run the command again. ERR: 1015": (wereAllWindowsChecked, isResult) = (false, true)
+                case "macOS did not answer. Nothing was moved. ERR: 1004": (didMacOSAnswer, hasResult) = (false, true)
+                case "The displays may have changed. Run the command again. ERR: 1005": (mayDisplaysHaveChanged, others) = (true, others + 1)
+                case "Some windows could not be checked. Run the command again. ERR: 1015": (wereAllWindowsChecked, others) = (false, others + 1)
                 default: break
                 }
             }
         }
         if list != nil || toAllow != nil || forbidden != nil { areListsComplete = false }
-        if skipped == nil, isResult, areListsComplete, forbiddenApplications == 0 { skipped = (0, 0, 0) }
+        if nothingToDo > 1 || nothingToDo == 1 && permissions + others > 0 || permissions > 1 { areListsComplete = false }
+        // The line is left out instead.
+        if let skipped, skipped == (0, 0, 0) { areListsComplete = false }
+        if nothingToDo + permissions + others > 0 { hasResult = true }
+        if skipped == nil, nothingToDo + others > 0, areListsComplete, forbiddenApplications == 0 { skipped = (0, 0, 0) }
     }
 
     private static func row(_ line: Substring, in list: List?) -> Row? {
         guard line.hasPrefix("  ") else { return nil }
         let colon = line.lastIndex(of: ":") ?? line.endIndex
-        let count = Int(line[colon...].dropFirst(2)).flatMap { line[colon...] == ": \($0)" ? $0 : nil }
+        let count = Int(line[colon...].dropFirst(2)).flatMap { line[colon...] == ": \($0)" && $0 <= mostCount ? $0 : nil }
         return Row(list: list, name: String(line[..<colon].dropFirst(2)), count: count)
     }
 
     // MARK: The messages
 
-    private static let several = "([2-9]|[1-9][0-9]+)"
+    /// No real count is higher, and no sum of those that are not can be too large.
+    private static let mostCount = 999_999
+    private static let several = "([2-9]|[1-9][0-9]{1,5})"
     private static let display = "(?:the main display|the largest visible display)"
     private static let again = "Run the command again\\."
     private static let reopen = "(?:Quit and reopen the application|Run \"parktest restore\" first)\\."
@@ -194,6 +212,9 @@ struct GatherAnswer {
         oneForbidden.groups(in: line) != nil ? 1 : moreForbidden.groups(in: line)?.first.flatMap(Int.init)
     }
 
+    private static let permissionMissing = Pattern(
+        ".+ needs permission to control other applications\\. Allow it in System Settings > Privacy & Security > "
+            + "(?:System & App Protection Override|Device Control and Data Access), then run the command again\\. ERR: 1001")
     private static let toAllowOne = Pattern("(.+) needs permission to move the windows of this application:")
     private static let toAllowSeveral = Pattern("(.+) needs permission to move the windows of these applications:")
 
@@ -234,7 +255,7 @@ struct GatherAnswer {
             "# application windows \\((.+)\\) may have moved\\.", " ERR: 1020"),
     ]
 
-    private static let counts = "\\[Skipped: ([0-9]+) minimized, ([0-9]+) fullscreen, ([0-9]+) hidden\\]"
+    private static let counts = "\\[Skipped: ([0-9]{1,6}) minimized, ([0-9]{1,6}) fullscreen, ([0-9]{1,6}) hidden\\]"
     private static let nothingToDo = [
         Pattern("No windows out of reach on the visible Spaces\\. MSG: 1101"),
         Pattern("Every standard window is already on \(display)\\. MSG: 1102"),

@@ -28,7 +28,7 @@ public enum Messages {
         let step = !listIsOpen
             ? "Allow it in System Settings > Privacy & Security > "
                 + (canNameApplications ? "System & App Protection Override" : "Device Control and Data Access")
-            : inOpenList + (canNameApplications ? "click + and add \(name)" : "turn on \(name)")
+            : inOpenList + (canNameApplications ? "click + and add \(name)" : "turn on \(name) or add it with +")
         return coded(
             .noPermission, "\(terminal ?? unknownTerminal) needs permission to control other applications. \(step), then run the command again.")
     }

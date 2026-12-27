@@ -89,6 +89,9 @@ extension Desk {
         if answer.mayDisplaysHaveChanged {
             throw CannotCheck(reason: "gather-windows found that the displays may have changed.")
         }
+        if answer.isPermissionMissing {
+            throw CannotCheck(reason: "The terminal needs permission to control other applications. gather-windows says how to give it.")
+        }
         if answer.forbiddenApplications > 0 || answer.namesApplicationsToAllow {
             throw CannotCheck(reason: "The terminal may control only some applications, and this check needs all of them.")
         }

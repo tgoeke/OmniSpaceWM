@@ -54,7 +54,7 @@ public struct Gather: Sendable {
             let windows = mac.canNameApplications ? listedWindows(on: mac, until: lastAnswer)?.windows : nil
             let toAllow = applicationsToAllow(among: mac.applications, windows ?? [], on: mac)
             return .noPermission(
-                terminal: mac.terminalName, for: toAllow.named(namesInSettings(of: toAllow, on: mac)), canNameApplications: mac.canNameApplications,
+                terminal: terminalName(on: mac), for: toAllow.named(namesInSettings(of: toAllow, on: mac)), canNameApplications: mac.canNameApplications,
                 listIsOpen: openList(for: toAllow, isTrusted: false, on: mac))
         }
         let managers = mac.applications.windowManagers
@@ -78,16 +78,23 @@ public struct Gather: Sendable {
         lookAgain(at: mac, changes, seen, &findings)
         findings.mayBeSaved = mayBeSaved
         if !findings.forbidden.isEmpty {
-            (findings.terminal, findings.canNameApplications) = (mac.terminalName, mac.canNameApplications)
+            (findings.terminal, findings.canNameApplications) = (terminalName(on: mac), mac.canNameApplications)
             findings.namesInSettings = namesInSettings(of: findings.toAllow, on: mac)
         }
         findings.listIsOpen = openList(for: findings.toAllow, isTrusted: true, on: mac)
         return Report(findings, options: options, targetIsMain: target.isMain)
     }
 
+    /// For what is only read for the message.
+    private var messageEnd: Instant { min(lastAnswer, start + limits.whole + limits.lastLook) }
+
+    /// Nil also if the disk is too slow, because windows can have moved already and the result must say so.
+    private func terminalName(on mac: any MacReader) -> String? {
+        runTogether([0], until: messageEnd) { _ in mac.terminalName }[0] ?? nil
+    }
+
     private func namesInSettings(of applications: [Application], on mac: any MacReader) -> [Int32: String] {
-        let end = min(lastAnswer, start + limits.whole + limits.lastLook)
-        return runTogether(Array(Set(applications.map(\.pid))), until: end) { pid in
+        runTogether(Array(Set(applications.map(\.pid))), until: messageEnd) { pid in
             applications.first { $0.pid == pid }.flatMap(mac.nameInSettings)
         }.compactMapValues(\.self)
     }
@@ -156,11 +163,7 @@ public struct Gather: Sendable {
                     windows[index].number = try mac.number(of: windows[index].id)
                 }
                 return .success(windows)
-            } catch {
-                // A missing permission can look like silence. Asked only now, because a rescue must not wait for it, and
-                // because only the request above makes macOS show its dialog for "Ask First".
-                return .failure(!error.isForbidden && mac.mayControl(application) == false ? NoAnswer(isForbidden: true) : error)
-            }
+            } catch { return .failure(error) }
         }
         let reported = answers.compactMapValues { try? $0.get() }
         let answer = listedWindows(on: mac, until: lastAnswer)
@@ -216,10 +219,9 @@ public struct Gather: Sendable {
         if options.dryRun, !findings.leftBehind.isEmpty { Thread.sleep(forTimeInterval: limits.settle.inSeconds) }
         let deadline = lastAnswer
         findings.displaysChanged = runTogether([0], until: deadline) { _ in changes.wereSeen() }[0] ?? true
-        let forbidden = mac.applications.filter(findings.forbidden.contains)
         guard let listed = listedWindows(on: mac, until: deadline) else {
             findings.hasWindowList = false
-            findings.toAllow = applicationsToAllow(among: forbidden, seen.listed, on: mac)
+            findPermissions(in: seen.listed, on: mac, &findings)
             return
         }
         if !listed.isComplete { findings.hasWindowList = false }
@@ -233,12 +235,30 @@ public struct Gather: Sendable {
         findings.leftBehind = LeftBehind(list, reported: seen.reported, known: seen.known, displays: mac.displays)
         let now = Set(windows.map(\.number))
         let earlier = listed.isComplete ? [] : seen.listed.filter { !now.contains($0.number) }
-        findings.toAllow = applicationsToAllow(among: forbidden, windows + earlier, on: mac)
         // A silent helper had no window before.
         let lost = Set(windows.filter { $0.isLost(on: mac.displays) }.map(\.pid))
         findings.unchecked += mac.applications.filter {
             seen.reported[$0] == nil && lost.contains($0.pid) && !findings.unchecked.contains($0)
         }
+        findPermissions(in: windows + earlier, on: mac, &findings)
+    }
+
+    /// What the applications without an answer have to do with the permission, and with a window that macOS shows.
+    private func findPermissions(in windows: [ListedWindow], on mac: any MacReader, _ findings: inout Findings) {
+        // A missing permission can look like silence, also of one that has not answered yet. Asked only now, because a
+        // rescue must not wait for it, and because only the request for the windows makes macOS show its dialog for
+        // "Ask First".
+        let silent = findings.unchecked.filter { !findings.forbidden.contains($0) }
+        let mayControl = runTogether(Array(Set(silent)), until: messageEnd) { mac.mayControl($0) }
+        findings.forbidden.formUnion(silent.filter { (mayControl[$0] ?? nil) == false })
+
+        let forbidden = mac.applications.filter(findings.forbidden.contains)
+        findings.toAllow = applicationsToAllow(among: forbidden, windows, on: mac)
+        let lost = windows.filter { $0.isLost(on: mac.displays) }.map(\.pid)
+        findings.sawLostWindow = findings.unchecked.contains { !$0.isHidden && lost.contains($0.pid) }
+        guard mac.canNameApplications else { return }
+        findings.cannotBeAllowed = forbidden.filter { $0.bundleID == nil && !$0.isHidden }
+            .flatMap { application in lost.filter { $0 == application.pid }.map { _ in application } }
     }
 
     private var lastAnswer: Instant { max(min(start + limits.whole, .now + limits.request), .now + limits.lastLook) }
@@ -252,9 +272,11 @@ public struct Gather: Sendable {
         let offScreen = { runTogether([0], until: deadline) { _ in mac.offScreenWindows() }[0] ?? nil }
         let first = offScreen()
         let refused = refusedNumbers(first ?? [], on: mac)
-        // A window that has just closed is gone now. For any other one, it is not known if it is lost.
+        // A window that has just closed is gone now. For any other one, it is not known if it is lost, also if it was
+        // not there before.
         let again = refused.isEmpty ? [] : offScreen()
-        let isAnswered = again.map { refused.isDisjoint(with: refusedNumbers($0, on: mac)) } ?? false
+        let answered = Set((first ?? []).filter { $0.isOpenHere != nil }.map(\.window.number))
+        let isAnswered = again.map { refusedNumbers($0, on: mac).isSubset(of: answered) } ?? false
         var numbers = Set(windows.map(\.number))
         for other in (first ?? []) + (again ?? [])
         where other.isOpenHere == true && numbers.insert(other.window.number).inserted {

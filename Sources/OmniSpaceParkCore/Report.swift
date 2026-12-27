@@ -17,6 +17,10 @@ struct Findings: Sendable {
     var forbidden: Set<Application> = []
     /// Those that the terminal may not control, with a window that would be moved.
     var toAllow: [Application] = []
+    /// Those that the terminal may not control and that nobody can add in System Settings, with a lost window.
+    var cannotBeAllowed: [Application] = []
+    /// Whether macOS shows a lost window of one in `unchecked`.
+    var sawLostWindow = false
     var terminal: String?
     /// Of those in `toAllow`.
     var namesInSettings: [Int32: String] = [:]
@@ -35,7 +39,7 @@ struct Findings: Sendable {
 
     /// Whether it found, moved or failed to move a window.
     fileprivate var hasWindows: Bool {
-        lost > 0 || !leftBehind.isEmpty
+        lost > 0 || sawLostWindow || !leftBehind.isEmpty
             || [toMove, moved, misfit, stuck, unconfirmed, mayHaveMoved, toAllow].contains { !$0.isEmpty }
     }
 }
@@ -92,7 +96,9 @@ public struct Report: Equatable, Sendable {
             lines += Messages.noPermission(findings.terminal, for: findings.toAllow.named(findings.namesInSettings), isTrusted: true, listIsOpen: findings.listIsOpen)
         }
         let named = Set(findings.toAllow.map(\.bundleID))
-        let forbidden = findings.unchecked.filter { findings.forbidden.contains($0) && !named.contains($0.bundleID) }
+        let forbidden = findings.unchecked.filter {
+            findings.forbidden.contains($0) && !named.contains($0.bundleID) && !findings.cannotBeAllowed.contains($0)
+        }
         /// Only for the log if 1001 has already said what to do, and the place where it belongs.
         var unprinted: (lines: [String], at: Int) = ([], 0)
         if !forbidden.isEmpty {
@@ -104,7 +110,7 @@ public struct Report: Equatable, Sendable {
         let mayBeSaved = findings.mayBeSaved
         let left: [([Application], (Int, String) -> String)] = [
             (findings.mayHaveMoved, Messages.mayHaveMoved),
-            (findings.leftBehind.unreported, { Messages.notReported($0, of: $1, mayBeSaved: mayBeSaved) }),
+            (findings.leftBehind.unreported + findings.cannotBeAllowed, { Messages.notReported($0, of: $1, mayBeSaved: mayBeSaved) }),
             (findings.leftBehind.maybeSheets, { Messages.stillOutOfReach($0, of: $1, mayBeSaved: mayBeSaved) }),
             (findings.leftBehind.dialogs, Messages.dialog), (findings.leftBehind.lostMeanwhile, Messages.nowOutOfReach),
         ]

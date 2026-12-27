@@ -38,11 +38,11 @@ public final class LoggedParkingMac: ParkingMac {
 
     // MARK: The log
 
-    /// `time` is one of `awake`, not later than now.
-    private func add(_ event: RunEvent, at time: Duration? = nil) {
+    /// `time` is one of `awake`, not later than now. `wall` is one of `now`, if the Mac can have slept since.
+    private func add(_ event: RunEvent, at time: Duration? = nil, onTheWall wall: Duration? = nil) {
         let awake = mac.awake
         let time = time ?? awake
-        log.add(event, at: time, onTheWall: mac.now - (awake - time))
+        log.add(event, at: time, onTheWall: wall ?? mac.now - (awake - time))
     }
 
     /// For what no call shows.
@@ -181,19 +181,19 @@ public final class LoggedParkingMac: ParkingMac {
         let readings = mac.readings()
         look()
         for reading in readings {
-            let time = min(mac.awake, mac.awake - (mac.now - reading.time))
+            let time = min(mac.awake, reading.awake)
             // Compared in the same way as by the code that moves windows.
             guard let now = reading.displays?.physical.recognizing((displays ?? []).map { ($0.key, $0.frame) })
                 .map({ $0.completed(from: displays ?? []) })
             else {
-                if areDisplaysListed { add(.displaysNotListed, at: time) }
+                if areDisplaysListed { add(.displaysNotListed, at: time, onTheWall: reading.time) }
                 areDisplaysListed = false
                 continue
             }
             defer { (displays, areDisplaysListed) = (now, true) }
             // The first ones are those of the start.
             guard let displays, now.arrangement != displays.arrangement else { continue }
-            add(.displays(now, before: displays, earliest: earliest(for: time)), at: time)
+            add(.displays(now, before: displays, earliest: earliest(for: time)), at: time, onTheWall: reading.time)
         }
         add(.lookedAtDisplays)
         waits = []

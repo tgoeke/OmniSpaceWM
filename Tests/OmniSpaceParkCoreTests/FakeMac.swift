@@ -13,6 +13,8 @@ final class FakeMac: Mac {
         case normal
         /// The permission is missing, but the request fails as if the application were frozen.
         case silentlyForbidden
+        /// The same, but the request takes longer than there is time for reading, until `thaw()`.
+        case slowlyForbidden
         /// Answers after the time limit of a request, as macOS does for a frozen application.
         case frozen
         /// The terminal may not control it.
@@ -48,7 +50,7 @@ final class FakeMac: Mac {
     }
 
     /// Why macOS has a window, but not as on the screen.
-    enum OffScreen: Sendable {
+    enum OffScreen: Equatable, Sendable {
         case outsideEveryDisplay
         /// Also a window that was closed or never shown.
         case tab
@@ -59,6 +61,8 @@ final class FakeMac: Mac {
         case refusedAndGone
         /// Open at the first look. After that, macOS does not say.
         case openThenRefused
+        /// Not there at any other look than this one, and macOS does not say whether it is open.
+        case refusedAtLook(Int)
     }
 
     enum Request: Equatable, Sendable {
@@ -109,10 +113,17 @@ final class FakeMac: Mac {
     func mayControl(_ application: Application) -> Bool? {
         state.withLock { $0.checked.append(application.name) }
         guard canNameApplications, application.bundleID != nil else { return nil }
-        if case .silentlyForbidden = behaviors[application.pid] { return false }
-        return true
+        switch behaviors[application.pid] {
+        case .silentlyForbidden, .slowlyForbidden: return false
+        default: return true
+        }
     }
-    let terminalName: String?
+    private let givenTerminalName: String?
+    let terminalNameTakes: Double
+    var terminalName: String? {
+        if terminalNameTakes > 0 { Thread.sleep(forTimeInterval: terminalNameTakes) }
+        return givenTerminalName
+    }
     let namesInSettings: [Int32: String]
     func nameInSettings(of application: Application) -> String? { namesInSettings[application.pid] ?? application.name }
     let displays: [Display]
@@ -136,14 +147,15 @@ final class FakeMac: Mac {
         givesNumbers: Bool = true, numberTakes: Double = 0, givesList: Bool = true,
         givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0,
         offScreenListTakes: Double = 0, canNameApplications: Bool = true, opensList: Bool = true, openingTakes: Double = 0,
-        namesInSettings: [Int32: String] = [:]
+        namesInSettings: [Int32: String] = [:], terminalNameTakes: Double = 0
     ) {
         self.displays = displays
         self.applications = applications
         self.behaviors = behaviors
         self.isTrusted = isTrusted
         self.canNameApplications = canNameApplications
-        self.terminalName = terminalName
+        givenTerminalName = terminalName
+        self.terminalNameTakes = terminalNameTakes
         self.givesNumbers = givesNumbers
         self.numberTakes = numberTakes
         self.givesList = givesList
@@ -213,6 +225,9 @@ final class FakeMac: Mac {
         case .frozen, .silentlyForbidden: throw NoAnswer()
         case .forbidden: throw NoAnswer(isForbidden: true)
         case .neverAnswers: ice.wait()
+        case .slowlyForbidden:
+            ice.wait()
+            throw NoAnswer()
         default: break
         }
         return state.withLock { state in
@@ -251,10 +266,14 @@ final class FakeMac: Mac {
         if offScreenListTakes > 0 { Thread.sleep(forTimeInterval: offScreenListTakes) }
         return state.withLock { state in
             state.offScreenReads += 1
-            let isFirst = state.offScreenReads == 1
-            return state.windows.filter { $0.offScreen != nil && (isFirst || $0.offScreen != .refusedAndGone) }.map {
+            let look = state.offScreenReads
+            let isFirst = look == 1
+            return state.windows.filter {
+                if case .refusedAtLook(let only) = $0.offScreen { return look == only }
+                return $0.offScreen != nil && (isFirst || $0.offScreen != .refusedAndGone)
+            }.map {
                 let isOpen: Bool? = switch $0.offScreen {
-                case .refused, .refusedAndGone: nil
+                case .refused, .refusedAndGone, .refusedAtLook: nil
                 case .openThenRefused: isFirst ? true : nil
                 default: $0.offScreen == .outsideEveryDisplay
                 }

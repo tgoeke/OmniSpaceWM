@@ -436,10 +436,10 @@ final class MemoryLog: LogWriter {
     }
 
     /// Two requests for a window, then a look at the displays, and then something about the displays.
-    private func afterTwoRequests(looksBefore: Int = 0, _ change: (FakeParkingMac) -> Void) throws -> MemoryLog {
+    private func afterTwoRequests(looksBefore: Int = 0, start: Date = Date(), _ change: (FakeParkingMac) -> Void) throws -> MemoryLog {
         let (mac, log) = (FakeParkingMac(), MemoryLog())
         mac.add(1, notes, inside)
-        let logged = LoggedParkingMac(mac, log: RunLog("x", of: Settings(), pid: mac.pid, to: log, start: Date()))
+        let logged = LoggedParkingMac(mac, log: RunLog("x", of: Settings(), pid: mac.pid, to: log, start: start))
         _ = logged.readings()
         logged.note(.known(1, application: "Notes", pid: 1))
         logged.note(.wanted(1, inside))
@@ -463,6 +463,21 @@ final class MemoryLog: LogWriter {
         // The look before shows that nothing had changed before the second request.
         let later = try afterTwoRequests(looksBefore: 1) { $0.unplug(2) }
         #expect(!later.text.contains("KNOWN CASE"))
+    }
+
+    /// macOS had reported the change before the Mac slept, but `parktest` reads it only after that.
+    @Test func c3_aSleepDoesNotMoveAChangeOfTheDisplays() throws {
+        for change in [{ $0.unplug(2) }, { $0.change(2) { $0.state.refreshRate = 30 } }] as [(FakeParkingMac) -> Void] {
+            let start = Date()
+            let awake = try afterTwoRequests(start: start, change)
+            let slept = try afterTwoRequests(start: start) { mac in
+                change(mac)
+                mac.sleep(for: .seconds(600))
+            }
+            let line = try #require(awake.lines.first { $0.contains("The displays changed: ") })
+            #expect(slept.lines.contains(line), "\(slept.text)")
+            #expect(slept.text.contains("KNOWN CASE 4") == awake.text.contains("KNOWN CASE 4"))
+        }
     }
 
     @Test func c2_case4TheSpaceChangesBetweenTwoRequests() throws {

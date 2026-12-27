@@ -196,7 +196,6 @@ final class FakeDesk: Desk {
             lines += ["\(isDryRun ? "Would move" : "Moved") \(windows) to the main display:"] + rows
                 + ["MSG: \(isDryRun ? 1103 : 1104)"]
         }
-        if fault == .printsATitle, !title.isEmpty { lines.append("Found \(title)") }
         if fault == .printsATitleAsAnApplication, !title.isEmpty { lines.append("  \(title): 1") }
         if hasFrozen, fault == .printsTheTitleOfTheFrozenApplication {
             lines.append("Ospark Test Frozen: safe to close")
@@ -209,10 +208,8 @@ final class FakeDesk: Desk {
         }
         let countsNothing = !lost.isEmpty
             && (isDryRun ? fault == .dryRunCountsNothingWithALostWindow : fault == .countsNothingWhenItRescues)
-        if fault != .doesNotCount {
-            let counts = countsNothing ? nil : counts
-            lines = adding(counts, to: lines)
-        }
+        lines = adding(countsNothing || fault == .doesNotCount ? nil : counts, to: lines)
+        if fault == .printsATitle, !title.isEmpty { lines.append("Found \(title)") }
 
         var status: Int32 = isDryRun && !lost.isEmpty || hasFrozen || doesNotAnswer != nil ? 1 : 0
         if fault == .dryRunSaysZeroWithALostWindow, isDryRun { status = 0 }

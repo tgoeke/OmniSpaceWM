@@ -404,8 +404,9 @@ enum ManyCriterion: Int, Judged {
                 }
                 if named > 0 { reasons.append("\(named) test windows that it did not finish with") }
                 results.judge(
-                    .rescue, run.status == 0 || !reasons.isEmpty, nil,
-                    "run \(runs) ended with \(run.status), although every window was back")
+                    .rescue, (run.status == 0) == reasons.isEmpty, nil,
+                    "run \(runs) ended with \(run.status), although "
+                        + (reasons.isEmpty ? "every window was back" : "it reported \(reasons.joined(separator: ", "))"))
                 if run.status != 0, !reasons.isEmpty {
                     results.notes.append(
                         "Run \(runs): every window was back, but gather-windows ended with \(run.status) because of "
@@ -857,12 +858,13 @@ extension Run {
     var returnedTestWindows: Int { testWindows(in: [.moved, .notFullyVisible]) }
 
     /// Whether a real run lists exactly the test windows that came back. More can be back only if it says that it does not
-    /// know where they are, and fewer only if it names those that are out of reach again.
+    /// know where they are, and fewer only if it names those that are out of reach again. Without the permission for an
+    /// application, it cannot have returned its windows, so that explains nothing.
     func lists(_ back: [Window], _ known: Set<String>) -> Bool {
         func named(_ cause: GatherAnswer.Cause) -> Int {
             answer.problems.filter { $0.cause == cause && $0.text == TestAppKind.windows.name }.map(\.windows).reduce(0, +)
         }
-        let unknown = testWindows(in: [.notMoved, .notInTime]) + named(.mayHaveMoved) + excused(back, known)
+        let unknown = testWindows(in: [.notMoved, .notInTime]) + named(.mayHaveMoved) + excused(back, known, by: [.noAnswer])
         return (-named(.nowOutOfReach)...unknown).contains(back.count - returnedTestWindows)
     }
 
@@ -900,7 +902,7 @@ extension Run {
         let causes = answer.problems.filter { $0.names(among: known).contains(TestAppKind.windows.name) }.map(\.cause)
         return (causes.contains(.noAnswer) ? ["a test application that did not answer"] : [])
             + (causes.contains(.mayNotControl) ? ["a test application that the terminal may not control"] : [])
-            + (answer.forbiddenApplications > 0 || answer.namesApplicationsToAllow ? ["applications that the terminal may not control"] : [])
+            + (answer.hasMissingPermission ? ["applications that the terminal may not control"] : [])
     }
 
     /// Why `gather-windows` can give 1 although no window is out of reach.

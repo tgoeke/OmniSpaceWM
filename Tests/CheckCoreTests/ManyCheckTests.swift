@@ -186,6 +186,35 @@ import Testing
         #expect(report.lines.contains { $0.hasPrefix("Run 1: every window was back") && $0.contains(reason) }, "\(report.lines)")
     }
 
+    private nonisolated static let named = "Terminal needs permission to move the windows of this application:\n  Notes\nAdd Terminal in System Settings > "
+        + "Privacy & Security > System & App Protection Override, then run the command again.\nERR: 1001"
+
+    /// Without the permission, it cannot have brought them back, so the missing list is wrong.
+    @Test func c2_aMissingPermissionDoesNotExplainAMissingList() throws {
+        let desk = FakeCrowd()
+        desk.changeRun = { run, arguments in if arguments.isEmpty { run = Run(output: Self.named, status: 1, seconds: 3) } }
+        let report = try check(desk)
+        #expect(report.status == 1)
+        #expect(report.lines.contains { $0.contains("brought back 200 windows, but gather-windows listed 0") }, "\(report.lines)")
+    }
+
+    /// It must end with 1 if it reports a problem.
+    @Test(arguments: [named, "One application did not answer (Notes). ERR: 1009"])
+    func c2_aProblemWithTheStatusZeroIsWrong(warning: String) throws {
+        let desk = FakeCrowd()
+        desk.warning = warning
+        desk.changeRun = { run, arguments in if arguments.isEmpty { run.status = 0 } }
+        let report = try check(desk)
+        #expect(report.status == 1 && report.lines.contains { $0.contains("run 1 ended with 0, although it reported ") }, "\(report.lines)")
+    }
+
+    @Test func c2_anEmptyDryRunIsNoAnswer() throws {
+        let desk = FakeCrowd()
+        desk.changeRun = { run, _ in run = Run(output: "", status: 0, seconds: 0.5) }
+        let report = try check(desk)
+        #expect(report.status != 0 && desk.opened == 0 && !desk.steps.contains("gather "), "\(desk.steps)")
+    }
+
     @Test(arguments: [CrowdFault.saysOneWithEveryWindowBack, .resizes, .movesTheOwnersWindow, .rescueNeverEnds])
     func c2_showsWhatGatherWindowsSaidIfSomethingWasWrong(fault: CrowdFault) throws {
         let desk = FakeCrowd()
