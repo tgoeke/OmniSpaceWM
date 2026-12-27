@@ -13,7 +13,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
 1. Change the number in `VERSION`, and write what is new in [`Installer/release-notes.md`](../Installer/release-notes.md). Leave the words in `{{…}}` alone.
 2. Push that to `ospark`, and wait until its check is green.
-3. Tag that commit, and push only the tag:
+3. Tag that commit, and push only the tag. In both commands, replace `0.1.0` with the number in `VERSION`:
 
    ```sh
    git tag tools-v0.1.0
@@ -31,7 +31,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
    **To approve,** open the run and click **Review deployments**. Select `release-signing`, then click **Approve and deploy**. If anything was different, click **Reject** instead. Approve within seven days, because GitHub deletes the tested package after that.
 5. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
-6. **Check it before you open it.** Do step 2 of [`INSTALL.md`](../INSTALL.md#2-check-the-download), and compare the checksum with the open page. Both answers must be right.
+6. **Check it before you open it.** Do [step 2 of `INSTALL.md`](../INSTALL.md#2-check-the-download). Go on only if the first answer contains `accepted` and `Notarized Developer ID`, and all 64 characters of the checksum match the ones in the draft.
 
    **Is it signed by you?** Type `pkgutil --check-signature` and a space, drag the package into the Terminal window, and press Return. The line that starts with `1. Developer ID Installer:` must have your name. Otherwise do not publish.
 7. Install it, as in `INSTALL.md`, and try it.
@@ -132,6 +132,6 @@ What happens to the keys:
 
 ## What Is Not Proven
 
-- **Without a network,** macOS can accept the package only because Apple's answer is attached. GitHub checks that it is attached and valid. Nobody has tried a check or an installation without a network.
+- **Without a network,** macOS can accept the package only because Apple's answer is attached. GitHub checks, with a network, that it is attached and valid. We do not test whether macOS accepts or installs the package without one.
 - **On the Intel Mac with macOS 26:** the check of the finished package there does not show what macOS 27 says about it. Steps 6 and 7 above do, on your own Mac. The trial signing before each release runs in the first job, not on the machine that signs.
 - **The tests without keys** use certificates made for the test, and stand-ins for GitHub and Apple. They cannot show that the real keys work, or how Apple answers.
