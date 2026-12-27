@@ -96,7 +96,10 @@ script = testing["steps"][installed]["run"]
 wrong("the installed package is not compared with the kept one") unless script.scan("shasum -a 256 -c").length == 2 &&
   script.rstrip.end_with?('echo "$CHECKSUM  $package" | shasum -a 256 -c -')
 parts = [script.index("shasum -a 256 -c"), script.index("check-package-contents.sh"), script.index("-pkg \"$package\""), script.rindex("shasum -a 256 -c")]
-stopped = ['if sudo installer -pkg "$package"', '"$(other)" == "$kept"'].map { |text| script.index(text) }
+# Whole lines, so that a comment does not count.
+stopped = ['if sudo installer -pkg "$package" ', '[[ "$(other)" == "$kept" ]] || fail "'].map do |text|
+  script.lines.index { |line| line.strip.start_with?(text) }
+end
 wrong("nothing checks that the installer stops for another program") unless stopped.all? && stopped[0] < stopped[1]
 wrong("the commands of the installation are in another order") unless parts.all? && parts.each_cons(2).all? { |a, b| a < b }
 

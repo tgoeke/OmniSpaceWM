@@ -41,10 +41,9 @@ UPDATE IT
 
 Install the newer package. It replaces this version and keeps your settings. If
 you put another program at /usr/local/bin/gather-windows since, move it away
-first, because the installer does not notice it then. It stops for another
-program only if you never installed this package, or removed it as described
-below. It also stops for your older gather-windows if your Mac has lost the
-record of that installation. Then move the older one away.
+first, because the installer may replace it. If the installer says that
+gather-windows already exists, move that file away, even if it is your older
+gather-windows, and open the package again.
 
 This prints the version:
 

@@ -111,7 +111,8 @@ var my = { result: {} }
 function run(arguments) {
     root = arguments[0]
     if (arguments[1] == 'without links') { delete system.files.linkExistsAtPath }
-    return [nothingIsReplaced(), my.result.type, my.result.title, my.result.message].join('|')
+    var answer = nothingIsReplaced()
+    return [typeof answer, answer, my.result.type, my.result.title, my.result.message].join('|')
 }
 STAND_IN
 place="$folder/mac/usr/local/bin/gather-windows"
@@ -122,9 +123,9 @@ rule() {
     local answer
     answer="$(osascript -l JavaScript "$folder/rule.js" "$folder/mac" "${3:-}")" || fail "the rule fails with $2"
     if [[ "$1" == stops ]]; then
-        [[ "$answer" == "false|Fatal|gather-windows already exists|A file with the name gather-windows already exists in /usr/local/bin. To install this version, move or delete that file, then open this package again." ]]
+        [[ "$answer" == "boolean|false|Fatal|gather-windows already exists|A file with the name gather-windows already exists in /usr/local/bin. To install this version, move or delete that file, then open this package again." ]]
     else
-        [[ "$answer" == "true|||" ]]
+        [[ "$answer" == "boolean|true|||" ]]
     fi || fail "the rule should be \"$1\" with $2: $answer"
 }
 rule "goes on" "nothing there"
