@@ -102,6 +102,8 @@ final class FakeMac: Mac {
     let isTrusted: Bool
     let canNameApplications: Bool
     let terminalName: String?
+    let namesInSettings: [Int32: String]
+    func nameInSettings(of application: Application) -> String? { namesInSettings[application.pid] ?? application.name }
     let displays: [Display]
     let applications: [Application]
     let givesNumbers: Bool
@@ -122,7 +124,8 @@ final class FakeMac: Mac {
         behaviors: [Int32: Behavior] = [:], isTrusted: Bool = true, terminalName: String? = "Warp",
         givesNumbers: Bool = true, numberTakes: Double = 0, givesList: Bool = true,
         givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0,
-        offScreenListTakes: Double = 0, canNameApplications: Bool = true, opensList: Bool = true, openingTakes: Double = 0
+        offScreenListTakes: Double = 0, canNameApplications: Bool = true, opensList: Bool = true, openingTakes: Double = 0,
+        namesInSettings: [Int32: String] = [:]
     ) {
         self.displays = displays
         self.applications = applications
@@ -138,6 +141,7 @@ final class FakeMac: Mac {
         self.listTakes = listTakes
         self.offScreenListTakes = offScreenListTakes
         self.opensList = opensList
+        self.namesInSettings = namesInSettings
         self.openingTakes = openingTakes
         state.withLock { $0.applications = applications }
     }

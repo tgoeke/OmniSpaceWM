@@ -54,7 +54,7 @@ public struct Gather: Sendable {
             let windows = mac.canNameApplications ? listedWindows(on: mac, until: lastAnswer)?.windows : nil
             let toAllow = applicationsToAllow(among: mac.applications, windows ?? [], on: mac)
             return .noPermission(
-                terminal: mac.terminalName, for: toAllow, canNameApplications: mac.canNameApplications,
+                terminal: mac.terminalName, for: toAllow.named(namesInSettings(of: toAllow, on: mac)), canNameApplications: mac.canNameApplications,
                 listIsOpen: openList(for: toAllow, isTrusted: false, on: mac))
         }
         let managers = mac.applications.windowManagers
@@ -77,8 +77,19 @@ public struct Gather: Sendable {
         }
         lookAgain(at: mac, changes, seen, &findings)
         findings.mayBeSaved = mayBeSaved
+        if !findings.forbidden.isEmpty {
+            findings.terminal = mac.terminalName
+            findings.namesInSettings = namesInSettings(of: Array(findings.forbidden), on: mac)
+        }
         findings.listIsOpen = openList(for: findings.toAllow, isTrusted: true, on: mac)
         return Report(findings, options: options, targetIsMain: target.isMain)
+    }
+
+    private func namesInSettings(of applications: [Application], on mac: any MacReader) -> [Int32: String] {
+        let end = min(lastAnswer, start + limits.whole + limits.lastLook)
+        return runTogether(Array(Set(applications.map(\.pid))), until: end) { pid in
+            applications.first { $0.pid == pid }.flatMap(mac.nameInSettings)
+        }.compactMapValues(\.self)
     }
 
     /// The only place that decides whether the list of the permission opens, and says whether it did. If nothing is
@@ -153,7 +164,6 @@ public struct Gather: Sendable {
 
         var findings = Findings()
         findings.hasWindowList = answer?.isComplete ?? false
-        findings.terminal = mac.terminalName
         findings.forbidden = Set(
             answers.compactMap { if case .failure(let error) = $1, error.isForbidden { $0 } else { nil } })
         findings.unchecked = applications.filter { application in

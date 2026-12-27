@@ -18,6 +18,8 @@ struct Findings: Sendable {
     /// Those that the terminal may not control, with a window that would be moved.
     var toAllow: [Application] = []
     var terminal: String?
+    /// For the messages about the permission.
+    var namesInSettings: [Int32: String] = [:]
     /// Whether macOS has just opened the list of the permission.
     var listIsOpen = false
     var leftBehind = LeftBehind()
@@ -76,11 +78,11 @@ public struct Report: Equatable, Sendable {
         let silent = findings.unchecked.filter { !findings.forbidden.contains($0) }
         if !silent.isEmpty { lines.append(Messages.noAnswer(from: silent)) }
         if !findings.toAllow.isEmpty {
-            lines += Messages.noPermission(findings.terminal, for: findings.toAllow, isTrusted: true, listIsOpen: findings.listIsOpen)
+            lines += Messages.noPermission(findings.terminal, for: findings.toAllow.named(findings.namesInSettings), isTrusted: true, listIsOpen: findings.listIsOpen)
         }
         let named = Set(findings.toAllow.map(\.bundleID))
         let forbidden = findings.unchecked.filter { findings.forbidden.contains($0) && !named.contains($0.bundleID) }
-        if !forbidden.isEmpty { lines.append(Messages.mayNotControl(forbidden, findings.terminal)) }
+        if !forbidden.isEmpty { lines.append(Messages.mayNotControl(forbidden.named(findings.namesInSettings), findings.terminal)) }
         let mayBeSaved = findings.mayBeSaved
         let left: [([Application], (Int, String) -> String)] = [
             (findings.mayHaveMoved, Messages.mayHaveMoved),

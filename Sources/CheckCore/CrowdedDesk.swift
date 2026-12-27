@@ -37,7 +37,7 @@ public struct ParktestRun: Sendable {
     var parktestPids: Set<Int32>? { get }
     /// The application that this command runs in. `parktest` leaves its windows alone. Nil if it was not found.
     var terminalPid: Int32? { get }
-    /// What macOS calls the running applications and the displays, and the paths that the tools print.
+    /// What macOS calls the running applications, also in System Settings, and the displays, and the paths that the tools print.
     var printableNames: Set<String> { get }
     /// Goes on while the Mac sleeps.
     var now: Duration { get }

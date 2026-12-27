@@ -398,7 +398,9 @@ enum ManyCriterion: Int, Judged {
                 for (isForbidden, text) in [(false, "a problem with"), (true, "no permission to control")] {
                     let others = run.applicationsWithProblems(known, areForbidden: isForbidden).subtracting([TestAppKind.windows.name])
                     guard !others.isEmpty else { continue }
-                    reasons.append("\(text) \(try desk.printable(others).sorted().joined(separator: ", "))")
+                    // Only names that macOS gives are printed.
+                    let shown = others.intersection(known)
+                    reasons.append("\(text) \(shown.isEmpty ? "an unknown application" : shown.sorted().joined(separator: ", "))")
                 }
                 if named > 0 { reasons.append("\(named) test windows that it did not finish with") }
                 results.judge(

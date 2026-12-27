@@ -203,8 +203,12 @@ extension MacDesk: CrowdedDesk {
     nonisolated static let logFolder = Folders.logs
 
     var printableNames: Set<String> {
-        let applications = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited }
-            .map { $0.localizedName ?? "Process \($0.processIdentifier)" }
+        let applications = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited }.flatMap {
+            // The messages about the permission have the name in Finder.
+            let file = $0.bundleURL.map { FileManager.default.displayName(atPath: $0.path) }
+            return [$0.localizedName ?? "Process \($0.processIdentifier)"]
+                + [file.map { $0.hasSuffix(".app") ? String($0.dropLast(4)) : $0 }].compactMap(\.self)
+        }
         let displays = NSScreen.screens.map(\.localizedName) + readDisplayIDs(evenMirrored: true).map { "Display \($0)" }
         return Set(applications + displays + [gatherWindows.path, Self.savedPositions, Self.logFolder])
     }

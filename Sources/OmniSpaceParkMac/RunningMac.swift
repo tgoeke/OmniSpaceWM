@@ -18,7 +18,6 @@ public final class RunningMac: Mac {
     }
 
     public let isTrusted = AXIsProcessTrusted()
-    public let terminalName: String?
     public let terminalPid: Int32?
     public let displays: [Display]
     public let applications: [Application]
@@ -34,9 +33,7 @@ public final class RunningMac: Mac {
         self.request = request
         // Without a running NSApplication, AppKit leaves out the menu bars of all displays but the main one.
         NSApplication.shared.setActivationPolicy(.prohibited)
-        let terminal = Self.findTerminal()
-        terminalName = terminal?.localizedName
-        terminalPid = terminal?.processIdentifier
+        terminalPid = Self.findTerminal()?.processIdentifier
         arrangement = Self.readArrangement()
         displays = Self.readDisplays()
         applications = NSWorkspace.shared.runningApplications
@@ -56,6 +53,21 @@ public final class RunningMac: Mac {
     // MARK: The permission
 
     public var canNameApplications: Bool { if #available(macOS 27.3, *) { true } else { false } }
+
+    /// Read only for a message, because a slow disk must not hold up a rescue.
+    public var terminalName: String? { terminalPid.flatMap(Self.nameInSettings) }
+    public func nameInSettings(of application: Application) -> String? { Self.nameInSettings(of: application.pid) }
+
+    private static func nameInSettings(of pid: Int32) -> String? {
+        guard let application = NSRunningApplication(processIdentifier: pid) else { return nil }
+        return application.bundleURL.map { nameInSettings(atPath: $0.path) } ?? application.localizedName
+    }
+
+    /// The name in Finder, which can show the extension.
+    static func nameInSettings(atPath path: String) -> String {
+        let name = FileManager.default.displayName(atPath: path)
+        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+    }
 
     /// macOS 27.3 shows no dialog for a request of a command, so the list opens instead. The old name in the address opens
     /// the right one.

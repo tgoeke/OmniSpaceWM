@@ -18,6 +18,7 @@ struct InventedMac: Mac {
     let isTrusted = true
     let canNameApplications = false
     let terminalName: String? = nil
+    func nameInSettings(of application: Application) -> String? { nil }
     let displays: [Display] = []
     let applications: [Application] = []
     func isRunning(_ application: Application) -> Bool { true }

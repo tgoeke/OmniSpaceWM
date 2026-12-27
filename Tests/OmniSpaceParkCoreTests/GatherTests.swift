@@ -481,6 +481,22 @@ import Testing
         #expect(try lines([safari], isTrusted: true, opensList: false).contains("Click ⓘ beside \(name) \(path) and add it\(again)"))
     }
 
+    /// Only the messages about the permission have the names that System Settings shows.
+    @Test func c12_namesApplicationsAsSystemSettingsDoes() throws {
+        let names: [Int32: String] = [1: "Notizen", 2: "Safari Browser"]
+        let mac = FakeMac(behaviors: [2: .forbidden], namesInSettings: names)
+        mac.add(notes, lost)
+        #expect(try gather(["--dry-run"], on: mac).lines.contains("Warp may not control one application (Safari Browser). ERR: 1010"))
+        mac.add(safari, lost)
+        let lines = try gather(on: mac).lines
+        #expect(lines.contains("  Notes: 1") && lines.contains("  Safari Browser"), "\(lines)")
+        let new = FakeMac(isTrusted: false, namesInSettings: names)
+        new.add(notes, lost)
+        #expect(try gather(on: new).lines[1] == "  Notizen")
+        let frozen = FakeMac(behaviors: [2: .frozen], namesInSettings: names)
+        #expect(try gather(on: frozen).text.contains("did not answer (Safari)."))
+    }
+
     /// The result must not wait for System Settings longer than for the rest.
     @Test func c12_aListThatOpensTooSlowlyCountsAsNotOpened() throws {
         var limits = Limits(Settings())
@@ -708,6 +724,7 @@ import Testing
         let harmless = [
             "UserDefaults.standard.removePersistentDomain(forName: domain)",
             "UserDefaults.standard.persistentDomain(forName: domain)", "FileHandle.nullDevice",
+            "FileManager.default.displayName(atPath: path)",
         ]
         var files = 0
         for folder in ["OmniSpaceParkCore", "OmniSpaceParkMac", "gather-windows", "parktest"] {

@@ -27,6 +27,15 @@ extension [Application] {
             contains { $0.bundleID.map(manager.bundleIDs.contains) == true }
         }
     }
+
+    /// With the names that System Settings shows, as far as they are known. Each belongs to a process number.
+    func named(_ names: [Int32: String]) -> [Application] {
+        map { application in
+            var application = application
+            application.name = names[application.pid] ?? application.name
+            return application
+        }
+    }
 }
 
 /// A window that its application reports through Accessibility.
@@ -105,8 +114,10 @@ public protocol MacReader: Sendable {
     var isTrusted: Bool { get }
     /// Whether the terminal can be allowed to control only some applications, from macOS 27.3.
     var canNameApplications: Bool { get }
-    /// The application that needs the permission, if it can be found.
+    /// The application that needs the permission, with its name in System Settings. Nil if it was not found.
     var terminalName: String? { get }
+    /// Can differ from the name in the menu bar: iTerm2 is "iTerm" there. Reads the disk, so it can take long.
+    func nameInSettings(of application: Application) -> String?
     var displays: [Display] { get }
     var applications: [Application] { get }
 

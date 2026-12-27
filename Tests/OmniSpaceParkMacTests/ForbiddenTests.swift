@@ -100,6 +100,7 @@ private final class ForbiddingMac: Mac {
     let isTrusted = true
     let canNameApplications = true
     let terminalName: String? = "Terminal"
+    func nameInSettings(of application: Application) -> String? { nil }
     let applications = [Application(pid: 1, name: "Notes", bundleID: nil, isHidden: false, isBackground: false)]
     let displays = [
         Display(
