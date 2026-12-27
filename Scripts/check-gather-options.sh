@@ -46,7 +46,7 @@ commands="$(sed -nE 's/^ *(gather-windows( .*)?)$/\1/p' INSTALL.md)"
 [[ "$commands" == *"gather-windows --dry-run"* ]] || { echo "FAILED: INSTALL.md has no commands" >&2; exit 1; }
 while read -r -a words; do refuses --no-such-option "${words[@]:1}" --no-such-option; done <<< "$commands"
 # Also in the text.
-while read -r option; do refuses --no-such-option "$option" --no-such-option; done < <(grep -vE '^ *(spctl|shasum|sudo|codesign) ' INSTALL.md | grep -oE -e '--[a-z][a-z-]*' | sort -u)
+while read -r option; do refuses --no-such-option "$option" --no-such-option; done < <(grep -vE '(^ *|`)(spctl|shasum|sudo|codesign) ' INSTALL.md | grep -oE -e '--[a-z][a-z-]*' | sort -u)
 for document in INSTALL.md Installer/Instructions.txt; do
     for installed in /usr/local/bin/gather-windows /usr/local/share/doc/gather-windows; do
         grep -qF "$installed" "$document" || { echo "FAILED: $document does not name $installed" >&2; exit 1; }

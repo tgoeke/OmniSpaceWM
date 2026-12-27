@@ -54,7 +54,7 @@ xcrun swift build -c release &&
 
 If your terminal application says `command not found`, put `~/.local/bin/` before the name and **keep what follows it:** `~/.local/bin/gather-windows --dry-run`, `~/.local/bin/parktest restore`. Keep both commands in the same folder. Nothing starts at login or stays running.
 
-Your terminal needs a [permission](docs/gather-windows.md#the-permission) to control other applications. Without it, `gather-windows` requests it and says where to allow it.
+Your terminal needs a [permission](docs/gather-windows.md#permissions) to control other applications. Without it, `gather-windows` says how to allow it.
 
 ## Try the Parking Display
 
@@ -84,7 +84,7 @@ If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md
    rm ~/.local/bin/gather-windows ~/.local/bin/parktest
    ```
 
-   Then [take your terminal's permission back](INSTALL.md#take-the-permission-back).
+   Then take back your terminal's [permission](INSTALL.md#permissions), if you gave it only for this.
 
 3. If you like, delete your settings file `~/.config/omnispacewm/ospark.json` and the folder `~/Library/Logs/omnispacewm/ospark`. Delete `~/Library/Application Support/omnispacewm/ospark` only when all windows are back or its files are kept elsewhere. Keep the `omnispacewm` folders: other programs use them too.
 
