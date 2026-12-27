@@ -297,11 +297,23 @@ import Testing
             let report = try gather(on: mac)
             #expect(report.status == 1 && report.lines.contains("  Notes: 1"))
             let start = terminal ?? "The application that runs this command"
-            #expect(report.lines.contains("\(start) may not control one application (Safari). ERR: 1010"))
-            #expect(!report.text.contains("did not answer") && !report.text.contains("Helper"), "\(report.text)")
+            // What was done comes first. The window of Safari is out of reach.
+            #expect(report.lines == [
+                "Moved one window to the main display:", "  Notes: 1", noneSkipped, "MSG: 1104",
+                "\(start) needs permission to move the windows of this application:", "  Safari",
+                "Add it in System Settings > Privacy & Security > System & App Protection Override, then run the command again.", "ERR: 1001",
+            ], "\(report.text)")
             #expect(mac.frames == [rect(0, 30, 800, 600), lost])
+            // Its window is in view, so only `--all` would move it.
             mac.add(helper, inView)
-            #expect(try gather(["--dry-run"], on: mac).text.contains("\(start) may not control 2 applications (Helper, Safari). ERR: 1010"))
+            let dryRun = try gather(["--dry-run"], on: mac)
+            #expect(dryRun.lines.contains("\(start) may not control one application (Helper). ERR: 1010") && dryRun.lines.contains("  Safari"))
+            let all = try gather(["--dry-run", "--all"], on: mac)
+            #expect(all.status == 1 && all.lines == [
+                "\(start) needs permission to move the windows of these applications:", "  Helper", "  Safari",
+                "Add them in System Settings > Privacy & Security > System & App Protection Override, then run the command again.", "ERR: 1001",
+                noneSkipped,
+            ], "\(all.text)")
         }
     }
 
@@ -316,14 +328,27 @@ import Testing
 
     @Test(arguments: [[], ["--dry-run"], ["--force", "--all"]])
     func c12_explainsAMissingPermission(arguments: [String]) throws {
+        let short = "Warp needs permission to control other applications. Allow it in System Settings > Privacy & Security, "
+            + "then run the command again. ERR: 1001"
+        // Before macOS 27.3, without a list of windows, without a display and with no window to move.
+        for mac in [
+            FakeMac(isTrusted: false, canNameApplications: false), FakeMac(isTrusted: false, givesList: false),
+            FakeMac(displays: [], isTrusted: false), FakeMac(applications: [app(1, "Notes", hidden: true)], isTrusted: false),
+        ] {
+            mac.add(mac.applications[0], lost)
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 2 && report.lines == [short] && mac.requests.isEmpty, "\(report.text)")
+        }
         let mac = FakeMac(isTrusted: false)
+        mac.add(safari, lost)
+        mac.add(notes, lost)
         mac.add(notes, lost)
         let report = try gather(arguments, on: mac)
-        #expect(report.status == 2)
+        #expect(report.status == 2 && mac.requests.isEmpty)
         #expect(report.lines == [
-            "Warp needs permission to control other applications. Allow it in System Settings > Privacy & Security, then run the command again. ERR: 1001",
+            "Warp needs permission to move the windows of these applications:", "  Notes", "  Safari",
+            "Add them in System Settings > Privacy & Security > System & App Protection Override, then run the command again.", "ERR: 1001",
         ])
-        #expect(mac.requests.isEmpty)
         #expect(try gather(on: FakeMac(isTrusted: false, terminalName: nil)).text.contains("application that runs"))
     }
 
@@ -342,9 +367,9 @@ import Testing
                 applications: applications, behaviors: isTrusted ? [2: .forbidden] : [:], isTrusted: isTrusted, givesList: givesList,
                 canNameApplications: canName)
             for (application, place) in zip(applications, places) { mac.add(application, place) }
-            let before = mac.requests
-            let report = try gather(["--dry-run"] + arguments, on: mac, isAtTerminal: isAtTerminal)
-            #expect(mac.requests == before && report.text.contains(isTrusted ? "ERR: 1010" : "ERR: 1001"), "\(report.text)")
+            #expect(try gather(["--dry-run"] + arguments, on: mac, isAtTerminal: isAtTerminal).request == nil)
+            let report = try gather(arguments, on: mac, isAtTerminal: isAtTerminal)
+            #expect(report.text.contains("ERR: 1001") || isTrusted && report.text.contains("ERR: 1010"), "\(report.text)")
             return report.request
         }
         for isTrusted in [false, true] {

@@ -13,6 +13,8 @@ struct Findings: Sendable {
     var unchecked: [Application] = []
     /// Those that the terminal may not control. Each one that matters is in `unchecked` too.
     var forbidden: Set<Application> = []
+    /// Those that the terminal may not control, with a window that would be moved.
+    var toAllow: [Application] = []
     var terminal: String?
     var leftBehind = LeftBehind()
     var minimized = 0
@@ -32,7 +34,9 @@ public struct Report: Equatable, Sendable {
 
     public var text: String { lines.joined(separator: "\n") }
 
-    static func noPermission(terminal: String?) -> Report { Report(cannotRun: [Messages.noPermission(terminal)]) }
+    static func noPermission(terminal: String?, for applications: [Application] = []) -> Report {
+        Report(cannotRun: applications.isEmpty ? [Messages.noPermission(terminal)] : Messages.noPermission(terminal, for: applications))
+    }
     static func areRunning(_ managers: [WindowManager]) -> Report { Report(cannotRun: managers.map(Messages.isRunning)) }
     static let noDisplay = Report(cannotRun: [Messages.noDisplay, Messages.nothingWasMoved])
 
@@ -64,7 +68,8 @@ public struct Report: Equatable, Sendable {
         }
         let silent = findings.unchecked.filter { !findings.forbidden.contains($0) }
         if !silent.isEmpty { lines.append(Messages.noAnswer(from: silent)) }
-        let forbidden = findings.unchecked.filter(findings.forbidden.contains)
+        if !findings.toAllow.isEmpty { lines += Messages.noPermission(findings.terminal, for: findings.toAllow) }
+        let forbidden = findings.unchecked.filter { findings.forbidden.contains($0) && !findings.toAllow.contains($0) }
         if !forbidden.isEmpty { lines.append(Messages.mayNotControl(forbidden, findings.terminal)) }
         let mayBeSaved = findings.mayBeSaved
         let left: [([Application], (Int, String) -> String)] = [
@@ -78,7 +83,7 @@ public struct Report: Equatable, Sendable {
         if !findings.hasWindowList { lines.append(Messages.notChecked) }
 
         let failed = findings.displaysChanged || !findings.misfit.isEmpty || !findings.unconfirmed.isEmpty
-            || !findings.stuck.isEmpty || !findings.unchecked.isEmpty || !findings.leftBehind.isEmpty
+            || !findings.stuck.isEmpty || !findings.unchecked.isEmpty || !findings.toAllow.isEmpty || !findings.leftBehind.isEmpty
             || !findings.hasWindowList
         if lines.isEmpty {
             lines.append(options.all ? Messages.allAreThere(on: display, skipped) : Messages.nothingLost(skipped))

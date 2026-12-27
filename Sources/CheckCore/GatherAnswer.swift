@@ -46,7 +46,7 @@ struct GatherAnswer {
     private(set) var mayDisplaysHaveChanged = false
     private(set) var wereAllWindowsChecked = true
     /// False if a list does not have as many windows as its first line says, or does not end with its number, or if the
-    /// first one does not say what was skipped. Then it is not certain what the command would move.
+    /// first one does not say what was skipped. Also if a list of applications to allow is not whole. Then it is not certain what the command would move.
     private(set) var areListsComplete = true
     var isOfADryRun: Bool { areListsComplete && rows.allSatisfy { $0.list == .wouldMove } }
     var isOfARealRun: Bool { areListsComplete && !rows.contains { $0.list == .wouldMove } }
@@ -54,7 +54,22 @@ struct GatherAnswer {
     init(_ output: String) {
         var list: (kind: List, code: String, left: Int)?
         var hasList = false
+        /// The lines that are still expected in the list of the applications to allow, and how many it has named.
+        var toAllow: (ends: [String], names: Int)?
         for line in output.split(separator: "\n") {
+            if let (ends, names) = toAllow {
+                let isOne = ends.first == Self.addOne
+                if ends.count == 2, line.hasPrefix("  "), !isOne || names == 0 {
+                    problems.append(Problem(cause: .mayNotControl, applications: nil, text: String(line.dropFirst(2)), windows: 0))
+                    toAllow = (ends, names + 1)
+                    continue
+                }
+                if ends.first == String(line), names > (isOne || ends.count == 1 ? 0 : 1) {
+                    toAllow = ends.count == 1 ? nil : (Array(ends.dropFirst()), names)
+                    continue
+                }
+                (areListsComplete, toAllow) = (false, nil)
+            }
             if let (kind, code, left) = list {
                 if left == 0, skipped == nil, let counts = Self.skipped(line, isAlone: true) {
                     skipped = counts
@@ -76,6 +91,8 @@ struct GatherAnswer {
                 if let row = Self.row(line, in: nil) { rows.append(row) }
             } else if Self.codes.contains(String(line)) {
                 areListsComplete = false
+            } else if let isOne = Self.startsApplicationsToAllow(line) {
+                toAllow = ([isOne ? Self.addOne : Self.addSeveral, Self.permissionCode], 0)
             } else if let start = Self.start(line) {
                 if !hasList, skipped != nil { areListsComplete = false }
                 (list, hasList) = (start, true)
@@ -93,7 +110,7 @@ struct GatherAnswer {
                 }
             }
         }
-        if list != nil { areListsComplete = false }
+        if list != nil || toAllow != nil { areListsComplete = false }
     }
 
     private static func row(_ line: Substring, in list: List?) -> Row? {
@@ -135,7 +152,20 @@ struct GatherAnswer {
         }
     }
 
-    private static let codes = Set(starts.map { code(behind: $0.0) })
+    private static let permissionCode = "ERR: 1001"
+    private static let codes = Set(starts.map { code(behind: $0.0) } + [permissionCode])
+
+    private static let addOne = "Add it \(inSettings)"
+    private static let addSeveral = "Add them \(inSettings)"
+    private static let inSettings =
+        "in System Settings > Privacy & Security > System & App Protection Override, then run the command again."
+    private static let toAllowOne = Pattern(".+ needs permission to move the windows of this application:")
+    private static let toAllowSeveral = Pattern(".+ needs permission to move the windows of these applications:")
+
+    /// Whether it is one application. Nil for any other line.
+    private static func startsApplicationsToAllow(_ line: Substring) -> Bool? {
+        toAllowOne.groups(in: line) != nil ? true : toAllowSeveral.groups(in: line) != nil ? false : nil
+    }
 
     private static let applications: [(Cause, Pattern, Pattern)] = [
         message(

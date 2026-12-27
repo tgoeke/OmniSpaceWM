@@ -51,8 +51,11 @@ public struct Gather: Sendable {
 
     public func run(on mac: any Mac) -> Report {
         guard mac.isTrusted else {
-            var report = Report.noPermission(terminal: mac.terminalName)
-            report.request = request(on: mac, for: mac.applications)
+            let windows = mac.canNameApplications ? listedWindows(on: mac, until: lastAnswer)?.windows : nil
+            let toAllow = applicationsToAllow(among: mac.applications, windows ?? [], on: mac)
+            var report = Report.noPermission(terminal: mac.terminalName, for: toAllow)
+            // With a list and without such a window, nobody needs to allow anything now.
+            report.request = request(for: toAllow) ?? (windows == nil && mayRequest ? .plain : nil)
             return report
         }
         let managers = mac.applications.windowManagers
@@ -76,22 +79,24 @@ public struct Gather: Sendable {
         lookAgain(at: mac, changes, seen, &findings)
         findings.mayBeSaved = mayBeSaved
         var report = Report(findings, options: options, targetIsMain: target.isMain)
-        report.request = request(on: mac, for: mac.applications.filter(findings.forbidden.contains))
+        report.request = request(for: findings.toAllow)
         return report
     }
 
-    /// For those of these applications that have a window out of reach or, with `--all`, any ordinary one. Never for all
-    /// applications.
-    private func request(on mac: any MacReader, for applications: [Application]) -> PermissionRequest? {
-        guard isAtTerminal, !applications.isEmpty else { return nil }
-        // It would change nothing if the terminal may already control some applications.
-        let plain: PermissionRequest? = mac.isTrusted ? nil : .plain
-        guard mac.canNameApplications, mac.displays.target != nil, let listed = listedWindows(on: mac, until: lastAnswer)
-        else { return plain }
-        let pids = Set(listed.windows.filter { options.all ? $0.looksReal : $0.isLost(on: mac.displays) }.map(\.pid))
-        let wanted = applications.filter { pids.contains($0.pid) }
-        let ids = Set(wanted.compactMap(\.bundleID)).sorted()
-        return !ids.isEmpty ? .applications(ids) : wanted.isEmpty ? nil : plain
+    /// A dry run only reads.
+    private var mayRequest: Bool { isAtTerminal && !options.dryRun }
+
+    /// Never for all applications.
+    private func request(for applications: [Application]) -> PermissionRequest? {
+        let ids = Set(applications.compactMap(\.bundleID)).sorted()
+        return mayRequest && !ids.isEmpty ? .applications(ids) : nil
+    }
+
+    /// Those with a window out of reach or, with `--all`, any ordinary one. macOS lists the windows without the permission.
+    private func applicationsToAllow(among applications: [Application], _ windows: [ListedWindow], on mac: any MacReader) -> [Application] {
+        guard mac.canNameApplications, mac.displays.target != nil else { return [] }
+        let pids = Set(windows.filter { options.all ? $0.looksReal : $0.isLost(on: mac.displays) }.map(\.pid))
+        return applications.filter { pids.contains($0.pid) && !$0.isHidden }
     }
 
     /// What the first look saw, to compare with the last one.
@@ -207,6 +212,7 @@ public struct Gather: Sendable {
         }
         let list = WindowList(windows, reported: seen.reported)
         findings.leftBehind = LeftBehind(list, reported: seen.reported, known: seen.known, displays: mac.displays)
+        findings.toAllow = applicationsToAllow(among: mac.applications.filter(findings.forbidden.contains), windows, on: mac)
         // A silent helper had no window before.
         let lost = Set(windows.filter { $0.isLost(on: mac.displays) }.map(\.pid))
         findings.unchecked += mac.applications.filter {

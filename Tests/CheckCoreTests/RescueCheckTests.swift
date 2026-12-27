@@ -463,6 +463,33 @@ import Testing
         #expect(!GatherAnswer((["Would move 3 windows to the main display:"] + lines).joined(separator: "\n")).areListsComplete)
     }
 
+    private nonisolated static let add =
+        "in System Settings > Privacy & Security > System & App Protection Override, then run the command again."
+
+    @Test func readsWhichApplicationsMustBeAllowed() {
+        let lines = [
+            "Moved one window to the main display:", "  Notes: 1", Self.counts, "MSG: 1104",
+            "Warp needs permission to move the windows of these applications:", "  Mail (Beta)", "  Notes, Beta", "Add them \(Self.add)", "ERR: 1001",
+            "Warp may not control one application (Slack). ERR: 1010",
+        ]
+        let found = GatherAnswer(lines.joined(separator: "\n"))
+        #expect(found.areListsComplete && found.rows.map(\.name) == ["Notes"] && found.skipped?.hidden == 0)
+        #expect(found.problems.map(\.cause) == [.mayNotControl, .mayNotControl, .mayNotControl])
+        #expect(found.problems.flatMap { $0.names(among: []) } == ["Mail (Beta)", "Notes, Beta", "Slack"])
+        let one = ["Warp needs permission to move the windows of this application:", "  Mail", "Add it \(Self.add)", "ERR: 1001", Self.counts]
+        #expect(GatherAnswer(one.joined(separator: "\n")).areListsComplete)
+    }
+
+    @Test(arguments: [
+        ["these applications:", "  Mail", "Add them \(add)", "ERR: 1001"], ["these applications:", "  Mail", "  Notes", "Add it \(add)", "ERR: 1001"],
+        ["these applications:", "  Mail", "  Notes", "ERR: 1001"], ["these applications:", "  Mail", "  Notes", "Add them \(add)"],
+        ["this application:", "  Mail", "  Notes", "Add it \(add)", "ERR: 1001"], ["this application:", "Add it \(add)", "ERR: 1001"],
+        ["this application:", "  Mail", "Add it \(add)", "ERR: 1010"], ["this application:", "  Mail"], ["this application:"],
+    ])
+    func aListOfApplicationsThatIsNotWholeIsNoticed(_ lines: [String]) {
+        #expect(!GatherAnswer("Warp needs permission to move the windows of " + lines.joined(separator: "\n")).areListsComplete)
+    }
+
     @Test func onlyTheFirstListSaysWhatWasSkipped() {
         let first = ["Moved one window to the main display:", "  Notes: 1", Self.counts, "MSG: 1104"]
         #expect(GatherAnswer((first + ["Could not move one window:", "  Mail: 1", "ERR: 1007"]).joined(separator: "\n")).areListsComplete)

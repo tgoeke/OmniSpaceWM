@@ -58,6 +58,10 @@ struct KnownLines {
         // Nothing was done
         "{@|The application that runs this command} needs permission to control other applications. Allow it in System "
             + "Settings > Privacy & Security, then run the command again. ERR: 1001",
+        "{@|The application that runs this command} needs permission to move the windows of {this application|these applications}:",
+        "  @",
+        "Add {it|them} in System Settings > Privacy & Security > System & App Protection Override, then run the command again.",
+        "ERR: 1001",
         "{OmniSpaceWM|OmniWM} is running. Quit it first, or use --force. ERR: 1002",
         "No visible display was found. ERR: 1003",
         "Nothing was moved.",

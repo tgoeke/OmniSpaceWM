@@ -24,6 +24,15 @@ public enum Messages {
         coded(.noPermission, "\(terminal ?? unknownTerminal) needs permission to control other applications. "
             + "Allow it in System Settings > Privacy & Security, then run the command again.")
     }
+    /// From macOS 27.3. The same number, because the same permission is missing.
+    static func noPermission(_ terminal: String?, for applications: [Application]) -> [String] {
+        let names = Set(applications.map(\.name)).sorted()
+        let isOne = names.count == 1
+        return ["\(terminal ?? unknownTerminal) needs permission to move the windows of \(isOne ? "this application" : "these applications"):"]
+            + names.map { "  \($0)" }
+            + ["Add \(isOne ? "it" : "them") in System Settings > Privacy & Security > System & App Protection Override, then run the "
+                + "command again.", MessageCode.noPermission.text]
+    }
     static func isRunning(_ manager: WindowManager) -> String {
         coded(.windowManagerIsRunning, "\(manager.rawValue) is running. Quit it first, or use --force.")
     }

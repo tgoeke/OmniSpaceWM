@@ -42,6 +42,9 @@ import Testing
         var all = GatherOptions()
         all.all = true
         #expect(unknown(Report(Findings(), options: all, targetIsMain: false).lines) == [])
+        for applications in [[mail], [mail, Application(pid: 9, name: "Notes", bundleID: nil, isHidden: false, isBackground: false)]] {
+            for terminal in ["Notes", nil] { #expect(unknown(Messages.noPermission(terminal, for: applications)) == []) }
+        }
         #expect(unknown([
             Messages.noAnswerFromMacOS, Messages.log("The log of this run is not complete: /saved.json/20261225T101112.123Z-gather-windows-4.log"),
             Messages.log("The log could not be written in /saved.json"), Messages.defaultsWereUsed,
@@ -247,7 +250,8 @@ import Testing
         "The log of this run is not complete: /saved.json/Private.log", "1. Did the windows stay where they were put? Private",
         "One application did not answer (Private). ERR: 1009", "2 applications did not answer (Notes, Private). ERR: 1009",
         "One application did not answer (Notes).", "One application did not answer (Notes). ERR: 1011", "ERR: 1009", "ERR: Private", "MSG: 1101", "MSG: Private",
-        "  MSG: 1104", "  ERR: 1008",
+        "  MSG: 1104", "  ERR: 1008", "  Private", "Private needs permission to move the windows of this application:",
+        "Notes needs permission to move the windows of Private:",
         "No windows out of reach on the visible Spaces. [Skipped: 1 minimized, 0 fullscreen, 0 hidden]",
         "[Skipped: 1 minimized, 0 fullscreen, 0 hidden] MSG: 1101",
         "Could not move one application window (Notes). Private ERR: 1011", "Private is still out of reach.",
