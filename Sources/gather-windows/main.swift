@@ -78,8 +78,6 @@ Thread.detachNewThread {
     if let mistakes { say(mistakes, to: STDERR_FILENO) }
     // Last, so that a slow disk does not delay the result.
     finishLog(report.text, status: report.status)
-    // After the result, because macOS could take long.
-    if let request = report.request { mac.requestPermission(request) }
     // Leaves threads behind that still wait for an application.
     _exit(report.status)
 }

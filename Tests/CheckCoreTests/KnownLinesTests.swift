@@ -46,7 +46,9 @@ import Testing
         all.all = true
         #expect(unknown(Report(Findings(), options: all, targetIsMain: false).lines) == [])
         for applications in [[mail], [mail, Application(pid: 9, name: "Notes", bundleID: nil, isHidden: false, isBackground: false)]] {
-            for terminal in ["Notes", nil] { #expect(unknown(Messages.noPermission(terminal, for: applications)) == []) }
+            for (terminal, isTrusted) in [("Notes", true), ("Notes", false), (nil, true), (nil, false)] {
+                #expect(unknown(Messages.noPermission(terminal, for: applications, isTrusted: isTrusted)) == [])
+            }
         }
         #expect(unknown([
             Messages.noAnswerFromMacOS, Messages.log("The log of this run is not complete: /saved.json/20261225T101112.123Z-gather-windows-4.log"),

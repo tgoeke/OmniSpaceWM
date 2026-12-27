@@ -5,7 +5,7 @@ import Testing
 @testable import OmniSpaceParkMac
 
 @Suite struct TerminalTests {
-    /// Then `gather-windows` never requests the permission.
+    /// Then `gather-windows` never opens the list of the permission.
     @Test func outputThatIsReadByAProgramIsNoTerminal() throws {
         var (main, terminal): (Int32, Int32) = (-1, -1)
         try #require(openpty(&main, &terminal, nil, nil, nil) == 0)

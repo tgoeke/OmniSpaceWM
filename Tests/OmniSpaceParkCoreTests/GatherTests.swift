@@ -297,11 +297,13 @@ import Testing
             let report = try gather(on: mac)
             #expect(report.status == 1 && report.lines.contains("  Notes: 1"))
             let start = terminal ?? "The application that runs this command"
+            let click = "Click ⓘ beside \(terminal ?? "the application that runs this command") in System Settings > Privacy & Security > "
+                + "System & App Protection Override and add"
             // What was done comes first. The window of Safari is out of reach.
             #expect(report.lines == [
                 "Moved one window to the main display:", "  Notes: 1", noneSkipped, "MSG: 1104",
                 "\(start) needs permission to move the windows of this application:", "  Safari",
-                "Add it in System Settings > Privacy & Security > System & App Protection Override, then run the command again.", "ERR: 1001",
+                "\(click) it, then run the command again.", "ERR: 1001",
             ], "\(report.text)")
             #expect(mac.frames == [rect(0, 30, 800, 600), lost])
             // Its window is in view, so only `--all` would move it.
@@ -311,7 +313,7 @@ import Testing
             let all = try gather(["--dry-run", "--all"], on: mac)
             #expect(all.status == 1 && all.lines == [
                 "\(start) needs permission to move the windows of these applications:", "  Helper", "  Safari",
-                "Add them in System Settings > Privacy & Security > System & App Protection Override, then run the command again.", "ERR: 1001",
+                "\(click) them, then run the command again.", "ERR: 1001",
                 noneSkipped,
             ], "\(all.text)")
         }
@@ -386,11 +388,11 @@ import Testing
         mac.giveOnlyOneList()
         let report = try gather(on: mac, isAtTerminal: true)
         #expect(report.lines.contains("  Safari") && report.text.contains("ERR: 1015") && !report.text.contains("ERR: 1010"), "\(report.text)")
-        #expect(report.request == .applications(["com.example.Safari"]))
+        #expect(mac.openings == 1)
     }
 
-    /// Two can have the same name, and one can run twice. An application without a bundle ID can be neither requested nor added.
-    @Test func c12_namesTheApplicationsThatAreRequested() throws {
+    /// Two can have the same name, and one can run twice. Nobody can add an application without a bundle ID.
+    @Test func c12_namesTheApplicationsToAdd() throws {
         let applications = [app(1, "Notes", id: "a"), app(2, "Notes", id: "b"), app(3, "Notes", id: "b")]
         let none = Application(pid: 4, name: "Tool", bundleID: nil, isHidden: false, isBackground: false)
         for isTrusted in [true, false] {
@@ -402,7 +404,7 @@ import Testing
             #expect(report.lines.starts(with: [
                 "Warp needs permission to move the windows of these applications:", "  Notes", "  Notes",
             ]), "\(report.text)")
-            #expect(report.request == (isTrusted ? .applications(["a", "b"]) : .plain))
+            #expect(mac.openings == 1)
             #expect(report.text.contains("Warp may not control one application (Tool). ERR: 1010") == isTrusted)
         }
         let mac = FakeMac(applications: [none], isTrusted: false)
@@ -411,11 +413,11 @@ import Testing
     }
 
     /// The permission may be missing for all applications, or for Safari only.
-    @Test func c12_requestsThePermission() throws {
-        func request(
+    @Test func c12_opensTheListOfThePermission() throws {
+        func opens(
             _ arguments: [String] = [], isTrusted: Bool = false, canName: Bool = true, givesList: Bool = true, places: [CGRect] = [inView, lost],
             isAtTerminal: Bool = true
-        ) throws -> PermissionRequest? {
+        ) throws -> Bool {
             let applications = [
                 Application(pid: 1, name: "Notes", bundleID: "com.example.notes", isHidden: false, isBackground: false),
                 Application(pid: 2, name: "Safari", bundleID: "com.example.safari", isHidden: false, isBackground: false),
@@ -427,25 +429,67 @@ import Testing
             for (application, place) in zip(applications, places) { mac.add(application, place) }
             let report = try gather(arguments, on: mac, isAtTerminal: isAtTerminal)
             #expect(report.text.contains("ERR: 1001") || isTrusted && report.text.contains("ERR: 1010"), "\(report.text)")
-            return report.request
+            #expect(mac.openings <= 1 && report.text.contains("In the list that just opened") == (mac.openings == 1), "\(report.text)")
+            return mac.openings == 1
         }
         // A script, a check or another program reads the output.
         for arguments in [[], ["--all"], ["--dry-run"], ["--dry-run", "--all"]] {
             for isTrusted in [false, true] {
-                #expect(try request(arguments, isTrusted: isTrusted, isAtTerminal: false) == nil)
-                #expect(try request(arguments, isTrusted: isTrusted, canName: false, isAtTerminal: false) == nil)
+                #expect(try !opens(arguments, isTrusted: isTrusted, isAtTerminal: false))
+                #expect(try !opens(arguments, isTrusted: isTrusted, canName: false, isAtTerminal: false))
             }
-            // Nothing is allowed yet, so macOS asks in any case.
-            #expect(try request(arguments) == .plain && request(arguments, places: [inView, inView]) == .plain)
-            #expect(try request(arguments, canName: false) == .plain && request(arguments, givesList: false) == .plain)
+            // Nothing is allowed yet, so it opens in any case.
+            #expect(try opens(arguments) && opens(arguments, places: [inView, inView]))
+            #expect(try opens(arguments, canName: false) && opens(arguments, givesList: false))
         }
         for arguments in [[], ["--all"]] {
-            #expect(try request(arguments, isTrusted: true) == .applications(["com.example.safari"]))
-            #expect(try request(["--dry-run"] + arguments, isTrusted: true) == nil)
-            #expect(try request(arguments, isTrusted: true, canName: false) == nil)
-            #expect(try request(arguments, isTrusted: true, givesList: false) == nil)
+            #expect(try opens(arguments, isTrusted: true))
+            #expect(try !opens(["--dry-run"] + arguments, isTrusted: true))
+            #expect(try !opens(arguments, isTrusted: true, canName: false))
+            #expect(try !opens(arguments, isTrusted: true, givesList: false))
         }
-        #expect(try request(isTrusted: true, places: [inView, inView]) == nil)
+        #expect(try !opens(isTrusted: true, places: [inView, inView]))
+    }
+
+    @Test(arguments: ["Warp", nil]) func c12_saysWhatToDoInTheListThatOpened(terminal: String?) throws {
+        let (start, name) = (terminal ?? "The application that runs this command", terminal ?? "the application that runs this command")
+        func lines(
+            _ places: [Application], isTrusted: Bool = false, canName: Bool = true, opensList: Bool = true
+        ) throws -> [String] {
+            let mac = FakeMac(
+                behaviors: isTrusted ? [1: .forbidden, 2: .forbidden] : [:], isTrusted: isTrusted, terminalName: terminal,
+                canNameApplications: canName, opensList: opensList)
+            for application in places { mac.add(application, lost) }
+            let report = try gather(on: mac, isAtTerminal: true)
+            #expect(mac.openings == 1 && report.status == (isTrusted ? 1 : 2))
+            return report.lines
+        }
+        let general = "\(start) needs permission to control other applications. "
+        let again = ", then run the command again."
+        #expect(try lines([]) == [general + "In the list that just opened, click + and add \(name)\(again) ERR: 1001"])
+        #expect(try lines([safari], canName: false) == [general + "In the list that just opened, turn on \(name)\(again) ERR: 1001"])
+        #expect(try lines([notes, safari]) == [
+            "\(start) needs permission to move the windows of these applications:", "  Notes", "  Safari",
+            "In the list that just opened, click + and add \(name)\(again)", "ERR: 1001",
+        ])
+        #expect(try lines([notes, safari], isTrusted: true).contains("In the list that just opened, click ⓘ beside \(name) and add them\(again)"))
+        #expect(try lines([safari], isTrusted: true).contains("In the list that just opened, click ⓘ beside \(name) and add it\(again)"))
+        // macOS refused to open it, so the whole path is there.
+        let path = "in System Settings > Privacy & Security > System & App Protection Override"
+        #expect(try lines([], opensList: false) == [general + "Allow it \(path)\(again) ERR: 1001"])
+        #expect(try lines([safari], opensList: false).contains("Add it \(path)\(again)"))
+        #expect(try lines([safari], isTrusted: true, opensList: false).contains("Click ⓘ beside \(name) \(path) and add it\(again)"))
+    }
+
+    /// The result must not wait for System Settings longer than for the rest.
+    @Test func c12_aListThatOpensTooSlowlyCountsAsNotOpened() throws {
+        var limits = Limits(Settings())
+        (limits.whole, limits.lastLook) = (.milliseconds(300), .milliseconds(100))
+        let mac = FakeMac(isTrusted: false, openingTakes: 3)
+        let start = ContinuousClock.now
+        let report = try gather(on: mac, limits: limits, isAtTerminal: true)
+        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(report.lines[0].contains("Allow it in System Settings > ") && mac.openings == 1)
     }
 
     @Test func c13_nothingToDo() throws {

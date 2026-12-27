@@ -92,6 +92,7 @@ final class FakeMac: Mac {
         var goesAwayAfterFirstList: Set<Int> = []
         var applications: [Application] = []
         var givesOnlyOneList = false
+        var openings = 0
         var displaysChanged = false
         var displaysChangeBack = false
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
@@ -110,6 +111,8 @@ final class FakeMac: Mac {
     let ended: Set<Int32>
     let listTakes: Double
     let offScreenListTakes: Double
+    let opensList: Bool
+    let openingTakes: Double
     private let behaviors: [Int32: Behavior]
     private let state = Mutex(State())
     private let ice = DispatchSemaphore(value: 0)
@@ -119,7 +122,7 @@ final class FakeMac: Mac {
         behaviors: [Int32: Behavior] = [:], isTrusted: Bool = true, terminalName: String? = "Warp",
         givesNumbers: Bool = true, numberTakes: Double = 0, givesList: Bool = true,
         givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0,
-        offScreenListTakes: Double = 0, canNameApplications: Bool = true
+        offScreenListTakes: Double = 0, canNameApplications: Bool = true, opensList: Bool = true, openingTakes: Double = 0
     ) {
         self.displays = displays
         self.applications = applications
@@ -134,6 +137,8 @@ final class FakeMac: Mac {
         self.ended = ended
         self.listTakes = listTakes
         self.offScreenListTakes = offScreenListTakes
+        self.opensList = opensList
+        self.openingTakes = openingTakes
         state.withLock { $0.applications = applications }
     }
 
@@ -245,7 +250,12 @@ final class FakeMac: Mac {
         }
     }
 
-    func requestPermission(_ request: PermissionRequest) { Issue.record("Only the program itself may do this") }
+    var openings: Int { state.withLock { $0.openings } }
+    func openPermissionList() -> Bool {
+        state.withLock { $0.openings += 1 }
+        Thread.sleep(forTimeInterval: openingTakes)
+        return opensList
+    }
     func displaysHaveChanged() -> Bool {
         state.withLock {
             defer { if $0.displaysChangeBack { $0.displaysChanged = false } }

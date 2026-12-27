@@ -99,19 +99,11 @@ public struct NoAnswer: Error {
     public init(isForbidden: Bool = false) { self.isForbidden = isForbidden }
 }
 
-/// What macOS is asked to show to the person at the terminal. Only they can allow anything.
-public enum PermissionRequest: Equatable, Sendable {
-    /// If nothing is allowed yet. macOS decides what it offers.
-    case plain
-    /// If others are allowed already. Only for the applications with these bundle IDs.
-    case applications([String])
-}
-
 /// What can be read. `--dry-run` gets nothing else, so it cannot move a window.
 public protocol MacReader: Sendable {
     /// Whether the terminal may control at least one application.
     var isTrusted: Bool { get }
-    /// Whether a request can name applications.
+    /// Whether the terminal can be allowed to control only some applications, from macOS 27.3.
     var canNameApplications: Bool { get }
     /// The application that needs the permission, if it can be found.
     var terminalName: String? { get }
@@ -130,8 +122,8 @@ public protocol MacReader: Sendable {
     func offScreenWindows() -> [OffScreenWindow]?
     /// Whether a display was connected, disconnected or moved since `displays` was read.
     func displaysHaveChanged() -> Bool
-    /// Opens a dialog of macOS, and does not wait for the answer.
-    func requestPermission(_ request: PermissionRequest)
+    /// Opens the list of the permission in System Settings, and changes nothing there. False if macOS did not open it.
+    func openPermissionList() -> Bool
 }
 
 /// A window that refuses a request causes no error. Reading its frame shows what happened.

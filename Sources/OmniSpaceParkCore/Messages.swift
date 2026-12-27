@@ -21,19 +21,33 @@ public enum Messages {
     // MARK: Nothing was done
 
     /// macOS 27.3 has another list in System Settings than the versions before it. The list "Accessibility" is a wrong one.
-    static func noPermission(_ terminal: String?, canNameApplications: Bool) -> String {
-        coded(.noPermission, "\(terminal ?? unknownTerminal) needs permission to control other applications. "
-            + "Allow it in System Settings > Privacy & Security > "
-            + "\(canNameApplications ? "System & App Protection Override" : "Device Control and Data Access"), then run the command again.")
+    static func noPermission(_ terminal: String?, canNameApplications: Bool, listIsOpen: Bool = false) -> String {
+        let name = terminal ?? sameTerminal
+        let step = !listIsOpen
+            ? "Allow it in System Settings > Privacy & Security > "
+                + (canNameApplications ? "System & App Protection Override" : "Device Control and Data Access")
+            : inOpenList + (canNameApplications ? "click + and add \(name)" : "turn on \(name)")
+        return coded(
+            .noPermission, "\(terminal ?? unknownTerminal) needs permission to control other applications. \(step), then run the command again.")
     }
     /// From macOS 27.3. The same number, because the same permission is missing. Two can have the same name.
-    static func noPermission(_ terminal: String?, for applications: [Application]) -> [String] {
+    /// `isTrusted`: the terminal is in the list already, because it may control others.
+    static func noPermission(
+        _ terminal: String?, for applications: [Application], isTrusted: Bool, listIsOpen: Bool = false
+    ) -> [String] {
         let names = Dictionary(applications.map { ($0.bundleID, $0.name) }, uniquingKeysWith: { first, _ in first }).values.sorted()
         let isOne = names.count == 1
+        let (name, them) = (terminal ?? sameTerminal, isOne ? "it" : "them")
+        let path = "in System Settings > Privacy & Security > System & App Protection Override"
+        let step = switch (isTrusted, listIsOpen) {
+        case (false, false): "Add \(them) \(path)"
+        case (false, true): inOpenList + "click + and add \(name)"
+        case (true, false): "Click ⓘ beside \(name) \(path) and add \(them)"
+        case (true, true): inOpenList + "click ⓘ beside \(name) and add \(them)"
+        }
         return ["\(terminal ?? unknownTerminal) needs permission to move the windows of \(isOne ? "this application" : "these applications"):"]
             + names.map { "  \($0)" }
-            + ["Add \(isOne ? "it" : "them") in System Settings > Privacy & Security > System & App Protection Override, then run the "
-                + "command again.", MessageCode.noPermission.text]
+            + ["\(step), then run the command again.", MessageCode.noPermission.text]
     }
     static func isRunning(_ manager: WindowManager) -> String {
         coded(.windowManagerIsRunning, "\(manager.rawValue) is running. Quit it first, or use --force.")
@@ -96,6 +110,8 @@ public enum Messages {
     // MARK: Parts
 
     private static let unknownTerminal = "The application that runs this command"
+    private static let sameTerminal = "the application that runs this command"
+    private static let inOpenList = "In the list that just opened, "
     /// After quitting, `parktest restore` can return no window of the application any more.
     private static func reopen(_ mayBeSaved: Bool) -> String {
         mayBeSaved ? "Run \"parktest restore\" first." : "Quit and reopen the application."

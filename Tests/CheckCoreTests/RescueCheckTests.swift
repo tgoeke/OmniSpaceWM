@@ -494,12 +494,21 @@ import Testing
         #expect(found.problems.flatMap { $0.names(among: []) } == ["Mail (Beta)", "Notes, Beta", "Slack"])
         let one = ["Warp needs permission to move the windows of this application:", "  Mail", "Add it \(Self.add)", "ERR: 1001", Self.counts]
         #expect(GatherAnswer(one.joined(separator: "\n")).areListsComplete)
+        // The terminal may already control others.
+        for (terminal, name) in [("Warp", "Warp"), ("The application that runs this command", "the application that runs this command")] {
+            let click = "Click ⓘ beside \(name) in System Settings > Privacy & Security > System & App Protection Override and add it, "
+                + "then run the command again."
+            let lines = ["\(terminal) needs permission to move the windows of this application:", "  Mail", click, "ERR: 1001"]
+            #expect(GatherAnswer(lines.joined(separator: "\n")).areListsComplete)
+            #expect(!GatherAnswer(lines.joined(separator: "\n").replacing("beside", with: "beside my")).areListsComplete)
+        }
     }
 
     @Test(arguments: [
         ["these applications:", "  Mail", "Add them \(add)", "ERR: 1001"], ["these applications:", "  Mail", "  Notes", "Add it \(add)", "ERR: 1001"],
         ["these applications:", "  Mail", "  Notes", "ERR: 1001"], ["these applications:", "  Mail", "  Notes", "Add them \(add)"],
         ["this application:", "  Mail", "  Notes", "Add it \(add)", "ERR: 1001"], ["this application:", "Add it \(add)", "ERR: 1001"],
+        ["this application:", "  Mail", "Add it \(add)", "  Notes", "ERR: 1001"], ["this application:", "  Mail", "Add it \(add)", "Add it \(add)", "ERR: 1001"],
         ["this application:", "  Mail", "Add it \(add)", "ERR: 1010"], ["this application:", "  Mail"], ["this application:"],
     ])
     func aListOfApplicationsThatIsNotWholeIsNoticed(_ lines: [String]) {

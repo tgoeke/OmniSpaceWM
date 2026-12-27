@@ -147,5 +147,8 @@ private final class ForbiddingMac: Mac {
     func listedWindows() -> [ListedWindow]? { [] }
     func offScreenWindows() -> [OffScreenWindow]? { [] }
     func displaysHaveChanged() -> Bool { false }
-    func requestPermission(_ request: PermissionRequest) { Issue.record("Only the program itself may do this") }
+    func openPermissionList() -> Bool {
+        Issue.record("Nobody is at a terminal")
+        return false
+    }
 }

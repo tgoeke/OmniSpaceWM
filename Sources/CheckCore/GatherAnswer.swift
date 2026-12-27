@@ -54,18 +54,22 @@ struct GatherAnswer {
     init(_ output: String) {
         var list: (kind: List, code: String, left: Int)?
         var hasList = false
-        /// The lines that are still expected in the list of the applications to allow, and how many it has named.
-        var toAllow: (ends: [String], names: Int)?
+        /// The list of the applications to allow: the two lines of which one must follow, none after it came, and how
+        /// many applications it has named.
+        var toAllow: (isOne: Bool, ends: [String], names: Int)?
         for line in output.split(separator: "\n") {
-            if let (ends, names) = toAllow {
-                let isOne = ends.first == Self.addOne
-                if ends.count == 2, line.hasPrefix("  "), !isOne || names == 0 {
+            if let (isOne, ends, names) = toAllow {
+                if !ends.isEmpty, line.hasPrefix("  "), !isOne || names == 0 {
                     problems.append(Problem(cause: .mayNotControl, applications: nil, text: String(line.dropFirst(2)), windows: 0))
-                    toAllow = (ends, names + 1)
+                    toAllow = (isOne, ends, names + 1)
                     continue
                 }
-                if ends.first == String(line), names > (isOne || ends.count == 1 ? 0 : 1) {
-                    toAllow = ends.count == 1 ? nil : (Array(ends.dropFirst()), names)
+                if ends.contains(String(line)), names > (isOne ? 0 : 1) {
+                    toAllow = (isOne, [], names)
+                    continue
+                }
+                if ends.isEmpty, line == Self.permissionCode {
+                    toAllow = nil
                     continue
                 }
                 (areListsComplete, toAllow) = (false, nil)
@@ -91,8 +95,8 @@ struct GatherAnswer {
                 if let row = Self.row(line, in: nil) { rows.append(row) }
             } else if Self.codes.contains(String(line)) {
                 areListsComplete = false
-            } else if let isOne = Self.startsApplicationsToAllow(line) {
-                toAllow = ([isOne ? Self.addOne : Self.addSeveral, Self.permissionCode], 0)
+            } else if let (isOne, ends) = Self.startsApplicationsToAllow(line) {
+                toAllow = (isOne, ends, 0)
             } else if let start = Self.start(line) {
                 if !hasList, skipped != nil { areListsComplete = false }
                 (list, hasList) = (start, true)
@@ -157,16 +161,20 @@ struct GatherAnswer {
     private static let permissionCode = "ERR: 1001"
     private static let codes = Set(starts.map { code(behind: $0.0) } + [permissionCode])
 
-    private static let addOne = "Add it \(inSettings)"
-    private static let addSeveral = "Add them \(inSettings)"
-    private static let inSettings =
-        "in System Settings > Privacy & Security > System & App Protection Override, then run the command again."
-    private static let toAllowOne = Pattern(".+ needs permission to move the windows of this application:")
-    private static let toAllowSeveral = Pattern(".+ needs permission to move the windows of these applications:")
+    private static let toAllowOne = Pattern("(.+) needs permission to move the windows of this application:")
+    private static let toAllowSeveral = Pattern("(.+) needs permission to move the windows of these applications:")
 
-    /// Whether it is one application. Nil for any other line.
-    private static func startsApplicationsToAllow(_ line: Substring) -> Bool? {
-        toAllowOne.groups(in: line) != nil ? true : toAllowSeveral.groups(in: line) != nil ? false : nil
+    /// Whether it is one application, and how the list can end: if the terminal may control nothing yet, or only others.
+    /// Nil for any other line. The text for a list that `gather-windows` has opened never reaches a program.
+    private static func startsApplicationsToAllow(_ line: Substring) -> (isOne: Bool, ends: [String])? {
+        let one = toAllowOne.groups(in: line)
+        guard let terminal = (one ?? toAllowSeveral.groups(in: line))?.first else { return nil }
+        let them = one == nil ? "them" : "it"
+        let name = terminal == "The application that runs this command" ? "the application that runs this command" : terminal
+        let path = "in System Settings > Privacy & Security > System & App Protection Override"
+        return (one != nil, [
+            "Add \(them) \(path), then run the command again.", "Click ⓘ beside \(name) \(path) and add \(them), then run the command again.",
+        ])
     }
 
     private static let applications: [(Cause, Pattern, Pattern)] = [

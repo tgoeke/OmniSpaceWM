@@ -18,6 +18,8 @@ struct Findings: Sendable {
     /// Those that the terminal may not control, with a window that would be moved.
     var toAllow: [Application] = []
     var terminal: String?
+    /// Whether macOS has just opened the list of the permission.
+    var listIsOpen = false
     var leftBehind = LeftBehind()
     var minimized = 0
     var fullscreen = 0
@@ -31,16 +33,16 @@ struct Findings: Sendable {
 public struct Report: Equatable, Sendable {
     public let lines: [String]
     public let status: Int32
-    /// Only if a person can see the answer.
-    public internal(set) var request: PermissionRequest?
 
     public var text: String { lines.joined(separator: "\n") }
 
-    static func noPermission(terminal: String?, for applications: [Application] = [], canNameApplications: Bool) -> Report {
+    static func noPermission(
+        terminal: String?, for applications: [Application] = [], canNameApplications: Bool, listIsOpen: Bool = false
+    ) -> Report {
         Report(
             cannotRun: applications.isEmpty
-                ? [Messages.noPermission(terminal, canNameApplications: canNameApplications)]
-                : Messages.noPermission(terminal, for: applications))
+                ? [Messages.noPermission(terminal, canNameApplications: canNameApplications, listIsOpen: listIsOpen)]
+                : Messages.noPermission(terminal, for: applications, isTrusted: false, listIsOpen: listIsOpen))
     }
     static func areRunning(_ managers: [WindowManager]) -> Report { Report(cannotRun: managers.map(Messages.isRunning)) }
     static let noDisplay = Report(cannotRun: [Messages.noDisplay, Messages.nothingWasMoved])
@@ -73,7 +75,9 @@ public struct Report: Equatable, Sendable {
         }
         let silent = findings.unchecked.filter { !findings.forbidden.contains($0) }
         if !silent.isEmpty { lines.append(Messages.noAnswer(from: silent)) }
-        if !findings.toAllow.isEmpty { lines += Messages.noPermission(findings.terminal, for: findings.toAllow) }
+        if !findings.toAllow.isEmpty {
+            lines += Messages.noPermission(findings.terminal, for: findings.toAllow, isTrusted: true, listIsOpen: findings.listIsOpen)
+        }
         let named = Set(findings.toAllow.map(\.bundleID))
         let forbidden = findings.unchecked.filter { findings.forbidden.contains($0) && !named.contains($0.bundleID) }
         if !forbidden.isEmpty { lines.append(Messages.mayNotControl(forbidden, findings.terminal)) }

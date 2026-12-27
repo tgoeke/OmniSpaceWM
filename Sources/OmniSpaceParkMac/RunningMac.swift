@@ -57,15 +57,10 @@ public final class RunningMac: Mac {
 
     public var canNameApplications: Bool { if #available(macOS 27.3, *) { true } else { false } }
 
-    /// The only place that opens a dialog. macOS shows it in the name of the terminal, and leaves out the applications
-    /// that are allowed.
-    public func requestPermission(_ request: PermissionRequest) {
-        var options: [String: Any] = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-        if case .applications(let ids) = request {
-            guard #available(macOS 27.3, *), !ids.isEmpty else { return }
-            options[kAXTrustedCheckOptionTargetBundleIdentifier as String] = ids
-        }
-        _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
+    /// macOS 27.3 shows no dialog for a request of a command, so the list opens instead. The old name in the address opens
+    /// the right one.
+    public func openPermissionList() -> Bool {
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility").map(NSWorkspace.shared.open) ?? false
     }
 
     // MARK: Reading windows

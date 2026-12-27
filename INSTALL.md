@@ -43,14 +43,15 @@ Double-click the package and follow the steps. The following items are installed
 
 ## Permissions
 
-`gather-windows` needs permission to move the windows of other applications. When you run it for the first time, macOS asks you to allow this for your terminal application.
+`gather-windows` needs permission to move the windows of other applications. You give this permission to your terminal application. When you run `gather-windows` for the first time, it opens the correct list in System Settings.
 
 **macOS 27.3 or later**
 
 1. Open **System Settings > Privacy & Security > System & App Protection Override**.
-2. Select your terminal application. If it is not listed, click **+** to add it.
-3. Click **Choose Apps** and add the applications whose windows you want to move. `gather-windows` lists the ones that you need to add.
-4. Set each application to **Always**. With **Ask First**, macOS asks you each time.
+2. Click **+** and add your terminal application.
+3. Click **Choose Apps**.
+4. Click **ⓘ** beside your terminal application, then click **+** and add the applications whose windows you want to move. `gather-windows` lists the ones that you need to add.
+5. Set each application to **Always**. With **Ask First**, macOS asks you each time.
 
 To add more applications later, click **ⓘ** beside your terminal application. To allow all applications at once, choose **Override System Protections** instead of **Choose Apps**. This gives your terminal application full control of your Mac. See [Apple's description of this permission](https://support.apple.com/en-us/149699).
 

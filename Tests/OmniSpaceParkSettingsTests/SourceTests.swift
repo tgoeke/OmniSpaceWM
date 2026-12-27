@@ -168,18 +168,19 @@ import Testing
         #expect(try files(with: "timeSinceLastInput") == ["OmniSpaceParkMac/LastInput.swift", "OmniSpaceParkMac/RunningParkingMac.swift"])
     }
 
-    /// The request is a dialog of macOS, so no test, no check and no other program may cause one.
-    @Test func onlyGatherWindowsRequestsThePermissionAndOnlyAtATerminal() throws {
+    /// No test, no check and no other program may open System Settings, and nothing requests the permission.
+    @Test func onlyGatherWindowsOpensTheListAndOnlyAtATerminal() throws {
         func files(with text: String) throws -> [String] { try sources().filter { $0.text.contains(text) }.map(\.name).sorted() }
-        #expect(try files(with: "kAXTrustedCheckOptionPrompt") == ["OmniSpaceParkMac/RunningMac.swift"])
-        #expect(try files(with: "AXTrustedCheckOptionPrompt\"") == [] && files(with: "kAXTrustedCheckTargetAllApplications") == [])
-        #expect(try files(with: ".requestPermission(") == ["OmniSpaceParkCore/LoggedMac.swift", "gather-windows/main.swift"])
+        #expect(try files(with: "AXIsProcessTrustedWithOptions") == [] && files(with: "AXTrustedCheck") == [])
+        #expect(try files(with: "x-apple.systempreferences") == ["OmniSpaceParkMac/RunningMac.swift"])
+        #expect(try files(with: "NSWorkspace.shared.open") == ["OmniSpaceParkMac/RunningMac.swift"])
+        #expect(try files(with: ".openPermissionList(") == ["OmniSpaceParkCore/Gather.swift", "OmniSpaceParkCore/LoggedMac.swift"])
+        #expect(try files(with: "isAtTerminal: areTerminals(") == ["gather-windows/main.swift"])
         let program = try #require(try sources().first { $0.name == "gather-windows/main.swift" }).text
         #expect(program.contains("isAtTerminal: areTerminals([STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO])"))
-        #expect(program.matches(of: /requestPermission/).count == 1 && program.contains("if let request = report.request { mac.requestPermission(request) }"))
     }
 
-    /// There, `gather-windows` could open the request. The one test with a terminal starts no program.
+    /// There, `gather-windows` could open the list. The one test with a terminal starts no program.
     @Test func noTestOrScriptMakesATerminal() throws {
         var found: [String] = []
         for folder in ["Sources", "Tests", "Scripts", ".github"] {
