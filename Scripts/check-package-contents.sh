@@ -102,8 +102,8 @@ rules="$content/Distribution"
     fail "Installer does not show the instructions"
 cmp Installer/Instructions.txt "$content/Resources/Instructions.txt" || fail "Installer shows other instructions"
 [[ "$(attribute '//options/@hostArchitectures' "$rules")" == arm64 ]] || fail "not only for Apple silicon"
-[[ "$(attribute '//volume-check/allowed-os-versions/os-version/@min' "$rules")" == 27.0 &&
-    "$(xmllint --xpath 'count(//os-version)' "$rules")" == 1 ]] || fail "not only from macOS 27"
+[[ "$(attribute '//volume-check/allowed-os-versions/os-version/@min' "$rules")" == 27.3 &&
+    "$(xmllint --xpath 'count(//os-version)' "$rules")" == 1 ]] || fail "not only from macOS 27.3"
 
 echo "- The only script in the rules stops before another program is replaced, and starts none"
 [[ "$(xmllint --xpath 'concat(count(//script), count(//@script), count(//installation-check), count(//@allow-external-scripts))' "$rules")" == 1110 &&

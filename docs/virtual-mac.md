@@ -168,7 +168,12 @@ The two Macs talk through a channel of Tart, not through the network.
 - A stand-in for the runner got another job. No step of it ran, and the virtual Mac turned off. Without the right to do that, it still ran no step.
 - The test of the network noticed an open one.
 
-**Not tried yet:** a job from GitHub, and Softnet.
+**With jobs from GitHub and with Softnet,** on December 27, 2026:
+
+- Two checks passed, in 10 and 24 minutes. One was stopped with Ctrl-C, and one failed on purpose. Each time, the virtual Mac was deleted and no runner was left.
+- While a check ran, the router, this Mac and five other devices at home did not answer the virtual Mac, and the internet did.
+
+**Not tried:** the cleanup after a real crash of the command.
 
 **A green check does not say that Gatekeeper accepts the package,** on GitHub's Mac or here. The package of a check is not signed by a known developer. Only a [release](releasing.md) is, and there GitHub's Mac asks Gatekeeper.
 
@@ -219,10 +224,10 @@ GitHub gives no job to a runner program that is about two months behind. For a n
 
 For a newer Softnet, change `softnet_checksum`, and follow [Softnet](#2-softnet) again. That needs no new image.
 
-After the other changes, delete the prepared image and make it again:
+After the other changes, make the prepared image again. Do not delete the old one: give it a free name, for example with its version of macOS. Checks use only `ospark-base`.
 
 ```sh
-TART_HOME="$VIRTUAL_MAC_FOLDER/tart" "$tart" delete ospark-base
+TART_HOME="$VIRTUAL_MAC_FOLDER/tart" "$tart" rename ospark-base ospark-base-27.3
 ./Scripts/virtual-mac.sh prepare
 ```
 

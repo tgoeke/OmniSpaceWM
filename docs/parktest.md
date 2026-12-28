@@ -106,7 +106,7 @@ Run `parktest restore` before you update or remove `parktest`, because another v
 | --- | --- |
 | `Window positions of an earlier test are still saved.` | Run `parktest restore` |
 | `macOS rearranged the displays.` | Correct any display that the output names in System Settings, then use `--put-back` |
-| `One application did not answer (Notes).` | Wait until it responds. From macOS 27.3, also check that it is [set to **Always**](../INSTALL.md#permissions) |
+| `One application did not answer (Notes).` | Wait until it responds. Also check that it is [set to **Always**](../INSTALL.md#permissions) |
 
 For other problems, [open an issue on GitHub](https://github.com/tgoeke/OmniSpaceWM/issues) with your macOS version, the command and its output. Issues are public.
 

@@ -1,6 +1,6 @@
 # Testing
 
-How to build and check the ospark tools. You need an Apple silicon Mac with macOS 27, and Xcode 27.3.
+How to build and check the ospark tools. You need an Apple silicon Mac with macOS 27.3 or later, and Xcode 27.3.
 
 - [Build and Test](#build-and-test): no window opens or moves
 - [What GitHub Checks](#what-github-checks): and what only your own Mac can check

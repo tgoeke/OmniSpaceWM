@@ -10,7 +10,7 @@ Sometimes an application is open, but its window is nowhere to be seen. This can
 ## System Requirements
 
 - Mac with Apple silicon
-- macOS 27 or later
+- macOS 27.3 or later
 - Administrator account
 
 ## Installation
@@ -45,8 +45,6 @@ Double-click the package and follow the steps. The following items are installed
 
 `gather-windows` needs permission to move the windows of other applications. You give this permission to your terminal application. If your terminal application has no permission yet, running `gather-windows` opens the correct list in System Settings.
 
-**macOS 27.3 or later**
-
 1. Open **System Settings > Privacy & Security > System & App Protection Override**.
 2. Click **+** and add your terminal application.
 3. Click **Choose Apps**.
@@ -54,11 +52,6 @@ Double-click the package and follow the steps. The following items are installed
 5. Set each application to **Always**. With **Ask First**, macOS asks about each application, and `gather-windows` ends before you can answer.
 
 To add more applications later, click **ⓘ** beside your terminal application. To allow all applications at once, choose **Override System Protections** instead of **Choose Apps**. This gives your terminal application full control of your Mac. See [Apple's description of this permission](https://support.apple.com/en-us/149699).
-
-**macOS 27.0 to 27.2**
-
-1. Open **System Settings > Privacy & Security > Device Control and Data Access**.
-2. Turn on your terminal application. If it is not listed, click **+** to add it.
 
 Then run the command again.
 

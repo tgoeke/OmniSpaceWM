@@ -2,7 +2,7 @@
 
 A small command that brings Mac windows that are out of reach back to the main display.
 
-**You need a Mac with Apple silicon and macOS 27 or later.**
+**You need a Mac with Apple silicon and macOS 27.3 or later.**
 
 See the [Installation Guide](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/INSTALL.md). It also explains the macOS permission that your terminal application needs.
 
