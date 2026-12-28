@@ -69,7 +69,7 @@ import Testing
             lines { $0[.nowLost] = notes }, lines { $0.hasWindowList = false },
             [Messages.log("The log of this run is not complete: …")],
             [Messages.log("The log could not be written in …")], [Messages.defaultsWereUsed],
-            [Messages.badArguments("gather-windows", "unknown option --dryrun")], lines { $0[.mayHaveMoved] = notes },
+            [Messages.badArguments("gather-windows", "Unknown option --dryrun.")], lines { $0[.mayHaveMoved] = notes },
             lines { _ in }, lines(["--all"]) { _ in }, lines(["--dry-run"]) { $0[.toMove] = notes }, lines { $0[.moved] = notes },
         ]
         return printed.map { lines in
@@ -119,6 +119,13 @@ import Testing
             let code = line.firstMatch(of: /(?:ERR: 20|MSG: 21)[0-9]{2}$/).map { String($0.output.suffix(4)) } ?? ""
             return (line.replacing(#/ (?:ERR|MSG): [0-9]+$/#, with: ""), code)
         }
+    }
+
+    /// The form that the owner chose. The usage does not follow.
+    @Test func aMistakeInTheOptionsIsOneLine() {
+        #expect(Messages.badArguments("gather-windows", "Unknown option --nonsense.")
+            == "Unknown option --nonsense. Run \"gather-windows --help\". ERR: 1019")
+        #expect(Messages.badArguments("parktest", "Unknown command own.") == "Unknown command own. Run \"parktest --help\". ERR: 1019")
     }
 
     /// The texts of `parktest` that the owner chose.

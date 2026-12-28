@@ -162,7 +162,7 @@ final class FakeDesk: Desk {
         if arguments == ["--no-such-option"] {
             let status: Int32 = fault == .acceptsAnything || fault == .alwaysSaysZero ? 0 : 2
             let extra = fault == .printsATitleForABadOption ? title : ""
-            return Run(output: "gather-windows: unknown option --no-such-option\(extra) ERR: 1019", status: status, seconds: 0.1)
+            return Run(output: "Unknown option --no-such-option. Run \"gather-windows --help\".\(extra) ERR: 1019", status: status, seconds: 0.1)
         }
 
         let isDryRun = arguments == ["--dry-run"]

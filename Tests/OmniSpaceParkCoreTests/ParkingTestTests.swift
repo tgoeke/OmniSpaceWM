@@ -1882,14 +1882,36 @@ import Testing
     }
 
     @Test(arguments: [
-        [], ["own"], ["plan", "--put-back"], ["test-windows", "--apps", "Notes"], ["apps"], ["restore", "--put-back"], ["restore", "--hold", "10"],
-        ["plan", "--hold", "10"], ["test-windows", "--hold"], ["test-windows", "--hold", "0"], ["test-windows", "--hold", "61"], ["test-windows", "--hold", "1.5"],
-        ["test-windows", "--hold", "ten"], ["test-windows", "--hold", "-1"], ["test-windows", "--hold", "5", "--hold", "5"], ["fights-back", "--hold", "10"],
-        ["apps", "--apps"], ["apps", "--apps", ""], ["apps", "--apps", "Notes,,Finder"], ["apps", "Notes"],
-        ["apps", "--apps", "Notes", "--apps", "Finder"], ["apps", "--apps", "Notes", "--all"], ["apps", "--all", "--all"],
-        ["apps", "--all", "--apps", "Notes"], ["log", "--put-back"], ["log", "2"], ["test-windows", "--all"], ["fights-back", "--apps", "Notes"], ["reopens", "--hold", "10"],
+        ([], "The command is missing."), (["own"], "Unknown command own."), (["--all"], "Unknown command --all."),
+        (["plan", "--put-back"], "plan does not accept --put-back."), (["restore", "--put-back"], "restore does not accept --put-back."),
+        (["log", "--put-back"], "log does not accept --put-back."), (["log", "2"], "Unknown option 2."),
+        (["plan", "--hold", "10"], "plan does not accept --hold."), (["restore", "--hold", "10"], "restore does not accept --hold."),
+        (["fights-back", "--hold", "10"], "fights-back does not accept --hold."), (["reopens", "--hold", "10"], "reopens does not accept --hold."),
+        (["test-windows", "--apps", "Notes"], "test-windows does not accept --apps."),
+        (["test-windows", "--all"], "test-windows does not accept --all."), (["fights-back", "--apps", "Notes"], "fights-back does not accept --apps."),
+        (["test-windows", "--hold"], needsMinutes), (["test-windows", "--hold", "0"], needsMinutes), (["test-windows", "--hold", "61"], needsMinutes),
+        (["test-windows", "--hold", "1.5"], needsMinutes), (["test-windows", "--hold", "ten"], needsMinutes),
+        (["test-windows", "--hold", "-1"], needsMinutes), (["test-windows", "--hold", "5", "--hold", "5"], "--hold was given twice."),
+        (["apps"], "apps needs --all or --apps."), (["apps", "Notes"], "Unknown option Notes."),
+        (["apps", "--apps"], needsNames), (["apps", "--apps", ""], needsNames), (["apps", "--apps", "Notes,,Finder"], needsNames),
+        (["apps", "--apps", "Notes", "--apps", "Finder"], "--apps was given twice."), (["apps", "--all", "--all"], "--all was given twice."),
+        (["apps", "--apps", "Notes", "--all"], "Use --all or --apps, not both."), (["apps", "--all", "--apps", "Notes"], "Use --all or --apps, not both."),
+    ] as [([String], String)])
+    func refusesABadOption(_ arguments: [String], _ mistake: String) {
+        #expect(throws: ParkingCommand.Bad(description: mistake)) { try ParkingCommand(arguments) }
+    }
+
+    private nonisolated static let needsMinutes = "--hold needs a whole number from 1 to 60."
+    private nonisolated static let needsNames = "--apps needs names, such as \"Notes,Finder\"."
+
+    /// Also beside other options, so that somebody who asks for help never hides a window.
+    @Test(arguments: [
+        ["--help"], ["-h"], ["plan", "--help"], ["test-windows", "--help"], ["test-windows", "-h"], ["apps", "--help"], ["apps", "--all", "--help"],
+        ["apps", "--apps", "--help"], ["test-windows", "--hold", "--help"], ["restore", "--help"], ["log", "--help"], ["own", "--help"],
     ])
-    func refusesABadOption(_ arguments: [String]) {
-        #expect(throws: ParkingCommand.Bad.self) { try ParkingCommand(arguments) }
+    func helpIsNoOtherCommand(_ arguments: [String]) throws {
+        let command = try ParkingCommand(arguments)
+        #expect("\(command)" == "help" && command.logTitle == nil)
+        #expect(ParkingCommand.usage.contains("\n  --help "))
     }
 }

@@ -152,8 +152,16 @@ import Testing
         #expect(try GatherOptions(["--version"]).version)
     }
 
+    /// Also beside other options, so that somebody who asks for help never moves a window.
+    @Test(arguments: [["--help"], ["-h"], ["--all", "--help"], ["--help", "--no-such-option"]])
+    func helpIsNoOrdinaryRun(arguments: [String]) throws {
+        let options = try GatherOptions(arguments)
+        #expect(options != GatherOptions() && !options.all && !options.version)
+        #expect(GatherOptions.usage.contains("\n  --help "))
+    }
+
     @Test(arguments: ["--no-such-option", "stray", "", "-a", "--All"]) func refuses(argument: String) {
-        #expect(throws: GatherOptions.Unknown(description: "unknown option \(argument)")) {
+        #expect(throws: GatherOptions.Unknown(description: "Unknown option \(argument).")) {
             try GatherOptions(["--all", argument])
         }
     }
