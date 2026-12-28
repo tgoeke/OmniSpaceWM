@@ -18,7 +18,7 @@ If OmniSpaceWM is closed, go to [Rescue Windows Without OmniSpaceWM](#rescue-win
 
 `gather-windows` returns windows that you cannot reach to the main display, even after a crash. It is a separate tool, which you [download and install](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/INSTALL.md). Unlike the app, it has been [tried with real windows](../tested-configurations.md), on one Mac.
 
-**Did the window disappear during or after a `parktest` run?** Do not start here. End the test and run `parktest restore` first, as [the parking test says](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/docs/parktest.md#if-a-window-is-missing-after-a-test).
+**Did the window disappear during or after a `parktest` run?** Do not start here. End the test and run `parktest restore` first, as [the parking test says](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/docs/parktest.md#restoring-windows).
 
 1. Save your work, also in the Quake terminal, and [quit OmniSpaceWM](pause-and-quit.md#quit) if it is running. Quit the official OmniWM too, if you use it.
 2. If the window may be on another macOS desktop, open Mission Control and choose that desktop at the top.
