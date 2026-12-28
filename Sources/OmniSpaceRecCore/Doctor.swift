@@ -6,7 +6,11 @@ public enum DoctorError: Error, Equatable, CustomStringConvertible {
 }
 
 public enum Doctor {
+    /// Three minutes. A shorter period can fall between two samples of the recorder.
+    static let minHours = 0.05
     static let maxHours = 87_600.0
+    /// False for a value that is not a number, too.
+    public static func accepts(hours: Double) -> Bool { minHours <= hours && hours <= maxHours }
 
     /// Replays the journal and reports on the last `hours` before `now` (Unix milliseconds).
     public static func report(directory: URL, hours: Double, now: Int64) throws -> DoctorReport {
@@ -15,7 +19,7 @@ public enum Doctor {
 
     /// The report, and its result in one line.
     public static func examine(directory: URL, hours: Double, now: Int64) throws -> (report: DoctorReport, text: String) {
-        guard hours > 0, hours <= maxHours else { throw DoctorError.invalidHours }
+        guard accepts(hours: hours) else { throw DoctorError.invalidHours }
         var replay = Replay(from: now - Int64(hours * 3_600_000), to: now)
         let skipped = try JournalReader.forEach(in: directory, onSkip: { replay.skip($0) }) { replay.consume($0) }
         let report = replay.finish(skipped)
@@ -29,7 +33,7 @@ public enum Doctor {
 }
 
 /// Replays everything, so that state at the start of the period is right, but counts only what falls inside it.
-private struct Replay {
+struct Replay {
     /// The recorder writes at least every 60 seconds. A longer silence was not observed.
     static let maxSilenceMs: Int64 = 90_000
     static let markerBeforeMs: Int64 = 60_000

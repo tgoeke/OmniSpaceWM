@@ -72,7 +72,7 @@ To go back, run `~/.local/bin/osrec uninstall`, then the old program with `insta
 | Command | Behavior |
 | --- | --- |
 | `osrec mark [--source TEXT]` | Run this when something looks wrong. Adds a marker and, if any evidence is available, a snapshot |
-| `osrec doctor [--hours N] [--json]` | Counts layout problems, by default for the last 24 hours. `N` can be a fraction, and at most 87600. `--json` shows all details |
+| `osrec doctor [--hours N] [--json]` | Counts layout problems, by default for the last 24 hours. `N` can be from 0.05 (three minutes) to 87600. `--json` shows all details |
 | `osrec status` | Shows whether recording works, or what to do |
 | `osrec run` | Records in the foreground until Ctrl-C. Only one recorder can run at a time |
 

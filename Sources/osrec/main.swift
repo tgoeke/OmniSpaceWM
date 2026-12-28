@@ -99,7 +99,7 @@ do {
             switch arguments.removeFirst() {
             case "--json": json = true
             case "--hours":
-                guard let value = arguments.first.flatMap(Double.init), value.isFinite, value > 0 else { throw DoctorError.invalidHours }
+                guard let value = arguments.first.flatMap(Double.init), Doctor.accepts(hours: value) else { throw DoctorError.invalidHours }
                 hours = value
                 arguments.removeFirst()
             default: fail(Messages.argumentUnknown(for: command))

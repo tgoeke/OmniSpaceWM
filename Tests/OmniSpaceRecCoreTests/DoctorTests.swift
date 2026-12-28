@@ -56,7 +56,7 @@ import Testing
         #expect(try Doctor.report(directory: missing.journal, hours: 24, now: now).exitStatus == 2)
     }
 
-    @Test(arguments: [0, -1, .nan, .infinity, 1e12])
+    @Test(arguments: [0, -1, 0.049, .nan, .infinity, 1e12])
     func rejectsInvalidHours(hours: Double) {
         #expect(throws: DoctorError.invalidHours) { try report([], hours: hours, now: 0) }
     }
@@ -289,11 +289,23 @@ import Testing
             == (isWhole ? Messages.noLayoutProblems(hours: 1) : Messages.noLayoutProblemsInCheckedTime))
     }
 
-    /// Synthetic hours of 36 seconds.
+    /// Any period then includes a sample of a recorder that has not been silent for too long.
+    @Test func theShortestPeriodIsLongerThanThePauseBetweenSamples() {
+        #expect(Int64(Doctor.minHours * 3_600_000) > Replay.maxSilenceMs + Recorder.heartbeatMs)
+    }
+
+    @Test func theShortestPeriodShowsAProblemThatLasts() throws {
+        let t: Int64 = 1_000_000
+        let records = chain(([0, 1, 2, 3] + (1...10).map { $0 * 60 }).map { Synthetic.snapshot(t + $0 * 1000, [leak]) })
+        let result = try examine(records, now: t + 600_000 + Replay.maxSilenceMs)
+        #expect(result.status == 1 && result.text.hasPrefix("One layout problem "))
+    }
+
+    /// The shortest period, three minutes.
     private func examine(_ records: [Record], now: Int64) throws -> (status: Int32, text: String) {
         let folder = try TemporaryFolder()
         _ = try Journal(directory: folder.journal).append(records)
-        let result = try Doctor.examine(directory: folder.journal, hours: 0.01, now: now)
+        let result = try Doctor.examine(directory: folder.journal, hours: Doctor.minHours, now: now)
         return (result.report.exitStatus, result.text)
     }
 
@@ -302,25 +314,23 @@ import Testing
         func mark(_ t: Int64) -> [Record] { [Synthetic.mark(t), Synthetic.record(Synthetic.snapshot(t))] }
         let marks = try examine(mark(t) + mark(t + 45_000), now: t + 45_100)
         #expect(marks == (2, Messages.notEnoughData(.noSnapshots)))
-        // The recorder has stopped, so a marker does not continue its time either.
-        let stop = Synthetic.gap(t + 100, t + 200)
-        #expect(try examine([Synthetic.record(Synthetic.snapshot(t))] + [stop] + mark(t + 1000), now: t + 30_000).text == Messages.noLayoutProblemsInCheckedTime)
         // While it runs, a marker does not interrupt it.
-        let recorder = [0, 50_000].map { Synthetic.record(Synthetic.snapshot(t + $0)) }
-        #expect(try examine([recorder[0]] + mark(t + 25_000) + [recorder[1]], now: t + 50_100) == (0, Messages.noLayoutProblems(hours: 0.01)))
+        let recorder = [0, 60_000, 120_000].map { Synthetic.record(Synthetic.snapshot(t + $0)) }
+        #expect(try examine([recorder[0]] + mark(t + 25_000) + recorder[1...], now: t + 180_000) == (0, Messages.noLayoutProblems(hours: Doctor.minHours)))
     }
 
-    /// The last sample can be older than the period.
+    /// The recorder stopped soon after the period began, so its only sample is older. Then an interruption that covers its sample.
     @Test func checkedTimeDecidesTheExitStatus() throws {
         let t: Int64 = 1_000_000
-        #expect(try examine([Synthetic.record(Synthetic.snapshot(t))], now: t + 50_000) == (0, Messages.noLayoutProblems(hours: 0.01)))
+        #expect(try examine([Synthetic.record(Synthetic.snapshot(t)), Synthetic.gap(t + 20_000, t + 20_100)], now: t + 190_000)
+            == (0, Messages.noLayoutProblemsInCheckedTime))
         #expect(try examine([Synthetic.record(Synthetic.snapshot(t)), Synthetic.gap(t, t + 50_000)], now: t + 30_000) == (2, Messages.notEnoughData(.incomplete)))
     }
 
-    /// The period begins 36 seconds before its end. The recorder looked before it, in it and at its end.
+    /// The recorder looked before the period and in it.
     @Test(arguments: ["none", "without a time", "before", "inside"])
     func unreadableLinesLeaveAPeriodUnclear(line: String) throws {
-        let start: Int64 = 1_000_000, end = start + 36_000
+        let start: Int64 = 1_000_000, end = start + 180_000
         func snapshot(_ second: Int64) throws -> String {
             String(decoding: try JSONEncoder().encode(Synthetic.record(Synthetic.snapshot(start + second * 1000))), as: UTF8.self)
         }
@@ -329,24 +339,26 @@ import Testing
             let folder = try TemporaryFolder()
             try FileManager.default.createDirectory(at: folder.journal, withIntermediateDirectories: true)
             try Data(lines.joined(separator: "\n").utf8).write(to: folder.current)
-            return try Doctor.examine(directory: folder.journal, hours: 0.01, now: end).text
+            return try Doctor.examine(directory: folder.journal, hours: Doctor.minHours, now: end).text
         }
-        let whole = Messages.noLayoutProblems(hours: 0.01), part = Messages.noLayoutProblemsInCheckedTime
-        #expect(try text([snapshot(-40), bad, snapshot(5), snapshot(30)]) == (line == "none" ? whole : part))
+        let whole = Messages.noLayoutProblems(hours: Doctor.minHours), part = Messages.noLayoutProblemsInCheckedTime
+        let later = try [30, 90, 150].map(snapshot)
+        #expect(try text([snapshot(-40), bad] + later) == (line == "none" ? whole : part))
         // A later observation from before the period shows how it began. A marker's snapshot does not.
-        #expect(try text([snapshot(-80), bad, snapshot(-10), snapshot(30)]) == (line == "inside" ? part : whole))
+        #expect(try text([snapshot(-80), bad, snapshot(-10)] + later) == (line == "inside" ? part : whole))
         let mark = String(decoding: try JSONEncoder().encode(Synthetic.mark(start - 10_000)), as: UTF8.self)
-        #expect(try text([snapshot(-40), bad, mark, snapshot(-10), snapshot(30)]) == (line == "none" ? whole : part))
+        #expect(try text([snapshot(-40), bad, mark, snapshot(-10)] + later) == (line == "none" ? whole : part))
     }
 
     @Test func lostChangesLeaveAPeriodUnclear() throws {
         let start: Int64 = 1_000_000
         let s = [-60_000, -40_000, -20_000, -10_000, 10_000].map { Synthetic.snapshot(start + $0) }
+        let later = [70_000, 140_000].map { Synthetic.record(Synthetic.snapshot(start + $0)) }, now = start + 180_000
         let unusable = Synthetic.diff(s[1], s[2]), part = Messages.noLayoutProblemsInCheckedTime
-        #expect(try examine([Synthetic.record(s[0]), unusable, Synthetic.record(s[4])], now: start + 36_000).text == part)
-        #expect(try examine([Synthetic.record(s[0]), unusable, Synthetic.record(s[3]), Synthetic.record(s[4])], now: start + 36_000).text
-            == Messages.noLayoutProblems(hours: 0.01))
-        #expect(try examine([Synthetic.record(s[3]), Synthetic.diff(s[1], s[4])], now: start + 36_000).text == part)
+        #expect(try examine([Synthetic.record(s[0]), unusable, Synthetic.record(s[4])] + later, now: now).text == part)
+        #expect(try examine([Synthetic.record(s[0]), unusable, Synthetic.record(s[3]), Synthetic.record(s[4])] + later, now: now).text
+            == Messages.noLayoutProblems(hours: Doctor.minHours))
+        #expect(try examine([Synthetic.record(s[3]), Synthetic.diff(s[1], s[4])] + later, now: now).text == part)
     }
 
     @Test func normalWorkspaceSwitchesProduceNoAnomaly() throws {

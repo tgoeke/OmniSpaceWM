@@ -124,7 +124,7 @@ import Testing
         #expect(Messages.installed == #"The login item was installed. Run "osrec status" to check the recording. MSG: 3105"#)
         #expect(JournalError.unsafeFolder("a title\n").description == "Could not use the log folder (OSREC_LOG_DIR). ERR: 3015")
         #expect(DoctorError.invalidHours.description
-            == #""--hours" needs a number above 0 and at most 87600. Run "osrec --help". ERR: 3041"#)
+            == #""--hours" needs a number from 0.05 to 87600. Run "osrec --help". ERR: 3041"#)
         #expect(JournalError.unsafeFile("journal.jsonl").description == "Could not use the log file (journal.jsonl). ERR: 3015")
         #expect(OldRecorderError.installed(removal: "a command").description.hasSuffix(" kept:\n  a command\n  ERR: 3029"))
         #expect(LaunchAgentError.cannotStart(status: nil).description

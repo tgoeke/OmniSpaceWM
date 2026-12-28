@@ -161,7 +161,7 @@ public enum Messages {
     public static let commandUnknown = wrongUsage("Unknown command.")
     /// `command` must be one that osrec knows.
     public static func argumentUnknown(for command: String) -> String { wrongUsage(#"Unknown argument for "\#(command)"."#) }
-    static let hoursInvalid = wrongUsage(#""--hours" needs a number above 0 and at most \#(Int(Doctor.maxHours))."#)
+    static let hoursInvalid = wrongUsage(#""--hours" needs a number from \#(Doctor.minHours) to \#(Int(Doctor.maxHours))."#)
     public static let ownPathUnknown = coded(.ownPathUnknown, "Could not find where osrec is. Run it with its full path.")
     public static let unexpectedError = coded(.unexpectedError, "An unexpected error occurred. Run the command again.")
 
