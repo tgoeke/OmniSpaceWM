@@ -45,7 +45,7 @@
 | 3039 | `Recording, but the connection to OmniSpaceWM was interrupted.` | An interruption was recorded, but not its end. While it lasts, the recorder is not told of changes, but still looks at least once a minute. If the disk was full, the end may only be missing | Wait a minute, then run `osrec status` again. If the message stays, quit OmniSpaceWM and open it again. If only the end is missing, the message goes away at the next start of the recorder |
 | 3040 | `Recording, but 2 lines of the recordings are unreadable.` | They are damaged, or another version of `osrec` wrote them. They are skipped and left as they are. If OmniSpaceWM is not running, the message says that too | Nothing. The message goes away when these lines are old enough to be replaced |
 | 3041 | `Unknown command. Run "osrec --help".` | The command was typed wrongly, and nothing was done. The first sentence can also be `The command is missing.`, `Unknown argument for "status".` or `"--hours" needs a number above 0 and at most 87600.` | Do what it says |
-| 3042 | `Could not start "osctl" in OmniSpaceWM. Install OmniSpaceWM again.` | `status` needs this program to reach OmniSpaceWM, which is running. If you set `OSREC_OSCTL`, the text is `Could not start the program in OSREC_OSCTL. Correct or unset this variable.` The recorder that starts at login ignores this variable | Do what it says. `unset OSREC_OSCTL` removes the variable in this terminal |
+| 3042 | `Could not start "osctl" in OmniSpaceWM. Install OmniSpaceWM again.` | `status` needs this program to ask OmniSpaceWM. If you set `OSREC_OSCTL`, the text is `Could not start the program in OSREC_OSCTL. Correct or unset this variable.` This text says nothing about OmniSpaceWM, which may be closed. The recorder that starts at login ignores this variable | Do what it says. `unset OSREC_OSCTL` removes the variable in this terminal |
 | 3101 | `Recording. OmniSpaceWM is not running.` | The recorder waits. It connects by itself within 30 seconds after OmniSpaceWM starts | Start OmniSpaceWM |
 | 3102 | `No layout problems in the last 24 hours.` | The whole period was checked. If only part of it was, the text is `No layout problems in the time that was checked.` It also appears if a line of the recordings in or just before the period is unreadable. Nothing is checked while the recorder or OmniSpaceWM is not running, while the screen is locked or off or Mission Control is open, or just after the displays change | Nothing. `osrec doctor --json` shows how much time was checked, as `evaluatedMs` |
 | 3103 | `Recording.` | Everything works. A recorder that you started with `osrec run` counts too | Nothing |
@@ -71,7 +71,7 @@ Each time counts as one problem. If a window number appears more than once, the 
 | Reason | What It Means |
 | --- | --- |
 | `OmniSpaceWM was not running.` | The recorder had nothing to record |
-| `Some layout data was missing.` | OmniSpaceWM did not answer, or not to every question. It may also have been closed. Run `osrec status` to see whether it answers now |
+| `Some layout data was missing.` | At least part of the time, OmniSpaceWM did not answer, or not to every question. It may also have been closed. Run `osrec status` to see whether it answers now |
 | `The screen was locked or off.` | Nothing is judged then |
 | `The displays or Spaces were changing.` | Nothing is judged until they are steady |
 | `Mission Control was open.` | Nothing is judged then |
@@ -79,4 +79,4 @@ Each time counts as one problem. If a window number appears more than once, the 
 | `OmniSpaceWM reported no display.` | It answered, but without any display |
 | `The recording could not be read.` | It is damaged, or another version of `osrec` wrote it. It was left as it is |
 | `The log folder has no window layout from the recorder for that time.` | The recorder was not running, has just started, or records into another folder, for example because `OSREC_LOG_DIR` is set in this terminal. The period can also be very short. A layout saved by `osrec mark` shows one moment only. Run `osrec status` to see whether it records now |
-| `osrec was not recording.` | It was stopped. Run `osrec status` to see whether it records now |
+| `The recorder using this log folder was stopped.` | Another one may use another folder. Run `osrec status` to see whether one records now |

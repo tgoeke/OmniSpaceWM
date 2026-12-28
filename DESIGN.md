@@ -108,12 +108,11 @@ lines. The last two do not change its exit status. A message claims only what th
 only without a login item, because it would undo changes to one, and it gives no reason for missing data, because the journal
 has none. `Outage` ignores an outage whose beginning is no longer in it.
 
-`doctor` prints one line, and its full report only with `--json`. "No layout problems" names the whole period only if all of
-it was evaluated. After a locked screen, for example, it names only the time that was checked. The
-time after an observation of the recorder counts as checked, until its next one. A marker's snapshot shows only one moment. The
-whole period is not named either if a line in it, or the last one before it, could not be used. The exit
-status uses the same time, not the number of snapshots. Problems are always given
-for the whole period.
+`doctor` prints one line, and its full report only with `--json`. "No layout problems" names the whole period only if all of it
+was evaluated. After a locked screen, for example, it names only the time that was checked. The time after an observation of the
+recorder counts as checked, until its next one. A marker's snapshot shows only one moment. The whole period is not named either
+if a line in it, or the last one before it, could not be used. The exit status uses the same time, not the number of snapshots.
+Problems are always given for the whole period.
 
 ## Exit status of `doctor`
 

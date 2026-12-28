@@ -104,6 +104,7 @@ import Testing
         #expect(Messages.noLayoutProblems(hours: 1) == "No layout problems in the last hour. MSG: 3102")
         #expect(Messages.noLayoutProblems(hours: 1.5) == "No layout problems in the last 1.5 hours. MSG: 3102")
         #expect(Messages.notEnoughData(.appNotRunning) == "Not enough data. OmniSpaceWM was not running. ERR: 3001")
+        #expect(Messages.notEnoughData(.notRecording) == "Not enough data. The recorder using this log folder was stopped. ERR: 3001")
         #expect(Messages.noLayoutProblems(hours: 1.000001) == "No layout problems in the last hour. MSG: 3102")
         #expect(Messages.noLayoutProblemsInCheckedTime == "No layout problems in the time that was checked. MSG: 3102")
         #expect(problems([.stranded: [1, 2], .wrongDisplay: [3]])

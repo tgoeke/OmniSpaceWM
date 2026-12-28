@@ -197,5 +197,5 @@ enum MissingData: String, CaseIterable {
     case noDisplays = "OmniSpaceWM reported no display."
     case unreadable = "The recording could not be read."
     case noSnapshots = "The log folder has no window layout from the recorder for that time."
-    case notRecording = "osrec was not recording."
+    case notRecording = "The recorder using this log folder was stopped."
 }

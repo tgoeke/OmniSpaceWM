@@ -91,8 +91,9 @@ recording at login works only without it.
 
 The journal is `~/Library/Logs/omnispacewm/osrec/journal.jsonl`, plus one older file, `journal.1.jsonl`. Each is limited to about 4 MiB.
 It holds bundle IDs, window numbers, positions, display names and workspace names (`rawName`), and is readable only by you.
-Set `OSREC_LOG_DIR` to use another folder. The LaunchAgent ignores that variable. `osrec` does not write into a folder that holds
-recordings of the old recorder. It also refuses the old recorder's own log folder and `~/Library/Logs/omnispacewm` itself.
+Set `OSREC_LOG_DIR` to use another folder. The LaunchAgent ignores that variable, so `unset` it before you install. `osrec` does
+not write into a folder that holds recordings of the old recorder. It also refuses the old recorder's own log folder and
+`~/Library/Logs/omnispacewm` itself.
 
 If `doctor --json` notes that lines are in another version of the recording format, another version of the recorder wrote
 them. They are skipped and left as they are.
