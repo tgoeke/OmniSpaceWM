@@ -10,7 +10,7 @@ This is experimental software, without warranty. Your Mac may become unstable or
 
 ## What Is New
 
-This is the first version.
+In iTerm sessions that stayed open while iTerm was restarted, messages said "your terminal application". They now say "iTerm".
 
 ## Checksum
 

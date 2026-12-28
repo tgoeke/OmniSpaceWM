@@ -40,9 +40,11 @@ It checks only the desktops (Spaces) that your displays show now, and skips mini
 
 ## Install
 
-Is an earlier version installed? Then follow [Update](#update).
+`gather-windows` can be downloaded from the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases). See the [Installation Guide](INSTALL.md).
 
-You need an Apple silicon Mac with macOS 27, and Xcode 27.3. There is no ready-made download. These commands get the source, build it and copy two commands to `~/.local/bin`.
+Did you build an earlier version? Then follow [Update](#update).
+
+You need an Apple silicon Mac with macOS 27. `parktest` must be built, which also needs Xcode 27.3. These commands get the source, build both tools and copy them to `~/.local/bin`.
 
 ```sh
 git clone --branch ospark --single-branch https://github.com/tgoeke/OmniSpaceWM.git ospark

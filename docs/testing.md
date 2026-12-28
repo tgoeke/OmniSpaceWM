@@ -62,11 +62,11 @@ make package
 
 This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which Installer also shows on its Read Me page. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It has no install script, and refuses Intel processors and macOS before version 27.
 
-- **To see whether the installed program is the one that you built,** compare it with the one in the package that you installed, here version 0.1.1. It is the same if this prints nothing:
+- **To see whether the installed program is the one that you built,** compare it with the one in the package that you installed, here version 0.1.2. It is the same if this prints nothing:
 
   ```sh
   folder="$(mktemp -d)"
-  pkgutil --expand-full .build/package/gather-windows-0.1.1.pkg "$folder/package"
+  pkgutil --expand-full .build/package/gather-windows-0.1.2.pkg "$folder/package"
   cmp "$folder/package/gather-windows.pkg/Payload/usr/local/bin/gather-windows" /usr/local/bin/gather-windows
   ```
 
