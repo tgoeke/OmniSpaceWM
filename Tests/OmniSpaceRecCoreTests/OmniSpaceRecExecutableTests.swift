@@ -496,6 +496,9 @@ import Testing
         #expect(setup.status().text == Messages.recorderNotRunningWithItem)
         try Data("not ours".utf8).write(to: plist)
         #expect(setup.status().text == Messages.recorderNotRunning(foreignItem: plist.path))
+        for text in [Messages.recorderNotRunning, Messages.recorderNotRunningWithItem, Messages.recorderNotRunning(foreignItem: plist.path)] {
+            #expect(!text.contains("not running"), "a recorder can use another folder")
+        }
 
         // Starting would not help here.
         _ = try Journal(directory: setup.folder.journal)

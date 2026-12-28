@@ -38,9 +38,10 @@ public enum Messages {
 
     static let recording = coded(.recording, "Recording.")
     static let recordingWithoutApp = coded(.recordingWithoutApp, "Recording. OmniSpaceWM is not running.")
-    static let recorderNotRunning = coded(.recorderNotRunning, #"The recorder is not running. Run "osrec install" to start it."#)
+    /// The next two do not say that no recorder runs, because one could use another folder.
+    static let recorderNotRunning = coded(.recorderNotRunning, #"The recorder is not installed. Run "osrec install" to record now and at each login."#)
     static func recorderNotRunning(foreignItem path: String) -> String {
-        coded(.recorderNotRunningForeignItem, "The recorder is not running, and its login item (\(short(path))) is not from osrec. "
+        coded(.recorderNotRunningForeignItem, "The login item (\(short(path))) is not from osrec. "
             + #"Move that file to another folder, then run "osrec install"."#)
     }
     /// Not `install`, which would undo changes to the login item.
