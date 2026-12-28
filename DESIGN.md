@@ -112,7 +112,8 @@ has none. `Outage` ignores an outage whose beginning is no longer in it.
 was evaluated. After a locked screen, for example, it names only the time that was checked. The time after an observation of the
 recorder counts as checked, until its next one. A marker's snapshot shows only one moment. The whole period is not named either
 if a line in it, or the last one before it, could not be used. The exit status uses the same time, not the number of snapshots.
-Problems are always given for the whole period.
+Problems are always given for the whole period. One that was still open in
+checked time that began before the period counts, too.
 
 ## Exit status of `doctor`
 

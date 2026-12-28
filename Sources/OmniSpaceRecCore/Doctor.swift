@@ -192,7 +192,12 @@ struct Replay {
         guard let cursor, t > cursor.t else { return }
         guard t - cursor.t <= Self.maxSilenceMs else { return addGap(cursor.t, t, "no_records") }
         let start = max(cursor.t, from), end = min(t, to)
-        if let status = cursor.status, start < end { spans.append((start, end, status)) }
+        guard let status = cursor.status, start < end else { return }
+        spans.append((start, end, status))
+        // Checked time that began before the period shows the problems that were still open then.
+        if cursor.t < from, status == .evaluated {
+            for i in open.indices { open[i].lastSeen = max(open[i].lastSeen, from) }
+        }
     }
 
     private mutating func addGap(_ start: Int64, _ end: Int64, _ reason: String) {

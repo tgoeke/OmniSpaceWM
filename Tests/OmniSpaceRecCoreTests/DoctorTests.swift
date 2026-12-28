@@ -305,6 +305,18 @@ import Testing
         #expect(result.status == 1 && result.text.hasPrefix("One layout problem "))
     }
 
+    /// The last sample with the problem is 10 seconds older than the period. The screen is locked 27 seconds after its beginning.
+    @Test(arguments: [true, false])
+    func aProblemAtTheBeginningOfThePeriodCounts(lasts: Bool) throws {
+        let t: Int64 = 1_000_000, folder = try TemporaryFolder()
+        var snapshots = [0, 1000, 2000, 3000].map { Synthetic.snapshot(t + $0, [leak]) }
+        if !lasts { snapshots.append(Synthetic.snapshot(t + 4000, [parked])) }
+        snapshots += (0 ..< 1440).map { Synthetic.snapshot(t + 40_000 + $0 * 60_000, [lasts ? leak : parked], conditions: Conditions(screenLocked: true)) }
+        _ = try Journal(directory: folder.journal, maxBytes: .max).append(chain(snapshots))
+        let result = try Doctor.examine(directory: folder.journal, hours: 24, now: t + 13_000 + 24 * 3_600_000)
+        #expect(result.report.evaluatedMs == 27_000 && result.report.exitStatus == (lasts ? 1 : 0))
+    }
+
     /// The shortest period, three minutes.
     private func examine(_ records: [Record], now: Int64) throws -> (status: Int32, text: String) {
         let folder = try TemporaryFolder()
