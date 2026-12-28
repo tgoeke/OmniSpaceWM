@@ -10,11 +10,15 @@ let command: ParkingCommand
 do {
     command = try ParkingCommand(Array(CommandLine.arguments.dropFirst()))
 } catch {
-    say("\(Messages.badArguments("parktest", "\(error)"))\n\(ParkingCommand.usage)", to: STDERR_FILENO)
+    say(Messages.badArguments("parktest", "\(error)"), to: STDERR_FILENO)
     exit(2)
 }
 
 // Before the settings are read, so that a mistake there does not matter.
+if command == .help {
+    say(ParkingCommand.usage, to: STDOUT_FILENO)
+    exit(0)
+}
 if command == .log {
     let answer = LogFolder.standard.last().answer(for: .standard)
     say(answer.text, to: answer.status == 0 ? STDOUT_FILENO : STDERR_FILENO)

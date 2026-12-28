@@ -112,8 +112,7 @@ public enum Messages {
     public static func log(_ text: String) -> String {
         coded(text.hasPrefix("The log of this run is not complete") ? .logIsNotComplete : .noLog, text)
     }
-    /// The usage follows.
-    public static func badArguments(_ tool: String, _ mistake: String) -> String { coded(.badArguments, "\(tool): \(mistake)") }
+    public static func badArguments(_ tool: String, _ mistake: String) -> String { coded(.badArguments, "\(mistake) Run \"\(tool) --help\".") }
     public static let defaultsWereUsed = coded(.settingsMistakes, "The defaults were used.")
 
     // MARK: Parts

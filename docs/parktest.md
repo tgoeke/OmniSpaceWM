@@ -58,6 +58,7 @@ Tests and `restore` do not start while OmniSpaceWM or OmniWM is running.
 | --- | --- |
 | `--hold MINUTES` | Keep the windows hidden for 1 to 60 minutes instead of 20 seconds, or until you press Ctrl-C |
 | `--put-back` | Move a display back if macOS moves it because of the parking display. Without this option, the test stops before it hides a window |
+| `--help`, `-h` | Display all commands and options |
 
 If you use the mouse or keyboard while the parking display is added or removed, a display is not moved back, because you may have moved it yourself.
 

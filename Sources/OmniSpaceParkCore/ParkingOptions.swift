@@ -11,6 +11,7 @@ public enum ParkingCommand: Equatable, Sendable {
     case restore
     case settings
     case log
+    case help
 
     public static let usage = """
         Usage: parktest plan
@@ -22,6 +23,7 @@ public enum ParkingCommand: Equatable, Sendable {
                parktest restore
                parktest settings
                parktest log
+               parktest --help
           plan          show the displays and the place of the parking display
           test-windows  hide one test window from each display for 20 seconds
           apps          hide one window of each named application for 20 seconds
@@ -34,6 +36,7 @@ public enum ParkingCommand: Equatable, Sendable {
           --all         every ordinary window in view, except those of this terminal application
           --hold        keep the windows hidden for 1 to 60 minutes, or until Ctrl-C
           --put-back    return a physical display that macOS moves because of the parking display
+          --help        print this text, and do nothing else
         """
 
     public struct Bad: Error, Equatable, CustomStringConvertible {
@@ -41,9 +44,14 @@ public enum ParkingCommand: Equatable, Sendable {
     }
 
     public init(_ arguments: [String]) throws(Bad) {
-        guard let command = arguments.first else { throw Bad(description: "expected plan, test-windows, apps, fights-back, reopens, restore, settings or log") }
+        // Whatever else was typed, somebody who asks for help wants no window hidden.
+        if asksForHelp(arguments) {
+            self = .help
+            return
+        }
+        guard let command = arguments.first else { throw Bad(description: "The command is missing.") }
         guard ["plan", "test-windows", "apps", "fights-back", "reopens", "restore", "settings", "log"].contains(command) else {
-            throw Bad(description: "unknown command \(command)")
+            throw Bad(description: "Unknown command \(command).")
         }
         var putBack = false
         var names: [String]?
@@ -52,17 +60,25 @@ public enum ParkingCommand: Equatable, Sendable {
         var rest = arguments.dropFirst()
         while let option = rest.popFirst() {
             switch option {
-            case "--put-back" where !["plan", "restore", "settings", "log"].contains(command): putBack = true
-            case "--hold" where (command == "test-windows" || command == "apps") && hold == nil:
+            case "--put-back" where ["plan", "restore", "settings", "log"].contains(command),
+                "--hold" where command != "test-windows" && command != "apps",
+                "--all" where command != "apps", "--apps" where command != "apps":
+                throw Bad(description: "\(command) does not accept \(option).")
+            case "--hold" where hold != nil, "--all" where isAll, "--apps" where names != nil:
+                throw Bad(description: "\(option) was given twice.")
+            case "--all" where names != nil, "--apps" where isAll: throw Bad(description: "Use --all or --apps, not both.")
+            case "--put-back": putBack = true
+            case "--hold":
                 guard let minutes = rest.popFirst().flatMap({ Int($0) }), (1...60).contains(minutes) else {
-                    throw Bad(description: "--hold must be followed by a whole number from 1 to 60")
+                    throw Bad(description: "--hold needs a whole number from 1 to 60.")
                 }
                 hold = minutes
-            case "--all" where command == "apps" && names == nil && !isAll: isAll = true
-            case "--apps" where command == "apps" && names == nil && !isAll:
+            case "--all": isAll = true
+            case "--apps":
                 names = (rest.popFirst() ?? "").split(separator: ",", omittingEmptySubsequences: false)
                     .map { $0.trimmingCharacters(in: .whitespaces) }
-            default: throw Bad(description: "unknown option \(option)")
+                if names?.contains("") == true { throw Bad(description: "--apps needs names, such as \"Notes,Finder\".") }
+            default: throw Bad(description: "Unknown option \(option).")
             }
         }
         switch command {
@@ -74,9 +90,7 @@ public enum ParkingCommand: Equatable, Sendable {
         case "log": self = .log
         case "reopens": self = .reopens(putBack: putBack)
         default:
-            guard isAll || names?.contains("") == false else {
-                throw Bad(description: "apps needs --all, or --apps followed by names, such as \"Notes,Finder\"")
-            }
+            guard isAll || names != nil else { throw Bad(description: "apps needs --all or --apps.") }
             self = .apps(names, putBack: putBack, hold: hold)
         }
     }
@@ -87,7 +101,7 @@ public enum ParkingCommand: Equatable, Sendable {
             "parktest \(command)" + (hold.map { " --hold \($0)" } ?? "") + (putBack ? " --put-back" : "")
         }
         return switch self {
-        case .plan, .settings, .log: nil
+        case .plan, .settings, .log, .help: nil
         case .testWindows(let putBack, let hold): title("test-windows", putBack, hold)
         case .apps(let names, let putBack, let hold): title(names == nil ? "apps --all" : "apps --apps", putBack, hold)
         case .fightsBack(let putBack): title("fights-back", putBack)

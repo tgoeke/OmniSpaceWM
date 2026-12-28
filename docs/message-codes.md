@@ -28,7 +28,7 @@
 | 1016 | `The log of this run is not complete: …` | The disk was full or slow. The windows are not affected | Nothing, unless you need the log |
 | 1017 | `The log could not be written in …` | The folder cannot be used, or the disk is full or slow. The windows are not affected | Nothing, unless you need the log. Then check that folder |
 | 1018 | `The defaults were used.` | The lines above name the mistakes in your settings file. The command ran without it | Correct the file or delete it. See [Settings](settings.md) |
-| 1019 | `gather-windows: unknown option --dryrun` | The command was typed wrongly, and nothing ran. The usage follows | Correct it and run it again |
+| 1019 | `Unknown option --dryrun. Run "gather-windows --help".` | The command was typed wrongly, and nothing ran | Correct it and run it again |
 | 1020 | `One application window (Notes) may have moved.` | The permission was taken back during the run, after the request to move the window. So its place is not known | Allow the application again, then run the command again |
 | 1101 | `No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]` | Only the desktops (Spaces) that you see now were checked. Minimized and fullscreen windows and those of hidden applications were left alone. If there are none, the message does not mention them | If a window is missing, switch to its Space and run the command again |
 | 1102 | `Every standard window is already on the main display. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]` | The same, with `--all`. Dialogs and panels are not moved, so one can still be on another display | Nothing |

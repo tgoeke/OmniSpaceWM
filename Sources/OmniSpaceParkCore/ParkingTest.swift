@@ -195,7 +195,7 @@ public final class ParkingTest {
         var limits = ParkingLimits(settings)
         var chosenTime: Duration?
         switch command {
-        case .plan, .restore, .settings, .log: return nil
+        case .plan, .restore, .settings, .log, .help: return nil
         case .testWindows(let putBack, let hold):
             (trial, mayPutBack) = (.testWindows, putBack)
             chosenTime = hold.map(Duration.minutes)

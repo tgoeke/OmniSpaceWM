@@ -7,6 +7,7 @@
 ```sh
 gather-windows [--all] [--dry-run] [--force]
 gather-windows --version
+gather-windows --help
 ```
 
 Example:
@@ -34,6 +35,7 @@ Each message has a number, which is explained in [Message Codes](message-codes.m
 | `--dry-run` | List what would be moved, without moving anything |
 | `--force` | Run while OmniSpaceWM or OmniWM is running. The window manager may move the windows again |
 | `--version` | Display the version |
+| `--help`, `-h` | Display the usage |
 
 ## Exit Codes
 
