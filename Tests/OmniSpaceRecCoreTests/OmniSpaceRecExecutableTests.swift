@@ -367,6 +367,30 @@ import Testing
         withExtendedLifetime(lock) {}
     }
 
+    /// A marker saves a snapshot of its own, whether or not the recorder still works.
+    @Test func statusDoesNotTakeAMarkerForTheRecorder() throws {
+        let setup = Setup(folder: try TemporaryFolder()), fake = try FakeCLI(), now: Int64 = 1_000_000
+        let lock = try RecorderLock(directory: setup.folder.journal)
+        let recorded = Synthetic.snapshot(1000), next = Synthetic.snapshot(now + 1000)
+        try setup.append(Synthetic.record(recorded))
+        try setup.append(Synthetic.mark(now), Synthetic.record(Synthetic.snapshot(now, unavailable: ["windows"])))
+        #expect(!setup.status(fake, now: now).isHealthy && setup.status(fake, now: now).text == Messages.nothingRecorded(isUnreadable: false))
+        try setup.append(Synthetic.diff(recorded, next), Synthetic.record(next))
+        #expect(setup.status(fake, now: now + 2000).isHealthy)
+        withExtendedLifetime(lock) {}
+    }
+
+    /// A marker without a snapshot, behind which the recorder writes one.
+    @Test func statusCountsTheRecordersSnapshotBehindAMarker() throws {
+        let setup = Setup(folder: try TemporaryFolder())
+        let lock = try RecorderLock(directory: setup.folder.journal)
+        var mark = Synthetic.mark(1000)
+        mark.snapshotAvailable = false
+        try setup.append(mark, Synthetic.record(Synthetic.snapshot(2000)))
+        #expect(setup.status(try FakeCLI()).isHealthy)
+        withExtendedLifetime(lock) {}
+    }
+
     @Test func statusPrintsNoTextFromTheJournal() throws {
         let setup = Setup(folder: try TemporaryFolder())
         let lock = try RecorderLock(directory: setup.folder.journal)

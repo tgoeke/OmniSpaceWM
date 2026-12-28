@@ -11,9 +11,9 @@ public struct Status: Equatable, Sendable {
     public var agent: LaunchAgent.State
     public var loginItem: String
     public var app: Result<OmniSpaceVersion, OmniSpaceFailure>
-    /// In milliseconds.
+    /// Age of the recorder's latest observation, in milliseconds. That of a marker does not show that the recorder works.
     public var lastObservationAge: Int64?
-    /// Sources missing from the latest observation.
+    /// Sources missing from that observation.
     public var lastMissing: [String] = []
     /// Why the recorder's subscription to OmniSpaceWM is down now.
     var outage: OmniSpaceFailure?
@@ -25,11 +25,14 @@ public struct Status: Equatable, Sendable {
         let app = locator.locate().map(client.version) ?? .failure(.notRunning)
         var status = Status(isOwnFolder: isOwnFolder, recorderPid: RecorderLock.holder(directory: directory), agent: agent.state,
                             loginItem: agent.plist.path, app: app)
-        var outage = Outage()
+        var outage = Outage(), followsMarker = false
         do {
             status.skippedLines = try JournalReader.forEach(in: directory) { record in
                 outage.consume(record)
-                guard record.kind == .snapshot || record.kind == .diff else { return }
+                // `mark` writes its own snapshot directly behind its marker.
+                let isFromMarker = followsMarker && record.kind == .snapshot
+                followsMarker = record.kind == .mark && record.snapshotAvailable == true
+                guard record.kind == .snapshot || record.kind == .diff, !isFromMarker else { return }
                 status.lastObservationAge = max(0, now - record.t)
                 status.lastMissing = record.snapshot?.unavailable ?? record.diff?.unavailable ?? []
             }.total

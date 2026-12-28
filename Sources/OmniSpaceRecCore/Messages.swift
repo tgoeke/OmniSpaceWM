@@ -49,7 +49,7 @@ public enum Messages {
     static let ownFolderNotUsed = coded(.ownFolderNotUsed,
         #"No recorder uses the folder in OSREC_LOG_DIR. Run "osrec run" to record there, or unset it to check the usual folder."#)
     static func nothingRecorded(isUnreadable: Bool) -> String {
-        coded(.nothingRecorded, "No \(isUnreadable ? "readable " : "")window layout was recorded in the last \(Status.staleAfterMs / 60_000) minutes. \(waitAndLook)")
+        coded(.nothingRecorded, "The recorder saved no \(isUnreadable ? "readable " : "")window layout in the last \(Status.staleAfterMs / 60_000) minutes. \(waitAndLook)")
     }
     static func checkNotAnswered(_ failure: OmniSpaceFailure) -> String {
         coded(.checkNotAnswered, #"Recording, but OmniSpaceWM did not answer this check (\#(failure.rawValue)). Run "osrec status" again."#)
