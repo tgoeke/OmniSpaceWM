@@ -315,6 +315,30 @@ import Testing
         _ = try Journal(directory: folder.journal, maxBytes: .max).append(chain(snapshots))
         let result = try Doctor.examine(directory: folder.journal, hours: 24, now: t + 13_000 + 24 * 3_600_000)
         #expect(result.report.evaluatedMs == 27_000 && result.report.exitStatus == (lasts ? 1 : 0))
+        #expect(result.report.occurrences.map(\.lastSeen) == (lasts ? [t + 3000] : []), "when it was seen, which is before the period")
+    }
+
+    /// The recorder last saw the problem 5 seconds before the period. A mark in the period is the first to show that it is over.
+    @Test func aMarkDoesNotHideAProblemThatLastedIntoThePeriod() throws {
+        let t: Int64 = 1_000_000, start = t + 8000
+        let leaks = [0, 1000, 2000, 3000].map { Synthetic.record(Synthetic.snapshot(t + $0, [leak])) }
+        let mark = [Synthetic.mark(start + 5000), Synthetic.record(Synthetic.snapshot(start + 5000, [parked]))]
+        let later = [20_000, 80_000, 140_000].map { Synthetic.record(Synthetic.snapshot(start + $0, [parked])) }
+        let r = try report(leaks + mark + later, hours: Doctor.minHours, now: start + 180_000)
+        #expect(r.exitStatus == 1 && r.occurrences.map(\.lastSeen) == [t + 3000])
+        // A mark before the period shows that it did not last.
+        let early = [Synthetic.mark(start - 1000), Synthetic.record(Synthetic.snapshot(start - 1000, [parked]))]
+        #expect(try report(leaks + early + later, hours: Doctor.minHours, now: start + 180_000).exitStatus == 0)
+    }
+
+    /// The layout was still recorded while the subscription was interrupted, but its end turns all of that time into a gap.
+    @Test func aProblemDoesNotLastIntoAPeriodThatBeginsInAGap() throws {
+        let t: Int64 = 1_000_000, start = t + 8000
+        let leaks = [0, 1000, 2000, 3000].map { Synthetic.record(Synthetic.snapshot(t + $0, [leak])) }
+        let later = [15_100, 75_000, 135_000].map { Synthetic.record(Synthetic.snapshot(start + $0, [parked])) }
+        let records = [Synthetic.gap(t - 2000, t - 1000)] + leaks + [Synthetic.record(Synthetic.snapshot(start + 5000, [parked])), Synthetic.gap(t - 1000, start + 15_000)]
+        let r = try report(records + later, hours: Doctor.minHours, now: start + 180_000)
+        #expect(r.exitStatus == 0 && r.evaluatedMs == 164_900)
     }
 
     /// The shortest period, three minutes.

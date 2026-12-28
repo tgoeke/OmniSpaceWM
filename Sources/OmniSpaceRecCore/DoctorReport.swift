@@ -15,6 +15,7 @@ public struct DoctorReport: Codable, Equatable, Sendable {
     public struct Occurrence: Codable, Equatable, Sendable {
         public var anomaly: Anomaly
         public var firstSeen: Int64
+        /// Before the period if the problem was then still open in checked time, but not seen again.
         public var lastSeen: Int64
         /// True when only the recorder's own anomaly record shows it, because its snapshots could not be replayed.
         public var recordedOnly: Bool

@@ -61,7 +61,8 @@ struct Replay {
     var cursor: (t: Int64, status: Evaluation.Status?)?
 
     var open: [DoctorReport.Occurrence] = []
-    var closed: [DoctorReport.Occurrence] = []
+    /// With the time of the observation that no longer showed it, or of the interruption that ended it.
+    var closed: [(occurrence: DoctorReport.Occurrence, end: Int64)] = []
     var recorded: [DoctorReport.Occurrence] = []
     var observations: [Observation] = []
     var marks: [Record] = []
@@ -159,7 +160,7 @@ struct Replay {
                                   lastSeen: s.startedAt, recordedOnly: false))
             }
             let active = Set(evaluator.active)
-            closed += open.filter { !active.contains($0.anomaly) }
+            closed += open.filter { !active.contains($0.anomaly) }.map { ($0, s.startedAt) }
             open.removeAll { !active.contains($0.anomaly) }
             for i in open.indices { open[i].lastSeen = max(open[i].lastSeen, s.startedAt) }
         }
@@ -192,12 +193,7 @@ struct Replay {
         guard let cursor, t > cursor.t else { return }
         guard t - cursor.t <= Self.maxSilenceMs else { return addGap(cursor.t, t, "no_records") }
         let start = max(cursor.t, from), end = min(t, to)
-        guard let status = cursor.status, start < end else { return }
-        spans.append((start, end, status))
-        // Checked time that began before the period shows the problems that were still open then.
-        if cursor.t < from, status == .evaluated {
-            for i in open.indices { open[i].lastSeen = max(open[i].lastSeen, from) }
-        }
+        if let status = cursor.status, start < end { spans.append((start, end, status)) }
     }
 
     private mutating func addGap(_ start: Int64, _ end: Int64, _ reason: String) {
@@ -208,17 +204,29 @@ struct Replay {
     /// Nothing was observed up to `t`, so nothing seen before it continues.
     private mutating func interrupt(at t: Int64) {
         evaluator.reset()
-        closed += open
+        closed += open.map { ($0, t) }
         open = []
         cursor = (max(cursor?.t ?? t, t), nil)
     }
 
     mutating func finish(_ skipped: SkippedLines) -> DoctorReport {
         advance(to: to)
-        let replayed = closed + open
-        let unmatched = recorded.filter { r in !replayed.contains { Self.sameOccurrence($0, r) } }
-        let occurrences = (replayed + unmatched)
-            .filter { $0.lastSeen >= from && $0.firstSeen <= to }
+        let sortedGaps = gaps.sorted { ($0.from, $0.to) < ($1.from, $1.to) }
+        let unobserved = Self.union(sortedGaps)
+        // The recorder keeps taking snapshots while OmniSpaceWM is unreachable. That time belongs to the gap alone.
+        func observedMs(_ start: Int64, _ end: Int64) -> Int64 {
+            max(0, end - start) - unobserved.reduce(0) { $0 + max(0, min($1.upperBound, end) - max($1.lowerBound, start)) }
+        }
+        /// Seen in the period, or last seen before it but still open in checked time.
+        func isInPeriod(_ o: DoctorReport.Occurrence, end: Int64) -> Bool {
+            o.firstSeen <= to && (o.lastSeen >= from
+                || spans.contains { $0.status == .evaluated && observedMs($0.from, min($0.to, end)) > 0 })
+        }
+
+        let replayed = closed + open.map { ($0, to) }
+        let unmatched = recorded.filter { r in !replayed.contains { Self.sameOccurrence($0.occurrence, r) } }
+        let occurrences = (replayed.filter { isInPeriod($0.occurrence, end: $0.end) }.map(\.occurrence)
+            + unmatched.filter { isInPeriod($0, end: $0.lastSeen) })
             .sorted { ($0.firstSeen, $0.anomaly.windowId ?? -1) < ($1.firstSeen, $1.anomaly.windowId ?? -1) }
 
         var counts = Dictionary(uniqueKeysWithValues: AnomalyKind.allCases.map { ($0.rawValue, 0) })
@@ -226,13 +234,10 @@ struct Replay {
 
         let evaluated = observations.count { $0.status == .evaluated }
         let suppressed = observations.count { if case .suppressed = $0.status { true } else { false } }
-        let sortedGaps = gaps.sorted { ($0.from, $0.to) < ($1.from, $1.to) }
-        let unobserved = Self.union(sortedGaps)
 
-        // The recorder keeps taking snapshots while OmniSpaceWM is unreachable. That time belongs to the gap alone.
         var evaluatedMs: Int64 = 0, suppressedMs: [String: Int64] = [:], inconclusiveMs: [String: Int64] = [:]
         for span in spans {
-            let ms = span.to - span.from - unobserved.reduce(0) { $0 + max(0, min($1.upperBound, span.to) - max($1.lowerBound, span.from)) }
+            let ms = observedMs(span.from, span.to)
             guard ms > 0 else { continue }
             switch span.status {
             case .evaluated: evaluatedMs += ms
