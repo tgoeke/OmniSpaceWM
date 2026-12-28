@@ -43,9 +43,9 @@ import Testing
         let report = try run()
         #expect(report.status == 1)
         #expect(report.lines == [
-            "macOS moved windows of 2 other applications during the test (Notes, Safari). Check where they are now. ERR: 2076"
+            "Windows of 2 other applications moved during the test (Notes, Safari). Check where they are now. ERR: 2076"
         ])
-        #expect(report.details.contains("macOS moved these windows, which parktest did not choose:"))
+        #expect(report.details.contains("These windows moved, and parktest did not choose them:"))
         #expect(report.details.contains("  Safari, window 11: at the start at (3500, 200), 900 x 700 points, then on the parking display "
             + "at (5100, 2000), 900 x 700 points, at the end at (50, 50), 900 x 700 points"), "\(report.logText)")
         #expect(report.details.contains { $0.hasPrefix("  Notes, window 12: at the start at (100, 100)") })
@@ -56,7 +56,7 @@ import Testing
         mac.onCreate = { [self] in move(11, to: onParking) }
         mac.onRemove = { [self] in move(11, to: place) }
         #expect(try run().lines == [
-            "macOS moved a window of another application during the test (Safari). Check where it is now. ERR: 2076"
+            "A window of another application moved during the test (Safari). Check where it is now. ERR: 2076"
         ])
     }
 

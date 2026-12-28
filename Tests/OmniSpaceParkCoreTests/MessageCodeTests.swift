@@ -147,12 +147,12 @@ import Testing
     }
 
     @Test func whatParktestSaysAboutWindowsOfOthers() {
-        #expect(Messages.othersMoved(["Google Chrome", "Watchback", "Google Chrome"]) == "macOS moved windows of 2 other applications during the test "
+        #expect(Messages.othersMoved(["Google Chrome", "Watchback", "Google Chrome"]) == "Windows of 2 other applications moved during the test "
             + "(Google Chrome, Watchback). Check where they are now. ERR: 2076")
         #expect(Messages.othersMoved(["Google Chrome", "Google Chrome"])
-            == "macOS moved windows of another application during the test (Google Chrome). Check where they are now. ERR: 2076")
+            == "Windows of another application moved during the test (Google Chrome). Check where they are now. ERR: 2076")
         #expect(Messages.othersMoved(["Google Chrome"])
-            == "macOS moved a window of another application during the test (Google Chrome). Check where it is now. ERR: 2076")
+            == "A window of another application moved during the test (Google Chrome). Check where it is now. ERR: 2076")
     }
 
     /// Two running applications can have one name.

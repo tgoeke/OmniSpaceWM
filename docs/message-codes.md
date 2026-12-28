@@ -118,7 +118,7 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2073 | `Earlier window positions were just moved or deleted. Run "parktest restore" again.` | The file went away while `restore` looked at it. The log names it | Do what it says |
 | 2074 | `It is not known whether earlier window positions are left, because macOS gave error 5: …` | The folder could not be read | Check that your account can open this folder, then run `parktest restore` again |
 | 2075 | `The parking display took longer than expected to disappear.` | It is gone now, but not within the time in `parking.displayDisappears` | Nothing |
-| 2076 | `macOS moved windows of 2 other applications during the test (Google Chrome, Notes). Check where they are now.` | macOS can move windows when the parking display is added or removed. A window that its own application moved looks the same | Put them back by hand. If you cannot find one, look on the other Spaces of the main display. `parktest log` shows the old and new places |
+| 2076 | `Windows of 2 other applications moved during the test (Google Chrome, Notes). Check where they are now.` | macOS can move windows when the parking display is added or removed. An application can also move its own window | Put them back by hand. If you cannot find one, look on the other Spaces of the main display. `parktest log` shows the old and new places |
 | 2101 | `4 windows were hidden and returned. The displays are as before.` | The test passed. The measurements are in the [log](parktest-logs.md) | Nothing |
 | 2102 | `4 windows returned.` | These windows are back | Nothing |
 | 2103 | `There is nothing to restore.` | No places are saved | If a window is missing, run `gather-windows` |

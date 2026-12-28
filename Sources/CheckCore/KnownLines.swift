@@ -159,7 +159,7 @@ struct KnownLines {
         "{One application window was|+ application windows were} closed (^). ERR: 2053",
         "\(one) moved, changed or could not be measured during the test (^). Run \"parktest log\" to see how. ERR: 2054",
         "The parking display took longer than expected to disappear. ERR: 2075",
-        "macOS moved {a window|windows} of {another application|+ other applications} during the test (^). Check where \(isOrAre) now. ERR: 2076",
+        "{A window|Windows} of {another application|+ other applications} moved during the test (^). Check where \(isOrAre) now. ERR: 2076",
         "macOS gave the parking display the wrong name (@). ERR: 2056",
         "The displays changed or the Mac slept at the end. Run \"parktest restore\" to return every window. ERR: 2059",
         "The saved window positions file was changed or could not be checked. Run \"parktest restore\". ERR: 2062",
@@ -224,7 +224,7 @@ struct KnownLines {
             + "{while parktest was changing no display|\(step)}{| and again \(step)}, for # seconds, "
             + "{and it has not gone back|then it was put back|then it went back by itself}",
         "All physical displays are the same as at the start: position, resolution and refresh rate.",
-        "macOS moved these windows, which parktest did not choose:",
+        "These windows moved, and parktest did not choose them:",
         "  @, window #: at the start \(place){|, then on the parking display \(place)}, at the end {\(place)|closed}",
         "Parking display: {macOS listed it as {OmniSpaceWM Parking|@, not as OmniSpaceWM Parking}, |macOS gave this program no name "
             + "for it. Look in System Settings > Displays during a test. It has }vendor #, product #, serial #.",

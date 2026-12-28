@@ -221,7 +221,7 @@ public struct ParkingReport: Equatable, Sendable {
                 "All physical displays are the same as at the start: position, resolution and refresh rate.")
         }
         if !results.movedWindows.isEmpty {
-            lines.append("macOS moved these windows, which parktest did not choose:")
+            lines.append("These windows moved, and parktest did not choose them:")
             lines += results.movedWindows.map { "  \($0.text)" }
         }
         if let parking = results.parking {
