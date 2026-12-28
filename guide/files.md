@@ -36,7 +36,7 @@ The official OmniWM uses `omniwm` instead of `omnispacewm`, so its settings are 
 Skip this if you never set these variables or made links.
 
 - **`XDG_CONFIG_HOME` or `XDG_STATE_HOME`,** set to an absolute path, takes the place of `~/.config` or `~/.local/state`. The window tools do not use it: their `ospark.json` is always in `~/.config/omnispacewm`, so back it up separately.
-- **`OMNIWM_SOCKET`** moves the IPC connection and its `.secret` file. OmniSpaceWM adds `.omnispacewm` to the path that you set. The recorder `osrec` ignores this variable, so it cannot reach the app then. External Claims stays in Application Support.
+- **`OMNIWM_SOCKET`** moves the IPC connection and its `.secret` file. OmniSpaceWM adds `.omnispacewm` to the path that you set. Set the same value when you run `osrec`. The recorder that starts at login ignores this variable, so it cannot reach the app then. External Claims stays in Application Support.
 - **Before you quit,** see which settings folder the app uses with **Settings > Advanced > Reveal Settings File**. Use your folders in place of the ones in this guide.
 - **To open the app with the same variables,** set them and run `make use-dev` in your `OmniSpaceWM` folder.
 - **If a file or folder is a link,** a copy of it is only another link. Back up what it points to as well. To replace it, rename the link and put the new file beside it.

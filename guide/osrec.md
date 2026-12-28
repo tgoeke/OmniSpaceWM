@@ -1,88 +1,122 @@
-# Record Layout Problems with osrec
+# OmniSpaceRecorder (`osrec`)
 
-> Written from the source code. **Not yet checked in the running app,** so what you see may differ.
+When a window disappears or lands on the wrong display, the cause is hard to find once you have fixed it. OmniSpaceRecorder, called `osrec` on the command line, records in the background where the windows of OmniSpaceWM are, so that you can examine the problem later. It never moves a window.
 
-**`osrec`** is a small separate program that records where windows are, so that a layout problem can be examined after it has gone. It runs in the background from each login and never moves a window. It has passed its own tests, but has never been used with a running OmniSpaceWM. It does not record the official OmniWM.
+> [!WARNING]
+> **This is experimental software without support or warranty.** `osrec` has passed its automated tests, but has not been used with the running app yet.
 
-## Install osrec
+## System Requirements
 
-1. osrec needs IPC. While IPC is on, any program running under your account can control OmniSpaceWM and read window titles. If you accept that, turn on **Enable IPC** in **Settings > Advanced**, or under **Advanced** in the status menu. Turn it off again if you stop using osrec.
-2. Get the source:
+- macOS 27 or later
+- Xcode, to build `osrec`
+- OmniSpaceWM (the original OmniWM is not recorded)
+
+## Installation
+
+1. In OmniSpaceWM, turn on **Settings > Advanced > Enable IPC**. While it is on, any program that runs under your account can control OmniSpaceWM and read window titles.
+2. Download the source:
 
    ```sh
    git clone --branch osrec --single-branch https://github.com/tgoeke/OmniSpaceWM.git osrec
    cd osrec
    ```
 
-3. In that folder, run the commands under [Install](https://github.com/tgoeke/OmniSpaceWM/blob/osrec/README.md#install) in its README. They need Xcode.
+3. Build and install `osrec`:
 
-## Record a Layout Problem
+   ```sh
+   /usr/bin/swift build -c release &&
+     mkdir -p ~/.local/bin &&
+     cp "$(/usr/bin/swift build -c release --show-bin-path)/osrec" ~/.local/bin/osrec.new &&
+     mv ~/.local/bin/osrec.new ~/.local/bin/osrec &&
+     ~/.local/bin/osrec install
+   ```
 
-The shortcut works only if you installed the [app group script](app-groups.md) and OmniSpaceWM is running.
+The installation asks macOS to start the recorder now and at each login. It needs no macOS permission. To update it, see [Update](https://github.com/tgoeke/OmniSpaceWM/blob/osrec/README.md#update).
 
-1. When something looks wrong, and before you fix it, press **Control + Option + Shift + W**.
-2. The notice **Layout problem recorded** appears, even if some evidence is missing. So [check the recorder](#check-that-it-is-recording) once before you rely on it.
-3. Carry on working. You can look at the report later.
+If your terminal application reports `command not found`, use `~/.local/bin/osrec` in the commands below.
 
-You can do the same in Terminal, which tells you what is missing:
+## Usage
 
-```sh
-~/.local/bin/osrec mark
-```
-
-If the notice says **Recorder unavailable: osrec is not installed**, the program is missing from `~/.local/bin`.
-
-## Check That It Is Recording
+Check that the recorder works:
 
 ```sh
-~/.local/bin/osrec status
+osrec status
 ```
 
-You see whether the recorder is running, whether it can reach OmniSpaceWM, and how old the last observation is. If OmniSpaceWM's IPC is unavailable, the reason is in brackets:
+```text
+Recording. MSG: 3103
+```
 
-| Reason | What to do |
+### Record a Layout Problem
+
+When something looks wrong, mark the moment before you fix it:
+
+```sh
+osrec mark
+```
+
+With the [app group script](app-groups.md) installed, you can press **Control + Option + Shift + W** in OmniSpaceWM instead.
+
+### Show the Problems
+
+```sh
+osrec doctor
+```
+
+```text
+3 layout problems in the last 24 hours: 2 lost windows, 1 on the wrong display. ERR: 3002
+```
+
+| Problem | Description |
 | --- | --- |
-| `app_not_running` | Start OmniSpaceWM |
-| `transport_failure` | Turn on IPC |
-| `protocol_mismatch` or `unauthorized` | Restart OmniSpaceWM |
-| `timed_out` | Wait. The recorder tries again by itself |
-| `cli_cannot_start` | There is no working `osctl` in the app. [Build the app](https://github.com/tgoeke/OmniSpaceWM/blob/main/README.md#build-the-app) again |
-| `invalid_arguments` | osrec does not match this OmniSpaceWM build and needs a change |
+| Hidden window in view | A window that should be hidden is on a display |
+| Lost window | A window that should be visible is on no display |
+| Missing window | OmniSpaceWM shows a window that macOS does not know |
+| Window on the wrong display | Most of a tiled window is on another display than its workspace |
+| Display without a workspace | A display shows no workspace |
 
-## Read the Report
+A problem must last three seconds to count. Nothing is judged while the screen is locked or off, during Mission Control, or just after displays or Spaces change. A window in the wrong place on the right display is not detected. If no problem was found, but only part of the period could be checked, `osrec` says `No layout problems in the time that was checked.`
 
-```sh
-~/.local/bin/osrec doctor
-```
+## Options
 
-This covers the last 24 hours. Add `--hours 2` for a different period. The first line says **no anomalies**, **anomalies found** or **insufficient data**. Insufficient data does not mean that all is well. It means that there was nothing to judge.
-
-| Anomaly | Meaning |
+| Option | Description |
 | --- | --- |
-| `leaked` | A window that should be hidden is showing |
-| `stranded` | A window that should be visible is off every display |
-| `missing` | OmniSpaceWM says a window is visible, but macOS does not list it |
-| `wrong_display` | Most of a tiled window is on a different display from the one it belongs to |
-| `uncovered_display` | A display has no active workspace |
+| `mark --source TEXT` | Add a label of up to 64 characters. It is stored in the recording |
+| `doctor --hours N` | Check the last `N` hours instead of 24 |
+| `doctor --json` | Show all details, such as the time, display and application |
 
-A problem must last at least three seconds to count. osrec does not judge windows while the screen is locked, during Mission Control, or just after a display change. It cannot tell whether a window is in the wrong tile on the right display.
+## Exit Codes
 
-## What It Stores
+| Command | Codes |
+| --- | --- |
+| `doctor` | `0` no problems found, `1` problems found, `2` not enough data |
+| `status` | `0` recording works, `1` it does not, or OmniSpaceWM is not running or does not answer |
+| `mark` | `0` marked, even if some data is missing |
+| All | `3` wrong usage or another error |
 
-- **Recorded:** app identifiers such as `com.apple.Safari`, process and window numbers, window positions, display names and identifiers, workspace names from your settings, and times. If you run `mark --source "a label"`, the first 64 characters of your label too.
-- **Never recorded:** window titles, document names, what you type, and the clipboard.
-- **Where:** `~/Library/Logs/omnispacewm/osrec`, readable only by your account. There are at most two journal files of about 4 MiB each, and the oldest is replaced. Small lock files sit beside them. Read a journal before you share it.
-- **Network:** osrec sends nothing anywhere. It needs no macOS permission. If macOS asks for one, decline it.
+## Troubleshooting
 
-## Remove osrec
+Each message has a number, which is explained in [Message Codes](https://github.com/tgoeke/OmniSpaceWM/blob/osrec/docs/message-codes.md).
 
-This stops recording and removes the program. If it reports an error, stop here.
+| Message | Solution |
+| --- | --- |
+| `OmniSpaceWM does not answer.` | Turn on **Enable IPC**. If it is on, quit and reopen OmniSpaceWM |
+| `The recorder is not installed.` | Run `osrec install` |
+| `Not enough data.` | The message gives the reason. It does not mean that there were no problems |
+
+For other problems, [open an issue on GitHub](https://github.com/tgoeke/OmniSpaceWM/issues). Issues are public.
+
+## Uninstalling
 
 ```sh
 ~/.local/bin/osrec uninstall && rm ~/.local/bin/osrec
 ```
 
-Your records stay. To delete them too, move the folder `~/Library/Logs/omnispacewm/osrec` to the Trash.
+The recordings are kept. To delete them, delete the folder `~/Library/Logs/omnispacewm/osrec`. Turn IPC off if nothing else uses it.
+
+## Privacy
+
+`osrec` records application identifiers, window positions, display and workspace names, and times. It does not record window titles, document names or what you type, except labels that you add with `--source`. At most two files of about 4 MB each are kept on your Mac, and the older one is replaced. No data leaves your Mac.
 
 ---
 
