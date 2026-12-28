@@ -14,22 +14,22 @@ OmniSpaceWM is for people who often change displays. It is based on [OmniWM](htt
 
 ## What Has Been Tested
 
-As of December 26, 2026:
+As of December 27, 2026:
 
 | Part | State |
 | --- | --- |
-| `gather-windows` brings lost windows back | Finished. Tried with real windows on one Mac with four displays |
+| `gather-windows` brings lost windows back | [Version 0.1.1](https://github.com/tgoeke/OmniSpaceWM/releases/tag/tools-v0.1.1) can be downloaded. Tried with real windows on one Mac with four displays |
 | `parktest` tries hiding windows on a display that exists only in software | Finished as a trial, on the same Mac. Not for daily use |
 | The app: a workspace (a group of windows) can belong to display 4 to 8 | Automated tests only. Two tests from OmniWM fail on this Mac. **Never run live** |
 | `osrec`, a layout recorder, and `init.luau`, a script for the app | Passed their own tests. **Never used with the running app** |
 
 [Tested Configurations](https://github.com/tgoeke/OmniSpaceWM/blob/docs/tested-configurations.md) has the results.
 
-**Planned, not built:** a signed `gather-windows` download, and in the app: pausing tiling, pinned windows, a Game Mode and a parking display.
+**Planned, not built,** in the app: pausing tiling, pinned windows, a Game Mode and a parking display.
 
 ## Build the App
 
-There are no downloads. You need an Apple silicon Mac with macOS 27, where **Displays have separate Spaces** [is on](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/first-launch.md#before-you-start).
+There is no download of the app. You need an Apple silicon Mac with macOS 27, where **Displays have separate Spaces** [is on](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/first-launch.md#before-you-start).
 
 1. Run `git clone https://github.com/tgoeke/OmniSpaceWM.git && cd OmniSpaceWM`. Stay on `main`.
 2. [Install Xcode 27 and swiftly](CONTRIBUTING.md#1-install-xcode). In the `OmniSpaceWM` folder, run `swiftly install`, then check that `swift --version` reports Swift 6.6.
