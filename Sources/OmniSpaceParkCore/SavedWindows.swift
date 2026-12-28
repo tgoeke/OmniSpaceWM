@@ -7,7 +7,9 @@ import TestAppCore
 /// after a crash. It has no field for a title.
 struct SavedWindows: Codable, Equatable, Sendable {
     enum Command: String, Codable, Sendable {
-        case own, apps
+        /// As in the files of the versions in which the command was called `own`.
+        case testWindows = "own"
+        case apps
         case fightsBack = "fights-back"
         case reopens
     }
@@ -57,13 +59,13 @@ struct SavedWindows: Codable, Equatable, Sendable {
         }
         return switch command {
         case .apps: true
-        case .own: isOneProgram(Self.ownApplication)
+        case .testWindows: isOneProgram(Self.ownApplication)
         case .fightsBack: windows.count == 1 && isOneProgram(TestAppKind.fighter.name)
         case .reopens: windows.count == 1 && isOneProgram(TestAppKind.reopener.name)
         }
     }
 
-    /// What the windows of `parktest own` are saved under.
+    /// What the windows of `parktest test-windows` are saved under.
     static let ownApplication = "parktest"
 
     /// Nil if macOS did not say when it started.

@@ -139,7 +139,7 @@ struct TestedWindow: Sendable {
 @MainActor
 public final class ParkingTest {
     private enum Trial {
-        case own
+        case testWindows
         case apps([String]?)
         case testApp(TestAppKind)
     }
@@ -196,8 +196,8 @@ public final class ParkingTest {
         var chosenTime: Duration?
         switch command {
         case .plan, .restore, .settings, .log: return nil
-        case .own(let putBack, let hold):
-            (trial, mayPutBack) = (.own, putBack)
+        case .testWindows(let putBack, let hold):
+            (trial, mayPutBack) = (.testWindows, putBack)
             chosenTime = hold.map(Duration.minutes)
         case .apps(let names, let putBack, let hold):
             (trial, mayPutBack) = (.apps(names), putBack)
@@ -243,7 +243,7 @@ public final class ParkingTest {
         var stop: Stop?
         do throws(Stop) {
             switch trial {
-            case .own: chosen = try openWindows(on: displays)
+            case .testWindows: chosen = try openWindows(on: displays)
             case .apps: break
             case .testApp(let kind): testWindow = try openTestApp(kind, on: displays)
             }
@@ -294,7 +294,7 @@ public final class ParkingTest {
         ).adding(details: notHidden)
     }
 
-    private var isOwn: Bool { if case .own = trial { true } else { false } }
+    private var isOwn: Bool { if case .testWindows = trial { true } else { false } }
 
     // MARK: Before the test
 
@@ -336,7 +336,7 @@ public final class ParkingTest {
 
     private var savedCommand: SavedWindows.Command {
         switch trial {
-        case .own: .own
+        case .testWindows: .testWindows
         case .apps: .apps
         case .testApp(let kind): kind == .reopener ? .reopens : .fightsBack
         }

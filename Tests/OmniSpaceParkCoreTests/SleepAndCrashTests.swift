@@ -55,7 +55,7 @@ import Testing
 
     @Test(arguments: [1, 10, 60], [true, false])
     func c1_holdsTheWindowsForTheChosenTime(_ minutes: Int, own: Bool) throws {
-        let command = own ? ParkingCommand.own(putBack: false, hold: minutes) : .apps(["Notes"], putBack: false, hold: minutes)
+        let command = own ? ParkingCommand.testWindows(putBack: false, hold: minutes) : .apps(["Notes"], putBack: false, hold: minutes)
         #expect(try run(command).status == 0)
         #expect(mac.now >= .seconds(60 * minutes) && mac.now < .seconds(60 * minutes + 20))
         #expect(mac.messages.contains { $0.contains(minutes == 1 ? "for 1 minute." : "for \(minutes) minutes.") })
@@ -408,7 +408,7 @@ import Testing
         #expect(mac.saves.count == 1 && mac.saved == nil)
     }
 
-    @Test(arguments: [ParkingCommand.own(putBack: false), .fightsBack(putBack: false), .reopens(putBack: false)])
+    @Test(arguments: [ParkingCommand.testWindows(putBack: false), .fightsBack(putBack: false), .reopens(putBack: false)])
     func c4_savesTestWindowsToo(_ command: ParkingCommand) throws {
         mac.onSave = { [mac] in #expect(mac.movedWindows.isEmpty && mac.creations == 0) }
         _ = try run(command)
@@ -1047,7 +1047,7 @@ import Testing
 
     // MARK: 8
 
-    @Test(arguments: [ParkingCommand.own(putBack: false), .apps(["Notes"], putBack: false), .fightsBack(putBack: false)])
+    @Test(arguments: [ParkingCommand.testWindows(putBack: false), .apps(["Notes"], putBack: false), .fightsBack(putBack: false)])
     func c8_refusesUntilTheWindowsAreRestored(_ command: ParkingCommand) throws {
         let crashed = try crash()
         let report = try #require(ParkingTest(command, on: crashed, settings: Settings())).run()
@@ -1057,7 +1057,7 @@ import Testing
         #expect(try #require(ParkingTest(command, on: crashed, settings: Settings())).run().status == 0)
     }
 
-    @Test(arguments: [ParkingCommand.own(putBack: false, hold: 10), .fightsBack(putBack: false), .reopens(putBack: false)])
+    @Test(arguments: [ParkingCommand.testWindows(putBack: false, hold: 10), .fightsBack(putBack: false), .reopens(putBack: false)])
     func c8_testWindowsDoNotBlockTheNextTest(_ command: ParkingCommand) throws {
         var crashed: [FakeParkingMac] = []
         mac.at(.seconds(3)) { [mac] in crashed = [mac.afterCrash(), mac.afterCrash()] }

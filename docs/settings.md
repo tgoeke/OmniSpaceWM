@@ -48,7 +48,7 @@ Times that depend on each other are checked together. The output says which one 
 
 | Name | Default | Accepts | What It Is For |
 | --- | --- | --- | --- |
-| `parking.timeHidden` | 20 s | 1 to 3600 s | How long own and apps keep windows hidden. The option --hold wins |
+| `parking.timeHidden` | 20 s | 1 to 3600 s | How long test-windows and apps keep windows hidden. The option --hold wins |
 | `parking.steadyAfterSleep` | 5 s | 1 to 60 s | After sleep, how long the displays must be unchanged |
 | `parking.displayMissingAfterSleep` | 15 s | 1 to 300 s | The same if a display is missing or has moved |
 | `parking.longestWaitAfterSleep` | 120 s | 10 to 1800 s | The longest wait for steady displays after sleep and in restore |

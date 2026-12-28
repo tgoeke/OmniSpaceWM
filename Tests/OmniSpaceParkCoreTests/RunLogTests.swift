@@ -255,7 +255,7 @@ final class MemoryLog: LogWriter {
 
     @Test func c1_onlyACommandThatCanMoveAWindowHasALog() throws {
         for command in [ParkingCommand.plan, .settings, .log] { #expect(command.logTitle == nil) }
-        #expect(ParkingCommand.own(putBack: true, hold: 5).logTitle == "parktest own --hold 5 --put-back")
+        #expect(ParkingCommand.testWindows(putBack: true, hold: 5).logTitle == "parktest test-windows --hold 5 --put-back")
         #expect(ParkingCommand.apps(nil, putBack: false).logTitle == "parktest apps --all")
         #expect(ParkingCommand.fightsBack(putBack: false).logTitle == "parktest fights-back")
         #expect(ParkingCommand.reopens(putBack: false).logTitle == "parktest reopens")
@@ -593,11 +593,11 @@ final class MemoryLog: LogWriter {
     // MARK: 3
 
     nonisolated static let ordinary: [Scenario] = [
-        Scenario(name: "own", command: .own(putBack: false)) { _ in },
+        Scenario(name: "test-windows", command: .testWindows(putBack: false)) { _ in },
         Scenario(name: "fights-back", command: .fightsBack(putBack: false)) { mac in
             mac.after(.seconds(5)) { [mac] in mac.spaceChanges.append(mac.awake) }
         },
-        Scenario(name: "own, and the owner drags a test window", command: .own(putBack: false)) { mac in
+        Scenario(name: "test-windows, and the owner drags a test window", command: .testWindows(putBack: false)) { mac in
             mac.onRemove = { [mac] in
                 mac.after(.milliseconds(200)) {
                     mac.lastInput = mac.awake
@@ -605,7 +605,7 @@ final class MemoryLog: LogWriter {
                 }
             }
         },
-        changeDuringReturn("own, and the Space changes between two requests", .own(putBack: false), window: 500) {
+        changeDuringReturn("test-windows, and the Space changes between two requests", .testWindows(putBack: false), window: 500) {
             $0.spaceChanges.append($0.awake)
         },
         Scenario(name: "restore, and the application lists the window after the Space changed", killedAt: .seconds(10)) { mac in
@@ -801,7 +801,7 @@ final class MemoryLog: LogWriter {
     @Test(arguments: ordinary)
     func c4_hasNoTitleAndOnlyTheTimeOfAClick(_ scenario: Scenario) throws {
         let outcome = try run(scenario)
-        // The title of the windows of `parktest own`.
+        // The title of the windows of `parktest test-windows`.
         #expect(!outcome.log.text.contains("parktest: test window"))
         // The printed result can speak of a click too.
         let events = outcome.log.lines.prefix { !$0.hasPrefix("Result, with exit status") }

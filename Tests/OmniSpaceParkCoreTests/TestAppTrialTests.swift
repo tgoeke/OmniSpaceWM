@@ -449,7 +449,7 @@ enum Course: CaseIterable {
             let later = restore()
             #expect(later.status == 2 && later.text.contains("A test window may still be open. Quit its application (") && mac.saved != nil, "\(later.logText)")
         }
-        let test = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
+        let test = try #require(ParkingTest(.testWindows(putBack: false), on: mac, settings: Settings())).run()
         #expect(test.isRefusal && test.text.contains("A test window may still be open. Quit its application (") && mac.saved != nil, "\(test.logText)")
         mac.endTestApp(.normal)
         mac.applications.removeLast()

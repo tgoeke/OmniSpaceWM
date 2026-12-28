@@ -12,7 +12,7 @@ import Testing
     private let place = [FakeParkingMac.parkingID: parkingCorner]
 
     /// Every run must create one display at most, and return the windows before it goes away.
-    private func run(_ command: ParkingCommand = .own(putBack: false)) throws -> ParkingReport {
+    private func run(_ command: ParkingCommand = .testWindows(putBack: false)) throws -> ParkingReport {
         let report = try #require(ParkingTest(command, on: mac, settings: Settings())).run()
         #expect(mac.creations <= 1)
         #expect(mac.actions.count { $0 == .remove } == mac.creations)
@@ -83,7 +83,7 @@ import Testing
             if attempt == 2 { origins[FakeParkingMac.parkingID] = CGPoint(x: 5052, y: 849) }
             return origins
         }
-        #expect(try run(.own(putBack: true)).logText.contains("macOS put the parking display at (5052, 849)"))
+        #expect(try run(.testWindows(putBack: true)).logText.contains("macOS put the parking display at (5052, 849)"))
         #expect(mac.movedWindows.isEmpty)
     }
 
@@ -114,7 +114,7 @@ import Testing
                 default: mac.cannotListDisplays = true
                 }
             }
-            _ = try #require(ParkingTest(.own(putBack: true), on: mac, settings: Settings())).run()
+            _ = try #require(ParkingTest(.testWindows(putBack: true), on: mac, settings: Settings())).run()
             return before
         }
         let last = try run(FakeParkingMac(), last: nil)
@@ -154,7 +154,7 @@ import Testing
             guard looksLater == 2 else { return }
             if isMoved { mac.move(FakeParkingMac.parkingID, to: CGPoint(x: 5052, y: 0)) } else { mac.unplug(FakeParkingMac.parkingID) }
         }
-        let report = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
+        let report = try #require(ParkingTest(.testWindows(putBack: false), on: mac, settings: Settings())).run()
         #expect(looksLater == 2 && report.logText.contains("The parking display moved or disappeared"), "\(report.logText)")
         #expect(mac.movedWindows == [500])
     }
@@ -370,7 +370,7 @@ import Testing
 
     @Test func c7_putsDisplaysBackInTheSameStepAsThePlacing() throws {
         mac.onCreate = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
-        let report = try run(.own(putBack: true))
+        let report = try run(.testWindows(putBack: true))
         #expect(mac.origins == [physicalOrigins.merging(place) { $1 }])
         #expect(mac.movedWindows.count == 4)
         #expect(report.status == 1)
@@ -387,7 +387,7 @@ import Testing
             return origins
         }
         mac.onRemove = { [mac] in mac.move(2, to: CGPoint(x: 10, y: -1890)) }
-        let report = try run(.own(putBack: true))
+        let report = try run(.testWindows(putBack: true))
         #expect(mac.origins == [place, physicalOrigins.merging(place) { $1 }, physicalOrigins])
         #expect(mac.displays == deskDisplays)
         #expect(report.logText.contains("while the parking display was removed"))
@@ -399,7 +399,7 @@ import Testing
             return origins.filter { $0.key == FakeParkingMac.parkingID }
         }
         mac.onRemove = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1079)) }
-        let report = try run(.own(putBack: true))
+        let report = try run(.testWindows(putBack: true))
         #expect(mac.origins.count == 2)
         #expect(mac.movedWindows.isEmpty)
         #expect(report.lines == [
@@ -414,7 +414,7 @@ import Testing
             mac.move(4, to: CGPoint(x: 3360, y: -1000))
             return origins.filter { $0.key == FakeParkingMac.parkingID }
         }
-        _ = try run(.own(putBack: true))
+        _ = try run(.testWindows(putBack: true))
         #expect(mac.origins.count == 2)
     }
 
@@ -432,7 +432,7 @@ import Testing
         }
         default: mac.onRemove = move
         }
-        let report = try run(.own(putBack: true))
+        let report = try run(.testWindows(putBack: true))
         #expect(mac.displays.first { $0.id == 4 }?.frame.origin == chosen)
         #expect(mac.origins.allSatisfy { Set($0.keys) == [FakeParkingMac.parkingID] })
         #expect(report.status == 1 && report.lines[0] == "LG Ultra HD is not as before. Correct it in System Settings > Displays. ERR: 2043")
@@ -454,7 +454,7 @@ import Testing
                 return origins
             }
         } else { mac.onCreate = interrupt }
-        #expect(try run(.own(putBack: true)).logText.contains("The test was stopped early."))
+        #expect(try run(.testWindows(putBack: true)).logText.contains("The test was stopped early."))
         #expect(mac.displays.first { $0.id == 4 }?.frame.origin == chosen)
         #expect(mac.origins.allSatisfy { Set($0.keys) == [FakeParkingMac.parkingID] })
     }
@@ -463,7 +463,7 @@ import Testing
     @Test func c7_doesNotTryAgainAfterARefusedPlacing() throws {
         mac.onCreate = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
         mac.placing = { _, _ in nil }
-        #expect(try run(.own(putBack: true)).status == 1)
+        #expect(try run(.testWindows(putBack: true)).status == 1)
         #expect(mac.origins.count == 1)
     }
 
@@ -473,7 +473,7 @@ import Testing
         mac.at(.seconds(10)) { [mac] in (mac.lastInput, mac.stopWasRequested) = (mac.awake, true) }
         mac.onCreate = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
         mac.onRemove = { [mac] in mac.move(2, to: CGPoint(x: 10, y: -1890)) }
-        _ = try run(.own(putBack: true))
+        _ = try run(.testWindows(putBack: true))
         #expect(mac.origins.count == 2 && mac.displays == deskDisplays)
     }
 
@@ -491,7 +491,7 @@ import Testing
             mac.displays.swapAt(2, 3)
             mac.move(4, to: CGPoint(x: 3360, y: -1000))
         }
-        let report = try run(.own(putBack: true))
+        let report = try run(.testWindows(putBack: true))
         #expect(mac.origins.isEmpty && mac.movedWindows.isEmpty && report.status == 1)
     }
 
@@ -579,14 +579,14 @@ import Testing
     @Test func c7_neverMovesAMirror() throws {
         mac.displays.append(display(5, "Projector", rect(0, 0, 3360, 1890), mirror: true))
         mac.onCreate = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
-        _ = try run(.own(putBack: true))
+        _ = try run(.testWindows(putBack: true))
         #expect(mac.origins.first?[5] == nil && mac.origins.first?[4] != nil)
     }
 
     @Test func c7_leavesAChangeOfTheOwnerAlone() throws {
         let moved = CGPoint(x: 3360, y: -500)
         mac.at(.seconds(10)) { [mac] in mac.move(4, to: moved) }
-        let report = try run(.own(putBack: true))
+        let report = try run(.testWindows(putBack: true))
         #expect(mac.origins == [place])
         #expect(mac.displays.first { $0.id == 4 }?.frame.origin == moved)
         #expect(report.status == 1)
@@ -604,7 +604,7 @@ import Testing
             mac.move(4, to: CGPoint(x: 3360, y: -500))
             mac.after(.milliseconds(milliseconds)) { mac.move(4, to: chosen) }
         }
-        _ = try run(.own(putBack: true))
+        _ = try run(.testWindows(putBack: true))
         #expect(mac.origins == [place])
         #expect(mac.displays.first { $0.id == 4 }?.frame.origin == chosen)
     }
@@ -612,7 +612,7 @@ import Testing
     @Test func c7_leavesADisplayAloneThatGoesBackAfterALateShift() throws {
         mac.at(.seconds(10)) { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
         mac.onRemove = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1079)) }
-        let report = try run(.own(putBack: true))
+        let report = try run(.testWindows(putBack: true))
         #expect(mac.origins == [place] && mac.displays == deskDisplays)
         #expect(report.logText.contains("then it went back by itself"))
         #expect(report.logText.contains("All physical displays are the same as at the start"))
@@ -622,7 +622,7 @@ import Testing
         mac.onCreate = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
         mac.placing = { _, _ in nil }
         mac.onRemove = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1079)) }
-        let report = try run(.own(putBack: true))
+        let report = try run(.testWindows(putBack: true))
         #expect(report.logText.contains("then it went back by itself") && !report.logText.contains("was put back"))
     }
 
@@ -634,7 +634,7 @@ import Testing
             if isConnected { mac.displays.append(display(7, "iPad", rect(0, 1890, 1000, 700))) }
             else { mac.change(1) { $0.state.pixels = CGSize(width: 1920, height: 1080) } }
         }
-        let report = try run(.own(putBack: true))
+        let report = try run(.testWindows(putBack: true))
         #expect(mac.origins.isEmpty && mac.movedWindows.isEmpty)
         #expect(report.status == 1)
         #expect(report.logText.contains("was connected, disconnected or changed"))
@@ -722,7 +722,7 @@ import Testing
 
     @Test func c8_comparesResolutionAndRefreshRate() throws {
         mac.onRemove = { [mac] in mac.change(2) { $0.state.refreshRate = 30 } }
-        let report = try run(.own(putBack: true))
+        let report = try run(.testWindows(putBack: true))
         #expect(report.status == 1)
         #expect(report.lines == ["TYPE-C is not as before. Correct it in System Settings > Displays. ERR: 2043"])
         #expect(report.details[1].contains("TYPE-C") && report.details[1].contains("30 Hz") && report.details[2].contains("60 Hz"))
@@ -1865,7 +1865,7 @@ import Testing
 @Suite struct ParkingCommandTests {
     @Test func readsTheCommands() throws {
         #expect(try ParkingCommand(["plan"]) == .plan)
-        #expect(try ParkingCommand(["own", "--put-back"]) == .own(putBack: true))
+        #expect(try ParkingCommand(["test-windows", "--put-back"]) == .testWindows(putBack: true))
         #expect(try ParkingCommand(["apps", "--apps", "Notes, Google Chrome"])
             == .apps(["Notes", "Google Chrome"], putBack: false))
         #expect(try ParkingCommand(["apps", "--all"]) == .apps(nil, putBack: false))
@@ -1874,7 +1874,7 @@ import Testing
         #expect(try ParkingCommand(["fights-back", "--put-back"]) == .fightsBack(putBack: true))
         #expect(try ParkingCommand(["restore"]) == .restore)
         #expect(try ParkingCommand(["log"]) == .log)
-        #expect(try ParkingCommand(["own", "--hold", "1"]) == .own(putBack: false, hold: 1))
+        #expect(try ParkingCommand(["test-windows", "--hold", "1"]) == .testWindows(putBack: false, hold: 1))
         #expect(try ParkingCommand(["apps", "--hold", "60", "--apps", "Notes", "--put-back"])
             == .apps(["Notes"], putBack: true, hold: 60))
         #expect(try ParkingCommand(["reopens", "--put-back"]) == .reopens(putBack: true))
@@ -1882,12 +1882,12 @@ import Testing
     }
 
     @Test(arguments: [
-        [], ["plan", "--put-back"], ["own", "--apps", "Notes"], ["apps"], ["restore", "--put-back"], ["restore", "--hold", "10"],
-        ["plan", "--hold", "10"], ["own", "--hold"], ["own", "--hold", "0"], ["own", "--hold", "61"], ["own", "--hold", "1.5"],
-        ["own", "--hold", "ten"], ["own", "--hold", "-1"], ["own", "--hold", "5", "--hold", "5"], ["fights-back", "--hold", "10"],
+        [], ["own"], ["plan", "--put-back"], ["test-windows", "--apps", "Notes"], ["apps"], ["restore", "--put-back"], ["restore", "--hold", "10"],
+        ["plan", "--hold", "10"], ["test-windows", "--hold"], ["test-windows", "--hold", "0"], ["test-windows", "--hold", "61"], ["test-windows", "--hold", "1.5"],
+        ["test-windows", "--hold", "ten"], ["test-windows", "--hold", "-1"], ["test-windows", "--hold", "5", "--hold", "5"], ["fights-back", "--hold", "10"],
         ["apps", "--apps"], ["apps", "--apps", ""], ["apps", "--apps", "Notes,,Finder"], ["apps", "Notes"],
         ["apps", "--apps", "Notes", "--apps", "Finder"], ["apps", "--apps", "Notes", "--all"], ["apps", "--all", "--all"],
-        ["apps", "--all", "--apps", "Notes"], ["log", "--put-back"], ["log", "2"], ["own", "--all"], ["fights-back", "--apps", "Notes"], ["reopens", "--hold", "10"],
+        ["apps", "--all", "--apps", "Notes"], ["log", "--put-back"], ["log", "2"], ["test-windows", "--all"], ["fights-back", "--apps", "Notes"], ["reopens", "--hold", "10"],
     ])
     func refusesABadOption(_ arguments: [String]) {
         #expect(throws: ParkingCommand.Bad.self) { try ParkingCommand(arguments) }

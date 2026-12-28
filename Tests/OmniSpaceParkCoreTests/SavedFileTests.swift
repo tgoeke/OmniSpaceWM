@@ -84,7 +84,7 @@ import Testing
     private func oldText() throws -> String { try withoutCheck(try #require(try folder.read())) }
 
     private static let tests: [ParkingCommand] = [
-        .own(putBack: false), .apps(nil, putBack: false), .fightsBack(putBack: false), .reopens(putBack: false),
+        .testWindows(putBack: false), .apps(nil, putBack: false), .fightsBack(putBack: false), .reopens(putBack: false),
     ]
 
     /// `restore` twice, and then every test. Nothing moves, and the file stays as it is.
@@ -271,7 +271,7 @@ import Testing
         }
         // It does not hold up a test.
         mac.macStart = FakeParkingMac.nextStart
-        #expect(try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run().status == 0)
+        #expect(try #require(ParkingTest(.testWindows(putBack: false), on: mac, settings: Settings())).run().status == 0)
         #expect(identity(old) == before)
     }
 
@@ -337,7 +337,7 @@ import Testing
         #expect(restore(mac).status == first.status)
     }
 
-    private nonisolated static let ownTests: [ParkingCommand] = [.own(putBack: false), .fightsBack(putBack: false), .reopens(putBack: false)]
+    private nonisolated static let ownTests: [ParkingCommand] = [.testWindows(putBack: false), .fightsBack(putBack: false), .reopens(putBack: false)]
 
     /// The file of a test that only had windows of its own is deleted, and hides no other.
     @Test(arguments: ownTests, [true, false])
@@ -369,7 +369,7 @@ import Testing
         let mac = try crash()
         let text = try oldText().replacing("\"apps\"", with: "\"\(command)\"")
         try write(text)
-        let test = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
+        let test = try #require(ParkingTest(.testWindows(putBack: false), on: mac, settings: Settings())).run()
         #expect(test.isRefusal && test.lines == [Messages.savedDamagedBeforeTest] && names == ["parktest-positions.json"])
         let first = restore(mac)
         #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.logText)")
@@ -379,14 +379,16 @@ import Testing
 
     /// Nobody can tell whether it is hidden, so its place stays saved.
     @Test func c4_keepsOwnWindowsThatMayBeOpen() throws {
-        let mac = try crash(.own(putBack: false), at: .seconds(3))
+        let mac = try crash(.testWindows(putBack: false), at: .seconds(3))
+        // Other versions read it too.
+        #expect(try savedText().contains(#""command" : "own""#))
         mac.add(500, app(mac.pid, "parktest"), place)
         let before = identity(folder.file)
         for _ in 1...2 {
             let report = restore(mac)
             #expect(report.status == 2 && report.logText.contains("may still be open"), "\(report.logText)")
             confirmNoAdviceToDelete(report)
-            #expect(try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run().isRefusal)
+            #expect(try #require(ParkingTest(.testWindows(putBack: false), on: mac, settings: Settings())).run().isRefusal)
             #expect(identity(folder.file) == before)
         }
         mac.windowsByNumber[500] = nil
@@ -580,7 +582,7 @@ import Testing
         for _ in 1...2 {
             let report = restore(mac)
             #expect(report.status == 2 && !report.text.contains("nothing to restore") && report.logText.contains("link"), "\(report.logText)")
-            #expect(try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run().isRefusal)
+            #expect(try #require(ParkingTest(.testWindows(putBack: false), on: mac, settings: Settings())).run().isRefusal)
         }
         #expect(identity(other + "/parktest-positions.json") == before && mac.actions.isEmpty)
         // For the cleanup.

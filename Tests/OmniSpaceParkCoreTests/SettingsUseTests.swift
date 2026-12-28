@@ -508,7 +508,7 @@ import Testing
     }
 
     @Test(arguments: [
-        ParkingCommand.plan, .own(putBack: false), .apps(["Notes"], putBack: false), .fightsBack(putBack: false),
+        ParkingCommand.plan, .testWindows(putBack: false), .apps(["Notes"], putBack: false), .fightsBack(putBack: false),
         .reopens(putBack: false),
     ])
     func c6_aBadFileStopsEveryTest(_ command: ParkingCommand) throws {

@@ -108,7 +108,7 @@ import Testing
         try Data("{".utf8).write(to: bad)
         for (path, expected) in [("/no/such/file", ["0 out", nil, nil]), (bad.path, ["2 out", "2 err", nil])] {
             let file = SettingsFile(path: path)
-            #expect([.settings, .own(putBack: false), .restore].map { ParkingReport.withoutMac($0, settings: file).map(result) } == expected)
+            #expect([.settings, .testWindows(putBack: false), .restore].map { ParkingReport.withoutMac($0, settings: file).map(result) } == expected)
         }
     }
 

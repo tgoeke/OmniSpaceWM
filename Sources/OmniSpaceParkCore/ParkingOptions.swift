@@ -3,7 +3,7 @@ import Foundation
 public enum ParkingCommand: Equatable, Sendable {
     case plan
     /// `hold` is in minutes.
-    case own(putBack: Bool, hold: Int? = nil)
+    case testWindows(putBack: Bool, hold: Int? = nil)
     /// Names or bundle IDs. Nil means every window but those of the terminal.
     case apps([String]?, putBack: Bool, hold: Int? = nil)
     case fightsBack(putBack: Bool)
@@ -14,7 +14,7 @@ public enum ParkingCommand: Equatable, Sendable {
 
     public static let usage = """
         Usage: parktest plan
-               parktest own [--hold MINUTES] [--put-back]
+               parktest test-windows [--hold MINUTES] [--put-back]
                parktest apps --apps "NAME,NAME" [--hold MINUTES] [--put-back]
                parktest apps --all [--hold MINUTES] [--put-back]
                parktest fights-back [--put-back]
@@ -22,18 +22,18 @@ public enum ParkingCommand: Equatable, Sendable {
                parktest restore
                parktest settings
                parktest log
-          plan        show the displays and the place of the parking display
-          own         hide one test window from each display for 20 seconds
-          apps        hide one window of each named application for 20 seconds
-          fights-back hide a test window that moves itself back, up to 10 times in 10 seconds
-          reopens     quit a test application while its window is hidden, and open it again
-          restore     return the windows that a killed parktest apps left hidden
-          settings    list every wait and timeout, and the file that changes them
-          log         print the log of the last run of parktest or gather-windows
-          --apps      names or bundle IDs, separated by commas
-          --all       every ordinary window in view, except those of this terminal application
-          --hold      keep the windows hidden for 1 to 60 minutes, or until Ctrl-C
-          --put-back  return a physical display that macOS moves because of the parking display
+          plan          show the displays and the place of the parking display
+          test-windows  hide one test window from each display for 20 seconds
+          apps          hide one window of each named application for 20 seconds
+          fights-back   hide a test window that moves itself back, up to 10 times in 10 seconds
+          reopens       quit a test application while its window is hidden, and open it again
+          restore       return the windows that a killed parktest apps left hidden
+          settings      list every wait and timeout, and the file that changes them
+          log           print the log of the last run of parktest or gather-windows
+          --apps        names or bundle IDs, separated by commas
+          --all         every ordinary window in view, except those of this terminal application
+          --hold        keep the windows hidden for 1 to 60 minutes, or until Ctrl-C
+          --put-back    return a physical display that macOS moves because of the parking display
         """
 
     public struct Bad: Error, Equatable, CustomStringConvertible {
@@ -41,8 +41,8 @@ public enum ParkingCommand: Equatable, Sendable {
     }
 
     public init(_ arguments: [String]) throws(Bad) {
-        guard let command = arguments.first else { throw Bad(description: "expected plan, own, apps, fights-back, reopens, restore, settings or log") }
-        guard ["plan", "own", "apps", "fights-back", "reopens", "restore", "settings", "log"].contains(command) else {
+        guard let command = arguments.first else { throw Bad(description: "expected plan, test-windows, apps, fights-back, reopens, restore, settings or log") }
+        guard ["plan", "test-windows", "apps", "fights-back", "reopens", "restore", "settings", "log"].contains(command) else {
             throw Bad(description: "unknown command \(command)")
         }
         var putBack = false
@@ -53,7 +53,7 @@ public enum ParkingCommand: Equatable, Sendable {
         while let option = rest.popFirst() {
             switch option {
             case "--put-back" where !["plan", "restore", "settings", "log"].contains(command): putBack = true
-            case "--hold" where (command == "own" || command == "apps") && hold == nil:
+            case "--hold" where (command == "test-windows" || command == "apps") && hold == nil:
                 guard let minutes = rest.popFirst().flatMap({ Int($0) }), (1...60).contains(minutes) else {
                     throw Bad(description: "--hold must be followed by a whole number from 1 to 60")
                 }
@@ -67,7 +67,7 @@ public enum ParkingCommand: Equatable, Sendable {
         }
         switch command {
         case "plan": self = .plan
-        case "own": self = .own(putBack: putBack, hold: hold)
+        case "test-windows": self = .testWindows(putBack: putBack, hold: hold)
         case "fights-back": self = .fightsBack(putBack: putBack)
         case "restore": self = .restore
         case "settings": self = .settings
@@ -88,7 +88,7 @@ public enum ParkingCommand: Equatable, Sendable {
         }
         return switch self {
         case .plan, .settings, .log: nil
-        case .own(let putBack, let hold): title("own", putBack, hold)
+        case .testWindows(let putBack, let hold): title("test-windows", putBack, hold)
         case .apps(let names, let putBack, let hold): title(names == nil ? "apps --all" : "apps --apps", putBack, hold)
         case .fightsBack(let putBack): title("fights-back", putBack)
         case .reopens(let putBack): title("reopens", putBack)

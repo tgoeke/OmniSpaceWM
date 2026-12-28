@@ -1,6 +1,6 @@
 import AppKit
 
-/// A window of `parktest own`. It has no close button and takes no focus.
+/// A window of `parktest test-windows`. It has no close button and takes no focus.
 final class OwnWindow: NSWindow {
     init() {
         super.init(

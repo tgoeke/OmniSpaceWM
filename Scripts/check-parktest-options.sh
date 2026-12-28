@@ -18,15 +18,16 @@ refuses() {
     fi
 }
 
-refuses "expected plan, own, apps, fights-back, reopens, restore, settings or log"
+refuses "expected plan, test-windows, apps, fights-back, reopens, restore, settings or log"
 refuses "unknown command --no-such-option" --no-such-option
+refuses "unknown command own" own
 refuses "unknown option --no-such-option" plan --no-such-option
 refuses "unknown option --put-back" plan --put-back
-refuses "unknown option --no-such-option" own --put-back --no-such-option
+refuses "unknown option --no-such-option" test-windows --put-back --no-such-option
 refuses "unknown option --apps" fights-back --apps Notes
 refuses "unknown option --no-such-option" fights-back --put-back --no-such-option
 refuses "unknown option --no-such-option" reopens --no-such-option
-refuses "--hold must be followed" own --hold
+refuses "--hold must be followed" test-windows --hold
 refuses "--hold must be followed" apps --apps Notes --hold 61
 refuses "unknown option --hold" reopens --hold 10
 refuses "unknown option --put-back" restore --put-back
@@ -35,6 +36,6 @@ refuses "unknown option --put-back" log --put-back
 refuses "apps needs --all" apps
 refuses "apps needs --all" apps --put-back --apps ""
 refuses "unknown option --all" apps --apps Notes --all
-refuses "unknown option --all" own --all
+refuses "unknown option --all" test-windows --all
 
 echo "Bad arguments are refused by parktest"

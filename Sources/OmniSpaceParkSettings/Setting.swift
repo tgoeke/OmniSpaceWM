@@ -83,7 +83,7 @@ public enum Setting: String, CaseIterable, Sendable {
     public var definition: Definition {
         switch self {
         case .parkingTimeHidden:
-            Definition(20, 1...3600, "How long own and apps keep windows hidden. The option --hold wins")
+            Definition(20, 1...3600, "How long test-windows and apps keep windows hidden. The option --hold wins")
         case .parkingSteadyAfterSleep:
             Definition(5, 1...60, "After sleep, how long the displays must be unchanged")
         case .parkingDisplayMissingAfterSleep:
