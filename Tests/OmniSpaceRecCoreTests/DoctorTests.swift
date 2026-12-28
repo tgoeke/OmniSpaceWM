@@ -221,6 +221,10 @@ import Testing
             ([Record(t: t - 100_000, kind: .start)], .noSnapshots),
             ([Record(t: t, kind: .start), outage(t, "recorder_stopped")], .notRecording),
             ([Synthetic.mark(t)], .noSnapshots),
+            // A mark after the stop, with and without an answer from OmniSpaceWM.
+            ([outage(t - 5 * hour, "recorder_stopped"), Synthetic.mark(t), snapshot(t)], .notRecording),
+            ([outage(t - 5 * hour, "recorder_stopped"), Synthetic.mark(t), snapshot(t, unavailable: noApp)], .notRecording),
+            ([outage(t - 5 * hour, "recorder_stopped"), Synthetic.mark(t), snapshot(t), Record(t: t + 50, kind: .start)], .noSnapshots),
             ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp)], .appNotRunning),
             ([outage(t - 5 * hour, "app_not_running"), snapshot(t, unavailable: noApp)], .appNotRunning),
             ([outage(t - 5 * hour, "app_not_running"), outage(t, "transport_failure"), snapshot(t, unavailable: noApp)], .incomplete),

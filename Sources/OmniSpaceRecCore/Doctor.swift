@@ -71,7 +71,7 @@ struct Replay {
     var lostDiffAt: Int64?
     var inconclusiveWindows = 0, unknownConditions = 0, unusableDiffs = 0
     var firstRecord: Int64?, lastRecord: Int64?
-    /// The last record of all, whether or not it is in the period, says that the recorder stopped.
+    /// The recorder's last record of all, whether or not it is in the period, says that the recorder stopped.
     var isStopped = false
     var hasSkippedInPeriod = false
     /// The recorder's last line before the period could not be used, so what it showed at the beginning is unknown.
@@ -92,10 +92,12 @@ struct Replay {
     }
 
     mutating func consume(_ r: Record) {
-        isStopped = r.kind == .gap && r.reason == "recorder_stopped"
         outage.consume(r)
         let isFromMarker = markerSnapshots.contain(r)
-        if r.t < from, !isFromMarker, r.kind != .mark, r.kind != .anomaly { hasSkippedBefore = false }
+        if !isFromMarker, r.kind != .mark {
+            isStopped = r.kind == .gap && r.reason == "recorder_stopped"
+            if r.t < from, r.kind != .anomaly { hasSkippedBefore = false }
+        }
         if r.kind == .start || r.kind == .gap { appFailure = outage.reason }
         if inPeriod(r.t) {
             firstRecord = min(firstRecord ?? r.t, r.t)
@@ -252,8 +254,9 @@ struct Replay {
     /// Why nothing could be judged. OmniSpaceWM is the reason only if every observation shows that it was not running.
     var missingData: MissingData {
         if !observations.isEmpty, observations.allSatisfy({ $0.appFailure == .notRunning }) { return .appNotRunning }
-        if observations.contains(where: \.lacksApp) { return .incomplete }
-        switch observations.last(where: { !$0.isFromMarker })?.status {
+        let own = observations.filter { !$0.isFromMarker }
+        if own.contains(where: \.lacksApp) { return .incomplete }
+        switch own.last?.status {
         case .suppressed("screen_locked"), .suppressed("displays_asleep"): return .screenOff
         case .suppressed("mission_control"): return .missionControl
         case .suppressed: return .changing
