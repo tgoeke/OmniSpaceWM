@@ -1,143 +1,114 @@
-# Parking Test
+# `parktest` Reference
 
-`parktest` tries a parking display: a display that exists only in software, where a hidden window leaves nothing in view. It hides windows there for 20 seconds, returns them and measures what happened. It is a trial, not a tool for daily use.
+A window manager that hides windows at the edge of a display can leave a strip of them visible. `parktest` tests another place: a parking display, which exists only in software. It hides windows there for 20 seconds, returns them and reports whether everything is as before. It is a test program, not a tool for daily use.
 
-- **A window is missing?** Follow the steps right below.
-- **Starting a test?** Read [Before You Start](#before-you-start), then [Commands](#commands) and [Results](#results).
+> [!WARNING]
+> **This is experimental software without support or warranty.** Your Mac may become unstable or crash. `parktest` has been tested on one Mac only.
 
-More pages:
+## Installation
 
-- [When `parktest restore` Cannot Return a Window](parktest-restore.md)
-- [What Happens to Windows and Displays During a Test](parktest-behavior.md): also sleep, `--put-back`, `fights-back` and `reopens`
-- [Read the Last Log and Identify a Known Case](parktest-logs.md)
+`parktest` is not part of the `gather-windows` package. Build both tools as described under [Install](../README.md#install). They must be in the same folder.
 
-## If a Window Is Missing After a Test
+All commands that move windows of other applications need the same [permission](../INSTALL.md#permissions) as `gather-windows`. `plan` and `test-windows` work without it.
 
-This is also for a test that crashed or was killed. Do not touch the windows meanwhile.
-
-1. If the test still runs, press Ctrl-C once in its terminal, and wait until it ends. Its windows return first.
-2. If a window is missing then, run `parktest restore`, which returns the windows that `apps` hid to their places. Do what its messages say. [Message Codes](message-codes.md#parktest) explains each by its number.
-3. If a window is still out of reach, save your work and run `gather-windows --dry-run`, which moves nothing. The next command has no undo, and makes a window smaller that is too large for the display: `gather-windows`. Its output says which display the windows went to, normally the main one, and what it could not move, such as dialogs.
-4. Run `parktest plan` to see the displays.
-
-If the commands are not installed, go to the main folder of this repository, put `.build/release/` before the name and keep what follows it: `.build/release/parktest restore`, `.build/release/gather-windows --dry-run`.
-
-After a crash, macOS should remove the parking display and undo its display changes. It did so when this was tested on December 25, 2026.
-
-### Exit Status of Restore
-
-| Exit Status | Meaning |
-| --- | --- |
-| `0` | Every window is back, or was left in view because it kept moving itself, and every display is where it was, or there was nothing to restore |
-| `1` | A window is not back, a display [is not where it was](parktest-behavior.md#if-macos-moves-a-display), the file could not be deleted or was changed, replaced or moved meanwhile, OmniSpaceWM or OmniWM was opened meanwhile, macOS did not list its folder, or there is still a file that was [set aside earlier](parktest-restore.md#if-the-saved-file-cannot-be-used) whose windows were not returned |
-| `2` | Nothing was moved: the file cannot be used, or `restore` could not run. This also applies if a file that was set aside earlier is still there |
-
-If it is not `0` and the messages do not help, see [When `parktest restore` Cannot Return a Window](parktest-restore.md).
-
-## Before You Start
-
-1. Save your work, and quit OmniSpaceWM or OmniWM.
-2. Put your windows wholly on one display each, above all those of the terminal application. When the parking display is added or removed, macOS can move **any** window that lies across two displays or reaches past an edge.
-3. Do not touch the displays or the windows during a test. The screens may blink.
-4. Pause between tests: creating many virtual displays in a short time came before a macOS crash on an earlier version.
-
-**`parktest` returns only the windows that it chose for the test.** If macOS moves another one, `parktest` neither returns nor reports it, and `parktest restore` does not know it. You have to put it back by hand. That can happen to:
-
-| Command | Windows That It Does Not Return or Report |
-| --- | --- |
-| `own`, `fights-back`, `reopens` | Every window of yours |
-| `apps --apps` | All but the front window of each named application |
-| `apps --all` | Those of the terminal application, and all that it [cannot hide](#commands), such as dialogs |
-
-**To stop a test,** press Ctrl-C once. The hidden windows return, and then the parking display is removed.
-
-## Commands
-
-Install `parktest` as the [README](../README.md#install) says. Begin with these two:
+## Usage
 
 ```sh
 parktest plan
-parktest own
+parktest test-windows [--hold MINUTES] [--put-back]
+parktest apps --apps "NAME,NAME" [--hold MINUTES] [--put-back]
+parktest apps --all [--hold MINUTES] [--put-back]
+parktest restore
 ```
 
-| Command | What It Does | Needs the [Permission](gather-windows.md#permissions) |
-| --- | --- | :---: |
-| `plan` | Lists the physical displays and says where the parking display would go. It creates and changes nothing | No |
-| `own` | Hides one test window of its own from each display | No |
-| `apps --apps "NAME,NAME"` | Hides the front window of each named application | Yes |
-| `apps --all` | Hides every ordinary window in view, except those of the terminal application that runs the command | Yes |
-| `fights-back` | Hides a test window that moves itself back, up to 10 times in 10 seconds | Yes |
-| `reopens` | Quits a test application while its window is hidden, and opens it again | Yes |
-| `restore` | Returns the windows that `apps` left hidden, for example because it was killed | Yes |
-| `settings` | Lists every [setting](settings.md). It changes nothing | No |
-| `log` | Prints the [log](parktest-logs.md) of the last run of `parktest` or `gather-windows`. It changes nothing | No |
-
-If the terminal may control only some applications, `parktest` says that the others did not answer.
-
-| Option | For | What It Does |
-| --- | --- | --- |
-| `--hold MINUTES` | `own`, `apps` | Keeps the windows hidden for 1 to 60 minutes, a whole number, or until Ctrl-C. The time goes on while the Mac sleeps |
-| `--put-back` | `own`, `apps`, `fights-back`, `reopens` | Returns a display that macOS moved. See [If macOS Moves a Display](parktest-behavior.md#if-macos-moves-a-display) |
-
-**To hide the front window of each named application:**
+Example:
 
 ```sh
-parktest apps --apps "Notes,Finder"
+parktest test-windows
 ```
-
-For the names, use the name that macOS shows in the menu bar, or the bundle ID. Capital letters do not matter. Visual Studio Code is called `Code`, and Brave is called `Brave Browser`. If a name is not open or fits more than one application, or an application has no ordinary window in view, `parktest` lists every problem and starts nothing.
-
-**`--all`** leaves minimized and fullscreen windows, dialogs, windows of hidden applications and windows on other Spaces where they are. `parktest` says which applications have windows in view that it cannot hide, or windows that are already out of reach. If an application with a window in view does not answer, it names it and starts nothing.
-
-**`fights-back` and `reopens`** do not work from the folder where you installed `parktest`, because the test applications they need are not installed. Build everything in the main folder of this repository. If you have used the `parktest` in `.build/release` before, first follow [Before You Update or Remove](parktest-restore.md#before-you-update-or-remove) with that one, because the build replaces it:
-
-```sh
-make apps
-xcrun swift build -c release
-```
-
-Then run one of the two:
-
-- `.build/release/parktest fights-back` measures a window that moves itself back.
-- `.build/release/parktest reopens` measures where a reopened window appears.
-
-Read the result before you start the other one. If a display moved, first follow [If macOS Moves a Display](parktest-behavior.md#if-macos-moves-a-display).
-
-[Awkward Applications](parktest-behavior.md#awkward-applications) says what they do and measure.
-
-**No test starts if:**
-
-- OmniSpaceWM, OmniWM or another `parktest` is running
-- the windows of an earlier `apps` have not been restored, or its saved file [cannot be used](parktest-restore.md#if-the-saved-file-cannot-be-used) and is still in its place
-- the positions cannot be saved, or the settings file has a mistake
-- `gather-windows` is not in the same folder
-- macOS lacks a private function that is needed
-- another display has the numbers of the parking display
-
-## Results
-
-`parktest` prints only the outcome. If all went well, that is one line:
 
 ```text
+Adding the parking display. The screens may blink.
+Hiding 4 windows for 20 seconds. Press Ctrl-C to stop.
 4 windows were hidden and returned. The displays are as before. MSG: 2101
 ```
 
-Otherwise it names what went wrong and what to do. [Message Codes](message-codes.md#parktest) explains each line by its number.
+Each result has a number, which is explained in [Message Codes](message-codes.md#parktest).
 
-The measurements are in the [log](parktest-logs.md), which `parktest log` prints. For `own` and `apps`, they answer three questions:
+## Commands
 
-1. Did each window stay where it was put and keep its size, also on the way back?
-2. Did it return to within 1 point of its place and size?
-3. Did each display stay where it was?
-
-| Exit Status | Meaning |
+| Command | Description |
 | --- | --- |
-| `0` | The test finished, and all three answers are yes. For `fights-back` and `reopens`: the trial finished with a measurement, and every display stayed where it was |
-| `1` | A window or display did not do what it should, even if it was put back, or a test application or the saved positions could not be cleaned up |
-| `2` | Nothing was started, or the test ended early or measured nothing, and nothing else went wrong. For `fights-back`, that includes an unknown place of the window at the end |
+| `plan` | Show your displays and where the parking display would go. Nothing is changed |
+| `test-windows` | Try the parking display without touching your applications: open a small test window on each display, hide them for 20 seconds, return them and close them. Run this first |
+| `apps --apps "Notes,Finder"` | Hide the front window of each named application. Use the name in its menu bar or its bundle ID |
+| `apps --all` | Hide all ordinary windows in view, except those of your terminal application |
+| `restore` | Return windows that `apps` left hidden, for example because it was killed |
+| `fights-back`, `reopens` | Test a window that moves itself back, or an application that is quit and reopened while hidden |
+| `settings` | List all [settings](settings.md#parking-parktest) |
+| `log` | Show the [log](parktest-logs.md) of the last run, with all measurements |
 
-For `parktest restore`, use [its own table](#exit-status-of-restore). There, `0` can also mean that there was nothing to restore.
+`fights-back` and `reopens` need test applications. Run `make apps` in the source folder, then start `.build/release/parktest` there.
 
-- **Names:** the output and the log have application and display names, never window titles.
-- **A window whose display changed during the test** goes where its display is now, or to the main display if its own is gone.
-- **If the display moves after the window is back,** for example when the parking display is removed, the window counts as returned if it is at its original position and its own display still shows all of it. The log then says that this can be another place on that display.
+Tests and `restore` do not start while OmniSpaceWM or OmniWM is running.
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `--hold MINUTES` | Keep the windows hidden for 1 to 60 minutes instead of 20 seconds, or until you press Ctrl-C |
+| `--put-back` | Move a display back if macOS moves it because of the parking display. Without this option, the test stops before it hides a window |
+
+If you use the mouse or keyboard while the parking display is added or removed, a display is not moved back, because you may have moved it yourself.
+
+## Effects on Your Windows and Displays
+
+- **Other windows can move.** When the parking display is added or removed, macOS can move any window that extends across two displays or past an edge. `parktest` returns only the windows that it hid or was about to hide. It does not report the others, and you have to put them back by hand.
+- **A display change ends the test.** If you connect, disconnect or rearrange a display, or macOS removes the parking display during sleep, the windows return and the test ends.
+- **Many tests in a short time may crash macOS.** With another program, macOS 27.0.1 crashed after many virtual displays were created within minutes.
+
+To stop a test, press Ctrl-C once. The windows return before the command ends.
+
+## Restoring Windows
+
+If `parktest apps` is killed or crashes, its windows do not return to their places. In tests, macOS then moved them onto the physical displays. To return them to their places:
+
+```sh
+parktest restore
+```
+
+If you quit an application first, the saved positions of its windows are lost. If you restart the Mac, all of them are.
+
+| Problem | Solution |
+| --- | --- |
+| The application does not respond | Wait until it responds, then run the command again |
+| The window is minimized, hidden or on another Space | Show it or switch to that Space, then run the command again |
+| Another version of `parktest` saved the positions | Run the command with that version |
+| The Mac has restarted, or the saved positions are damaged | Put the windows back by hand |
+| A window is still out of reach | Run [`gather-windows`](gather-windows.md), which moves it to the main display |
+
+No new test starts while positions are saved. To discard them, delete `~/Library/Application Support/omnispacewm/ospark/parktest-positions.json`.
+
+Run `parktest restore` before you update or remove `parktest`, because another version may not be able to use the saved positions.
+
+## Exit Codes
+
+| Code | Test | `parktest restore` |
+| --- | --- | --- |
+| `0` | The test finished, and all windows and displays are as before | All windows are back, or there was nothing to restore |
+| `1` | A window or display changed, even if it was put back | A window is not back or was closed, a display is not where it was, or an older file with positions is left |
+| `2` | The test did not start or ended early, for example with Ctrl-C | Nothing was moved, for example because the saved positions cannot be used |
+
+## Troubleshooting
+
+| Problem | Solution |
+| --- | --- |
+| `Window positions of an earlier test are still saved.` | Run `parktest restore` |
+| `macOS rearranged the displays.` | Correct any display that the output names in System Settings, then use `--put-back` |
+| `One application did not answer (Notes).` | Wait until it responds. From macOS 27.3, also check that it is [set to **Always**](../INSTALL.md#permissions) |
+
+For other problems, [open an issue on GitHub](https://github.com/tgoeke/OmniSpaceWM/issues) with your macOS version, the command and its output. Issues are public.
+
+## Privacy
+
+Logs and saved positions contain application and display names, but no window titles. No data leaves your Mac.

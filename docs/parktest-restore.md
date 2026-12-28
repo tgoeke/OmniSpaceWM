@@ -1,6 +1,6 @@
 # When `parktest restore` Cannot Return a Window
 
-Start with the steps in [If a Window Is Missing After a Test](parktest.md#if-a-window-is-missing-after-a-test). This page is for what they leave open. If `parktest` is not installed, run `.build/release/parktest restore` in the main folder of this repository.
+Start with the steps in [Restoring Windows](parktest.md#restoring-windows). This page is for what they leave open. If `parktest` is not installed, run `.build/release/parktest restore` in the main folder of this repository.
 
 - [Before You Update or Remove](#before-you-update-or-remove)
 - [If a Window Does Not Return](#if-a-window-does-not-return)

@@ -174,7 +174,7 @@ Press Ctrl-C once. Hidden windows return first, which can take a minute or more 
 
 The check never ends `parktest` by force and never ends before it. If `parktest` takes longer than 10 minutes besides the time that windows stay hidden, the check asks it to stop in the same way. If `parktest` still runs five minutes after it was asked to stop, and every five minutes after that, the check says how many windows are still hidden, goes on waiting and keeps the test windows open. Another Ctrl-C gives the same answer at once, unless the check has not noticed the first one yet.
 
-If nothing changes any more, run `pkill -9 -x parktest` in another window of the same terminal application. Wait until the check has ended. Then run the command that the check printed. It works in any folder. If a window is still missing, see [If a Window Is Missing After a Test](parktest.md#if-a-window-is-missing-after-a-test).
+If nothing changes any more, run `pkill -9 -x parktest` in another window of the same terminal application. Wait until the check has ended. Then run the command that the check printed. It works in any folder. If a window is still missing, see [Restoring Windows](parktest.md#restoring-windows).
 
 ### Steps for the Runs with 50, 100 and 200 Windows
 

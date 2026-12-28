@@ -1,6 +1,6 @@
 # What Happens to Windows and Displays During a Test
 
-Details of [`parktest`](parktest.md). If a window is missing now, go to [If a Window Is Missing After a Test](parktest.md#if-a-window-is-missing-after-a-test).
+Details of [`parktest`](parktest.md). If a window is missing now, go to [Restoring Windows](parktest.md#restoring-windows).
 
 - [The Displays](#the-displays)
 - [Windows That macOS Moves](#windows-that-macos-moves)
@@ -22,7 +22,13 @@ Details of [`parktest`](parktest.md). If a window is missing now, go to [If a Wi
 
 macOS can move a window that lies across two physical displays, or reaches past the edge of one, wholly onto one display. It can do so when the parking display is added and when it goes.
 
-**A window that `parktest` did not choose for the test** is neither returned nor reported, and `parktest restore` does not know it. [Before You Start](parktest.md#before-you-start) says which windows that can be.
+**A window that `parktest` did not choose for the test** is neither returned nor reported, and `parktest restore` does not know it. These are:
+
+| Command | Windows |
+| --- | --- |
+| `test-windows`, `fights-back`, `reopens` | Every window of yours |
+| `apps --apps` | All but the front window of each named application |
+| `apps --all` | Those of the terminal application, and all that it cannot hide, such as dialogs |
 
 **A window that `parktest` chose** is returned, which you can see for a moment:
 
@@ -37,7 +43,7 @@ Ctrl-C, an ordinary `kill`, a closed terminal window, an error, a changed displa
 - **If a window does not go back,** or macOS does not say where it is, `parktest` keeps trying for about 10 seconds before it removes the display. An application that does not answer can make that longer, and the windows of the others return after its first request. If only some windows of an application do not answer, its others are still asked, for up to 10 seconds more.
 - **Ctrl-Z** is ignored.
 - **Output that nobody reads,** such as a full pipe, does not keep the windows from returning. Only the result at the end waits for a reader, and Ctrl-C then ends the program.
-- **After `kill -9` or a crash,** nothing can return the windows at that moment. See [If a Window Is Missing After a Test](parktest.md#if-a-window-is-missing-after-a-test).
+- **After `kill -9` or a crash,** nothing can return the windows at that moment. See [Restoring Windows](parktest.md#restoring-windows).
 
 ## Processor Use
 
@@ -74,7 +80,7 @@ The comparison at the end is not final if the parking display is still there, if
 
 ## Awkward Applications
 
-`fights-back` and `reopens` use two of the [test applications](testing.md#test-applications), Ospark Test Fighter and Ospark Test Reopener. Each trial opens one test window in the middle of the main display, and moves only that one. None of your applications is quit or opened. But macOS can move your own windows when the parking display is added or removed, and these trials save no positions for them. So first put them wholly on one display each, as [Before You Start](parktest.md#before-you-start) says. The steps for the parking display, `--put-back` and every refusal are the same as for `apps`. Nothing starts either if the test application was not built with `make apps`, or is already running.
+`fights-back` and `reopens` use two of the [test applications](testing.md#test-applications), Ospark Test Fighter and Ospark Test Reopener. Each trial opens one test window in the middle of the main display, and moves only that one. None of your applications is quit or opened. But macOS can move your own windows when the parking display is added or removed, and these trials save no positions for them. So first put them wholly on one display each; see [Effects on Your Windows and Displays](parktest.md#effects-on-your-windows-and-displays). The steps for the parking display, `--put-back` and every refusal are the same as for `apps`. Nothing starts either if the test application was not built with `make apps`, or is already running.
 
 **`fights-back`** moves the window to the parking display again each time it has moved back. It stops after ten moves or ten seconds, whichever comes first.
 

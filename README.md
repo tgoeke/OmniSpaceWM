@@ -22,7 +22,7 @@ The tools work without OmniSpaceWM, the [unofficial remix](https://github.com/tg
 
 1. If the test still runs, press Ctrl-C once in its terminal and wait until it ends.
 2. If the window is still missing, run `parktest restore`, which returns the test's windows to their places.
-3. Only if a window is out of reach after that, go on below. [Details](docs/parktest.md#if-a-window-is-missing-after-a-test).
+3. Only if a window is out of reach after that, go on below. [Details](docs/parktest.md#restoring-windows).
 
 **For any other lost window,** [install the tools](#install). Save your work and quit OmniSpaceWM or OmniWM. Then look at what would move:
 
@@ -60,13 +60,13 @@ Your terminal needs a [permission](docs/gather-windows.md#permissions) to contro
 
 ## Try the Parking Display
 
-First read [Before You Start](docs/parktest.md#before-you-start). macOS can move **any** window that is not wholly on one display, and `parktest` returns only those that it chose for the test.
+First read [Effects on Your Windows and Displays](docs/parktest.md#effects-on-your-windows-and-displays). macOS can move **any** window that is not wholly on one display, and `parktest` returns only those that it chose for the test.
 
-`plan` says where the parking display would go, and changes nothing. `own` hides test windows for 20 seconds, and hides none of yours. To stop, press Ctrl-C once and wait until it ends.
+`plan` says where the parking display would go, and changes nothing. `test-windows` hides test windows for 20 seconds, and hides none of yours. To stop, press Ctrl-C once and wait until it ends.
 
 ```sh
 parktest plan
-parktest own
+parktest test-windows
 ```
 
 If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md) of the last run of either command. Logs never contain window titles, and stay on your Mac. If a wait is too short for your Mac, change it in the [settings](docs/settings.md).
