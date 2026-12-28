@@ -9,8 +9,8 @@ public enum Messages {
     static func noLayoutProblems(hours: Double) -> String {
         coded(.noLayoutProblems, "No layout problems in \(period(hours)).")
     }
-    /// Most of the period was not recorded.
-    static let noLayoutProblemsInRecordedTime = coded(.noLayoutProblems, "No layout problems in the recorded time.")
+    /// Part of the period was not recorded, or could not be judged.
+    static let noLayoutProblemsInCheckedTime = coded(.noLayoutProblems, "No layout problems in the time that was checked.")
     static func notEnoughData(_ reason: MissingData) -> String { coded(.notEnoughData, "Not enough data. \(reason.rawValue)") }
     static func layoutProblems(_ problems: [Anomaly], hours: Double) -> String {
         var parts: [String] = []

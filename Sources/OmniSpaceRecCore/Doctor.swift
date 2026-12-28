@@ -20,7 +20,7 @@ public enum Doctor {
         let skipped = try JournalReader.forEach(in: directory, onSkip: { replay.skip($0) }) { replay.consume($0) }
         let report = replay.finish(skipped)
         let text = switch report.exitStatus {
-        case 0: report.coversMostOfThePeriod ? Messages.noLayoutProblems(hours: hours) : Messages.noLayoutProblemsInRecordedTime
+        case 0: report.coversThePeriod ? Messages.noLayoutProblems(hours: hours) : Messages.noLayoutProblemsInCheckedTime
         case 1: Messages.layoutProblems(report.occurrences.map(\.anomaly), hours: hours)
         default: Messages.notEnoughData(replay.missingData)
         }

@@ -108,8 +108,8 @@ lines. The last two do not change its exit status. A message claims only what th
 only without a login item, because it would undo changes to one, and it gives no reason for missing data, because the journal
 has none. `Outage` ignores an outage whose beginning is no longer in it.
 
-`doctor` prints one line, and its full report only with `--json`. "No layout problems" names the whole period only if OmniSpaceWM was
-recorded, or evaluation was suppressed, for at least half of it. Problems are always given for the whole period.
+`doctor` prints one line, and its full report only with `--json`. "No layout problems" names the whole period only if all of
+it was evaluated. After a locked screen, for example, it names only the time that was checked. Problems are always given for the whole period.
 
 ## Exit status of `doctor`
 

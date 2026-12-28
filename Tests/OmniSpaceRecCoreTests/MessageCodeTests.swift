@@ -54,7 +54,7 @@ import Testing
     /// Texts that share a number with another one.
     @Test func thePageNamesTheOtherTexts() throws {
         let cells = try rows(/[0-9]/).map { $0[2] }.joined()
-        let others = [Messages.noLayoutProblemsInRecordedTime, Messages.commandMissing, Messages.argumentUnknown(for: "status"), Messages.hoursInvalid]
+        let others = [Messages.noLayoutProblemsInCheckedTime, Messages.commandMissing, Messages.argumentUnknown(for: "status"), Messages.hoursInvalid]
         for text in others {
             let shown = text.replacing(#/ (ERR|MSG): [0-9]+$/#, with: "").replacingOccurrences(of: #" Run "osrec --help"."#, with: "")
             #expect(cells.contains("`\(shown)`"))
@@ -104,7 +104,7 @@ import Testing
         #expect(Messages.noLayoutProblems(hours: 1.5) == "No layout problems in the last 1.5 hours. MSG: 3102")
         #expect(Messages.notEnoughData(.appNotRunning) == "Not enough data. OmniSpaceWM was not running. ERR: 3001")
         #expect(Messages.noLayoutProblems(hours: 1.000001) == "No layout problems in the last hour. MSG: 3102")
-        #expect(Messages.noLayoutProblemsInRecordedTime == "No layout problems in the recorded time. MSG: 3102")
+        #expect(Messages.noLayoutProblemsInCheckedTime == "No layout problems in the time that was checked. MSG: 3102")
         #expect(problems([.stranded: [1, 2], .wrongDisplay: [3]])
             == "3 layout problems in the last 24 hours: 2 lost windows, 1 on the wrong display. ERR: 3002")
         #expect(problems([.wrongDisplay: [1]]) == "One layout problem in the last 24 hours: 1 window on the wrong display. ERR: 3002")

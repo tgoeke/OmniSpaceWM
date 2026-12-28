@@ -73,6 +73,6 @@ public struct DoctorReport: Codable, Equatable, Sendable {
     /// 0 no anomalies, 1 anomalies, 2 insufficient data.
     public var exitStatus: Int32
 
-    /// Time in which OmniSpaceWM did not answer does not count.
-    var coversMostOfThePeriod: Bool { (evaluatedMs + suppressedMs.values.reduce(0, +)) * 2 >= to - from }
+    /// Only then is it known that the period had no layout problem.
+    var coversThePeriod: Bool { evaluatedMs >= to - from }
 }

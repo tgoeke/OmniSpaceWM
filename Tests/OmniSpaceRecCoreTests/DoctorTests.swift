@@ -252,7 +252,7 @@ import Testing
     @Test func textHasNothingFromTheJournal() throws {
         let folder = try TemporaryFolder()
         _ = try Journal(directory: folder.journal).append([Synthetic.mark(1000, source: "a\u{1B}[31m\u{202E}b"), Synthetic.record(Synthetic.snapshot(1000))])
-        #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: 2000).text == Messages.noLayoutProblemsInRecordedTime)
+        #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: 2000).text == Messages.noLayoutProblemsInCheckedTime)
     }
 
     /// The unreadable line stands before, inside or behind the only record.
@@ -269,8 +269,8 @@ import Testing
     }
 
     /// One snapshot a minute. The screen is locked in some, and OmniSpaceWM does not answer in others.
-    @Test(arguments: [(60, 0, 0, true), (31, 0, 0, true), (29, 0, 0, false), (1, 59, 0, true), (1, 0, 59, false)])
-    func claimsTheWholePeriodOnlyIfMostOfItWasRecorded(clear: Int, locked: Int, silent: Int, isWhole: Bool) throws {
+    @Test(arguments: [(60, 0, 0, true), (59, 0, 0, false), (59, 1, 0, false), (59, 0, 1, false)])
+    func claimsTheWholePeriodOnlyIfAllOfItWasChecked(clear: Int, locked: Int, silent: Int, isWhole: Bool) throws {
         let folder = try TemporaryFolder(), now: Int64 = 100_000_000, count = clear + locked + silent
         let records = (0 ..< count).map { i in
             Synthetic.record(Synthetic.snapshot(now - Int64(count - i) * 60_000, conditions: (clear ..< clear + locked).contains(i) ? Conditions(screenLocked: true) : Synthetic.clear,
@@ -278,7 +278,7 @@ import Testing
         }
         _ = try Journal(directory: folder.journal).append(records)
         #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: now).text
-            == (isWhole ? Messages.noLayoutProblems(hours: 1) : Messages.noLayoutProblemsInRecordedTime))
+            == (isWhole ? Messages.noLayoutProblems(hours: 1) : Messages.noLayoutProblemsInCheckedTime))
     }
 
     @Test func normalWorkspaceSwitchesProduceNoAnomaly() throws {
