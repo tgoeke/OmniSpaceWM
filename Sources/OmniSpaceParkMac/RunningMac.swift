@@ -61,7 +61,21 @@ public final class RunningMac: Mac {
     }
 
     /// Read only for a message, because a slow disk must not hold up a rescue.
-    public var terminalName: String? { terminalPid.flatMap(Self.nameInSettings) }
+    public var terminalName: String? {
+        Self.terminalToName(terminalPid, environment: ProcessInfo.processInfo.environment) { id in
+            NSRunningApplication.runningApplications(withBundleIdentifier: id).map { ($0.processIdentifier, $0.activationPolicy) }
+        }.flatMap(Self.nameInSettings)
+    }
+
+    /// Only for messages. The open sessions of iTerm2 belong to no application once it was restarted, but the shells in them
+    /// keep the identifier that macOS gave it.
+    static func terminalToName(
+        _ found: Int32?, environment: [String: String],
+        running: (String) -> [(pid: Int32, policy: NSApplication.ActivationPolicy)]
+    ) -> Int32? {
+        found ?? environment["__CFBundleIdentifier"].flatMap { id in running(id).first { $0.policy == .regular }?.pid }
+    }
+
     public func nameInSettings(of application: Application) -> String? { Self.nameInSettings(of: application.pid) }
 
     private static func nameInSettings(of pid: Int32) -> String? {
