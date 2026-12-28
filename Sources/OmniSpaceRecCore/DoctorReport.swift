@@ -56,6 +56,7 @@ public struct DoctorReport: Codable, Equatable, Sendable {
     public var markers: [Marker]
     public var gaps: [Gap]
     public var gapMs: Int64
+    /// The time that was checked. The text and the exit status follow it.
     public var evaluatedMs: Int64
     public var suppressedMs: [String: Int64]
     public var inconclusiveMs: [String: Int64]
@@ -70,7 +71,7 @@ public struct DoctorReport: Codable, Equatable, Sendable {
     public var skippedLines: Int
     public var unusableDiffs: Int
     public var notes: [String]
-    /// 0 no anomalies, 1 anomalies, 2 insufficient data.
+    /// 0 no anomalies in the time that was checked, 1 anomalies, 2 insufficient data: no time was checked.
     public var exitStatus: Int32
 
     /// Only then is it known that the period had no layout problem.

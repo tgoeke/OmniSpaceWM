@@ -39,6 +39,7 @@ private struct Replay {
         var t: Int64
         var status: Evaluation.Status
         var pending: [Anomaly]
+        var isFromMarker = false
         var windowChanges = 0
         var workspaceSwitches = 0
         var displayChanged = false
@@ -72,6 +73,7 @@ private struct Replay {
     /// A skipped line without a time counts for the period if no record from before the period follows it.
     var hasSkippedUndated = false
     var outage = Outage()
+    var markerSnapshots = MarkerSnapshots()
     var appFailure: OmniSpaceFailure?
 
     init(from: Int64, to: Int64) { (self.from, self.to) = (from, to) }
@@ -86,6 +88,7 @@ private struct Replay {
         isStopped = r.kind == .gap && r.reason == "recorder_stopped"
         if r.t < from { hasSkippedUndated = false }
         outage.consume(r)
+        let isFromMarker = markerSnapshots.contain(r)
         if r.kind == .start || r.kind == .gap { appFailure = outage.reason }
         if inPeriod(r.t) {
             firstRecord = min(firstRecord ?? r.t, r.t)
@@ -112,7 +115,7 @@ private struct Replay {
             // After another process writes, the recorder repeats its last state in full. Nothing was lost or newly seen.
             if snapshot.startedAt == lostDiffAt { unusableDiffs -= 1 }
             lostDiffAt = nil
-            if snapshot.startedAt == state?.startedAt, snapshot.finishedAt == state?.finishedAt { state = snapshot } else { observe(snapshot) }
+            if snapshot.startedAt == state?.startedAt, snapshot.finishedAt == state?.finishedAt { state = snapshot } else { observe(snapshot, isFromMarker: isFromMarker) }
         case .diff:
             guard let diff = r.diff else { return }
             guard let state, diff.base == state.startedAt else {
@@ -129,14 +132,17 @@ private struct Replay {
         }
     }
 
-    private mutating func observe(_ s: Snapshot) {
+    private mutating func observe(_ s: Snapshot, isFromMarker: Bool = false) {
         let previous = state
         state = s
         for display in s.displays { if let name = display.name { displayNames[display.id] = name } }
 
         let result = evaluator.evaluate(s)
-        advance(to: s.startedAt)
-        cursor = (max(cursor?.t ?? s.startedAt, s.startedAt), result.status)
+        // Only the recorder watches the time between two observations.
+        if !isFromMarker {
+            advance(to: s.startedAt)
+            cursor = (max(cursor?.t ?? s.startedAt, s.startedAt), result.status)
+        }
 
         if result.status == .evaluated {
             for anomaly in result.confirmed {
@@ -156,7 +162,7 @@ private struct Replay {
            s.conditions.screenLocked == nil || s.conditions.displaysAsleep == nil || s.conditions.missionControl == nil {
             unknownConditions += 1
         }
-        var observation = Observation(t: s.startedAt, status: result.status, pending: result.pending)
+        var observation = Observation(t: s.startedAt, status: result.status, pending: result.pending, isFromMarker: isFromMarker)
         observation.appFailure = appFailure
         // A failed source reads as empty, which is not a change.
         if let previous, previous.unavailable.isEmpty, s.unavailable.isEmpty {
@@ -232,7 +238,7 @@ private struct Replay {
             inconclusiveWindows: inconclusiveWindows, unknownConditionSnapshots: unknownConditions,
             skippedLines: skipped.total, unusableDiffs: unusableDiffs,
             notes: notes(occurrences, skipped),
-            exitStatus: !occurrences.isEmpty ? 1 : evaluated == 0 ? 2 : 0
+            exitStatus: !occurrences.isEmpty ? 1 : evaluatedMs == 0 ? 2 : 0
         )
     }
 
@@ -240,12 +246,14 @@ private struct Replay {
     var missingData: MissingData {
         let withoutApp = observations.filter(\.lacksApp)
         if !withoutApp.isEmpty { return withoutApp.allSatisfy { $0.appFailure == .notRunning } ? .appNotRunning : .incomplete }
-        switch observations.last?.status {
+        switch observations.last(where: { !$0.isFromMarker })?.status {
         case .suppressed("screen_locked"), .suppressed("displays_asleep"): return .screenOff
         case .suppressed("mission_control"): return .missionControl
         case .suppressed: return .changing
         case .inconclusive("no_displays"): return .noDisplays
-        case .inconclusive, .evaluated: return .noWindows
+        case .inconclusive: return .noWindows
+        // The time was in a gap.
+        case .evaluated: return .incomplete
         case nil: break
         }
         if unusableDiffs > 0 || hasSkippedInPeriod || hasSkippedUndated { return .unreadable }

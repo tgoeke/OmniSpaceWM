@@ -49,7 +49,7 @@ import Testing
     @Test func exitStatusFollowsTheEvidence() throws {
         let now: Int64 = 100_000
         #expect(try report([], now: now).exitStatus == 2)
-        #expect(try report([Synthetic.record(Synthetic.snapshot(now, [parked]))], now: now).exitStatus == 0)
+        #expect(try report([Synthetic.record(Synthetic.snapshot(now - 100, [parked]))], now: now).exitStatus == 0)
         #expect(try report([Synthetic.record(Synthetic.snapshot(now, [leak], conditions: Conditions(screenLocked: true)))], now: now).exitStatus == 2)
         #expect(try report([Synthetic.record(Synthetic.snapshot(now, unavailable: ["windows"]))], now: now).exitStatus == 2)
         let missing = try TemporaryFolder()
@@ -258,7 +258,7 @@ import Testing
 
     @Test func textHasNothingFromTheJournal() throws {
         let folder = try TemporaryFolder()
-        _ = try Journal(directory: folder.journal).append([Synthetic.mark(1000, source: "a\u{1B}[31m\u{202E}b"), Synthetic.record(Synthetic.snapshot(1000))])
+        _ = try Journal(directory: folder.journal).append([Synthetic.record(Synthetic.snapshot(1000)), Synthetic.mark(1000, source: "a\u{1B}[31m\u{202E}b")])
         #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: 2000).text == Messages.noLayoutProblemsInCheckedTime)
     }
 
@@ -286,6 +286,34 @@ import Testing
         _ = try Journal(directory: folder.journal).append(records)
         #expect(try Doctor.examine(directory: folder.journal, hours: 1, now: now).text
             == (isWhole ? Messages.noLayoutProblems(hours: 1) : Messages.noLayoutProblemsInCheckedTime))
+    }
+
+    /// Synthetic hours of 36 seconds.
+    private func examine(_ records: [Record], now: Int64) throws -> (status: Int32, text: String) {
+        let folder = try TemporaryFolder()
+        _ = try Journal(directory: folder.journal).append(records)
+        let result = try Doctor.examine(directory: folder.journal, hours: 0.01, now: now)
+        return (result.report.exitStatus, result.text)
+    }
+
+    @Test func aMarkerShowsOneMomentOnly() throws {
+        let t: Int64 = 1_000_000
+        func mark(_ t: Int64) -> [Record] { [Synthetic.mark(t), Synthetic.record(Synthetic.snapshot(t))] }
+        let marks = try examine(mark(t) + mark(t + 45_000), now: t + 45_100)
+        #expect(marks == (2, Messages.notEnoughData(.noSnapshots)))
+        // The recorder has stopped, so a marker does not continue its time either.
+        let stop = Synthetic.gap(t + 100, t + 200)
+        #expect(try examine([Synthetic.record(Synthetic.snapshot(t))] + [stop] + mark(t + 1000), now: t + 30_000).text == Messages.noLayoutProblemsInCheckedTime)
+        // While it runs, a marker does not interrupt it.
+        let recorder = [0, 50_000].map { Synthetic.record(Synthetic.snapshot(t + $0)) }
+        #expect(try examine([recorder[0]] + mark(t + 25_000) + [recorder[1]], now: t + 50_100) == (0, Messages.noLayoutProblems(hours: 0.01)))
+    }
+
+    /// The last sample can be older than the period.
+    @Test func checkedTimeDecidesTheExitStatus() throws {
+        let t: Int64 = 1_000_000
+        #expect(try examine([Synthetic.record(Synthetic.snapshot(t))], now: t + 50_000) == (0, Messages.noLayoutProblems(hours: 0.01)))
+        #expect(try examine([Synthetic.record(Synthetic.snapshot(t)), Synthetic.gap(t, t + 50_000)], now: t + 30_000) == (2, Messages.notEnoughData(.incomplete)))
     }
 
     @Test func normalWorkspaceSwitchesProduceNoAnomaly() throws {

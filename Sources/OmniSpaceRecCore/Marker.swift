@@ -9,6 +9,16 @@ public struct MarkResult: Equatable, Sendable {
     }
 }
 
+/// Finds the snapshot that `mark` writes directly behind its marker. It shows one moment, and not that the recorder works.
+struct MarkerSnapshots {
+    private var isExpected = false
+    /// Must see every record.
+    mutating func contain(_ record: Record) -> Bool {
+        defer { isExpected = record.kind == .mark && record.snapshotAvailable == true }
+        return isExpected && record.kind == .snapshot
+    }
+}
+
 /// `osrec mark`: a marker and an immediate full snapshot. Needs neither the recorder nor OmniSpaceWM to be running.
 public enum Marker {
     /// Leaves room for process start and the journal write within the one-second limit.

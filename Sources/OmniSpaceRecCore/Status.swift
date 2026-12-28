@@ -28,13 +28,11 @@ public struct Status: Equatable, Sendable {
         let app = location.map(client.version) ?? .failure(.notRunning)
         var status = Status(isOwnFolder: isOwnFolder, recorderPid: RecorderLock.holder(directory: directory), agent: agent.state,
                             loginItem: agent.plist.path, app: app, usesBundledCLI: location?.isBundled ?? true)
-        var outage = Outage(), followsMarker = false
+        var outage = Outage(), markerSnapshots = MarkerSnapshots()
         do {
             status.skippedLines = try JournalReader.forEach(in: directory) { record in
                 outage.consume(record)
-                // `mark` writes its own snapshot directly behind its marker.
-                let isFromMarker = followsMarker && record.kind == .snapshot
-                followsMarker = record.kind == .mark && record.snapshotAvailable == true
+                let isFromMarker = markerSnapshots.contain(record)
                 guard record.kind == .snapshot || record.kind == .diff, !isFromMarker else { return }
                 status.lastObservationAge = max(0, now - record.t)
                 status.lastMissing = record.snapshot?.unavailable ?? record.diff?.unavailable ?? []
