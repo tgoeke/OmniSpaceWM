@@ -16,8 +16,8 @@ Usage:
   osrec --help | --version
 
 Exit status:
-  doctor     0 no anomalies, 1 anomalies, 2 insufficient data
-  status     0 recording works, 1 it does not
+  doctor     0 no anomalies in the time that was checked, 1 anomalies, 2 insufficient data
+  status     0 recording works, 1 it does not, or OmniSpaceWM did not answer
   mark       0 marker written, even if some evidence was missing
   any        3 usage or internal error
 

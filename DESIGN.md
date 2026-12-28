@@ -113,4 +113,4 @@ it was evaluated. After a locked screen, for example, it names only the time tha
 
 ## Exit status of `doctor`
 
-0 no anomalies, 1 anomalies, 2 insufficient data (nothing could be evaluated), 3 usage or internal error.
+0 no anomalies in the time that was evaluated, 1 anomalies, 2 insufficient data (nothing could be evaluated), 3 usage or internal error.

@@ -35,7 +35,7 @@ Check it. If `OSREC_LOG_DIR` is set, `unset` it first:
 ~/.local/bin/osrec status
 ```
 
-If not, it says why. That is no reason to roll back. [Message Codes](docs/message-codes.md) explains the numbers.
+It prints `Recording. MSG: 3103` if recording works, and otherwise what is wrong. That is no reason to roll back. [Message Codes](docs/message-codes.md) explains the numbers.
 
 `install` writes the login item and asks macOS to start the recorder, now and at each login. The agent runs the
 executable from where it was then, so use the copy in `~/.local/bin`, not the build folder. It refuses to replace a login item that does not run `osrec`.
@@ -71,7 +71,7 @@ To go back, run `~/.local/bin/osrec uninstall`, then the old program with `insta
 | Command | Behavior |
 | --- | --- |
 | `osrec mark [--source TEXT]` | Run this when something looks wrong. Adds a marker and, if any evidence is available, a snapshot |
-| `osrec doctor [--hours N] [--json]` | Counts layout problems, by default for the last 24 hours. `--json` shows all details |
+| `osrec doctor [--hours N] [--json]` | Counts layout problems, by default for the last 24 hours. `N` can be a fraction, and at most 87600. `--json` shows all details |
 | `osrec status` | Shows whether recording works, or what to do |
 | `osrec run` | Records in the foreground until Ctrl-C. Only one recorder can run at a time |
 
@@ -84,8 +84,8 @@ recording at login works only without it.
 
 | Exit status | Meaning |
 | --- | --- |
-| `doctor` | 0 no anomalies, 1 anomalies, 2 insufficient data |
-| `status` | 0 recording works, 1 it does not |
+| `doctor` | 0 no anomalies in the time that was checked, 1 anomalies, 2 insufficient data |
+| `status` | 0 recording works, also with ERR 3039 or 3040. 1 it does not, or OmniSpaceWM is not running (MSG 3101) or did not answer |
 | Any command | 3 usage or internal error |
 
 The journal is `~/Library/Logs/omnispacewm/osrec/journal.jsonl`, plus one older file, `journal.1.jsonl`. Each is limited to about 4 MiB.
