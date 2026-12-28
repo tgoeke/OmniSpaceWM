@@ -15,7 +15,7 @@ Windows belong to workspaces. When a display goes away, its workspaces move to t
 3. Workspaces from the missing display move to a remaining one.
 4. Each remaining display still shows only one workspace. The workspace with your focused window is chosen first for its display.
 
-You may think windows are missing. They are usually in a workspace that is not showing. Press Option + the workspace number, from 1 to 9, or Option + Shift + O to open **Overview**, which covers all workspaces. If that does not help, see [Find a Missing Window](missing-window.md).
+If windows seem to be missing, they are usually in a workspace that is not showing. Press Option + the workspace number, from 1 to 9, or Option + Shift + O to open **Overview**, which covers all workspaces. If that does not help, see [Find a Missing Window](missing-window.md).
 
 ## When You Reconnect
 
