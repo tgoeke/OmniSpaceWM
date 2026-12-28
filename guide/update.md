@@ -2,7 +2,7 @@
 
 > Written from the source code. **Not yet checked in the running app,** so what you see may differ.
 
-You built OmniSpaceWM from source, so you update it by building it again. There are no downloads yet.
+You built OmniSpaceWM from source, so you update it by building it again. There is no download of the app yet.
 
 **The app looks for updates, but there are none yet.** It checks this project's GitHub releases by itself at most once a day. **Check for Updates...** in the status menu does it at once, and says **No Updates Available** while OmniSpaceWM has no release. It never offers the official OmniWM, which does not contain the changes of this remix. To stop the automatic check, turn off **Settings > General > Check for Updates Automatically**.
 

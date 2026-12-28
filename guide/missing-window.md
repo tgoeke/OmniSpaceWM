@@ -16,23 +16,23 @@ If OmniSpaceWM is closed, go to [Rescue Windows Without OmniSpaceWM](#rescue-win
 
 ## Rescue Windows Without OmniSpaceWM
 
-`gather-windows` returns windows that you cannot reach to the main display, even after a crash. It is a separate tool, which you [install](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/README.md#install) from the `ospark` branch. Unlike the app, it has been [tried with real windows](../tested-configurations.md), on one Mac.
+`gather-windows` returns windows that you cannot reach to the main display, even after a crash. It is a separate tool, which you [download and install](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/INSTALL.md). Unlike the app, it has been [tried with real windows](../tested-configurations.md), on one Mac.
 
 **Did the window disappear during or after a `parktest` run?** Do not start here. End the test and run `parktest restore` first, as [the parking test says](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/docs/parktest.md#if-a-window-is-missing-after-a-test).
 
 1. Save your work, also in the Quake terminal, and [quit OmniSpaceWM](pause-and-quit.md#quit) if it is running. Quit the official OmniWM too, if you use it.
 2. If the window may be on another macOS desktop, open Mission Control and choose that desktop at the top.
-3. In Terminal, look at what would move. This shows app names and numbers of windows, and moves nothing:
+3. In your terminal application, look at what would move. This shows app names and numbers of windows, and moves nothing:
 
    ```sh
-   ~/.local/bin/gather-windows --dry-run
+   gather-windows --dry-run
    ```
 
-   If it says that Terminal needs permission to control other applications, [give it](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/INSTALL.md#4-give-the-permission) and try again.
+   If it asks for permission to control other applications, [give it](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/INSTALL.md#permissions) and try again.
 4. Move the windows, and leave them alone until it finishes. **There is no undo, and a window that is too large for the display gets smaller:**
 
    ```sh
-   ~/.local/bin/gather-windows
+   gather-windows
    ```
 
 5. Look on the display that the result names, usually the main one. A rescued window can cover another one, so drag the front window aside to look behind it.

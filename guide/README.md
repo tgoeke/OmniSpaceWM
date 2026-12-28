@@ -9,7 +9,7 @@ OmniSpaceWM arranges the windows of your Mac side by side, so that you do not ha
 
 ## Before You Start
 
-There is no download: you [build the app](https://github.com/tgoeke/OmniSpaceWM/blob/main/README.md#build-the-app) yourself. Before you run `make run`, [prepare your Mac](first-launch.md#before-you-start), because that command also opens the app.
+There is no download of the app: you [build the app](https://github.com/tgoeke/OmniSpaceWM/blob/main/README.md#build-the-app) yourself. Before you run `make run`, [prepare your Mac](first-launch.md#before-you-start), because that command also opens the app.
 
 ## Your First Day
 

@@ -1,6 +1,6 @@
 # Tested Configurations
 
-What OmniSpaceWM, a remix of OmniWM, and its tools have been tested on, for anyone who wants to use them. As of December 26, 2026.
+What OmniSpaceWM, a remix of OmniWM, and its tools have been tested on, for anyone who wants to use them. As of December 27, 2026.
 
 **Nothing has been tested in a running OmniSpaceWM yet.** The results so far come from automated tests, simulations, and live runs of the tools that work without the app. Update the table after every live test, and say what failed as well as what passed.
 
@@ -39,7 +39,7 @@ The built-in display is the main display, with an iPad below it and one or more 
 | `osrec`, the layout recorder | Simulated layout only | Not tested | 153 tests passed. The recorder runs, but has had no app to record |
 | `init.luau` | Not tested | Not tested | 29 tests passed against a stand-in for the app |
 | Test applications | Passed with real test windows, December 24 and 25, 2026, including a fullscreen one | Not tested | Automated tests, and live checks with all four displays connected |
-| `gather-windows` | Passed, December 24 and 25, 2026: windows past an edge or on the parking display returned at their size, a frozen application did not hold it up, and a fullscreen window was left alone. 200 lost test windows came back in 1.7 seconds. `--all` gathered 11 real windows. They can cover a window that was already on the main display. Once, on December 26, 2026, a Brave window could not be seen, and `gather-windows` reported nothing lost, because macOS reported the window within reach. **Window > Center** in Brave's menu bar brought it back | Not tested | `ospark-check rescue --fullscreen`, then called `omnipark-check`, run by the owner, live runs with real windows, and automated tests |
+| `gather-windows` | Passed, December 24 and 25, 2026: windows past an edge or on the parking display returned at their size, a frozen application did not hold it up, and a fullscreen window was left alone. 200 lost test windows came back in 1.7 seconds. `--all` gathered 11 real windows. They can cover a window that was already on the main display. Once, on December 26, 2026, a Brave window could not be seen, and `gather-windows` reported nothing lost, because macOS reported the window within reach. **Window > Center** in Brave's menu bar brought it back. The signed package of version 0.1.1 passed on December 27, 2026: it was downloaded, checked and installed, and a lost Chrome window came back | Not tested | `ospark-check rescue --fullscreen`, then called `omnipark-check`, run by the owner, live runs with real windows, and automated tests |
 | `parktest` | Passed, December 25, 2026, with real windows, videos, a fullscreen game, sleep and a forced crash, and with 219 windows at once, also after a forced crash. The Finder window that shows the progress of copying did not stay across two displays. See [Parking Display Results](#parking-display-results) | Not tested | Live runs with all four displays connected, and automated tests |
 
 ## Parking Display Results
