@@ -20,7 +20,7 @@ public enum Doctor {
         let skipped = try JournalReader.forEach(in: directory, onSkip: { replay.skip($0) }) { replay.consume($0) }
         let report = replay.finish(skipped)
         let text = switch report.exitStatus {
-        case 0: report.coversThePeriod ? Messages.noLayoutProblems(hours: hours) : Messages.noLayoutProblemsInCheckedTime
+        case 0: report.coversThePeriod && !replay.isUnreadable ? Messages.noLayoutProblems(hours: hours) : Messages.noLayoutProblemsInCheckedTime
         case 1: Messages.layoutProblems(report.occurrences.map(\.anomaly), hours: hours)
         default: Messages.notEnoughData(replay.missingData)
         }
@@ -70,8 +70,9 @@ private struct Replay {
     /// The last record of all, whether or not it is in the period, says that the recorder stopped.
     var isStopped = false
     var hasSkippedInPeriod = false
-    /// A skipped line without a time counts for the period if no record from before the period follows it.
-    var hasSkippedUndated = false
+    /// The recorder's last line before the period could not be used, so what it showed at the beginning is unknown.
+    var hasSkippedBefore = false
+    var isUnreadable: Bool { hasSkippedInPeriod || hasSkippedBefore || unusableDiffs > 0 }
     var outage = Outage()
     var markerSnapshots = MarkerSnapshots()
     var appFailure: OmniSpaceFailure?
@@ -81,14 +82,16 @@ private struct Replay {
     func inPeriod(_ t: Int64) -> Bool { from <= t && t <= to }
 
     mutating func skip(_ t: Int64?) {
-        if let t { hasSkippedInPeriod = hasSkippedInPeriod || inPeriod(t) } else { hasSkippedUndated = true }
+        if let t, inPeriod(t) { hasSkippedInPeriod = true }
+        // A line without a time can be from any time. An older one than the longest silence says nothing about the period.
+        if t.map({ (from - Self.maxSilenceMs ..< from).contains($0) }) ?? true { hasSkippedBefore = true }
     }
 
     mutating func consume(_ r: Record) {
         isStopped = r.kind == .gap && r.reason == "recorder_stopped"
-        if r.t < from { hasSkippedUndated = false }
         outage.consume(r)
         let isFromMarker = markerSnapshots.contain(r)
+        if r.t < from, !isFromMarker, r.kind != .mark, r.kind != .anomaly { hasSkippedBefore = false }
         if r.kind == .start || r.kind == .gap { appFailure = outage.reason }
         if inPeriod(r.t) {
             firstRecord = min(firstRecord ?? r.t, r.t)
@@ -119,7 +122,7 @@ private struct Replay {
         case .diff:
             guard let diff = r.diff else { return }
             guard let state, diff.base == state.startedAt else {
-                if inPeriod(r.t) { (unusableDiffs, lostDiffAt) = (unusableDiffs + 1, diff.startedAt) }
+                if inPeriod(r.t) { (unusableDiffs, lostDiffAt) = (unusableDiffs + 1, diff.startedAt) } else { skip(r.t) }
                 return
             }
             observe(DiffCodec.apply(diff, to: state))
@@ -256,7 +259,7 @@ private struct Replay {
         case .evaluated: return .incomplete
         case nil: break
         }
-        if unusableDiffs > 0 || hasSkippedInPeriod || hasSkippedUndated { return .unreadable }
+        if isUnreadable { return .unreadable }
         // Without such a record, the recorder could be writing to another folder.
         return isStopped ? .notRecording : .noSnapshots
     }

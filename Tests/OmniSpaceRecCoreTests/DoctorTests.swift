@@ -316,6 +316,38 @@ import Testing
         #expect(try examine([Synthetic.record(Synthetic.snapshot(t)), Synthetic.gap(t, t + 50_000)], now: t + 30_000) == (2, Messages.notEnoughData(.incomplete)))
     }
 
+    /// The period begins 36 seconds before its end. The recorder looked before it, in it and at its end.
+    @Test(arguments: ["none", "without a time", "before", "inside"])
+    func unreadableLinesLeaveAPeriodUnclear(line: String) throws {
+        let start: Int64 = 1_000_000, end = start + 36_000
+        func snapshot(_ second: Int64) throws -> String {
+            String(decoding: try JSONEncoder().encode(Synthetic.record(Synthetic.snapshot(start + second * 1000))), as: UTF8.self)
+        }
+        let bad = ["without a time": "cut off", "before": #"{"schema":3,"t":\#(start - 20_000)}"#, "inside": #"{"schema":3,"t":\#(start)}"#][line] ?? ""
+        func text(_ lines: [String]) throws -> String {
+            let folder = try TemporaryFolder()
+            try FileManager.default.createDirectory(at: folder.journal, withIntermediateDirectories: true)
+            try Data(lines.joined(separator: "\n").utf8).write(to: folder.current)
+            return try Doctor.examine(directory: folder.journal, hours: 0.01, now: end).text
+        }
+        let whole = Messages.noLayoutProblems(hours: 0.01), part = Messages.noLayoutProblemsInCheckedTime
+        #expect(try text([snapshot(-40), bad, snapshot(5), snapshot(30)]) == (line == "none" ? whole : part))
+        // A later observation from before the period shows how it began. A marker's snapshot does not.
+        #expect(try text([snapshot(-80), bad, snapshot(-10), snapshot(30)]) == (line == "inside" ? part : whole))
+        let mark = String(decoding: try JSONEncoder().encode(Synthetic.mark(start - 10_000)), as: UTF8.self)
+        #expect(try text([snapshot(-40), bad, mark, snapshot(-10), snapshot(30)]) == (line == "none" ? whole : part))
+    }
+
+    @Test func lostChangesLeaveAPeriodUnclear() throws {
+        let start: Int64 = 1_000_000
+        let s = [-60_000, -40_000, -20_000, -10_000, 10_000].map { Synthetic.snapshot(start + $0) }
+        let unusable = Synthetic.diff(s[1], s[2]), part = Messages.noLayoutProblemsInCheckedTime
+        #expect(try examine([Synthetic.record(s[0]), unusable, Synthetic.record(s[4])], now: start + 36_000).text == part)
+        #expect(try examine([Synthetic.record(s[0]), unusable, Synthetic.record(s[3]), Synthetic.record(s[4])], now: start + 36_000).text
+            == Messages.noLayoutProblems(hours: 0.01))
+        #expect(try examine([Synthetic.record(s[3]), Synthetic.diff(s[1], s[4])], now: start + 36_000).text == part)
+    }
+
     @Test func normalWorkspaceSwitchesProduceNoAnomaly() throws {
         let t: Int64 = 1_000_000
         // Twenty switches; each shows the leaving window over the display for one second, as an animation would.
