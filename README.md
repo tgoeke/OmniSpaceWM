@@ -107,7 +107,7 @@ them. They are skipped and left as they are.
 | `protocol_mismatch` | The CLI and the app are different builds. Restart OmniSpaceWM |
 | `unauthorized` | OmniSpaceWM rejected the CLI's credentials. Restart OmniSpaceWM |
 | `timed_out` | The CLI hung and was stopped |
-| `cli_cannot_start` | There is no working `osctl` in the app |
+| `cli_cannot_start` | The `osctl` in the app, or the program in `OSREC_OSCTL`, does not start |
 | `invalid_arguments` | This OmniSpaceWM does not accept osrec's queries. This needs a change in osrec |
 
 The recorder retries by itself, waiting 1 to 30 seconds between attempts.

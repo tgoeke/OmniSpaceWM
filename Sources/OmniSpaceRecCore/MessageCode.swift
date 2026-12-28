@@ -42,6 +42,7 @@ enum MessageCode: Int, CaseIterable, Sendable {
     case connectionInterrupted = 3039
     case linesUnreadable = 3040
     case wrongUsage = 3041
+    case cliNotStarted = 3042
 
     case recordingWithoutApp = 3101
     case noLayoutProblems = 3102

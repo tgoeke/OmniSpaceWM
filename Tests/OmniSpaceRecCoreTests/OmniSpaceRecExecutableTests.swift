@@ -436,6 +436,23 @@ import Testing
         withExtendedLifetime(lock) {}
     }
 
+    /// OmniSpaceWM was never asked, whatever the recorder saved.
+    @Test func statusSaysWhichProgramDoesNotStart() throws {
+        struct Missing: OmniSpaceLocating {
+            var isBundled: Bool
+            func locate() -> OmniSpaceLocation? { OmniSpaceLocation(cliPath: "/Synthetic/osctl", isBundled: isBundled) }
+        }
+        let setup = Setup(folder: try TemporaryFolder())
+        let lock = try RecorderLock(directory: setup.folder.journal)
+        for (t, unavailable) in [(1000, ["windows", "displays", "workspaces"]), (2000, ["windows"]), (3000, [])] as [(Int64, [String])] {
+            try setup.append(Synthetic.record(Synthetic.snapshot(t, unavailable: unavailable)))
+            #expect(setup.status(Missing(isBundled: true)).text == Messages.cliNotStarted(isBundled: true))
+            #expect(setup.status(Missing(isBundled: false)).text == Messages.cliNotStarted(isBundled: false))
+        }
+        #expect(!setup.status(Missing(isBundled: true)).isHealthy)
+        withExtendedLifetime(lock) {}
+    }
+
     /// The end of an outage, when rotation has removed its beginning.
     @Test func statusReportsNoOutageWithoutItsBeginning() throws {
         let setup = Setup(folder: try TemporaryFolder())

@@ -63,13 +63,19 @@ public enum Messages {
     static func lastRecordingIncomplete(_ missing: [String]) -> String {
         coded(.lastRecordingIncomplete, "Some data was missing in the last recording (\(parts(missing))). \(waitAndLook)")
     }
+    /// OmniSpaceWM was not asked, so this says nothing about it.
+    static func cliNotStarted(isBundled: Bool) -> String {
+        coded(.cliNotStarted, isBundled ? #"Could not start "osctl" in OmniSpaceWM. Install OmniSpaceWM again."#
+            : "Could not start the program in OSREC_OSCTL. Correct or unset this variable.")
+    }
     static func noAnswer(_ failure: OmniSpaceFailure) -> String {
         switch failure {
         case .notRunning: recordingWithoutApp
         case .transport: coded(.appDoesNotAnswer, "OmniSpaceWM does not answer. Turn on Settings > Advanced > Enable IPC.")
         case .protocolMismatch, .unauthorized: coded(.appRefuses, "OmniSpaceWM refused the connection. Quit and reopen it.")
         case .invalidArguments: appDoesNotFit
-        case .rejected, .internalError, .timedOut, .cancelled, .unreadableOutput, .outputTooLarge, .cannotStart, .crashed, .streamEnded:
+        case .cannotStart: cliNotStarted(isBundled: true)
+        case .rejected, .internalError, .timedOut, .cancelled, .unreadableOutput, .outputTooLarge, .crashed, .streamEnded:
             coded(.appAnswerUnusable, "OmniSpaceWM gave no usable answer (\(failure.rawValue)). Quit and reopen it.")
         }
     }

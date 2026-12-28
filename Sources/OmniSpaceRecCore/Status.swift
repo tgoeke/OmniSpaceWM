@@ -11,6 +11,8 @@ public struct Status: Equatable, Sendable {
     public var agent: LaunchAgent.State
     public var loginItem: String
     public var app: Result<OmniSpaceVersion, OmniSpaceFailure>
+    /// This check used the `osctl` of the app, not that of `OSREC_OSCTL`.
+    var usesBundledCLI = true
     /// Age of the recorder's latest observation, in milliseconds. That of a marker does not show that the recorder works.
     public var lastObservationAge: Int64?
     /// Sources missing from that observation.
@@ -22,9 +24,10 @@ public struct Status: Equatable, Sendable {
     public var journalError: JournalError?
 
     public static func collect(directory: URL, isOwnFolder: Bool, agent: LaunchAgent, locator: any OmniSpaceLocating, client: OmniSpaceClient, now: Int64) -> Status {
-        let app = locator.locate().map(client.version) ?? .failure(.notRunning)
+        let location = locator.locate()
+        let app = location.map(client.version) ?? .failure(.notRunning)
         var status = Status(isOwnFolder: isOwnFolder, recorderPid: RecorderLock.holder(directory: directory), agent: agent.state,
-                            loginItem: agent.plist.path, app: app)
+                            loginItem: agent.plist.path, app: app, usesBundledCLI: location?.isBundled ?? true)
         var outage = Outage(), followsMarker = false
         do {
             status.skippedLines = try JournalReader.forEach(in: directory) { record in
@@ -64,6 +67,7 @@ public struct Status: Equatable, Sendable {
         if case .failure(.notRunning) = app, !lastMissing.contains("coreGraphics") {
             return skippedLines > 0 ? Messages.linesUnreadable(skippedLines, withoutApp: true) : Messages.recordingWithoutApp
         }
+        if case .failure(.cannotStart) = app { return Messages.cliNotStarted(isBundled: usesBundledCLI) }
         // The text is about this check only, because the journal does not say why a source was missing.
         if case .failure(let failure) = app, failure != .notRunning, Snapshot.lacksEverythingFromApp(lastMissing) { return Messages.noAnswer(failure) }
         if !lastMissing.isEmpty { return Messages.lastRecordingIncomplete(lastMissing) }

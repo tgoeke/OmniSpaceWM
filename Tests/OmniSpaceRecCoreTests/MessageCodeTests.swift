@@ -16,7 +16,7 @@ import Testing
             "3028 recorderNotChecked", "3029 oldRecorderInstalled", "3030 oldLoginItemChanged", "3031 oldRecorderRunning",
             "3032 oldRecorderNotChecked", "3033 variablesIgnored", "3034 ownPathUnknown", "3035 unexpectedError",
             "3036 recorderNotRunningWithItem", "3037 ownFolderNotUsed", "3038 checkNotAnswered", "3039 connectionInterrupted",
-            "3040 linesUnreadable", "3041 wrongUsage",
+            "3040 linesUnreadable", "3041 wrongUsage", "3042 cliNotStarted",
             "3101 recordingWithoutApp", "3102 noLayoutProblems", "3103 recording", "3104 marked", "3105 installed",
             "3106 uninstalled", "3107 wasNotInstalled",
         ])
@@ -54,7 +54,7 @@ import Testing
     /// Texts that share a number with another one.
     @Test func thePageNamesTheOtherTexts() throws {
         let cells = try rows(/[0-9]/).map { $0[2] }.joined()
-        let others = [Messages.noLayoutProblemsInCheckedTime, Messages.commandMissing, Messages.argumentUnknown(for: "status"), Messages.hoursInvalid]
+        let others = [Messages.noLayoutProblemsInCheckedTime, Messages.cliNotStarted(isBundled: false), Messages.commandMissing, Messages.argumentUnknown(for: "status"), Messages.hoursInvalid]
         for text in others {
             let shown = text.replacing(#/ (ERR|MSG): [0-9]+$/#, with: "").replacingOccurrences(of: #" Run "osrec --help"."#, with: "")
             #expect(cells.contains("`\(shown)`"))
@@ -91,6 +91,7 @@ import Testing
             Messages.variablesIgnored(["OSREC_LOG_DIR"]), Messages.ownPathUnknown, Messages.unexpectedError,
             Messages.recorderNotRunningWithItem, Messages.ownFolderNotUsed, Messages.checkNotAnswered(.timedOut),
             Messages.connectionInterrupted, Messages.linesUnreadable(2), Messages.commandUnknown,
+            Messages.cliNotStarted(isBundled: true),
             Messages.recordingWithoutApp, Messages.noLayoutProblems(hours: 24), Messages.recording, Messages.marked,
             Messages.installed, Messages.uninstalled, Messages.wasNotInstalled,
         ]
