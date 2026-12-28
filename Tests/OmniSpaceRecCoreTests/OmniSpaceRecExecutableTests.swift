@@ -447,6 +447,30 @@ import Testing
         withExtendedLifetime(lock) {}
     }
 
+    /// The beginning of an outage is the oldest record that rotation has left.
+    @Test func statusFollowsAnOutageFromTheFirstRecord() throws {
+        let setup = Setup(folder: try TemporaryFolder()), fake = try FakeCLI()
+        let lock = try RecorderLock(directory: setup.folder.journal)
+        func add(_ from: Int64, _ to: Int64, _ reason: String) throws {
+            var gap = Synthetic.gap(from, to)
+            gap.reason = reason
+            try setup.append(gap, Synthetic.record(Synthetic.snapshot(to)))
+        }
+        try add(1000, 1100, "transport_failure")
+        try add(1100, 1200, "app_not_running")
+        #expect(setup.status(fake).text == Messages.connectionInterrupted, "only the reason changed")
+        try add(1100, 1300, "app_not_running")
+        #expect(setup.status(fake).text == Messages.recording, "it ended")
+
+        try FileManager.default.removeItem(at: setup.folder.current)
+        try add(1000, 1100, "app_not_running")
+        try add(1100, 1200, "app_not_running")
+        #expect(setup.status(fake).text == Messages.recording, "it ended with the same reason")
+        try add(1300, 1400, "app_not_running")
+        #expect(setup.status(fake).text == Messages.connectionInterrupted, "a new one")
+        withExtendedLifetime(lock) {}
+    }
+
     @Test func statusSaysHowToStartTheRecorder() throws {
         let setup = Setup(folder: try TemporaryFolder()), plist = setup.agent.plist, lock = setup.folder.journal.appendingPathComponent("recorder.lock")
         #expect(setup.status(isOwnFolder: true).text == Messages.ownFolderNotUsed)
