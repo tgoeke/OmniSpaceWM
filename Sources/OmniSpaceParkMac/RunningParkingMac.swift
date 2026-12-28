@@ -132,12 +132,14 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     public func readings() -> [DisplayReading] { DisplayReader.readings() }
     public func usableArea(of display: UInt32) -> CGRect? { DisplayReader.usableArea(of: display) }
 
-    public func createParkingDisplay() -> UInt32? {
+    public func nextSerial(besides connected: Set<UInt32>) -> UInt32 { saved.nextSerial(besides: connected) }
+
+    public func createParkingDisplay(serial: UInt32) -> UInt32? {
         guard !wasCreated else { return nil }
         wasCreated = true
         parkingDisplay = CVirtualDisplay(
             name: ParkingDisplay.name, vendor: ParkingDisplay.vendor, product: ParkingDisplay.product,
-            serial: ParkingDisplay.serial, width: UInt32(ParkingDisplay.size.width),
+            serial: serial, width: UInt32(ParkingDisplay.size.width),
             height: UInt32(ParkingDisplay.size.height), refreshRate: 60)
         return parkingDisplay?.displayID
     }
@@ -195,6 +197,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     public func answers(_ pid: Int32) -> Bool { mac.answers(pid) }
 
     public func listedWindows() -> [ListedWindow]? { mac.listedWindows() }
+    public func everyWindow() -> [(window: ListedWindow, isOnScreen: Bool)]? { mac.everyWindow() }
 
     /// Straight from the window list. Only this window is looked up, and its title is not read.
     public func frame(of window: Int) -> CGRect? {

@@ -7,8 +7,8 @@ import TestAppCore
 /// For `gather-windows`. True if macOS does not say.
 public func mayHaveSavedPositions() -> Bool { SavedFolder.standard.mayBeOfUse(macStart: Starts.mac) }
 
-/// Writes the saved positions, in a private folder. Only `LogFile` writes anything else. It replaces, moves and
-/// deletes only the file that it read or saved last.
+/// Writes the saved positions and the last serial number, in a private folder. Only `LogFile` writes anything else. Of the
+/// positions, it replaces, moves and deletes only the file that it read or saved last.
 final class SavedFolder: Sendable {
     static let standard = SavedFolder(path: Folders.savedPositions)
 
@@ -64,16 +64,8 @@ final class SavedFolder: Sendable {
 
     /// A crash at any moment leaves the earlier file or the new one, never a part of one.
     func save(_ data: Data) -> SavedChange {
-        guard makePrivate() else { return .failed }
-        // A name of its own, because somebody can have given any other name to a file that is still needed.
-        let newFile = "\(file).\(UUID().uuidString).new"
-        let new = open(newFile, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard new >= 0 else { return .failed }
+        guard let (new, newFile) = writeNew(data, for: file) else { return .failed }
         defer { close(new) }
-        guard fchmod(new, 0o600) == 0, write(data, to: new), fsync(new) == 0 else {
-            unlink(newFile)
-            return .failed
-        }
         let isFirst = known.withLock { $0 } == nil
         if isOther {
             unlink(newFile)
@@ -88,11 +80,31 @@ final class SavedFolder: Sendable {
         var about = stat()
         let identity = fstat(new, &about) == 0 ? Identity(about) : nil
         known.withLock { $0 = identity }
+        // The first save comes before any window is hidden, so it fails. A later one is in place, and the windows it
+        // leaves out are back.
+        return keepsNames() || !isFirst ? .done : .failed
+    }
+
+    /// The whole file under a name of its own, because somebody can have given any other name to a file that is still
+    /// needed. It is still open.
+    private func writeNew(_ data: Data, for file: String) -> (new: Int32, name: String)? {
+        guard makePrivate() else { return nil }
+        let name = "\(file).\(UUID().uuidString).new"
+        let new = open(name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard new >= 0 else { return nil }
+        guard fchmod(new, 0o600) == 0, write(data, to: new), fsync(new) == 0 else {
+            close(new)
+            unlink(name)
+            return nil
+        }
+        return (new, name)
+    }
+
+    /// Without it, the disk may not keep a new name.
+    private func keepsNames() -> Bool {
         let folder = open(path, O_RDONLY | O_CLOEXEC)
         defer { close(folder) }
-        // Without it, the disk may not keep the new name. The first save comes before any window is hidden, so it fails.
-        // A later one is in place, and the windows it leaves out are back.
-        return fsync(folder) == 0 || !isFirst ? .done : .failed
+        return fsync(folder) == 0
     }
 
     func delete() -> SavedChange {
@@ -142,6 +154,30 @@ final class SavedFolder: Sendable {
             rest = rest.dropFirst(count)
         }
         return true
+    }
+
+    // MARK: The serial number
+
+    /// The last one that a run used for its parking display.
+    var serialFile: String { path + "/parktest-serial-number" }
+
+    /// No two runs ask at the same time, because each has the lock of `parktest` first. If the number cannot be saved, the
+    /// next run would get the same one, so this one is then at random.
+    func nextSerial(besides connected: Set<UInt32>) -> UInt32 {
+        let text = (try? read(serialFile)).map { String(decoding: $0.data, as: UTF8.self) }
+        let last = text.flatMap { UInt32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        let serial = ParkingDisplay.serial(after: last, besides: connected)
+        return saveSerial(serial) ? serial : ParkingDisplay.serial(after: nil, besides: connected)
+    }
+
+    private func saveSerial(_ serial: UInt32) -> Bool {
+        guard let (new, name) = writeNew(Data("\(serial)\n".utf8), for: serialFile) else { return false }
+        close(new)
+        guard rename(name, serialFile) == 0 else {
+            unlink(name)
+            return false
+        }
+        return keepsNames()
     }
 
     // MARK: Reading

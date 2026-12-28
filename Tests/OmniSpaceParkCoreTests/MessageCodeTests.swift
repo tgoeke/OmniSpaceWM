@@ -28,7 +28,7 @@ import Testing
             "2058 notMeasured", "2059 changedAtTheEnd", "2060 restoreUnsteady", "2061 managerOpened", "2062 savedByAnother",
             "2063 savedNotDeleted", "2064 savedNotUpdated", "2065 testWindowOpen", "2066 savedUnusable",
             "2067 savedByOtherVersion", "2068 savedDamaged", "2069 savedBeforeRestart", "2070 notSetAside", "2071 earlierUsable",
-            "2072 earlierUnusable", "2073 earlierGone", "2074 earlierUnknown", "2075 parkingDisplayLate", "2101 hiddenAndReturned", "2102 returned",
+            "2072 earlierUnusable", "2073 earlierGone", "2074 earlierUnknown", "2075 parkingDisplayLate", "2076 othersMoved", "2101 hiddenAndReturned", "2102 returned",
             "2103 nothingToRestore", "2104 stoppedEarly", "2105 leftInView", "2106 displayIsBack", "2107 gatherHint",
             "2108 fought", "2109 reopened", "2110 notHiddenKinds", "2111 alreadyOutOfReach",
         ])
@@ -108,6 +108,7 @@ import Testing
             Messages.savedByOtherVersion(1, "…").text, Messages.savedDamaged, Messages.savedBeforeRestart, Messages.notSetAside("…"),
             Messages.earlierUsable("…", name: "parktest-positions.json"), Messages.earlierUnusable("…"), Messages.earlierGone,
             Messages.earlierUnknown("macOS gave error 5", "…"), Messages.parkingDisplayLate,
+            Messages.othersMoved(["Google Chrome", "Google Chrome", "Notes"]),
         ]
         let others = [
             Messages.hiddenAndReturned(4).line, Messages.returned(4), Messages.nothingToRestore, Messages.stopped(.requested).text,
@@ -143,6 +144,15 @@ import Testing
             + "Run \"parktest restore\", then \"gather-windows\" if they are still missing. ERR: 2048")
         #expect(Messages.movedByOwner(["Notes", "Mail"])
             == "You may have moved 2 application windows (Mail, Notes). Run \"parktest restore\" to return them. ERR: 2052")
+    }
+
+    @Test func whatParktestSaysAboutWindowsOfOthers() {
+        #expect(Messages.othersMoved(["Google Chrome", "Watchback", "Google Chrome"]) == "macOS moved windows of 2 other applications during the test "
+            + "(Google Chrome, Watchback). Check where they are now. ERR: 2076")
+        #expect(Messages.othersMoved(["Google Chrome", "Google Chrome"])
+            == "macOS moved windows of another application during the test (Google Chrome). Check where they are now. ERR: 2076")
+        #expect(Messages.othersMoved(["Google Chrome"])
+            == "macOS moved a window of another application during the test (Google Chrome). Check where it is now. ERR: 2076")
     }
 
     /// Two running applications can have one name.

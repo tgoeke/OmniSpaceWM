@@ -96,7 +96,7 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2051 | `One application window did not return, because it is closed or on another Space (Notes). Switch to that Space, then run "parktest restore".` | macOS does not tell the two apart. Its place is still saved | Do what it says. If you closed the window yourself, see [If a Window Does Not Return](parktest-restore.md#if-a-window-does-not-return) |
 | 2052 | `You may have moved one application window (Notes). Run "parktest restore" to return it.` | It was moved during a click or a key press, so it was left there. Its old place is still saved | Do what it says, even if you moved it yourself: no other test starts before that |
 | 2053 | `One application window was closed (Notes).` | It no longer exists, or its application was quit | Nothing |
-| 2054 | `One application window moved, changed or could not be measured during the test (Notes). Run "parktest log" to see how.` | It is back now | Nothing |
+| 2054 | `One application window moved, changed or could not be measured during the test (Notes). Run "parktest log" to see how.` | It is back now. A click on the wallpaper, which shows the desktop, also moves the test windows for a moment | Nothing |
 | 2055 | `One test window did not return.` | It was a window of `parktest`, which has closed it | Nothing |
 | 2056 | `macOS gave the parking display the wrong name (LG Ultra HD).` | This is only of interest for the test | Nothing |
 | 2057 | `Ospark Test Fighter is still running. Force-quit it.` | The test application did not end | Press Option-Command-Escape, select it and click **Force Quit** |
@@ -118,6 +118,7 @@ Its messages say only how a test ended. Every measurement is in the [log](parkte
 | 2073 | `Earlier window positions were just moved or deleted. Run "parktest restore" again.` | The file went away while `restore` looked at it. The log names it | Do what it says |
 | 2074 | `It is not known whether earlier window positions are left, because macOS gave error 5: …` | The folder could not be read | Check that your account can open this folder, then run `parktest restore` again |
 | 2075 | `The parking display took longer than expected to disappear.` | It is gone now, but not within the time in `parking.displayDisappears` | Nothing |
+| 2076 | `macOS moved windows of 2 other applications during the test (Google Chrome, Notes). Check where they are now.` | macOS can move windows when the parking display is added or removed. A window that its own application moved looks the same | Put them back by hand. If you cannot find one, look on the other Spaces of the main display. `parktest log` shows the old and new places |
 | 2101 | `4 windows were hidden and returned. The displays are as before.` | The test passed. The measurements are in the [log](parktest-logs.md) | Nothing |
 | 2102 | `4 windows returned.` | These windows are back | Nothing |
 | 2103 | `There is nothing to restore.` | No places are saved | If a window is missing, run `gather-windows` |

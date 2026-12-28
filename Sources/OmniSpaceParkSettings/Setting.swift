@@ -123,7 +123,7 @@ public enum Setting: String, CaseIterable, Sendable {
         case .parkingTestAppLastOutput:
             Definition(0.2, 0.05...5, "In fights-back, for the last count of Test Fighter to arrive")
         case .parkingOwnWindowsAppear:
-            Definition(0.5, 0.1...10, "For the test windows of own to appear")
+            Definition(0.5, 0.1...10, "For the test windows of test-windows to appear")
         case .parkingPauseBetweenLooks:
             Definition(0.05, 0.01...0.25, "Between two looks at displays and windows")
         case .parkingPauseBetweenTrialLooks:

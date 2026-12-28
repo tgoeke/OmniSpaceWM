@@ -111,6 +111,7 @@ public enum MessageCode: Int, CaseIterable, Sendable {
     case earlierGone = 2073
     case earlierUnknown = 2074
     case parkingDisplayLate = 2075
+    case othersMoved = 2076
 
     case hiddenAndReturned = 2101
     case returned = 2102

@@ -111,7 +111,11 @@ final class FakeParkingMac: ParkingMac {
     // What macOS does. Each can be replaced.
     var createdDisplay: ConnectedDisplay? = display(
         parkingID, "OmniSpaceWM Parking", CGRect(origin: CGPoint(x: 5052, y: 0), size: ParkingDisplay.size), vendor: ParkingDisplay.vendor,
-        product: ParkingDisplay.product, serial: ParkingDisplay.serial)
+        product: ParkingDisplay.product)
+    /// The serial numbers that were asked for.
+    private(set) var serials: [UInt32] = []
+    /// What macOS makes of the one that was asked for.
+    var givingSerial: (UInt32) -> UInt32 = { $0 }
     var onCreate: () -> Void = {}
     /// Nil refuses the change. The argument counts the calls from 1.
     var placing: (Int, [UInt32: CGPoint]) -> [UInt32: CGPoint]? = { _, origins in origins }
@@ -342,9 +346,16 @@ final class FakeParkingMac: ParkingMac {
         return displays.first { $0.id == display }.map { $0.frame.divided(atDistance: 30, from: .minYEdge).remainder }
     }
 
-    func createParkingDisplay() -> UInt32? {
+    func nextSerial(besides connected: Set<UInt32>) -> UInt32 {
+        let serial = folder?.nextSerial(besides: connected) ?? ParkingDisplay.serial(after: serials.last ?? ParkingDisplay.serials.lowerBound, besides: connected)
+        serials.append(serial)
+        return serial
+    }
+
+    func createParkingDisplay(serial: UInt32) -> UInt32? {
         actions.append(.create)
-        guard let createdDisplay else { return nil }
+        guard var createdDisplay else { return nil }
+        createdDisplay.serial = givingSerial(serial)
         displays.append(createdDisplay)
         onCreate()
         return createdDisplay.id
@@ -411,6 +422,13 @@ final class FakeParkingMac: ParkingMac {
         return order.compactMap { number in
             guard let window = windowsByNumber[number], window.isListed else { return nil }
             return ListedWindow(number: number, pid: window.pid, layer: 0, alpha: 1, frame: window.frame)
+        }
+    }
+
+    func everyWindow() -> [(window: ListedWindow, isOnScreen: Bool)]? {
+        guard givesList else { return nil }
+        return windowsByNumber.map { number, window in
+            (ListedWindow(number: number, pid: window.pid, layer: 0, alpha: 1, frame: window.frame), window.isListed)
         }
     }
 

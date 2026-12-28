@@ -865,6 +865,15 @@ import Testing
         #expect([parking].areOutOfReach(CGRect(x: 100, y: 100, width: 300, height: 300)))
     }
 
+    /// Each run of `parktest` gives its display another one.
+    @Test(arguments: [20311, 1, 0x7FFF_FFFF] as [UInt32]) func theSerialNumberOfTheParkingDisplayDoesNotMatter(_ serial: UInt32) {
+        let state = ConnectedDisplay.State(frame: .zero, pixels: .zero, refreshRate: 60, isMirror: false)
+        let display = ConnectedDisplay(
+            id: 9, key: "9", name: "Any", vendor: ParkingDisplay.vendor, product: ParkingDisplay.product, serial: serial, isMain: false,
+            state: state)
+        #expect(Screen.isParking(vendor: display.vendor, product: display.product))
+    }
+
     /// The two programs share no code on purpose, so a changed wording would go unnoticed.
     @Test func theWordingThatTheCheckLooksForIsWhatGatherWindowsSays() throws {
         let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

@@ -178,6 +178,13 @@ extension Messages {
         return coded(.windowChanged, "\(what) moved, changed or could not be measured during the test\(isOwn ? "" : " (\(list(names)))"). "
             + "Run \"parktest log\" to see how.")
     }
+    /// The application of every window.
+    static func othersMoved(_ names: [String]) -> String {
+        let count = Set(names).count
+        return coded(.othersMoved, "macOS moved \(names.count == 1 ? "a window" : "windows") of "
+            + "\(count == 1 ? "another application" : "\(count) other applications") during the test (\(list(names))). "
+            + "Check where \(isOrAre(names)) now.")
+    }
     static func testWindowNotReturned(_ count: Int) -> String {
         coded(.testWindowNotReturned, "\(number(count, "One")) test \(plural("window", count)) did not return.")
     }

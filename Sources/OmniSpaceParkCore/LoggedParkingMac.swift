@@ -298,12 +298,14 @@ public final class LoggedParkingMac: ParkingMac {
     public var spaceChanges: [Duration] { mac.spaceChanges }
 
     public func usableArea(of display: UInt32) -> CGRect? { mac.usableArea(of: display) }
-    public func createParkingDisplay() -> UInt32? { mac.createParkingDisplay() }
+    public func nextSerial(besides connected: Set<UInt32>) -> UInt32 { mac.nextSerial(besides: connected) }
+    public func createParkingDisplay(serial: UInt32) -> UInt32? { mac.createParkingDisplay(serial: serial) }
     public func setOrigins(_ origins: [UInt32: CGPoint]) -> Bool { mac.setOrigins(origins) }
     public func removeParkingDisplay() { mac.removeParkingDisplay() }
 
     public func closeOwnWindows() { mac.closeOwnWindows() }
     public func listedWindows() -> [ListedWindow]? { mac.listedWindows() }
+    public func everyWindow() -> [(window: ListedWindow, isOnScreen: Bool)]? { mac.everyWindow() }
     public func owner(of window: Int) throws(NoAnswer) -> Int32? { try mac.owner(of: window) }
 
     public func hasTestApp(_ kind: TestAppKind) -> Bool { mac.hasTestApp(kind) }

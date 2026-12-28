@@ -172,6 +172,9 @@ public final class ParkingTest {
     private var removalStart: Duration?
     private var goneAt: Duration?
     private var wasCreated = false
+    /// Of the parking display. Nil until it is created.
+    private var serial: UInt32?
+    private var otherWindows = OtherWindows()
     /// How often the application of a window did not answer the request to return it.
     private var failures: [Int: Int] = [:]
     /// Then the owner may have moved a window that was not hidden, so it is saved but not returned.
@@ -249,10 +252,12 @@ public final class ParkingTest {
             }
             windows = chosen.map { TestedWindow(window: $0, home: home(of: $0.frame, among: displays), target: $0.frame) }
             guard savePositions(displays) else { throw .notSaved }
+            lookAtOthers(.start)
             do throws(Stop) { try addDisplay(at: place) } catch {
                 noteDisplacedByAdding()
                 throw error
             }
+            lookAtOthers(.added)
             noteDisplacedByAdding()
             switch (trial, testWindow) {
             case (.testApp(.fighter), let window?): try fight(window, at: place)
@@ -275,12 +280,14 @@ public final class ParkingTest {
         returnWindows(movedWindows)
         closeTestApp()
         let before = lookAtWindows()
+        lookAtOthers(.beforeRemoval)
         removeDisplay()
         waitAfterSleep()
         returnAfterRemoval(before)
         lookAgain()
         checkReturns(on: last.physical)
         mac.closeOwnWindows()
+        let moved = findMovedWindows()
         let savedNote = deletePositions()
         let end = last.physical
 
@@ -290,7 +297,7 @@ public final class ParkingTest {
                 notCompared: (isCurrent ? end.filter { !$0.hasMode } : displays).map(\.name),
                 shifts: watch.shifts,
                 removal: removal, parking: parking,
-                sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: changedSettings, ended: mac.now)
+                sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: changedSettings, ended: mac.now, movedWindows: moved)
         ).adding(details: notHidden)
     }
 
@@ -586,13 +593,15 @@ public final class ParkingTest {
         mac.say(Messages.addingDisplay)
         (step, stepStart) = (.adding, mac.awake)
         wasCreated = true
-        guard let id = mac.createParkingDisplay() else { throw .notCreated }
+        let serial = mac.nextSerial(besides: Set(last.filter(\.hasParkingNumbers).map(\.serial)))
+        self.serial = serial
+        guard let id = mac.createParkingDisplay(serial: serial) else { throw .notCreated }
         newParkingID = id
         guard try settle(within: limits.appearing, until: { $0.contains { $0.id == id } }) else {
             throw observe().contains { $0.id == id } ? .displaysUnsteady : .neverAppeared
         }
         guard let created = parkingDisplay(in: observe()), created.hasParkingNumbers,
-            created.serial == ParkingDisplay.serial
+            created.serial == serial
         else { throw .wrongNumbers }
         isVerified = true
 
@@ -631,7 +640,7 @@ public final class ParkingTest {
         guard isVerified else { return displays.first { $0.id == newParkingID } }
         // With two, nobody knows which one is ours.
         let found = displays.filter(\.hasParkingNumbers)
-        return found.count == 1 && found[0].serial == ParkingDisplay.serial ? found[0] : nil
+        return found.count == 1 && found[0].serial == serial ? found[0] : nil
     }
 
     /// From the last look, because macOS can give the ID that it had before to a physical display.
@@ -978,6 +987,43 @@ public final class ParkingTest {
             mac.note(.gaveUp(windows[index].window.number, times: windows[index].selfMoves.count))
         }
     }
+
+    // MARK: Windows of other applications
+
+    private func lookAtOthers(_ moment: OtherWindows.Moment) {
+        guard wasCreated || moment == .start, let windows = mac.everyWindow() else { return }
+        let time = mac.awake
+        otherWindows.note(
+            OtherWindows.Look(
+                windows: Dictionary(windows.map { ($0.window.number, $0) }, uniquingKeysWith: { first, _ in first }), displays: last,
+                isSteady: isCurrent && !hasSlept && time - lastDifference >= limits.quiet, time: time,
+                wasUsed: otherWindows.time(before: moment).map(wasUsed) ?? false),
+            at: moment)
+    }
+
+    /// One can still be on its way back with its display.
+    private func findMovedWindows() -> [MovedWindow] {
+        guard wasCreated else { return [] }
+        /// A dialog follows its window, so it is not back either if that is not.
+        let notBack = Set(windows.filter { !$0.hasReturned }.map(\.window.pid))
+        let chosen = Set(windows.map(\.window.number))
+        func find() -> [MovedWindow] {
+            lookAtOthers(.end)
+            return otherWindows.moved(among: mac.applications, areDisplaysSame: !somebodyChangedDisplays) {
+                chosen.contains($0.number) || notBack.contains($0.pid) || $0.pid == mac.pid
+            }
+        }
+        let end = mac.awake + limits.quiet
+        var moved = find()
+        while moved.contains(where: { $0.parkedAt == nil }), mac.awake < end {
+            mac.wait(limits.returnPause)
+            observe()
+            moved = find()
+        }
+        return moved
+    }
+
+    // MARK: Windows that were hidden
 
     private var movedWindows: [Int] { windows.indices.filter { windows[$0].parkedAt != nil } }
 

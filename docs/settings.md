@@ -68,7 +68,7 @@ Times that depend on each other are checked together. The output says which one 
 | `parking.testAppCloses` | 2 s | 0.5 to 30 s | For a test application to end after it was closed by force |
 | `parking.testAppRests` | 1 s | 0.1 to 60 s | In reopens, how long the window is watched before quitting and after opening |
 | `parking.testAppLastOutput` | 0.2 s | 0.05 to 5 s | In fights-back, for the last count of Test Fighter to arrive |
-| `parking.ownWindowsAppear` | 0.5 s | 0.1 to 10 s | For the test windows of own to appear |
+| `parking.ownWindowsAppear` | 0.5 s | 0.1 to 10 s | For the test windows of test-windows to appear |
 | `parking.pauseBetweenLooks` | 0.05 s | 0.01 to 0.25 s | Between two looks at displays and windows |
 | `parking.pauseBetweenTrialLooks` | 0.02 s | 0.01 to 0.25 s | The same in fights-back and reopens, where moves are timed |
 | `parking.pauseBetweenReturns` | 0.2 s | 0.05 to 1 s | Between two attempts to return windows |

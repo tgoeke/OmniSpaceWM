@@ -189,6 +189,8 @@ public final class RunningMac: Mac {
 
     public func listedWindows() -> [ListedWindow]? { list(.optionOnScreenOnly)?.map(\.window) }
 
+    func everyWindow() -> [(window: ListedWindow, isOnScreen: Bool)]? { list(.optionAll) }
+
     public func offScreenWindows() -> [OffScreenWindow]? {
         guard let open = OpenWindows(), let all = list(.optionAll) else { return nil }
         // Menu bars and the like are on other layers.

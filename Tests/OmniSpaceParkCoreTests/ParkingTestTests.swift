@@ -1779,11 +1779,12 @@ import Testing
     }
 
     @Test func c14_checksTheNumbersAndReportsTheName() throws {
-        #expect(try run().logText.contains("macOS listed it as OmniSpaceWM Parking, vendor 53431, product 28528, serial 20311."))
+        let text = try run().logText
+        #expect(text.contains("macOS listed it as OmniSpaceWM Parking, vendor 53431, product 28528, serial \(mac.serials[0])."))
     }
 
     @Test func c14_stopsIfMacOSChangesTheNumbers() throws {
-        mac.createdDisplay?.serial = 0
+        mac.givingSerial = { _ in 0 }
         #expect(try run().lines[0].contains("wrong numbers"))
         #expect(mac.movedWindows.isEmpty)
     }

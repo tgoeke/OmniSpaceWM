@@ -5,12 +5,22 @@ import CoreGraphics
 public enum ParkingDisplay {
     public static let vendor: UInt32 = 0xD0B7
     public static let product: UInt32 = 0x6F70
-    public static let serial: UInt32 = 0x4F57
+    /// macOS remembers the windows of a display by all three numbers, and moves them there when it is added again. So
+    /// each run needs a serial number that no earlier one had. Earlier versions always used 20311.
+    static let serials: ClosedRange<UInt32> = 0x1000_0000...0x7FFF_FFFF
     /// For people. Tools compare the numbers.
     public static let name = "OmniSpaceWM Parking"
     /// macOS shortens a window that is higher than the usable area of its display, so this is higher than any
     /// display of the owner. A window that is wider keeps its width.
     public static let size = CGSize(width: 1920, height: 3900)
+
+    /// The next one, or one at random if the last one is not known. There are so many that it will be a new one.
+    public static func serial(after last: UInt32?, besides connected: Set<UInt32>) -> UInt32 {
+        func next(_ serial: UInt32) -> UInt32 { serial < serials.upperBound ? serial + 1 : serials.lowerBound }
+        var serial = last.flatMap { serials.contains($0) ? next($0) : nil } ?? .random(in: serials)
+        while connected.contains(serial) { serial = next(serial) }
+        return serial
+    }
 }
 
 /// Every rectangle is in points, measured down from the top left corner of the main display.

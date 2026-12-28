@@ -76,8 +76,10 @@ public protocol ParkingMac: AnyObject {
     func readings() -> [DisplayReading]
     /// The area without the menu bar and the Dock.
     func usableArea(of display: UInt32) -> CGRect?
+    /// One for the parking display that no earlier run used. It is used up even if this run is killed.
+    func nextSerial(besides connected: Set<UInt32>) -> UInt32
     /// Works once. Nil if macOS refuses.
-    func createParkingDisplay() -> UInt32?
+    func createParkingDisplay(serial: UInt32) -> UInt32?
     /// Changes every position in one step, and only for as long as this program runs.
     /// macOS can choose another place, so the result must be read back.
     func setOrigins(_ origins: [UInt32: CGPoint]) -> Bool
@@ -94,6 +96,8 @@ public protocol ParkingMac: AnyObject {
     /// Whether the application answers at all, although one of its windows does not.
     func answers(_ pid: Int32) -> Bool
     func listedWindows() -> [ListedWindow]?
+    /// Also those that macOS does not show now, such as those on another Space.
+    func everyWindow() -> [(window: ListedWindow, isOnScreen: Bool)]?
     /// Where macOS shows the window. Nil if it has closed, while it is minimized, and if macOS does not say.
     func frame(of window: Int) -> CGRect?
     /// The number of the process that has the window now. Nil if macOS lists no such window.

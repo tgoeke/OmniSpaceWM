@@ -105,7 +105,7 @@ import Testing
     private func report(
         _ windows: [TestedWindow] = [], stop: Stop? = nil, shifts: [Shift] = [], end: [ConnectedDisplay]? = nil,
         notCompared: [String] = [], removal: Removal = .inTime, isEndKnown: Bool = true, parking: ConnectedDisplay? = nil, sleepNotes: [String] = [],
-        savedNote: Notice? = nil
+        savedNote: Notice? = nil, movedWindows: [MovedWindow] = []
     ) -> [String] {
         let start = [display("Main", 0), display("LG Ultra HD", 1000)]
         return ParkingReport(
@@ -113,7 +113,7 @@ import Testing
                 stop: stop, windows: windows, areOwnWindows: false, appTrial: nil, start: start, end: end ?? start, isEndKnown: isEndKnown,
                 notCompared: notCompared, shifts: shifts, removal: removal, parking: parking,
                 sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: [],
-                ended: .seconds(90))
+                ended: .seconds(90), movedWindows: movedWindows)
         ).logText.split(separator: "\n").map(String.init)
     }
 
@@ -140,6 +140,18 @@ import Testing
             }
         }
         #expect(unknown(report(windows)) == [])
+    }
+
+    @Test func c8_knowsWhatParktestPrintsAboutOtherWindows() {
+        let moved = [(nil, place), (place, nil), (place, place)].map { parkedAt, end in
+            MovedWindow(application: "Mail (Beta)", number: 7, start: place, parkedAt: parkedAt, end: end)
+        }
+        var other = moved[0]
+        other.application = "Notes"
+        for windows in [[other], moved, moved + [other]] {
+            let lines = report(movedWindows: windows)
+            #expect(lines.contains { $0.hasSuffix("ERR: 2076") } && unknown(lines) == [])
+        }
     }
 
     /// The check reads the line of a window that keeps moving itself, so this is what `parktest` really prints.

@@ -1,0 +1,86 @@
+import CoreGraphics
+
+/// A window that `parktest` did not choose and that macOS moved during a test. It has no field for a title.
+struct MovedWindow: Equatable, Sendable {
+    var application: String
+    var number: Int
+    var start: CGRect
+    /// Its first place on the parking display, if it was there.
+    var parkedAt: CGRect?
+    /// Nil if it is closed.
+    var end: CGRect?
+
+    var text: String {
+        "\(application), window \(number): at the start \(start.text)\(parkedAt.map { ", then on the parking display \($0.text)" } ?? ""), "
+            + "at the end \(end?.text ?? "closed")"
+    }
+}
+
+/// The windows of other applications at a few moments of a test. When the parking display comes or goes, macOS can move any
+/// of them, also one on a Space out of view.
+struct OtherWindows {
+    /// In this order.
+    enum Moment: CaseIterable { case start, added, beforeRemoval, end }
+
+    struct Look {
+        var windows: [Int: (window: ListedWindow, isOnScreen: Bool)]
+        var displays: [ConnectedDisplay]
+        /// Otherwise a window can be on its way together with its display.
+        var isSteady: Bool
+        var time: Duration
+        /// Since the look before. Somebody may then have moved a window.
+        var wasUsed: Bool
+    }
+
+    private var looks: [Moment: Look] = [:]
+
+    mutating func note(_ look: Look, at moment: Moment) { looks[moment] = look }
+
+    /// Of the last look before this one.
+    func time(before moment: Moment) -> Duration? {
+        Moment.allCases.prefix { $0 != moment }.compactMap { looks[$0]?.time }.last
+    }
+
+    /// `areDisplaysSame`: otherwise macOS had to move windows, and only those on the parking display count.
+    func moved(among applications: [Application], areDisplaysSame: Bool, except isChosen: (ListedWindow) -> Bool) -> [MovedWindow] {
+        guard let start = looks[.start] else { return [] }
+        let names = Dictionary(applications.filter { !$0.isBackground }.map { ($0.pid, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let all = Moment.allCases.compactMap { looks[$0] }
+        return start.windows.sorted { $0.key < $1.key }.compactMap { number, original in
+            guard let name = names[original.window.pid], original.window.looksReal, !isChosen(original.window) else { return nil }
+            let parked = all.dropFirst().compactMap { $0.placeOnParkingDisplay(of: original.window) }.first
+            let end = looks[.end]?.entry(original.window)
+            var isElsewhere: Bool {
+                guard areDisplaysSame, let last = looks[.end], last.isSteady, let end, original.isOnScreen || end.isOnScreen,
+                    start.isMoved(original.window, in: last)
+                else { return false }
+                // Between two looks without a click or a key press.
+                return zip(all, all.dropFirst()).contains { !$1.wasUsed && $0.isMoved(original.window, in: $1) }
+            }
+            guard parked != nil || isElsewhere else { return nil }
+            return MovedWindow(application: name, number: number, start: original.window.frame, parkedAt: parked, end: end?.window.frame)
+        }
+    }
+}
+
+extension OtherWindows.Look {
+    /// macOS can give the number of a closed window to one of another application.
+    fileprivate func entry(_ window: ListedWindow) -> (window: ListedWindow, isOnScreen: Bool)? {
+        windows[window.number].flatMap { $0.window.pid == window.pid ? $0 : nil }
+    }
+
+    fileprivate func placeOnParkingDisplay(of window: ListedWindow) -> CGRect? {
+        // One that was out of reach can have been there before the display came.
+        guard isSteady, let now = entry(window), now.isOnScreen, !now.window.frame.isWithinOnePoint(of: window.frame), displays.showingMost(of: now.window.frame)?.hasParkingNumbers == true
+        else { return nil }
+        return now.window.frame
+    }
+
+    /// Not if it only followed its display.
+    fileprivate func isMoved(_ window: ListedWindow, in later: Self) -> Bool {
+        guard let before = entry(window)?.window.frame, let after = later.entry(window)?.window.frame else { return false }
+        guard let home = displays.showingMost(of: before), let now = later.displays.first(where: { $0.key == home.key })
+        else { return !after.isWithinOnePoint(of: before) }
+        return !after.isWithinOnePoint(of: before.following(home.frame, to: now.frame))
+    }
+}

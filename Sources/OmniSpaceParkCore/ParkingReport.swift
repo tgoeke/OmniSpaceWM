@@ -25,6 +25,8 @@ struct ParkingResults {
     var savedNote: Notice?
     var changedSettings: [String]
     var ended: Duration
+    /// Of other applications.
+    var movedWindows: [MovedWindow] = []
 }
 
 /// Of the parking display.
@@ -118,7 +120,7 @@ public struct ParkingReport: Equatable, Sendable {
         let givenName = results.parking.flatMap { $0.hasName ? $0.name : nil }
         let hasRightName = givenName == nil || givenName == ParkingDisplay.name
         let areAllYes = results.shifts.allSatisfy(\.isOnlySleep) && didStay && lost.isEmpty && staying.isEmpty && results.savedNote == nil && isFinal && hasRightName
-            && leftovers.isEmpty
+            && leftovers.isEmpty && results.movedWindows.isEmpty
             && results.windows.allSatisfy { ($0.hiddenSince == nil || $0.didStay) && $0.sizeOnReturn == nil }
         let isMeasured = results.appTrial?.isMeasured ?? true
         status = !areAllYes ? 1 : results.stop == nil && isMeasured ? 0 : 2
@@ -134,6 +136,7 @@ public struct ParkingReport: Equatable, Sendable {
         // One that is not back has its own line.
         let changed = results.windows.filter { $0.end == nil && !$0.canStay && ($0.hiddenSince != nil && !$0.didStay || $0.sizeOnReturn != nil) }
         if !changed.isEmpty { problems.append(Messages.windowChanged(changed.map(\.window.application), isOwn: results.areOwnWindows)) }
+        if !results.movedWindows.isEmpty { problems.append(Messages.othersMoved(results.movedWindows.map(\.application))) }
         problems += leftovers
         if let note = results.savedNote, !note.text.isEmpty { problems.append(note.text) }
         if results.removal == .stillThere { problems.append(Messages.parkingDisplayLeft) }
@@ -217,6 +220,10 @@ public struct ParkingReport: Equatable, Sendable {
             lines.append(
                 "All physical displays are the same as at the start: position, resolution and refresh rate.")
         }
+        if !results.movedWindows.isEmpty {
+            lines.append("macOS moved these windows, which parktest did not choose:")
+            lines += results.movedWindows.map { "  \($0.text)" }
+        }
         if let parking = results.parking {
             let isRight = parking.name == ParkingDisplay.name
             let name = parking.hasName
@@ -224,7 +231,7 @@ public struct ParkingReport: Equatable, Sendable {
                 : "macOS gave this program no name for it. Look in System Settings > Displays during a test. It has "
             lines.append(
                 "Parking display: \(name)vendor \(ParkingDisplay.vendor), product \(ParkingDisplay.product), "
-                    + "serial \(ParkingDisplay.serial).")
+                    + "serial \(parking.serial).")
         }
         if results.shifts.contains(where: \.wasPutBack) { lines.append("The put-back lasts only until parktest ends.") }
         return lines + results.changedSettings

@@ -22,13 +22,20 @@ Details of [`parktest`](parktest.md). If a window is missing now, go to [Restori
 
 macOS can move a window that lies across two physical displays, or reaches past the edge of one, wholly onto one display. It can do so when the parking display is added and when it goes.
 
-**A window that `parktest` did not choose for the test** is neither returned nor reported, and `parktest restore` does not know it. These are:
+**macOS can also move windows onto the parking display,** from any display and any Space. It remembers which windows were on a display with the same vendor, product and serial number, for example when `parktest` was killed. When the display goes, they can end up on the main display. So each run gives the parking display a new serial number. The last one is saved in `~/Library/Application Support/omnispacewm/ospark/parktest-serial-number`. If that file cannot be used, the number is random. macOS may keep a small settings entry for each run.
+
+**A window that `parktest` did not choose for the test** is not returned, and `parktest restore` does not know it. These are:
 
 | Command | Windows |
 | --- | --- |
 | `test-windows`, `fights-back`, `reopens` | Every window of yours |
 | `apps --apps` | All but the front window of each named application |
 | `apps --all` | Those of the terminal application, and all that it cannot hide, such as dialogs |
+
+`parktest` reports such a window with `ERR: 2076` if it was on the parking display, or if its place or size is not the same at the end. The log says where it was.
+
+- **Another place or size is not reported** if the window changed at about the time of a click or a key press, because you may have done it, if it was out of view both at the start and at the end, or if somebody changed a display.
+- **A window that its own application moved** looks the same, so it is reported too.
 
 For `--apps`, use the names that macOS shows in the menu bar, for example `Code` for Visual Studio Code.
 
