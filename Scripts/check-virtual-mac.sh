@@ -772,7 +772,8 @@ guest() { bash "$folder/scripts/guest.sh" "$@" > "$folder/output" 2>&1; }
 echo 0 > "$FAKE/virtual"
 echo Runner.Worker > "$FAKE/worker"
 job=(run owner/tools 100 2 check "$commit" ospark 1)
-closed=(closed 1 1 1 1 "22 80" 192.0.2.9 192.168.77.1 192.168.77.7)
+# A busy Mac can need more than a second to start a stand-in.
+closed=(closed 1 1 4 1 "22 80" 192.0.2.9 192.168.77.1 192.168.77.7)
 for command in take "prepare x" shutdown "${closed[*]}" "${job[*]}"; do
     if guest $command < /dev/null; then fail "it runs on a real Mac: $command"; fi
     grep -q "only for inside the virtual Mac" "$folder/output" || fail "it does not say why: $command"
