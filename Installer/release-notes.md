@@ -12,6 +12,8 @@ This is experimental software, without warranty. Your Mac may become unstable or
 
 In iTerm sessions that stayed open while iTerm was restarted, messages said "your terminal application". They now say "iTerm".
 
+The hidden toolbars of a fullscreen window are no longer reported as lost dialogs or panels.
+
 ## Checksum
 
 SHA-256 of `gather-windows-{{VERSION}}.pkg`:

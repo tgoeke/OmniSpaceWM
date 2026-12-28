@@ -287,11 +287,15 @@ public struct Gather: Sendable {
         let applications = Dictionary(mac.applications.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
         let list = WindowList(windows, reported: seen.reported)
 
+        func isHiddenBar(_ listed: ListedWindow) -> Bool {
+            list.reported.contains { $1.kind == .fullscreen && $0.pid == listed.pid && displays.hide(listed.frame, of: $0.frame) }
+        }
+
         func outcome(of listed: ListedWindow, _ window: AppWindow?, _ application: Application) -> Outcome? {
             let reported = seen.reported[application]
             let isLost = listed.looksReal && displays.lose(listed.frame, isOrdinary: window.map { $0.kind != .other } ?? (reported == nil))
             if let window {
-                if isLost, window.kind == .other { return .dialog }
+                if isLost, window.kind == .other { return isHiddenBar(listed) ? nil : .dialog }
                 if isLost, application.isHidden || window.kind == .minimized || !displays.lose(window.frame) { return .nowLost }
                 if seen.outcomes[window.id] != nil { return nil }
             } else if let reported {

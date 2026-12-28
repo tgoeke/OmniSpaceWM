@@ -872,6 +872,54 @@ import Testing
         #expect(mac.requests.isEmpty)
     }
 
+    /// The numbers are those of Google Chrome in a live run.
+    private func fullscreenMac(_ kind: AppWindow.Kind = .fullscreen, barsOf application: Application = notes) -> FakeMac {
+        let top = Display(
+            vendor: 3, product: 3, isMain: false, frame: rect(0, -1890, 3360, 1890), usable: rect(0, -1860, 3360, 1860))
+        let mac = FakeMac(displays: desk + [top])
+        mac.add(application, rect(0, -1931, 3360, 41), kind: .other)
+        mac.add(application, rect(0, -1937, 3360, 47), kind: .other)
+        mac.add(application, rect(0, -1890, 3360, 115), kind: .other)
+        mac.add(notes, top.frame, kind: kind)
+        return mac
+    }
+
+    @Test(arguments: [[], ["--dry-run"], ["--all"]]) func c13_theHiddenBarsOfAFullscreenWindowAreNotLost(arguments: [String]) throws {
+        let mac = fullscreenMac()
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 0 && report.lines.count == 1, "\(report.text)")
+        #expect(report.text.contains("[Skipped: 0 minimized, 1 fullscreen, 0 hidden]") && mac.requests.isEmpty)
+    }
+
+    @Test func c13_aBarThatHidesDuringTheRunIsNotLost() throws {
+        let mac = fullscreenMac()
+        mac.beforeLastList { $0.change(2) { $0.frame = rect(0, -2005, 3360, 115) } }
+        #expect(try gather(on: mac).status == 0)
+    }
+
+    /// Elsewhere, at the same edge but narrower, as wide but above it, and at the edge of another display.
+    @Test(arguments: [lost, rect(500, -2300, 800, 410), rect(0, -2400, 3360, 47), rect(0, 1880, 3360, 47)], [[], ["--dry-run"]])
+    func c13_namesALostDialogBesideAFullscreenWindow(dialog: CGRect, arguments: [String]) throws {
+        let mac = fullscreenMac()
+        mac.add(notes, dialog, kind: .other)
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 1)
+        #expect(report.lines.first == "Could not move one application dialog or panel (Notes). ERR: 1013", "\(report.text)")
+    }
+
+    @Test func c13_barsWithoutTheirOwnFullscreenWindowAreNamed() throws {
+        for mac in [fullscreenMac(.ordinary), fullscreenMac(barsOf: safari)] {
+            #expect(try gather(["--dry-run"], on: mac).text.contains("Could not move 2 application dialogs or panels"))
+        }
+    }
+
+    @Test func c13_anOrdinaryWindowInThePlaceOfABarIsMoved() throws {
+        let mac = fullscreenMac()
+        let window = mac.add(notes, rect(0, -1937, 3360, 47))
+        #expect(try gather(on: mac).lines.starts(with: ["Moved one window to the main display:", "  Notes: 1"]))
+        #expect(mac.frames[window].origin == CGPoint(x: 0, y: 30))
+    }
+
     @Test(arguments: [true, false]) func c13_namesALostDialogBesideAWindow(dialogIsInFront: Bool) throws {
         let mac = FakeMac()
         if dialogIsInFront { mac.add(notes, lost, kind: .other) }

@@ -56,6 +56,15 @@ extension [Display] {
         !reach(window) && (isOrdinary || !contains { !$0.isParking && window.isInside($0.frame) })
     }
 
+    /// Whether it is a title bar or toolbar of this fullscreen window: hidden past the top edge of its display, and as wide as the
+    /// window. A dialog is narrower.
+    func hide(_ bar: CGRect, of fullscreen: CGRect) -> Bool {
+        contains {
+            !$0.isParking && fullscreen.isInside($0.frame) && bar.minY < $0.frame.minY && bar.maxY >= $0.frame.minY - 1
+                && abs(bar.minX - fullscreen.minX) <= 2 && abs(bar.width - fullscreen.width) <= 2
+        }
+    }
+
     /// Also true for a small window that lies across two displays, with less than a usable piece on each.
     func haveInView(_ window: CGRect) -> Bool { reach(window) || filter { !$0.isParking }.showAll(of: window) }
 
