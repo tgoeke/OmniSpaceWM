@@ -245,10 +245,10 @@ private struct Replay {
         )
     }
 
-    /// Why nothing could be judged. OmniSpaceWM comes first, because the user can start it.
+    /// Why nothing could be judged. OmniSpaceWM is the reason only if every observation shows that it was not running.
     var missingData: MissingData {
-        let withoutApp = observations.filter(\.lacksApp)
-        if !withoutApp.isEmpty { return withoutApp.allSatisfy { $0.appFailure == .notRunning } ? .appNotRunning : .incomplete }
+        if !observations.isEmpty, observations.allSatisfy({ $0.appFailure == .notRunning }) { return .appNotRunning }
+        if observations.contains(where: \.lacksApp) { return .incomplete }
         switch observations.last(where: { !$0.isFromMarker })?.status {
         case .suppressed("screen_locked"), .suppressed("displays_asleep"): return .screenOff
         case .suppressed("mission_control"): return .missionControl

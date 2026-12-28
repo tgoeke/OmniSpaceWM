@@ -233,11 +233,12 @@ import Testing
             ([snapshot(t - 5 * hour), outage(t - 4 * hour, "app_not_running", from: t - 5 * hour + 20),
               outage(t - 3 * hour, "app_not_running", from: t - 4 * hour), snapshot(t, unavailable: noApp)], .incomplete),
             ([outage(t - 5 * hour, "app_not_running"), snapshot(t - 4 * hour), snapshot(t, unavailable: noApp)], .incomplete),
-            ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), snapshot(t + 9, Conditions(screenLocked: true))], .appNotRunning),
+            ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), snapshot(t + 9, Conditions(screenLocked: true))], .incomplete),
             // OmniSpaceWM ran again, but did not answer every question.
             ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), outage(t + 50, "app_not_running", from: t),
               snapshot(t + 60, unavailable: ["windows"])], .incomplete),
             ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), Record(t: t + 50, kind: .start), snapshot(t + 60, unavailable: noApp)], .incomplete),
+            ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), snapshot(t + 9, unavailable: noApp, Conditions(screenLocked: true))], .appNotRunning),
             // The first snapshot of a recorder comes before it knows the reason.
             ([snapshot(t, unavailable: noApp), outage(t + 50, "app_not_running", from: t + 20), snapshot(t + 60, unavailable: noApp)], .appNotRunning),
             ([snapshot(t, unavailable: noApp), outage(t + 50, "app_not_running", from: t + 30), snapshot(t + 60, unavailable: noApp)], .incomplete),
