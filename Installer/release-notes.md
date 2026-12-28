@@ -10,9 +10,9 @@ This is experimental software, without warranty. Your Mac may become unstable or
 
 ## What Is New
 
-In iTerm sessions that stayed open while iTerm was restarted, messages said "your terminal application". They now say "iTerm".
-
-The hidden toolbars of a fullscreen window are no longer reported as lost dialogs or panels.
+- `gather-windows --help` displays the usage.
+- A mistyped option now gives a one-line message instead of the whole usage.
+- macOS 27.3 or later is required. Earlier versions also accepted macOS 27.0 to 27.2.
 
 ## Checksum
 

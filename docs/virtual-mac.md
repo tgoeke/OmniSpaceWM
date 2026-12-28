@@ -223,7 +223,9 @@ The next push goes to GitHub's Macs again. A run that already waits keeps waitin
 
 GitHub gives no job to a runner program that is about two months behind. For a newer one, change `runner_version` and `runner_checksum` in `virtual-mac.sh`. The checksum is on the [release page](https://github.com/actions/runner/releases). For a newer macOS or Xcode, pull the new image, and change `source_image` and `source_digest` too. `"$tart" fqn` with the name of the image shows its checksum. For a newer Xcode, also change its version in `virtual-mac-guest.sh` and `check.yml`, in every place.
 
-For a newer Softnet, change `softnet_checksum`, and follow [Softnet](#2-softnet) again. That needs no new image.
+For a newer Softnet, download it, change `softnet_checksum`, and follow [Softnet](#2-softnet) again. That needs no new image.
+
+Also change the versions under [Set It Up](#set-it-up).
 
 After the other changes, make the prepared image again. Do not delete the old one: give it a free name, for example with its version of macOS. Checks use only `ospark-base`.
 

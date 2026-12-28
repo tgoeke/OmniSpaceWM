@@ -680,7 +680,8 @@ mv "$vms/ospark-base" "$folder/base"
 prepare() { "$script" prepare > "$folder/output" 2>&1 < /dev/null; }
 if prepare; then fail "it prepares without the downloaded image"; fi
 grep -q "is not downloaded" "$folder/output" || fail "it does not say that the image is missing"
-echo ghcr.io/cirruslabs/macos-golden-gate-xcode:27.3 > "$FAKE/downloaded"
+sed -nE 's/^source_image="\$\{VIRTUAL_MAC_SOURCE:-(.+)\}"$/\1/p' Scripts/virtual-mac.sh > "$FAKE/downloaded"
+[[ -s "$FAKE/downloaded" ]] || fail "the script names no image"
 sed -nE 's/^source_digest=.*-(sha256:[0-9a-f]+)}"$/\1/p' Scripts/virtual-mac.sh > "$FAKE/digest"
 [[ -s "$FAKE/digest" ]] || fail "the script has no digest"
 if VIRTUAL_MAC_RUNNER_CHECKSUM="$sum" prepare; then fail "it takes a runner with another checksum"; fi
@@ -814,7 +815,9 @@ if guest "${job[@]}" <<< "$SECRET"; then fail "it starts in an image without the
 grep -q "was not prepared" "$folder/output" || fail "it does not say why"
 
 echo "- Inside, the image gets the runner, the mark, and Gatekeeper back"
-mkdir -p "$folder/applications/Xcode_27.3.app/Contents/Developer"
+xcode="$(grep -oE -m1 'Xcode_[0-9.]+\.app' Scripts/virtual-mac-guest.sh | head -1)"
+[[ -n "$xcode" ]] || fail "the guest script names no Xcode"
+mkdir -p "$folder/applications/$xcode/Contents/Developer"
 tar czf "$folder/runner.tar.gz" -C "$HOME/ospark-runner" run.sh
 right="$(shasum -a 256 < "$folder/runner.tar.gz" | cut -d ' ' -f 1)"
 # Usage: prepares [CHECKSUM]

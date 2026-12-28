@@ -10,7 +10,7 @@
 
 | Code | Message | What It Means | What to Do |
 | --- | --- | --- | --- |
-| 1001 | `Terminal needs permission to control other applications. Allow it in System Settings > Privacy & Security > System & App Protection Override, then run the command again.` | macOS lets no program move windows without it. The message names your terminal application, if it is known, as System Settings does. It also lists the applications to add, if macOS shows that they have a window to move | [Give the permission](../INSTALL.md#permissions). Set each application that it lists to **Always** |
+| 1001 | `Terminal needs permission to control other applications. Allow it in System Settings > Privacy & Security > System & App Protection Override, then run the command again.` | macOS lets no program move windows without it. The message names your terminal application, if it is known, as System Settings does. If the list has opened, the message says what to click there. It also lists the applications to add, if macOS shows that they have a window to move | [Give the permission](../INSTALL.md#permissions). Set each application that it lists to **Always** |
 | 1002 | `OmniSpaceWM is running. Quit it first, or use --force.` | This window manager would move the windows again. OmniWM is refused too | Quit it, then run the command again |
 | 1003 | `No visible display was found.` | There is no display to move windows to | Wake or connect a display, then run the command again |
 | 1004 | `macOS did not answer. Nothing was moved.` | macOS took too long | Wait a moment and run the command again |

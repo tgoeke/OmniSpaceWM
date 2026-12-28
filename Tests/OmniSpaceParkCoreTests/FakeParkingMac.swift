@@ -399,7 +399,12 @@ final class FakeParkingMac: ParkingMac {
         return frames.indices.map { 500 + $0 }
     }
 
-    func closeOwnWindows() { actions.append(.closeWindows) }
+    var onClose: () -> Void = {}
+
+    func closeOwnWindows() {
+        actions.append(.closeWindows)
+        onClose()
+    }
 
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         try checkAnswer(application.pid)

@@ -220,6 +220,22 @@ import Testing
         #expect(isUnplugged && report.logText.contains("ERR: 2059") && !report.logText.contains("ERR: 2044"), "\(report.logText)")
     }
 
+    @Test func seesADisplayThatIsBackWhenTheTestWindowsClose() throws {
+        var isUnplugged = false
+        mac.onRemove = { [self] in
+            move(11, to: place.offsetBy(dx: 0, dy: 90))
+            mac.after(limit(.parkingDisplaysSettle) + .milliseconds(500)) { [mac] in
+                mac.unplug(4)
+                isUnplugged = true
+            }
+        }
+        mac.onClose = { [mac] in
+            if isUnplugged, !mac.displays.contains(where: { $0.id == 4 }) { mac.displays.append(deskDisplays[3]) }
+        }
+        let report = try run()
+        #expect(isUnplugged && !report.logText.contains("ERR: 2044"), "\(report.logText)")
+    }
+
     /// Another window of the application fills the lower display. The first two are across its upper edge and wholly above it.
     @Test(arguments: [
         (rect(0, -300, 3360, 1400), rect(0, 30, 3360, 1400)), (rect(0, -1400, 3360, 1400), rect(0, 30, 3360, 1400)),

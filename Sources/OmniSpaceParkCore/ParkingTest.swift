@@ -376,9 +376,10 @@ public final class ParkingTest {
 
     /// Keeps only the windows that are not back and may still be open. Says what is left or went wrong.
     private func deletePositions(ifDisplaysAreTheSame areSame: Bool) -> Notice? {
-        // Otherwise a window can be back where it belonged before, and its original place would be deleted. The last look at
-        // the displays always happens, because the report compares them.
-        if savedCommand == .apps, wasCreated, haveDisplaysChanged() || !areSame {
+        // This last look at the displays always happens, because the report compares them.
+        let haveChanged = wasCreated && haveDisplaysChanged()
+        // Otherwise a window can be back where it belonged before, and its original place would be deleted.
+        if savedCommand == .apps, wasCreated, haveChanged || !areSame {
             for index in windows.indices { windows[index].canStay = false }
             return Notice(text: Messages.changedAtTheEnd(isAgain: false))
         }
