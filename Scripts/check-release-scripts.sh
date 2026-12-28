@@ -57,6 +57,7 @@ case "$method $url" in
         else
             echo '{"status": "diverged"}'
         fi ;;
+    "GET $base/actions/workflows/check.yml/runs?head_sha="*"&event=push&branch=ospark&per_page=100") cat "$FAKE/runs" ;;
     "GET $base/releases?per_page=100")
         jq --arg token "$GH_TOKEN" 'map(select($token == "write" or (.draft | not)))' "$all" ;;
     "POST $base/releases")
@@ -120,6 +121,47 @@ echo "GET repos/owner/tools/releases?per_page=100" > "$FAKE/broken"
 stops "could not be ruled out" "${check[@]}" tools-v1.2.3
 echo "GET repos/owner/tools/compare/ospark...$good" > "$FAKE/broken"
 stops "did not confirm" "${check[@]}" tools-v1.2.3
+rm "$FAKE/broken"
+
+echo "- Only a commit whose newest check on the branch passed is released"
+tested=(Scripts/check-tested.sh "$good")
+# Usage: runs CHANGE...   One run that passed for each CHANGE, which is for jq. The numbers of the runs go up.
+runs() {
+    local change id=10
+    for change in "$@"; do
+        jq -n --arg sha "$good" --argjson id $((id++)) '{$id, head_sha: $sha, event: "push", head_branch: "ospark", status: "completed",
+            conclusion: "success", path: ".github/workflows/check.yml", head_repository: {full_name: "owner/tools"}} | '"$change"
+    done | jq -s '{workflow_runs: .}' > "$FAKE/runs"
+}
+runs .
+[[ "$("${tested[@]}")" == *"passed: run 10" ]] || fail "a commit that passed was refused"
+# The order of the answer does not matter, only which run is the newest.
+runs '.conclusion = "failure"' .
+"${tested[@]}" > /dev/null || fail "an older failure counts"
+jq '.workflow_runs |= reverse' "$FAKE/runs" > "$folder/runs" && mv "$folder/runs" "$FAKE/runs"
+"${tested[@]}" > /dev/null || fail "an older failure counts in another order"
+runs . '.conclusion = "failure"'
+stops "did not pass: run 11" "${tested[@]}"
+for conclusion in failure cancelled skipped timed_out neutral action_required; do
+    runs ".conclusion = \"$conclusion\""
+    stops "did not pass" "${tested[@]}"
+done
+for status in queued in_progress waiting; do
+    runs ".status = \"$status\" | .conclusion = null"
+    stops "has not ended" "${tested[@]}"
+done
+runs
+stops "was never checked" "${tested[@]}"
+for change in '.head_sha = "1111111111111111111111111111111111111111"' '.event = "pull_request"' '.head_branch = "other"' \
+    '.path = ".github/workflows/other.yml"' '.head_repository.full_name = "other/tools"' '.head_repository = null'; do
+    runs "$change"
+    stops "was never checked" "${tested[@]}"
+done
+runs .
+stops "A commit has 40 characters" Scripts/check-tested.sh "${good:0:9}"
+stops "A commit has 40 characters" Scripts/check-tested.sh ""
+echo "GET repos/owner/tools/actions/workflows/check.yml/runs?head_sha=$good&event=push&branch=ospark&per_page=100" > "$FAKE/broken"
+stops "did not say whether" "${tested[@]}"
 rm "$FAKE/broken"
 
 echo "- A draft has everything, and one that exists is never touched"
@@ -396,11 +438,28 @@ broken tools-release 's/id: machine/id: other/' "not always deleted"
 broken tools-release 's/(download-artifact@)[0-9a-f]+/\1v8/' "not fixed to a commit"
 broken tools-release 's/cancel-in-progress: false/cancel-in-progress: true/' "could overlap"
 broken tools-release 's/tools-v\*/*/' "something else than a tag"
-broken tools-release '/shasum -a 256 -c/d' "the tested checksum is not checked before the signing"
-broken tools-release '/check-release.sh/s/run: .*/run: true/' "the tag is not checked again"
-broken tools-release '/compare-packages.sh/d' "is not compared with the tested one"
+broken tools-release '/CHECKSUM  built/d' "the checksum of the built package is not checked before the signing"
+broken tools-release '/^  sign:/,$s/run: .*check-release.sh.*/run: true/' "the tag is not checked again"
+broken tools-release '/^  build:/,/^  sign:/s/run: .*check-release.sh.*/run: true/' "a step before the package is kept is missing"
+broken tools-release '/check-tested.sh/s/run: .*/run: true/' "a step before the package is kept is missing"
+broken tools-release '/check-package-contents.sh/d' "a step before the package is kept is missing"
+broken tools-release 's/^( +)make package$/\1true/' "a step before the package is kept is missing"
+broken tools-release '/name: Did the check/s/$/\n        if: false/' "a step of a release can be left out"
+broken tools-release '/check-tested.sh/s/"\$COMMIT"/"$COMMIT" || true/' "another commit is asked about"
+broken tools-release '/name: Did the check/,/run:/s/COMMIT: .*/COMMIT: ${{ github.event.before }}/' "another commit is asked about"
+broken tools-release 's/^    shell: bash/    shell: sh/' "a failure before a pipe does not count"
+broken tools-release '/check-tested.sh/s/$/\n        shell: sh {0}/' "a failure before a pipe does not count"
+broken tools-release 's/ --not-started$//' "the release starts what it built"
+broken tools-release 's/^( +)make package$/&\n\1make check/' "the release starts what it built"
+broken tools-release 's/actions: read/actions: write/' "the token can do more"
+broken tools-release 's/runs-on: xcode-27/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
+broken tools-release 's/commit: .*steps.source.*/commit: ${{ steps.package.outputs.commit }}/' "the outputs come from other steps"
+broken tools-release 's/id: source/id: other/' "not read right after the checkout"
+broken tools-release '/CHECKSUM  \$package/d' "not kept right after it was looked at"
+broken tools-release 's/retention-days: 7/retention-days: 1/' "kept longer"
+broken tools-release '/compare-packages.sh/d' "is not compared with the built one"
 broken tools-release '/check-signed-package.sh/d' "macOS is not asked"
-broken tools-release 's/ref: .*/ref: ospark/' "something else than the tested commit"
+broken tools-release 's/ref: .*/ref: ospark/' "something else than the built commit"
 broken tools-release 's|path: signed/.*|path: .|' "another file is uploaded"
 broken tools-release 's/retention-days: 1/retention-days: 90/' "kept longer"
 broken tools-release 's/SIGNING_PAUSE: 10s/SIGNING_PAUSE: 1m/' "the signing step ends before its commands do"
@@ -410,10 +469,10 @@ broken tools-release '/timeout-minutes: 3$/d' "has no time limit"
 broken tools-release 's/steps.signed.outputs/steps.other.outputs/' "is not that of the signed package"
 swapped="$(sed -n 's/^ *\(.*check-signed-package.sh.*\)/\1/p' .github/workflows/tools-release.yml)"
 broken tools-release "/check-signed-package.sh/d; s|^( +)(./Scripts/compare-packages.sh .*)|\\1$swapped; \\2|" "in another order"
-broken tools-release 's/^    needs: \[check, sign\]/&\n    if: always()/' "go on after a failure"
-broken check 's/(upload-artifact@)[0-9a-f]+/\1v7/' "not fixed to a commit"
-broken check 's/GH_TOKEN: .*/GH_TOKEN: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
-broken check 's/commit: .*steps.source.*/commit: ${{ steps.package.outputs.commit }}/' "the outputs come from other steps"
+broken tools-release 's/^    needs: \[build, sign\]/&\n    if: always()/' "go on after a failure"
+broken check 's/(checkout@)[0-9a-f]+/\1v7/' "not fixed to a commit"
+broken check 's/COMMIT: .*/COMMIT: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
+broken check 's/branches: \[ospark\]/&\n  workflow_dispatch:/' "the checks start from something else"
 broken check '/name: Install, update/s/$/\n        if: false/' "a check can be left out"
 broken check '/name: Try the signing/s/$/\n        if: github.ref_type == '"'branch'"'/' "a check can be left out"
 broken check 's/if: always\(\)/if: success()/' "a check can be left out"
@@ -424,7 +483,6 @@ broken tools-release 's/ "\$MACHINE"$//' "the signing does not know the machine"
 for file in check tools-release; do
     broken $file '/name: Is this a machine/,/exit 1/s/== github-hosted/!= other/' "does not start with the question about the machine"
 done
-broken check 's/jobs.check.outputs.checksum/jobs.check.outputs.version/' "the outputs of check.yml"
 broken check 's|^( +)(./Scripts/check-package-contents.sh .*)|\1sudo installer -pkg "$package" -target /; \2|' "the commands of the installation are in another order"
 broken check '/if sudo installer/d' "nothing checks that the installer stops"
 broken check '/other)" == /d' "nothing checks that the installer stops"
@@ -436,30 +494,28 @@ broken check '/other)" == /s/fail .*/:/' "nothing checks that the installer stop
 broken check '/throwaway-mac.sh.*Trust is/d' "the signing is not tried in full"
 broken check '/throwaway-mac.sh.*Packages are/d' "something is installed before the question"
 broken check 's/"\$virtual" == 1 \&\& "\$MACHINE" == g/"$MACHINE" == g/' "does not start with the question about the machine"
-broken check 's/-z "\$RELEASE" \&\& //' "does not start with the question about the machine"
-broken check 's/RELEASE: .*/RELEASE: ""/' "does not start with the question about the machine"
-broken check "s/inputs.release \&\& 'xcode-27' \|\| //" "a job uses another machine"
+broken check "s/vars.CHECK_RUNNER \|\| 'xcode-27'/vars.CHECK_RUNNER/" "a job uses another machine"
 broken tools-release 's/runs-on: macos-26-intel/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
 broken tools-release 's|^( +)SIGNING_FOLDER: .*|&\n\1DEVELOPER_DIR: /Applications/Xcode_27.3.app|' "the signing asks for an Xcode of its own"
 broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
 broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ubuntu-latest/' "a job uses another machine"
 broken tools-release 's/STAPLE_TRIES: 5/&\n      OTHER: ${{ vars.CHECK_RUNNER }}/' "something else names the virtual Mac"
-broken check 's/retention-days: 7/retention-days: 1/' "kept longer"
 broken check 's/id: source/id: other/' "not read right after the checkout"
-broken check 's/^( +)make package$/\1true/' "not kept right after its installation passed"
-broken check '/shasum -a 256 -c/d' "is not compared with the kept one"
+broken check 's/^( +)make package$/\1true/' "not installed right after it was made"
+broken check '/shasum -a 256 -c/d' "is not compared with the made one"
 rm -rf "${folder:?}/workflows"
 cp -R .github/workflows "$folder/workflows"
 # The two whole steps change places, and nothing else.
-/usr/bin/ruby -ryaml - "$folder/workflows/check.yml" <<'SWAP'
+/usr/bin/ruby -ryaml - "$folder/workflows/tools-release.yml" <<'SWAP'
 file = YAML.load_file(ARGV[0])
-steps = file["jobs"]["check"]["steps"]
-install, keep = ["Install, update", "Keep it"].map { |name| steps.index { |step| step["name"].to_s.start_with?(name) } }
-abort("the steps are not there") unless install && keep == install + 1
-steps[install], steps[keep] = steps[keep], steps[install]
+steps = file["jobs"]["build"]["steps"]
+look = steps.index { |step| step["name"] == "Is everything in the package as expected?" }
+keep = steps.index { |step| step["uses"].to_s.start_with?("actions/upload-artifact@") }
+abort("the steps are not there") unless look && keep == look + 1
+steps[look], steps[keep] = steps[keep], steps[look]
 File.write(ARGV[0], YAML.dump(file))
 SWAP
-stops "not kept right after its installation passed" workflows "$folder/workflows"
+stops "a step before the package is kept is missing, or in another order" workflows "$folder/workflows"
 # Usage: another RUNS-ON TEXT   A workflow that nobody knows yet.
 another() {
     rm -rf "${folder:?}/workflows"
@@ -491,22 +547,20 @@ for machine in "" self-hosted; do stops "is not one of GitHub's: $machine" env M
 run_of check check name "Is this a machine that is thrown away?" | pretend "$folder/machine.sh"
 [[ "$(grep -h '^ *mark=' Scripts/throwaway-mac.sh .github/workflows/check.yml | tr -d ' ' | sort -u | wc -l)" -eq 1 ]] || fail "the workflow looks for another mark"
 grep -qF "$(sed -n 's/^mark="\(.*\)"$/\1/p' Scripts/throwaway-mac.sh)\"" Tests/GitHubRunner/GitHubRunner.swift || fail "the tests look for another mark"
-machine_step() { env MACHINE="$1" RELEASE="${2:-}" bash -eo pipefail "$folder/machine.sh"; }
+machine_step() { env MACHINE="$1" bash -eo pipefail "$folder/machine.sh"; }
 for place in "0 none" "0 mark" "1 none" "1 mark"; do
     kind $place
-    for tag in "" tools-v1.2.3; do
-        if [[ "$place" == "1 "* ]]; then
-            machine_step github-hosted "$tag" || fail "it refuses GitHub's machine"
-        else
-            stops "kern.hv_vmm_present is 0" machine_step github-hosted "$tag"
-        fi
-        stops "This runner is not one of GitHub's" machine_step "" "$tag"
-        if [[ "$place$tag" == "1 mark" ]]; then
-            machine_step self-hosted "$tag" || fail "it refuses the virtual Mac"
-        else
-            stops "This runner is not one of GitHub's" machine_step self-hosted "$tag"
-        fi
-    done
+    if [[ "$place" == "1 "* ]]; then
+        machine_step github-hosted || fail "it refuses GitHub's machine"
+    else
+        stops "kern.hv_vmm_present is 0" machine_step github-hosted
+    fi
+    stops "This runner is not one of GitHub's" machine_step ""
+    if [[ "$place" == "1 mark" ]]; then
+        machine_step self-hosted || fail "it refuses the virtual Mac"
+    else
+        stops "This runner is not one of GitHub's" machine_step self-hosted
+    fi
 done
 
 echo "- The last look for keys fails if a keychain is still listed, or if the list cannot be read"

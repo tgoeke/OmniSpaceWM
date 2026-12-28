@@ -1,9 +1,11 @@
 #!/bin/bash
 # Checks one package that `make package` made, without installing it. Build the tools first, with `make build`.
-# Usage: check-package-contents.sh PACKAGE "0.1.0 (commit 0123456ab)"
+# Usage: check-package-contents.sh PACKAGE "0.1.0 (commit 0123456ab)" [--not-started]
+#        --not-started leaves out everything that starts the program, for a Mac with an older macOS than it needs.
 set -euo pipefail
 package="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 source="$2"
+starts="${3:-yes}"
 version="${source%% *}"
 cd "$(dirname "$0")/.."
 
@@ -17,6 +19,8 @@ fail() {
     echo "FAILED: $1" >&2
     exit 1
 }
+
+[[ $# -le 3 && ( "$starts" == yes || "$starts" == --not-started ) ]] || fail "unknown option: ${*:3}"
 
 content="$folder/content"
 pkgutil --expand "$package" "$folder/parts"
@@ -61,23 +65,21 @@ echo "- A fixed place, and folders that exist stay as they are"
 
 echo "- The version and the commit"
 program="$content/gather-windows.pkg/Payload/usr/local/bin/gather-windows"
-says() {
-    local output
-    output="$("$guard" "$1" --version 2>&1)" || fail "--version: status $?"
-    [[ "$output" == "gather-windows ${2%% *}" ]] || fail "--version printed: $output, and not: gather-windows ${2%% *}"
-    output="$(Scripts/built-from.sh "$1")" || fail "the commit of the program"
-    [[ "$output" == "$2" ]] || fail "it was built from: $output, and not: $2"
-}
-says "$program" "$source"
-# A run that could move windows writes a log. Without any contact with other programs it moves none, and this folder
-# stands in for the home folder.
-home="$folder/home"
-mkdir "$home"
-output="$(CFFIXED_USER_HOME="$home" "$guard" "$program" 2>&1)" && fail "it ran without the permission: $output"
-[[ "$output" == *" ERR: 1001" ]] || fail "it was not stopped by the missing permission: $output"
-logs=("$home/Library/Logs/omnispacewm/ospark/"*)
-[[ ${#logs[@]} == 1 && "$(head -n 1 "${logs[0]}")" == "ospark log 5e0c8a41: gather-windows, $source, process "* ]] ||
-    fail "the first line of the log does not name the version and the commit: $(head -n 1 "${logs[0]}")"
+output="$(Scripts/built-from.sh "$program")" || fail "the commit of the program"
+[[ "$output" == "$source" ]] || fail "it was built from: $output, and not: $source"
+if [[ "$starts" == yes ]]; then
+    output="$("$guard" "$program" --version 2>&1)" || fail "--version: status $?"
+    [[ "$output" == "gather-windows $version" ]] || fail "--version printed: $output, and not: gather-windows $version"
+    # A run that could move windows writes a log. Without any contact with other programs it moves none, and this folder
+    # stands in for the home folder.
+    home="$folder/home"
+    mkdir "$home"
+    output="$(CFFIXED_USER_HOME="$home" "$guard" "$program" 2>&1)" && fail "it ran without the permission: $output"
+    [[ "$output" == *" ERR: 1001" ]] || fail "it was not stopped by the missing permission: $output"
+    logs=("$home/Library/Logs/omnispacewm/ospark/"*)
+    [[ ${#logs[@]} == 1 && "$(head -n 1 "${logs[0]}")" == "ospark log 5e0c8a41: gather-windows, $source, process "* ]] ||
+        fail "the first line of the log does not name the version and the commit: $(head -n 1 "${logs[0]}")"
+fi
 [[ "$(lipo -archs "$program")" == arm64 ]] || fail "the program is for $(lipo -archs "$program")"
 codesign --verify --strict "$program" || fail "macOS would not start the program"
 [[ "$(codesign -dv "$program" 2>&1)" == *"Identifier=$id"*"(adhoc,runtime)"* ]] ||
@@ -168,6 +170,10 @@ rule "goes on" "a link to a program of ours that was moved"
 rm "$place" "$instructions"
 rule "goes on" "only an old receipt"
 
+if [[ "$starts" != yes ]]; then
+    echo "- Not done here: everything that starts the program"
+    exit
+fi
 echo "- The checks of the built program also pass for the one in the package"
 mkdir "$folder/programs"
 cp "$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)"/{parktest,ospark-check} "$program" "$folder/programs"

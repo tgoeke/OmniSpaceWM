@@ -18,15 +18,105 @@ defaults:
     shell: bash
 
 jobs:
-  check:
-    uses: ./.github/workflows/check.yml
-    with:
-      release: ${{ github.ref_name }}
+  # Builds the package on GitHub's own Mac, and starts nothing of it: that Mac has an older macOS than the tools need.
+  # The tests are those of check.yml, which must have passed for the same commit on the branch ospark.
+  build:
+    permissions:
+      contents: read
+      # To ask whether they passed.
+      actions: read
+    timeout-minutes: 20
+    runs-on: xcode-27
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      commit: ${{ steps.source.outputs.commit }}
+      checksum: ${{ steps.package.outputs.checksum }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - name: Is this a machine that GitHub throws away?
+        env:
+          MACHINE: ${{ runner.environment }}
+        run: '[[ "$MACHINE" == github-hosted ]] || { echo "::error::This runner is not one of GitHub''s: $MACHINE"; exit 1; }'
+
+      - name: Require Xcode 27.3, and show the versions
+        run: |
+          version="$(xcodebuild -version)"
+          echo "$version"
+          if [[ "${version%%$'\n'*}" != "Xcode 27.3" ]]; then
+            echo "::error::Expected Xcode 27.3. No other Xcode is used."
+            exit 1
+          fi
+          xcrun swift --version
+          sw_vers
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Before any code of this commit runs, which could change the folder. The later jobs use this commit too.
+      # For an annotated tag, ^{commit} gives the commit behind it.
+      - name: Is this the commit of the tag?
+        id: source
+        run: |
+          commit="$(git rev-parse HEAD)"
+          pushed="$(git rev-parse --verify "$GITHUB_SHA^{commit}")"
+          if [[ "$commit" != "$pushed" ]]; then
+            echo "::error::This run is for commit ${pushed:0:9}, but ${commit:0:9} was checked out."
+            exit 1
+          fi
+          echo "commit=$commit" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Is this tag right, and still free?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: ./Scripts/check-release.sh "$TAG"
+
+      - name: Did the check of this commit pass?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.source.outputs.commit }}
+        run: ./Scripts/check-tested.sh "$COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Its checksum is taken before the package is opened.
+      - name: Make the package
+        id: package
+        env:
+          COMMIT: ${{ steps.source.outputs.commit }}
+        run: |
+          make package
+          version="$(< VERSION)"
+          {
+            echo "version=$version"
+            echo "checksum=$(shasum -a 256 ".build/package/gather-windows-$version.pkg" | cut -d ' ' -f 1)"
+          } | tee -a "$GITHUB_OUTPUT"
+          echo "Package: gather-windows $version from commit $COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Is everything in the package as expected?
+        env:
+          COMMIT: ${{ steps.source.outputs.commit }}
+          CHECKSUM: ${{ steps.package.outputs.checksum }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          package=".build/package/gather-windows-$VERSION.pkg"
+          ./Scripts/check-package-contents.sh "$package" "$VERSION (commit ${COMMIT:0:9})" --not-started
+          echo "$CHECKSUM  $package" | shasum -a 256 -c -
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-package
+          path: .build/package/gather-windows-${{ steps.package.outputs.version }}.pkg
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          # So long can the approval take.
+          retention-days: 7
 
   # The only job that can reach the keys, after the owner approved it. The steps before and after the two with
   # keys do not get them. Besides Apple's tools, only GitHub's own actions and Scripts/ of the tagged commit run here.
   sign:
-    needs: check
+    needs: build
     environment: release-signing
     # In minutes. The limits of all steps together, with the one that deletes the keys, and 5 minutes for GitHub itself.
     timeout-minutes: 101
@@ -49,7 +139,7 @@ jobs:
       SIGNING_PAUSE: 10s
       TRUSTD_PAUSE: 2s
       SIGNING_FOLDER: signing-keys
-      PACKAGE: gather-windows-${{ needs.check.outputs.version }}.pkg
+      PACKAGE: gather-windows-${{ needs.build.outputs.version }}.pkg
     steps:
       # Before any step that has a key.
       - name: Is this a machine that GitHub throws away?
@@ -62,20 +152,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 5
         with:
-          ref: ${{ needs.check.outputs.commit }}
+          ref: ${{ needs.build.outputs.commit }}
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
         with:
-          name: tested-package
-          path: tested
+          name: built-package
+          path: built
 
-      - name: Is this the package that was tested?
+      - name: Is this the package that was built?
         timeout-minutes: 1
         env:
-          CHECKSUM: ${{ needs.check.outputs.checksum }}
-        run: echo "$CHECKSUM  tested/$PACKAGE" | shasum -a 256 -c -
+          CHECKSUM: ${{ needs.build.outputs.checksum }}
+        run: echo "$CHECKSUM  built/$PACKAGE" | shasum -a 256 -c -
 
       # Again, because the approval or a repeated job can come much later.
       - name: Is the tag still right, and still free?
@@ -94,7 +184,7 @@ jobs:
           DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
         run: |
           mkdir signed
-          exec ./Scripts/sign-package.sh sign "tested/$PACKAGE" "signed/$PACKAGE" "$MACHINE"
+          exec ./Scripts/sign-package.sh sign "built/$PACKAGE" "signed/$PACKAGE" "$MACHINE"
 
       - name: Have Apple notarize it
         timeout-minutes: 55
@@ -113,10 +203,10 @@ jobs:
           list="$(security list-keychains)" || { echo "::error::The list of keychains could not be read."; exit 1; }
           if grep -F signing-keys <<< "$list"; then echo "::error::The keychain is still listed."; exit 1; fi
 
-      - name: Is it still the tested package, and does macOS accept it?
+      - name: Is it still the built package, and does macOS accept it?
         timeout-minutes: 5
         run: |
-          ./Scripts/compare-packages.sh "tested/$PACKAGE" "signed/$PACKAGE"
+          ./Scripts/compare-packages.sh "built/$PACKAGE" "signed/$PACKAGE"
           ./Scripts/check-signed-package.sh "signed/$PACKAGE"
 
       - name: Name the signed package
@@ -135,7 +225,7 @@ jobs:
 
   # The only job that may write to the repository. It has no key, and needs no Mac.
   draft:
-    needs: [check, sign]
+    needs: [build, sign]
     permissions:
       contents: write
     timeout-minutes: 10
@@ -143,7 +233,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.check.outputs.commit }}
+          ref: ${{ needs.build.outputs.commit }}
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -155,7 +245,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-          COMMIT: ${{ needs.check.outputs.commit }}
+          COMMIT: ${{ needs.build.outputs.commit }}
           CHECKSUM: ${{ needs.sign.outputs.checksum }}
-          PACKAGE: signed/gather-windows-${{ needs.check.outputs.version }}.pkg
+          PACKAGE: signed/gather-windows-${{ needs.build.outputs.version }}.pkg
         run: ./Scripts/draft-release.sh "$TAG" "$COMMIT" "$PACKAGE" "$CHECKSUM"

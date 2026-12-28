@@ -28,11 +28,13 @@ This builds everything, treats warnings as errors and runs every test that needs
 
 ## What GitHub Checks
 
-After every push to the `ospark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red. A run that reaches the time limit is stopped and does not count as passed. In our trial, GitHub showed it as "cancelled". [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is not version 27, the run fails.
+After every push to the `ospark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red. A run that reaches the time limit is stopped and does not count as passed. In our trial, GitHub showed it as "cancelled". [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is older than 27.3, the run fails.
 
-GitHub's macOS can be older than yours, so a green mark says nothing about behavior that is new in a later version. The first step of each run prints its version.
+**As of December 28, 2026, GitHub's own Macs with Xcode 27.3 run macOS 27.0.1,** where the tools do not start. So the check needs the [virtual Mac](virtual-mac.md) on the owner's Mac, which does the same steps and counts as GitHub below. GitHub gives [no date for a newer macOS](https://github.com/actions/runner-images/issues/15597).
 
-A run can also fail after about 15 minutes with "The job was not acquired by Runner of type hosted". Then GitHub had no Mac free and tested nothing. Run it again. The owner can also let this check run in a [virtual Mac](virtual-mac.md) on their own Mac. It does the same steps, and counts as GitHub below.
+GitHub's macOS can be older than yours, so a green mark says nothing about behavior that is new in a later version. The second step of each run prints its version.
+
+A run can also fail after about 15 minutes with "The job was not acquired by Runner of type hosted". Then GitHub had no Mac free and tested nothing. Run it again.
 
 | Check | GitHub | Your Own Mac |
 | --- | --- | --- |
@@ -62,11 +64,11 @@ make package
 
 This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which Installer also shows on its Read Me page. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It has no install script, and refuses Intel processors and macOS before version 27.3.
 
-- **To see whether the installed program is the one that you built,** compare it with the one in the package that you installed, here version 0.1.3. It is the same if this prints nothing:
+- **To see whether the installed program is the one that you built,** compare it with the one in the package that you installed, here version 0.1.4. It is the same if this prints nothing:
 
   ```sh
   folder="$(mktemp -d)"
-  pkgutil --expand-full .build/package/gather-windows-0.1.3.pkg "$folder/package"
+  pkgutil --expand-full .build/package/gather-windows-0.1.4.pkg "$folder/package"
   cmp "$folder/package/gather-windows.pkg/Payload/usr/local/bin/gather-windows" /usr/local/bin/gather-windows
   ```
 

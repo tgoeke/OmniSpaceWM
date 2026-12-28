@@ -73,6 +73,9 @@ echo '#error("a file that is not in the commit was built")' > "$copy/Sources/gat
 make_package "$version"
 rm "$copy/Sources/gather-windows/Hidden.swift"
 Scripts/check-package-contents.sh "$copy/.build/package/gather-windows-$version.pkg" "$version (commit $head)"
+echo "- A release checks its package on a Mac that cannot start the program"
+sandbox-exec -p '(version 1)(allow default)(deny process-exec (regex #"/gather-windows$"))' \
+    Scripts/check-package-contents.sh "$copy/.build/package/gather-windows-$version.pkg" "$version (commit $head)" --not-started | sed 's/^/  /'
 
 echo "- A program that is built without a package names its source too, also after a commit without code"
 says() {

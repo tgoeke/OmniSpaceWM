@@ -1,6 +1,6 @@
 # Check in a Virtual Mac
 
-GitHub often has no free Mac for the check after a push to `ospark`. This page is for the owner, who can let that check run in a virtual Mac on their own Mac instead: a complete macOS in a file, without a window, that is deleted after one check. The result appears on GitHub as usual.
+GitHub's own Macs have an older macOS than the tools need, and often none is free. This page is for the owner, who lets the check after a push to `ospark` run in a virtual Mac on their own Mac instead: a complete macOS in a file, without a window, that is deleted after one check. The result appears on GitHub as usual.
 
 - [Run a Check](#run-a-check)
 - [Set It Up](#set-it-up)
@@ -11,7 +11,7 @@ GitHub often has no free Mac for the check after a push to `ospark`. This page i
 - [Update It](#update-it)
 - [Remove Everything](#remove-everything)
 
-**Releases never use it.** They are built, tested and signed only on GitHub's Macs, because another company prepared the image of the virtual Mac.
+**Releases are built and signed only on GitHub's Macs,** because another company prepared the image of the virtual Mac. A release needs only the result from here: the check of its commit must have passed.
 
 ## Run a Check
 
@@ -197,7 +197,7 @@ The two Macs talk through a channel of Tart, not through the network.
 gh variable delete CHECK_RUNNER --repo tgoeke/OmniSpaceWM
 ```
 
-The next push goes to GitHub's Macs again. A run that already waits keeps waiting for the virtual Mac: cancel it, and start it again on GitHub.
+The next push goes to GitHub's Macs again. The check fails there until they have macOS 27.3 or later, and no release is possible without a passed check. A run that already waits keeps waiting for the virtual Mac: cancel it, and start it again on GitHub.
 
 ## When Something Fails
 

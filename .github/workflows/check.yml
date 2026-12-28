@@ -3,20 +3,6 @@ name: Check
 on:
   push:
     branches: [ospark]
-  # As the first job of tools-release.yml, with the tag of the release.
-  workflow_call:
-    inputs:
-      release:
-        type: string
-        required: true
-    outputs:
-      version:
-        value: ${{ jobs.check.outputs.version }}
-      commit:
-        value: ${{ jobs.check.outputs.commit }}
-      checksum:
-        description: SHA-256 of the package that was tested
-        value: ${{ jobs.check.outputs.checksum }}
 
 permissions:
   contents: read
@@ -25,13 +11,8 @@ jobs:
   check:
     # The time limit for everything, in minutes. GitHub stops the run after it.
     timeout-minutes: 30
-    # The repository variable CHECK_RUNNER can name our virtual Mac (docs/virtual-mac.md). Without it, and always for a
-    # release, this is GitHub's Mac.
-    runs-on: ${{ inputs.release && 'xcode-27' || vars.CHECK_RUNNER || 'xcode-27' }}
-    outputs:
-      version: ${{ steps.package.outputs.version }}
-      commit: ${{ steps.source.outputs.commit }}
-      checksum: ${{ steps.package.outputs.checksum }}
+    # The repository variable CHECK_RUNNER can name our virtual Mac (docs/virtual-mac.md). Without it, this is GitHub's Mac.
+    runs-on: ${{ vars.CHECK_RUNNER || 'xcode-27' }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     defaults:
@@ -43,16 +24,15 @@ jobs:
       - name: Is this a machine that is thrown away?
         env:
           MACHINE: ${{ runner.environment }}
-          RELEASE: ${{ inputs.release }}
-        # As in Scripts/throwaway-mac.sh, which is not there yet. A release is built only on GitHub's own machine.
+        # As in Scripts/throwaway-mac.sh, which is not there yet.
         run: |
           mark="/Library/Application Support/works.summitcode.omnispacewm/throwaway-virtual-mac"
           virtual="$(/usr/sbin/sysctl -n kern.hv_vmm_present)" || virtual="no answer"
           [[ "$virtual" == 1 && "$MACHINE" == github-hosted ]] ||
-            [[ "$virtual" == 1 && -z "$RELEASE" && "$MACHINE" == self-hosted && -f "$mark" ]] ||
-            { echo "::error::This runner is not one of GitHub's, and not our virtual Mac for a push: $MACHINE, and kern.hv_vmm_present is $virtual"; exit 1; }
+            [[ "$virtual" == 1 && "$MACHINE" == self-hosted && -f "$mark" ]] ||
+            { echo "::error::This runner is not one of GitHub's, and not our virtual Mac: $MACHINE, and kern.hv_vmm_present is $virtual"; exit 1; }
 
-      - name: Require Xcode 27.3 and macOS 27, and show the versions
+      - name: Require Xcode 27.3 and macOS 27.3, and show the versions
         run: |
           if [[ ! -d "$DEVELOPER_DIR" ]]; then
             echo "::error::Xcode 27.3 is missing on this runner. No other Xcode is used."
@@ -68,8 +48,8 @@ jobs:
           xcrun swift --version
           sw_vers
           macos="$(sw_vers -productVersion)"
-          if [[ "${macos%%.*}" != 27 ]]; then
-            echo "::error::Expected macOS 27, found $macos."
+          if [[ "$(printf '27.3\n%s\n' "$macos" | sort -V | head -n 1)" != 27.3 ]]; then
+            echo "::error::The tools need macOS 27.3 or later and do not start on this runner, which has $macos."
             exit 1
           fi
           xcrun swift -warnings-as-errors -e 'import CoreGraphics
@@ -83,7 +63,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Before any code of this commit runs, which could change the folder. The later jobs use this commit too.
+      # Before any code of this commit runs, which could change the folder.
       # For an annotated tag, ^{commit} gives the commit behind it.
       - name: Is this the commit that was pushed?
         id: source
@@ -95,13 +75,6 @@ jobs:
             exit 1
           fi
           echo "commit=$commit" | tee -a "$GITHUB_OUTPUT"
-
-      - name: Is this tag right, and still free?
-        if: inputs.release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release }}
-        run: ./Scripts/check-release.sh "$TAG"
 
       - name: Build and run every check
         id: check
@@ -220,19 +193,6 @@ jobs:
           trap - EXIT
           check removed
           echo "$CHECKSUM  $package" | shasum -a 256 -c -
-
-      # Only now, so that a package that failed is never there under this name. The step before ends with its checksum.
-      - name: Keep it for the signing
-        if: inputs.release
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: tested-package
-          path: .build/package/gather-windows-${{ steps.package.outputs.version }}.pkg
-          include-hidden-files: true
-          if-no-files-found: error
-          overwrite: true
-          # So long can the approval take.
-          retention-days: 7
 
       - name: List what did not run
         if: always()

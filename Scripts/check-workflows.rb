@@ -25,7 +25,7 @@ Dir.children(folder).each do |name|
 end
 
 jobs = release["jobs"]
-sign, draft = jobs["sign"], jobs["draft"]
+build, sign, draft = jobs.values_at("build", "sign", "draft")
 testing = check["jobs"]["check"]
 secret = ->(part) { part.to_s.include?("secrets") }
 # Where a command is: the number of the step, and the place in it.
@@ -39,17 +39,13 @@ uses = ->(job, name) { job["steps"].select { |step| step["uses"].to_s.start_with
 
 # YAML reads the word `on` as true.
 wrong("a release starts from something else than a tag tools-v*") unless release[true] == { "push" => { "tags" => ["tools-v*"] } }
-wrong("the checks start from something else") unless check[true].keys == %w[push workflow_call] && check[true]["push"] == { "branches" => ["ospark"] }
-outputs = check[true]["workflow_call"]["outputs"].map { |name, output| [name, output["value"]] }.to_h
-wrong("the outputs of check.yml are not those of its job") unless
-  outputs == %w[version commit checksum].map { |name| [name, "${{ jobs.check.outputs.#{name} }}"] }.to_h
-wrong("the jobs are not check, sign and draft") unless jobs.keys == %w[check sign draft]
-wrong("the first job is not check.yml") unless jobs["check"] == { "uses" => "./.github/workflows/check.yml", "with" => { "release" => "${{ github.ref_name }}" } }
-wrong("a job does not wait for the one before") unless sign["needs"] == "check" && draft["needs"] == %w[check sign]
-wrong("a job can go on after a failure") if [sign, draft, testing].any? { |job| job.key?("if") || job.to_s.include?("continue-on-error") }
+wrong("the checks start from something else") unless check[true] == { "push" => { "branches" => ["ospark"] } }
+wrong("the jobs are not build, sign and draft") unless jobs.keys == %w[build sign draft] && check["jobs"].keys == %w[check]
+wrong("a job does not wait for the one before") unless !build.key?("needs") && sign["needs"] == "build" && draft["needs"] == %w[build sign]
+wrong("a job can go on after a failure") if [build, sign, draft, testing].any? { |job| job.key?("if") || job.to_s.include?("continue-on-error") }
 wrong("signing does not wait for the approval") unless sign["environment"] == "release-signing"
 
-outside = [check, release.reject { |key, _| key == "jobs" }, jobs["check"], draft]
+outside = [check, release.reject { |key, _| key == "jobs" }, build, draft]
 wrong("something else names a secret") if [*outside, sign.reject { |key, _| key == "steps" }].any?(&secret)
 wrong("something else names the environment") if outside.any? { |part| part.to_s.include?("release-signing") }
 with = sign["steps"].select(&secret)
@@ -58,14 +54,15 @@ wrong("a secret is in a command") if with.any? { |step| secret.(step.reject { |k
 wrong("a step has secrets of the other one") if with[0].to_s.include?("NOTARY") || with[1].to_s.include?("DEVELOPER_ID")
 
 reads = [check, release].all? { |file| file["permissions"] == { "contents" => "read" } }
-own = [jobs["check"], sign, testing].any? { |job| job.key?("permissions") }
-wrong("the token can do more") unless reads && !own && draft["permissions"] == { "contents" => "write" }
-actions = [sign, draft, testing].flat_map { |job| job["steps"] }.map { |step| step["uses"] }.compact
+own = [sign, testing].any? { |job| job.key?("permissions") }
+wrong("the token can do more") unless reads && !own && draft["permissions"] == { "contents" => "write" } &&
+  build["permissions"] == { "contents" => "read", "actions" => "read" }
+actions = [build, sign, draft, testing].flat_map { |job| job["steps"] }.map { |step| step["uses"] }.compact
 wrong("an action is not fixed to a commit") unless actions.all? { |name| name =~ /\Aactions\/[a-z-]+@[0-9a-f]{40}\z/ }
-# Only the check of a push can go to our virtual Mac. A release is tested, built and signed on GitHub's own.
-wrong("a job uses another machine") unless sign["runs-on"] == "macos-26-intel" && draft["runs-on"] == "ubuntu-24.04" &&
-  testing["runs-on"] == "${{ inputs.release && 'xcode-27' || vars.CHECK_RUNNER || 'xcode-27' }}"
-# The Xcode of the tests is not on the machine that signs, and that would show only after the approval.
+# Only the check of a push can go to our virtual Mac. A release is built and signed on GitHub's own.
+wrong("a job uses another machine") unless build["runs-on"] == "xcode-27" && sign["runs-on"] == "macos-26-intel" && draft["runs-on"] == "ubuntu-24.04" &&
+  testing["runs-on"] == "${{ vars.CHECK_RUNNER || 'xcode-27' }}"
+# The Xcode of the build is not on the machine that signs, and that would show only after the approval.
 wrong("the signing asks for an Xcode of its own") if sign.to_s.include?("DEVELOPER_DIR") || release.fetch("env", {}).to_s.include?("DEVELOPER_DIR")
 # In every workflow, so that no other one can reach the virtual Mac: by its label, the variable, or a machine that is not known here.
 every = Dir.children(folder).map { |name| [name, YAML.load_file(File.join(folder, name))] }
@@ -74,26 +71,45 @@ wrong("something else names the virtual Mac, or the variable for it") unless nam
 every.each do |name, file|
   file["jobs"].each_value do |job|
     next if name == "check.yml" && job == testing
-    known = job.key?("uses") ? job["uses"] == "./.github/workflows/check.yml" : %w[xcode-27 macos-26-intel ubuntu-24.04].include?(job["runs-on"])
-    wrong("a job in #{name} uses a machine that is not known here") unless known
+    wrong("a job in #{name} uses a machine that is not known here") unless %w[xcode-27 macos-26-intel ubuntu-24.04].include?(job["runs-on"])
   end
 end
 
 # The commit is fixed before any code of the repository runs, and every job uses that one.
-position = testing["steps"].index { |step| step["id"] == "source" }
-place = testing["steps"].index(uses.(testing, "checkout")[0])
-wrong("the commit is not read right after the checkout") unless position && position == place + 1
-outputs = testing["outputs"].map { |name, value| [name, value[/steps\.(\w+)\.outputs\.#{name} /, 1]] }.to_h
+[build, testing].each do |job|
+  position = job["steps"].index { |step| step["id"] == "source" }
+  place = job["steps"].index(uses.(job, "checkout")[0])
+  wrong("the commit is not read right after the checkout") unless position && position == place + 1 && uses.(job, "checkout").length == 1 &&
+    job["steps"][place]["with"] == { "persist-credentials" => false } &&
+    job["steps"][position]["run"].include?('commit="$(git rev-parse HEAD)"') && job["steps"][position]["run"].include?('"$GITHUB_SHA^{commit}"')
+end
+outputs = build["outputs"].map { |name, value| [name, value[/steps\.(\w+)\.outputs\.#{name} /, 1]] }.to_h
 wrong("the outputs come from other steps") unless outputs == { "version" => "package", "commit" => "source", "checksum" => "package" }
-commit = { "ref" => "${{ needs.check.outputs.commit }}", "persist-credentials" => false }
-wrong("a job checks out something else than the tested commit") unless [sign, draft].all? { |job| uses.(job, "checkout").map { |step| step["with"] } == [commit] }
+commit = { "ref" => "${{ needs.build.outputs.commit }}", "persist-credentials" => false }
+wrong("a job checks out something else than the built commit") unless [sign, draft].all? { |job| uses.(job, "checkout").map { |step| step["with"] } == [commit] }
 
-# The package is kept only after its installation passed, and the last command there proves that it did not change.
-made, kept = runs.(testing, "make package"), testing["steps"].index(uses.(testing, "upload-artifact")[0])
-installed = runs.(testing, "sudo installer")
-wrong("the package is not kept right after its installation passed") unless made && installed == made + 1 && kept == installed + 1
+# A release is built only from a commit whose check passed, and only after its tag was looked at.
+before = ["check-release.sh", "check-tested.sh", "make package", "check-package-contents.sh"].map { |command| at.(build, command) }
+wrong("a step before the package is kept is missing, or in another order") unless before.all? && ordered.(before) &&
+  before.map(&:first).each_cons(2).all? { |a, b| b == a + 1 }
+asked = build["steps"][before[1][0]]
+wrong("another commit is asked about") unless asked["env"] == { "GH_TOKEN" => "${{ github.token }}", "COMMIT" => "${{ steps.source.outputs.commit }}" } &&
+  asked["run"] == './Scripts/check-tested.sh "$COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"'
+# Without it, a pipe hides a failure before it.
+wrong("a failure before a pipe does not count") unless [release, testing].all? { |part| part["defaults"] == { "run" => { "shell" => "bash" } } } &&
+  [build, sign, draft].none? { |job| job.key?("defaults") } && [build, sign, draft, testing].all? { |job| job["steps"].none? { |step| step.key?("shell") } }
+# Its last command proves that it did not change.
+kept = build["steps"].index(uses.(build, "upload-artifact")[0])
+looked = build["steps"][before.last[0]]
+wrong("the package is not kept right after it was looked at") unless kept == before.last[0] + 1 && kept == build["steps"].length - 1 &&
+  looked["env"]["CHECKSUM"] == "${{ steps.package.outputs.checksum }}" && looked["run"].rstrip.end_with?('echo "$CHECKSUM  $package" | shasum -a 256 -c -')
+# GitHub's Mac can have an older macOS than the tools need.
+wrong("the release starts what it built") if build.to_s =~ /make (check|test|live)|without-windows|sudo|swift test/ || !looked["run"].include?(" --not-started\n")
+
+made, installed = runs.(testing, "make package"), runs.(testing, "sudo installer")
+wrong("the package is not installed right after it was made") unless made && installed == made + 1
 script = testing["steps"][installed]["run"]
-wrong("the installed package is not compared with the kept one") unless script.scan("shasum -a 256 -c").length == 2 &&
+wrong("the installed package is not compared with the made one") unless script.scan("shasum -a 256 -c").length == 2 &&
   script.rstrip.end_with?('echo "$CHECKSUM  $package" | shasum -a 256 -c -')
 parts = [script.index("shasum -a 256 -c"), script.index("check-package-contents.sh"), script.index("-pkg \"$package\""), script.rindex("shasum -a 256 -c")]
 # Whole lines, so that a comment does not count.
@@ -104,39 +120,39 @@ stopped = [
 wrong("nothing checks that the installer stops for another program") unless stopped.all? && stopped[0] < stopped[1]
 wrong("the commands of the installation are in another order") unless parts.all? && parts.each_cons(2).all? { |a, b| a < b }
 
-needed = ["check-release.sh", "make check", "check-signing.sh", "make package", "sudo installer"].map { |command| at.(testing, command) }
+needed = ["make check", "check-signing.sh", "make package", "sudo installer"].map { |command| at.(testing, command) }
 wrong("a check is missing, or in another order") unless needed.all? && ordered.(needed)
-# Only a release checks its tag and keeps the package. Everything else always runs.
+# Everything always runs.
 conditions = testing["steps"].each_with_index.select { |step, _| step.key?("if") }.map { |step, index| [index, step["if"]] }
 last = testing["steps"].length - 1
-wrong("a check can be left out") unless conditions == [[needed[0][0], "inputs.release"], [kept, "inputs.release"], [last, "always()"]] &&
+wrong("a check can be left out") unless conditions == [[last, "always()"]] &&
   runs.(testing, "list-skipped-tests.sh") == last
-wrong("a failed command does not count") if [sign, draft, testing].any? { |job| job["steps"].any? { |step| step["run"].to_s =~ /\|\| *(true|:)(\s|$)/ } }
+wrong("a failed command does not count") if [build, sign, draft, testing].any? { |job| job["steps"].any? { |step| step["run"].to_s =~ /\|\| *(true|:)(\s|$)/ } }
 
-# Both jobs ask GitHub itself about the machine first, and hand the answer to the scripts that rely on it.
+# Every job on a Mac asks GitHub itself about the machine first, and hands the answer to the scripts that rely on it.
 machine = { "MACHINE" => "${{ runner.environment }}" }
-first = [sign, testing].map { |job| job["steps"][0] }
-wrong("a job does not start with the question about the machine") unless first.map { |step| step["env"] } == [machine, machine.merge("RELEASE" => "${{ inputs.release }}")] &&
+first = [sign, testing, build].map { |job| job["steps"][0] }
+wrong("a job does not start with the question about the machine") unless first.map { |step| step["env"] } == [machine] * 3 && first[2]["run"] == first[0]["run"] &&
   first[0]["run"].start_with?('[[ "$MACHINE" == github-hosted ]] || { echo ') && first.all? { |step| step["run"].rstrip.end_with?("; exit 1; }") } &&
   first[1]["run"].include?('virtual="$(/usr/sbin/sysctl -n kern.hv_vmm_present)" ||') &&
   first[1]["run"].include?('[[ "$virtual" == 1 && "$MACHINE" == github-hosted ]] ||' + "\n") &&
-  first[1]["run"].include?('[[ "$virtual" == 1 && -z "$RELEASE" && "$MACHINE" == self-hosted && -f "$mark" ]] ||' + "\n")
+  first[1]["run"].include?('[[ "$virtual" == 1 && "$MACHINE" == self-hosted && -f "$mark" ]] ||' + "\n")
 ask = './Scripts/throwaway-mac.sh "$MACHINE" || '
 wrong("something is installed before the question about the machine") unless testing["steps"][installed]["env"].merge(machine) == testing["steps"][installed]["env"] &&
   script.include?("\n" + ask + "fail ") && script.index(ask) < script.index("sudo")
-trial = testing["steps"][needed[2][0]]
+trial = testing["steps"][needed[1][0]]
 wrong("the signing is not tried in full") unless trial["name"] == "Try the signing" && trial["env"].merge(machine) == trial["env"] &&
   trial["run"].start_with?(ask + "{ echo ") && trial["run"].lines[0].rstrip.end_with?("; exit 1; }") &&
   trial["run"].rstrip.end_with?("\n" + './Scripts/check-signing.sh full "$MACHINE" "$certificates"')
 wrong("the signing does not know the machine") unless with[0]["env"].merge(machine) == with[0]["env"] && with[0]["run"].rstrip.end_with?(' "signed/$PACKAGE" "$MACHINE"')
 
 order = [
-  ["the tested checksum is not checked before the signing", "shasum -a 256 -c"],
+  ["the checksum of the built package is not checked before the signing", "shasum -a 256 -c"],
   ["the tag is not checked again before the signing", "check-release.sh"],
   ["the package is not signed", "sign-package.sh sign"],
   ["the package is not notarized", "sign-package.sh notarize"],
   ["the keys are not deleted", "sign-package.sh clean"],
-  ["the signed package is not compared with the tested one", "compare-packages.sh"],
+  ["the signed package is not compared with the built one", "compare-packages.sh"],
   ["macOS is not asked about the signed package", "check-signed-package.sh"],
   ["the signed package gets no checksum", "checksum="]
 ].map { |text, command| [text, at.(sign, command)] }
@@ -145,17 +161,17 @@ wrong("the steps of the signing are in another order") unless ordered.(order.map
 wrong("the keys are not always deleted") unless sign["steps"][0]["id"] == "machine" &&
   sign["steps"][order[4][1][0]]["if"] == "always() && steps.machine.outcome == 'success'"
 others = sign["steps"].each_with_index.reject { |_, index| index == order[4][1][0] }.map(&:first)
-wrong("a step of a release can be left out") if [*others, *draft["steps"]].any? { |step| step.key?("if") }
+wrong("a step of a release can be left out") if [*others, *build["steps"], *draft["steps"]].any? { |step| step.key?("if") }
 
 up = ->(job) { uses.(job, "upload-artifact").map { |step| step["with"].values_at("name", "path", "retention-days") } }
 down = ->(job) { uses.(job, "download-artifact").map { |step| step["with"] } }
 wrong("another file is uploaded, or kept longer") unless
-  up.(testing) == [["tested-package", ".build/package/gather-windows-${{ steps.package.outputs.version }}.pkg", 7]] &&
+  up.(testing).empty? && up.(build) == [["built-package", ".build/package/gather-windows-${{ steps.package.outputs.version }}.pkg", 7]] &&
   up.(sign) == [["signed-package", "signed/${{ env.PACKAGE }}", 1]] && up.(draft).empty? &&
-  sign["env"]["PACKAGE"] == "gather-windows-${{ needs.check.outputs.version }}.pkg"
+  sign["env"]["PACKAGE"] == "gather-windows-${{ needs.build.outputs.version }}.pkg"
 tests = %w[SIGN_WITHOUT_TIMESTAMP CODESIGN PRODUCTSIGN NOTARYTOOL STAPLER GITHUB_JOB]
 wrong("a release uses something that is only for tests") if tests.any? { |name| [release, check].any? { |file| file.to_s.include?(name) } }
-wrong("another file is downloaded") unless down.(sign) == [{ "name" => "tested-package", "path" => "tested" }] &&
+wrong("another file is downloaded") unless down.(sign) == [{ "name" => "built-package", "path" => "built" }] &&
   down.(draft) == [{ "name" => "signed-package", "path" => "signed" }]
 wrong("the signed file is uploaded before it is checked") unless sign["steps"].index(uses.(sign, "upload-artifact")[0]) > order.last[1][0]
 wrong("the checksum of the draft is not that of the signed package") unless

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Says whether a signed package is the tested one plus signatures: the same files, rules, owners, permissions and code.
+# Says whether a signed package is the built one plus signatures: the same files, rules, owners, permissions and code.
 # It never starts the program: in a release, that could still change the file, whose checksum is taken after this.
 # Usage: compare-packages.sh TESTED SIGNED
 set -euo pipefail
@@ -82,4 +82,4 @@ for which in tested signed; do
 done
 cmp "$folder/tested-code" "$folder/signed-code" || fail "the code changed."
 
-echo "The signed package is the tested one, with signatures"
+echo "The signed package is the built one, with signatures"
