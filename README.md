@@ -35,7 +35,8 @@ Check it. If `OSREC_LOG_DIR` is set, `unset` it first:
 ~/.local/bin/osrec status
 ```
 
-It prints `Recording. MSG: 3103` if recording works, and otherwise what is wrong. That is no reason to roll back. [Message Codes](docs/message-codes.md) explains the numbers.
+It prints `Recording. MSG: 3103` if recording works, and otherwise what is wrong. That is no reason to roll back.
+[Message Codes](docs/message-codes.md) explains the numbers.
 
 `install` writes the login item and asks macOS to start the recorder, now and at each login. The agent runs the
 executable from where it was then, so use the copy in `~/.local/bin`, not the build folder. It refuses to replace a login item that does not run `osrec`.

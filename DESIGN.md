@@ -109,8 +109,10 @@ only without a login item, because it would undo changes to one, and it gives no
 has none. `Outage` ignores an outage whose beginning is no longer in it.
 
 `doctor` prints one line, and its full report only with `--json`. "No layout problems" names the whole period only if all of
-it was evaluated. After a locked screen, for example, it names only the time that was checked. Problems are always given for the whole period.
+it was evaluated. After a locked screen, for example, it names only the time that was checked. Problems are always given
+for the whole period.
 
 ## Exit status of `doctor`
 
-0 no anomalies in the time that was evaluated, 1 anomalies, 2 insufficient data (nothing could be evaluated), 3 usage or internal error.
+0 no anomalies in the time that was evaluated, 1 anomalies, 2 insufficient data (nothing could be evaluated), 3 usage or
+internal error.
