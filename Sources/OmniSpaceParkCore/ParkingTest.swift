@@ -284,11 +284,17 @@ public final class ParkingTest {
         removeDisplay()
         waitAfterSleep()
         returnAfterRemoval(before)
+        let difference = lastDifference
+        // It can take a while, so the last check of the chosen windows comes after it.
+        lookAtOthersAtTheEnd()
         lookAgain()
+        let didDisplaysChange = lastDifference != difference
         checkReturns(on: last.physical)
         mac.closeOwnWindows()
-        let moved = findMovedWindows()
-        let savedNote = deletePositions()
+        /// A dialog follows its window, so it is not back either if that is not.
+        let notBack = Set(windows.filter { !$0.hasReturned }.map(\.window.pid))
+        let moved = findMovedWindows { notBack.contains($0.pid) }
+        let savedNote = deletePositions(ifDisplaysAreTheSame: !didDisplaysChange)
         let end = last.physical
 
         return ParkingReport(
@@ -367,9 +373,9 @@ public final class ParkingTest {
     }
 
     /// Keeps only the windows that are not back and may still be open. Says what is left or went wrong.
-    private func deletePositions() -> Notice? {
+    private func deletePositions(ifDisplaysAreTheSame areSame: Bool) -> Notice? {
         // Otherwise a window can be back where it belonged before, and its original place would be deleted.
-        if savedCommand == .apps, wasCreated, haveDisplaysChanged() {
+        if savedCommand == .apps, wasCreated, !areSame || haveDisplaysChanged() {
             for index in windows.indices { windows[index].canStay = false }
             return Notice(text: Messages.changedAtTheEnd(isAgain: false))
         }
@@ -585,6 +591,8 @@ public final class ParkingTest {
     }
 
     private func addDisplay(at place: ParkingPlace) throws(Stop) {
+        // Before the checks, because saving it can take a while.
+        let serial = mac.nextSerial(besides: Set(last.filter(\.hasParkingNumbers).map(\.serial)))
         observe()
         if hasSlept { throw .slept }
         if somebodyChangedDisplays { throw .displaysChanged }
@@ -593,7 +601,6 @@ public final class ParkingTest {
         mac.say(Messages.addingDisplay)
         (step, stepStart) = (.adding, mac.awake)
         wasCreated = true
-        let serial = mac.nextSerial(besides: Set(last.filter(\.hasParkingNumbers).map(\.serial)))
         self.serial = serial
         guard let id = mac.createParkingDisplay(serial: serial) else { throw .notCreated }
         newParkingID = id
@@ -1002,25 +1009,24 @@ public final class ParkingTest {
     }
 
     /// One can still be on its way back with its display.
-    private func findMovedWindows() -> [MovedWindow] {
-        guard wasCreated else { return [] }
-        /// A dialog follows its window, so it is not back either if that is not.
-        let notBack = Set(windows.filter { !$0.hasReturned }.map(\.window.pid))
-        let chosen = Set(windows.map(\.window.number))
-        func find() -> [MovedWindow] {
-            lookAtOthers(.end)
-            return otherWindows.moved(among: mac.applications, areDisplaysSame: !somebodyChangedDisplays) {
-                chosen.contains($0.number) || notBack.contains($0.pid) || $0.pid == mac.pid
-            }
-        }
+    private func lookAtOthersAtTheEnd() {
+        guard wasCreated else { return }
+        lookAtOthers(.end)
         let end = mac.awake + limits.quiet
-        var moved = find()
-        while moved.contains(where: { $0.parkedAt == nil }), mac.awake < end {
+        while findMovedWindows().contains(where: { $0.parkedAt == nil }), mac.awake < end {
             mac.wait(limits.returnPause)
             observe()
-            moved = find()
+            lookAtOthers(.end)
         }
-        return moved
+    }
+
+    /// Compares only what was seen already.
+    private func findMovedWindows(except isLeftOut: (ListedWindow) -> Bool = { _ in false }) -> [MovedWindow] {
+        guard wasCreated else { return [] }
+        let chosen = Set(windows.map(\.window.number))
+        return otherWindows.moved(among: mac.applications, areDisplaysSame: !somebodyChangedDisplays) {
+            chosen.contains($0.number) || $0.pid == mac.pid || isLeftOut($0)
+        }
     }
 
     // MARK: Windows that were hidden

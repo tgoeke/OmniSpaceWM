@@ -225,7 +225,7 @@ struct KnownLines {
             + "{and it has not gone back|then it was put back|then it went back by itself}",
         "All physical displays are the same as at the start: position, resolution and refresh rate.",
         "These windows moved, and parktest did not choose them:",
-        "  @, window #: at the start \(place){|, then on the parking display \(place)}, at the end {\(place)|closed}",
+        "  @, window #: at the start \(place){|, then on the parking display \(place)}, at the end {\(place)|closed|not known}",
         "Parking display: {macOS listed it as {OmniSpaceWM Parking|@, not as OmniSpaceWM Parking}, |macOS gave this program no name "
             + "for it. Look in System Settings > Displays during a test. It has }vendor #, product #, serial #.",
         "The put-back lasts only until parktest ends.",

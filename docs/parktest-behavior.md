@@ -32,9 +32,10 @@ macOS can move a window that lies across two physical displays, or reaches past 
 | `apps --apps` | All but the front window of each named application |
 | `apps --all` | Those of the terminal application, and all that it cannot hide, such as dialogs |
 
-`parktest` reports such a window with `ERR: 2076` if it was on the parking display, or if its place or size is not the same at the end. The log says where it was.
+`parktest` reports such a window with `ERR: 2076` if it saw it on the parking display, or if its place or size is not the same at the end. The log says where it was.
 
-- **Another place or size is not reported** if the window changed at about the time of a click or a key press, because you may have done it, if it was out of view both at the start and at the end, or if somebody changed a display.
+- **Another place or size is not reported** if there was a click or a key press at about that time, because you may have done it, if it was out of view both at the start and at the end, or if a display changed or is not as it was at the start.
+- **`parktest` can miss a window.** It looks only four times, at the start and the end and after the parking display was added and before it goes, so not during a long `--hold`, when any click or key press counts as "about that time". It leaves out windows opened after the start, those out of view on the parking display, and every window of an application if one that `parktest` chose there did not return.
 - **A window that its own application moved** looks the same, so it is reported too.
 
 For `--apps`, use the names that macOS shows in the menu bar, for example `Code` for Visual Studio Code.

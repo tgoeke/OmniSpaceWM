@@ -75,7 +75,8 @@ public enum ParkingCommand: Equatable, Sendable {
                 hold = minutes
             case "--all": isAll = true
             case "--apps":
-                names = (rest.popFirst() ?? "").split(separator: ",", omittingEmptySubsequences: false)
+                // Another option is no name, so the names are missing.
+                names = (rest.popFirst().flatMap { $0.hasPrefix("-") ? nil : $0 } ?? "").split(separator: ",", omittingEmptySubsequences: false)
                     .map { $0.trimmingCharacters(in: .whitespaces) }
                 if names?.contains("") == true { throw Bad(description: "--apps needs names, such as \"Notes,Finder\".") }
             default: throw Bad(description: "Unknown option \(option).")

@@ -64,7 +64,7 @@ If you use the mouse or keyboard while the parking display is added or removed, 
 
 ## Effects on Your Windows and Displays
 
-- **Other windows can move.** When the parking display is added or removed, macOS can move windows of other applications, also from another Space. `parktest` returns only the windows that it hid or was about to hide. It reports the others with `ERR: 2076`, and you have to put them back by hand.
+- **Other windows can move.** When the parking display is added or removed, macOS can move windows of other applications, also from another Space. `parktest` returns only the windows that it hid or was about to hide. It reports others that it saw move with `ERR: 2076`, and you have to put them back by hand.
 - **A display change ends the test.** If you connect, disconnect or rearrange a display, or macOS removes the parking display during sleep, the windows return and the test ends.
 - **Many tests in a short time may crash macOS.** With another program, macOS 27.0.1 crashed after many virtual displays were created within minutes.
 

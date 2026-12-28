@@ -132,9 +132,7 @@ extension ParkingMac {
     /// Whether a window that was given up can stay there: wholly on these displays, also across an edge between
     /// two, and with a usable piece that neither the menu bar nor the Dock covers.
     func canStay(_ window: CGRect, on displays: [ConnectedDisplay]) -> Bool {
-        let whole = displays.map {
-            Display(vendor: $0.vendor, product: $0.product, isMain: $0.isMain, frame: $0.frame, usable: $0.frame)
-        }
+        let whole = displays.map(\.whole)
         return whole.showAll(of: window) && usableDisplays(displays).haveInView(window)
     }
 
@@ -212,4 +210,9 @@ extension CGRect {
     func following(_ display: CGRect, to now: CGRect) -> CGRect {
         offsetBy(dx: now.minX - display.minX, dy: now.minY - display.minY)
     }
+}
+
+extension ConnectedDisplay {
+    /// Also what the menu bar and the Dock cover.
+    var whole: Display { Display(vendor: vendor, product: product, isMain: isMain, frame: frame, usable: frame) }
 }

@@ -44,6 +44,13 @@ import Testing
         #expect(try run().mac.serials == [mac.serials[0] + 2])
     }
 
+    /// The disk can be slow.
+    @Test func createsNoDisplayIfTheUserStopsMeanwhile() throws {
+        let (mac, report) = try run { mac in mac.onSerial = { mac.stopWasRequested = true } }
+        #expect(mac.serials.count == 1 && !mac.actions.contains(.create), "\(report.logText)")
+        #expect(report.lines == ["The test was stopped early. MSG: 2104"])
+    }
+
     /// The lock comes first, so two runs that start at once cannot get the same number.
     @Test func aRunWithoutTheLockTakesNoNumber() throws {
         #expect(try run { $0.lockResult = .busy }.mac.serials.isEmpty && savedText == nil)

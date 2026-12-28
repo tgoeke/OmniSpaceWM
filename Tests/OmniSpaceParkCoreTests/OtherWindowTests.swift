@@ -151,6 +151,30 @@ import Testing
         #expect(report.status == 0 && !isReported(report), "\(report.logText)")
     }
 
+    enum Late: CaseIterable { case nothing, displayForAMoment, chosenWindow }
+
+    /// `parktest` still waits for window 11 then, and Notes was back already.
+    @Test(arguments: Late.allCases) func aLateChangeKeepsTheSavedPlace(_ late: Late) throws {
+        move(12, to: rect(100, 100, 600, 400))
+        mac.onRemove = { [self] in
+            move(11, to: place.offsetBy(dx: 0, dy: 90))
+            mac.after(limit(.parkingDisplaysSettle) + .milliseconds(500)) {
+                switch late {
+                case .nothing: break
+                case .displayForAMoment:
+                    mac.move(2, to: CGPoint(x: 100, y: -1890))
+                    mac.move(2, to: CGPoint(x: 0, y: -1890))
+                case .chosenWindow: move(12, to: rect(700, 700, 600, 400))
+                }
+            }
+        }
+        let report = try run(.apps(["Notes"], putBack: true))
+        let left = mac.saved.flatMap(SavedWindows.init)?.windows.map(\.number)
+        #expect(left == (late == .nothing ? nil : [12]), "\(report.logText)")
+        #expect(report.logText.contains("ERR: 2059") == (late == .displayForAMoment))
+        #expect(isReported(report) == (late != .displayForAMoment), "\(report.logText)")
+    }
+
     private func limit(_ setting: Setting) -> Duration { Settings().time(setting) }
 
     /// Then it is the owner's change that moved the windows.
@@ -161,6 +185,39 @@ import Testing
         }
         let report = try run()
         #expect(report.logText.contains("ERR: 2044") && !isReported(report), "\(report.logText)")
+    }
+
+    /// It is seen as a part of the removal, and not as somebody's change.
+    @Test(arguments: [false, true]) func aDisplayUnpluggedDuringTheRemovalExcusesOtherPlaces(wasParked: Bool) throws {
+        if wasParked { mac.onCreate = { [self] in move(11, to: onParking) } }
+        mac.onRemove = { [self] in
+            mac.unplug(4)
+            move(11, to: rect(50, 50, 900, 700))
+        }
+        let report = try run()
+        #expect(isReported(report) == wasParked, "\(report.logText)")
+    }
+
+    /// Chrome shows the toolbar of a fullscreen window when the pointer is at the top edge.
+    @Test(arguments: [true, false], [true, false]) func doesNotReportTheToolbarOfAFullscreenWindow(hides: Bool, isFullscreen: Bool) throws {
+        let (shown, hidden) = (rect(0, -1890, 3360, 115), rect(0, -2005, 3360, 115))
+        mac.add(13, safari, isFullscreen ? rect(0, -1890, 3360, 1890) : rect(0, -1890, 3360, 1200))
+        mac.add(14, safari, hides ? shown : hidden)
+        mac.onRemove = { [self] in move(14, to: hides ? hidden : shown) }
+        let report = try run()
+        #expect(isReported(report) != isFullscreen, "\(report.logText)")
+    }
+
+    enum Ending: CaseIterable { case closed, noList }
+
+    @Test(arguments: Ending.allCases) func saysClosedOnlyIfTheWindowIsGone(_ ending: Ending) throws {
+        mac.onCreate = { [self] in move(11, to: onParking) }
+        mac.onRemove = { [mac] in
+            if ending == .closed { mac.windowsByNumber[11] = nil } else { mac.givesList = false }
+        }
+        let report = try run()
+        let text = ending == .closed ? "closed" : "not known"
+        #expect(report.details.contains { $0.hasPrefix("  Safari, window 11: ") && $0.hasSuffix(", at the end \(text)") }, "\(report.logText)")
     }
 
     @Test func doesNotReportWhatIsNoOrdinaryWindow() throws {

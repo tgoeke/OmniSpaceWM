@@ -117,6 +117,8 @@ final class FakeParkingMac: ParkingMac {
     /// What macOS makes of the one that was asked for.
     var givingSerial: (UInt32) -> UInt32 = { $0 }
     var onCreate: () -> Void = {}
+    /// Runs while the serial number is saved.
+    var onSerial: () -> Void = {}
     /// Nil refuses the change. The argument counts the calls from 1.
     var placing: (Int, [UInt32: CGPoint]) -> [UInt32: CGPoint]? = { _, origins in origins }
     var onRemove: () -> Void = {}
@@ -349,6 +351,7 @@ final class FakeParkingMac: ParkingMac {
     func nextSerial(besides connected: Set<UInt32>) -> UInt32 {
         let serial = folder?.nextSerial(besides: connected) ?? ParkingDisplay.serial(after: serials.last ?? ParkingDisplay.serials.lowerBound, besides: connected)
         serials.append(serial)
+        onSerial()
         return serial
     }
 

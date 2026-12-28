@@ -1895,6 +1895,7 @@ import Testing
         (["test-windows", "--hold", "-1"], needsMinutes), (["test-windows", "--hold", "5", "--hold", "5"], "--hold was given twice."),
         (["apps"], "apps needs --all or --apps."), (["apps", "Notes"], "Unknown option Notes."),
         (["apps", "--apps"], needsNames), (["apps", "--apps", ""], needsNames), (["apps", "--apps", "Notes,,Finder"], needsNames),
+        (["apps", "--apps", "--put-back"], needsNames),
         (["apps", "--apps", "Notes", "--apps", "Finder"], "--apps was given twice."), (["apps", "--all", "--all"], "--all was given twice."),
         (["apps", "--apps", "Notes", "--all"], "Use --all or --apps, not both."), (["apps", "--all", "--apps", "Notes"], "Use --all or --apps, not both."),
     ] as [([String], String)])
