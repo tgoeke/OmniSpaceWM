@@ -12,9 +12,10 @@ fail() {
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "A commit has 40 characters, not: $commit"
 file=.github/workflows/check.yml
 # Everything is compared here again, so that a wrong answer to the question does not count.
+# GitHub can add @ and the branch to the path of the workflow.
 found="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/${file##*/}/runs?head_sha=$commit&event=push&branch=ospark&per_page=100" \
     --jq "[.workflow_runs[] | select(.head_sha == \"$commit\" and .event == \"push\" and .head_branch == \"ospark\" and
-        .path == \"$file\" and .head_repository.full_name == \"$GITHUB_REPOSITORY\")] |
+        (.path // \"\" | split(\"@\")[0]) == \"$file\" and .head_repository.full_name == \"$GITHUB_REPOSITORY\")] |
         max_by(.id) | if . == null then \"none\" else \"\\(.status) \\(.conclusion) \\(.id)\" end")" ||
     fail "GitHub did not say whether the check of commit ${commit:0:9} passed."
 case "$found" in

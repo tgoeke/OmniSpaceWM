@@ -142,6 +142,10 @@ jq '.workflow_runs |= reverse' "$FAKE/runs" > "$folder/runs" && mv "$folder/runs
 "${tested[@]}" > /dev/null || fail "an older failure counts in another order"
 runs . '.conclusion = "failure"'
 stops "did not pass: run 11" "${tested[@]}"
+runs . '.conclusion = "failure" | .path += "@refs/heads/ospark"'
+stops "did not pass: run 11" "${tested[@]}"
+runs '.path += "@refs/heads/ospark"'
+"${tested[@]}" > /dev/null || fail "the path with its branch is refused"
 for conclusion in failure cancelled skipped timed_out neutral action_required; do
     runs ".conclusion = \"$conclusion\""
     stops "did not pass" "${tested[@]}"
@@ -498,6 +502,8 @@ broken check "s/vars.CHECK_RUNNER \|\| 'xcode-27'/vars.CHECK_RUNNER/" "a job use
 broken tools-release 's/runs-on: macos-26-intel/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
 broken tools-release 's|^( +)SIGNING_FOLDER: .*|&\n\1DEVELOPER_DIR: /Applications/Xcode_27.3.app|' "the signing asks for an Xcode of its own"
 broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
+broken tools-release 's|/Applications/Xcode_27.3.app|/Applications/Xcode_27.4.app|' "another Xcode than the check"
+broken tools-release 's/!= "Xcode 27.3"/!= "Xcode 27.4"/' "another Xcode than the check"
 broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ubuntu-latest/' "a job uses another machine"
 broken tools-release 's/STAPLE_TRIES: 5/&\n      OTHER: ${{ vars.CHECK_RUNNER }}/' "something else names the virtual Mac"
 broken check 's/id: source/id: other/' "not read right after the checkout"
@@ -574,15 +580,17 @@ LISTED=/x/signing-keys/signing.keychain-db stops "still listed" last
 BROKEN=1 stops "could not be read" last
 
 echo "- The commit of the push is the one that is tested, also behind an annotated tag"
-run_of check check id source > "$folder/source.sh"
 in_copy tag --no-sign -a annotated -m "a tag"
 source_step() { (cd "$copy" && GITHUB_SHA="$1" GITHUB_OUTPUT="$folder/step" bash -e "$folder/source.sh"); }
-for pushed in "$good" "$(git -C "$copy" rev-parse annotated)"; do
-    : > "$folder/step"
-    source_step "$pushed" > /dev/null
-    [[ "$(< "$folder/step")" == "commit=$good" ]] || fail "the step names: $(< "$folder/step")"
+for job in "check check" "tools-release build"; do
+    run_of $job id source > "$folder/source.sh"
+    for pushed in "$good" "$(git -C "$copy" rev-parse annotated)"; do
+        : > "$folder/step"
+        source_step "$pushed" > /dev/null
+        [[ "$(< "$folder/step")" == "commit=$good" ]] || fail "the step names: $(< "$folder/step")"
+    done
+    [[ "$(git -C "$copy" cat-file -t "$pushed")" == tag ]] || fail "the tag is not annotated"
+    stops "was checked out" source_step "$(git -C "$copy" rev-parse refs/remotes/origin/ospark)"
 done
-[[ "$(git -C "$copy" cat-file -t "$pushed")" == tag ]] || fail "the tag is not annotated"
-stops "was checked out" source_step "$(git -C "$copy" rev-parse refs/remotes/origin/ospark)"
 
 echo "The scripts of a release work, and nothing was signed or sent"
