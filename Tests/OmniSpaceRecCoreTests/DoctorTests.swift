@@ -234,6 +234,13 @@ import Testing
               outage(t - 3 * hour, "app_not_running", from: t - 4 * hour), snapshot(t, unavailable: noApp)], .incomplete),
             ([outage(t - 5 * hour, "app_not_running"), snapshot(t - 4 * hour), snapshot(t, unavailable: noApp)], .incomplete),
             ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), snapshot(t + 9, Conditions(screenLocked: true))], .appNotRunning),
+            // OmniSpaceWM ran again, but did not answer every question.
+            ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), outage(t + 50, "app_not_running", from: t),
+              snapshot(t + 60, unavailable: ["windows"])], .incomplete),
+            ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp), Record(t: t + 50, kind: .start), snapshot(t + 60, unavailable: noApp)], .incomplete),
+            // The first snapshot of a recorder comes before it knows the reason.
+            ([snapshot(t, unavailable: noApp), outage(t + 50, "app_not_running", from: t + 20), snapshot(t + 60, unavailable: noApp)], .appNotRunning),
+            ([snapshot(t, unavailable: noApp), outage(t + 50, "app_not_running", from: t + 30), snapshot(t + 60, unavailable: noApp)], .incomplete),
             ([snapshot(t, Conditions(displaysAsleep: true))], .screenOff),
             ([snapshot(t, Conditions(missionControl: true))], .missionControl),
             ([snapshot(t, Conditions(msSinceSpaceChange: 5))], .changing),

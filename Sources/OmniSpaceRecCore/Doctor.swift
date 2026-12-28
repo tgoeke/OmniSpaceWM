@@ -102,6 +102,10 @@ private struct Replay {
             interrupt(at: r.t)
         case .gap:
             guard let start = r.from, let end = r.to else { return }
+            // The recorder can look before it knows why OmniSpaceWM does not answer. The gap then begins at that observation.
+            if let state, state.lacksEverythingFromApp, state.finishedAt == start, observations.last?.t == state.startedAt {
+                observations[observations.count - 1].appFailure = observations.last?.appFailure ?? outage.reason
+            }
             advance(to: start)
             addGap(start, end, r.reason ?? "unspecified")
             interrupt(at: end)
@@ -237,7 +241,7 @@ private struct Replay {
     /// Why nothing could be judged. OmniSpaceWM comes first, because the user can start it.
     var missingData: MissingData {
         let withoutApp = observations.filter(\.lacksApp)
-        if !withoutApp.isEmpty { return withoutApp.compactMap(\.appFailure).last == .notRunning ? .appNotRunning : .incomplete }
+        if !withoutApp.isEmpty { return withoutApp.allSatisfy { $0.appFailure == .notRunning } ? .appNotRunning : .incomplete }
         switch observations.last?.status {
         case .suppressed("screen_locked"), .suppressed("displays_asleep"): return .screenOff
         case .suppressed("mission_control"): return .missionControl
