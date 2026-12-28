@@ -78,5 +78,5 @@ Each time counts as one problem. If a window number appears more than once, the 
 | `The windows could not be read.` | macOS gave no list of windows |
 | `OmniSpaceWM reported no display.` | It answered, but without any display |
 | `The recording could not be read.` | It is damaged, or another version of `osrec` wrote it. It was left as it is |
-| `No window layout was recorded in that time.` | The period is very short, or the recorder has just started |
-| `osrec was not recording.` | Run `osrec status` to see whether it records now |
+| `The log folder has no window layout from that time.` | The recorder was not running, has just started, or uses another folder than the one in `OSREC_LOG_DIR`. The period can also be very short. Run `osrec status` to see whether it records now |
+| `osrec was not recording.` | It was stopped. Run `osrec status` to see whether it records now |

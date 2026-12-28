@@ -217,8 +217,8 @@ import Testing
         noDisplays.displays = []
         let noApp = ["windows", "displays", "workspaces"]
         let cases: [([Record], MissingData)] = [
-            ([], .notRecording),
-            ([Record(t: t - 100_000, kind: .start)], .notRecording),
+            ([], .noSnapshots),
+            ([Record(t: t - 100_000, kind: .start)], .noSnapshots),
             ([Record(t: t, kind: .start), outage(t, "recorder_stopped")], .notRecording),
             ([Synthetic.mark(t)], .noSnapshots),
             ([outage(t, "app_not_running"), snapshot(t, unavailable: noApp)], .appNotRunning),
@@ -263,8 +263,8 @@ import Testing
     }
 
     /// The unreadable line stands before, inside or behind the only record.
-    @Test(arguments: [(["start", "bad"], MissingData.unreadable), (["bad", "old"], .notRecording), (["old", "bad"], .unreadable), (["bad", "start"], .unreadable),
-                      (["other today"], .unreadable), (["other today", "old"], .unreadable), (["other"], .notRecording)])
+    @Test(arguments: [(["start", "bad"], MissingData.unreadable), (["bad", "old"], .noSnapshots), (["old", "bad"], .unreadable), (["bad", "start"], .unreadable),
+                      (["other today"], .unreadable), (["other today", "old"], .unreadable), (["other"], .noSnapshots)])
     func knowsWhenTheRecordingIsUnreadable(lines: [String], reason: MissingData) throws {
         let folder = try TemporaryFolder(), now: Int64 = 100_000_000
         try FileManager.default.createDirectory(at: folder.journal, withIntermediateDirectories: true)

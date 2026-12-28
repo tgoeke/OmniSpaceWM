@@ -66,8 +66,7 @@ private struct Replay {
     var lostDiffAt: Int64?
     var inconclusiveWindows = 0, unknownConditions = 0, unusableDiffs = 0
     var firstRecord: Int64?, lastRecord: Int64?
-    /// The time of the last record of all, whether or not it is in the period.
-    var lastRecordOfAll: Int64?
+    /// The last record of all, whether or not it is in the period, says that the recorder stopped.
     var isStopped = false
     var hasSkippedInPeriod = false
     /// A skipped line without a time counts for the period if no record from before the period follows it.
@@ -84,7 +83,6 @@ private struct Replay {
     }
 
     mutating func consume(_ r: Record) {
-        lastRecordOfAll = max(lastRecordOfAll ?? r.t, r.t)
         isStopped = r.kind == .gap && r.reason == "recorder_stopped"
         if r.t < from { hasSkippedUndated = false }
         outage.consume(r)
@@ -251,8 +249,8 @@ private struct Replay {
         case nil: break
         }
         if unusableDiffs > 0 || hasSkippedInPeriod || hasSkippedUndated { return .unreadable }
-        guard !isStopped, let lastRecordOfAll, to - lastRecordOfAll <= Self.maxSilenceMs else { return .notRecording }
-        return .noSnapshots
+        // Without such a record, the recorder could be writing to another folder.
+        return isStopped ? .notRecording : .noSnapshots
     }
 
     private func notes(_ occurrences: [DoctorReport.Occurrence], _ skipped: SkippedLines) -> [String] {
