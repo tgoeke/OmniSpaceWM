@@ -30,6 +30,8 @@ macOS can move a window that lies across two physical displays, or reaches past 
 | `apps --apps` | All but the front window of each named application |
 | `apps --all` | Those of the terminal application, and all that it cannot hide, such as dialogs |
 
+For `--apps`, use the names that macOS shows in the menu bar, for example `Code` for Visual Studio Code.
+
 **A window that `parktest` chose** is returned, which you can see for a moment:
 
 - **Late moves:** macOS can move the window of a slow application seconds later. So if a window reaches past an edge, `parktest` watches for six more seconds after the parking display has gone (`parking.windowsMoveLate`), and again after sleep.
@@ -43,7 +45,8 @@ Ctrl-C, an ordinary `kill`, a closed terminal window, an error, a changed displa
 - **If a window does not go back,** or macOS does not say where it is, `parktest` keeps trying for about 10 seconds before it removes the display. An application that does not answer can make that longer, and the windows of the others return after its first request. If only some windows of an application do not answer, its others are still asked, for up to 10 seconds more.
 - **Ctrl-Z** is ignored.
 - **Output that nobody reads,** such as a full pipe, does not keep the windows from returning. Only the result at the end waits for a reader, and Ctrl-C then ends the program.
-- **After `kill -9` or a crash,** nothing can return the windows at that moment. See [Restoring Windows](parktest.md#restoring-windows).
+- **After `kill -9` or a crash,** nothing can return the windows at that moment. See [Restoring Windows](parktest.md#restoring-windows). In the crash test on December 25, 2026, macOS removed the parking display and undid its display changes.
+- **The exit status** of a test that ended early is `1` and not `2` if a window or display moved or changed, or if something could not be returned, compared or cleaned up.
 
 ## Processor Use
 
@@ -51,7 +54,7 @@ While windows are hidden, `parktest` looks at the displays and windows about 20 
 
 ## Sleep
 
-When the Mac wakes, displays can vanish and return for some seconds. `parktest` therefore judges and moves nothing until the displays have been unchanged for five seconds, or for 15 if one is missing or has moved, including the parking display. That holds even after Ctrl-C, which it carries out afterwards. Where each hidden window is then is in the [log](parktest-logs.md). The Mac can also run for some minutes with its screens off, which does not count as waking.
+When the Mac wakes, displays can vanish and return for some seconds. `parktest` therefore judges and moves nothing until the displays have been unchanged for five seconds, or for 15 if one is missing or has moved, including the parking display. That holds even after Ctrl-C, which it carries out afterwards. Where each hidden window is then is in the [log](parktest-logs.md). The Mac can also run for some minutes with its screens off, which does not count as waking. The time of `--hold` goes on while the Mac sleeps.
 
 | After Waking | What Happens |
 | --- | --- |

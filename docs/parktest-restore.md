@@ -94,7 +94,7 @@ Some windows move themselves, such as the one in which Finder shows the progress
 
 ## The Saved Positions
 
-Before a test creates its display, it saves the place of every window that it chose for the test in `~/Library/Application Support/omnispacewm/ospark/parktest-positions.json`. It saves no other window. If that fails, nothing moves. The file is deleted when every window is back or closed. While windows of `apps` are still in it, no other test starts. The windows of the other commands close with `parktest`, so what they saved is deleted when they are closed, unless the Mac has restarted since. While one may still be open, `restore` ends with `2` and keeps the file.
+Before a test creates its display, it saves the place of every window that it chose for the test in `~/Library/Application Support/omnispacewm/ospark/parktest-positions.json`. It saves no other window. If that fails, nothing moves. The file is deleted when every window is back or closed. While windows of `apps` are still in it, no other test starts. The windows of the other commands close with `parktest`, so what they saved is deleted when they are closed, unless the Mac has restarted since. While one may still be open, `restore` ends with `2` and keeps the file. Such a file stops a new test only if one of its windows may still be open, if the Mac has restarted since or macOS does not say when it started, or if the file cannot be used or deleted.
 
 **A window stays in the file if:**
 
