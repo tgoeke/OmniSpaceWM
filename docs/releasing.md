@@ -57,7 +57,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
    - **An error or no answer:** keep the draft, and try again later.
    - **Clearly another answer,** such as `diverged`, `ahead` or another commit: find out who moved the tag or rewrote the branch, delete the draft and make a new version.
-9. Edit the draft, turn **Set as the latest release** off, and publish it.
+9. Edit the draft. Check that it shows the tag and that **Pre-release** is selected, then publish it.
 
 **The signed file is not secret before that.** Anyone who is signed in to GitHub can download it from the page of the run for a day, also if you never publish the draft.
 

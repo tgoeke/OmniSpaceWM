@@ -67,7 +67,10 @@ case "$method $url" in
     "POST https://uploads.example/assets?name="*) cp "$input" "$FAKE/asset"; echo "${url#*=}" > "$FAKE/asset-name"; echo '{"id": 7}' ;;
     "GET $base/releases/assets/7") cat "$FAKE/asset"; cat "$FAKE/damage" 2> /dev/null || true ;;
     "PATCH $base/releases/"*)
-        jq --slurpfile new <(cat) --argjson id "${url##*/}" 'map(if .id == $id then . + $new[0] else . end)' "$all" | save
+        # Without a tag in the request, a draft loses the one that it has.
+        jq --slurpfile new <(cat) --argjson id "${url##*/}" \
+            'map(if .id == $id then (if .draft then .tag_name = "untagged-4d66" else . end) + $new[0] else . end)' "$all" | save
+        [[ ! -e "$FAKE/untagged" ]] || jq 'map(.tag_name = "untagged-4d66")' "$all" | save
         jq --argjson id "${url##*/}" '.[] | select(.id == $id) + {html_url: "https://example/draft"}' "$all" ;;
     *) echo "unexpected: $method $url" >&2; exit 1 ;;
 esac > "$FAKE/answer"
@@ -126,7 +129,7 @@ sum="$(shasum -a 256 "$package" | cut -d ' ' -f 1)"
 draft=(Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "$sum")
 export GH_TOKEN=write
 repair() {
-    rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves" "${FAKE:?}/rewritten"
+    rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves" "${FAKE:?}/rewritten" "${FAKE:?}/untagged"
     echo "$good" > "$FAKE/tools-v1.2.3"
 }
 reset() {
@@ -136,7 +139,7 @@ reset() {
 reset
 "${draft[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "no draft was made"; }
 one() { jq -r ".[0].$1" "$FAKE/releases"; }
-[[ "$(jq length "$FAKE/releases")" == 1 && "$(one draft)" == true && "$(one make_latest)" == false &&
+[[ "$(jq length "$FAKE/releases")" == 1 && "$(one draft)" == true && "$(one prerelease)" == true && "$(one make_latest)" == false &&
     "$(one tag_name)" == tools-v1.2.3 && "$(one target_commitish)" == "$good" && "$(one name)" == "gather-windows 1.2.3" ]] || fail "another draft: $(cat "$FAKE/releases")"
 body="$(one body)"
 [[ "$body" == *"$sum"* && "$body" == *"$good"* && "$body" != *"{{"* ]] || fail "the notes lack something: $body"
@@ -160,7 +163,7 @@ stops "but this run is for 000000000" Scripts/draft-release.sh tools-v1.2.3 0000
 # Whatever fails later, the draft is named so that nobody publishes it, and the next run stops at it.
 unfinished() {
     stops "$1" "${draft[@]}"
-    [[ "$(one name)" == UNFINISHED* && "$(one draft)" == true ]] || fail "$1: the draft does not look unfinished"
+    [[ "$(one name)" == UNFINISHED* && "$(one draft)" == true && "$(one prerelease)" == true ]] || fail "$1: the draft does not look unfinished"
     repair
     stops "already has a" "${draft[@]}"
 }
@@ -181,6 +184,9 @@ unfinished "is not on the branch ospark"
 reset
 echo "PATCH repos/owner/tools/releases/1" > "$FAKE/broken"
 unfinished "The notes were not added"
+reset
+touch "$FAKE/untagged"
+stops "does not have the tag tools-v1.2.3. Delete it" "${draft[@]}"
 
 # With words of the key of the test, which must not count as that key.
 canary="a secret line of the developer $$"

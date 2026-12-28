@@ -30,7 +30,7 @@ sed -e "s/{{VERSION}}/$version/g" -e "s/{{CHECKSUM}}/$checksum/g" -e "s/{{COMMIT
 
 unfinished="A draft named UNFINISHED may be left on the Releases page. Delete it, then run this job again."
 made="$(jq -n --arg tag "$tag" --arg commit "$commit" --arg name "UNFINISHED, delete this draft: gather-windows $version" \
-    '{tag_name: $tag, target_commitish: $commit, name: $name, draft: true, make_latest: "false"}' |
+    '{tag_name: $tag, target_commitish: $commit, name: $name, draft: true, prerelease: true, make_latest: "false"}' |
     gh api -X POST "$releases" --input - --jq '"\(.id) \(.upload_url)"')" || fail "GitHub did not make the draft. $unfinished"
 id="${made%% *}"
 upload="${made#* }"
@@ -44,8 +44,10 @@ drafts="$(gh api --paginate "$releases?per_page=100" --jq ".[] | select(.tag_nam
 [[ "$drafts" == "$id" ]] || fail "There is not exactly one draft for $tag: something else made one meanwhile. $unfinished"
 # The tag or the branch could have moved meanwhile, and publishing uses the tag.
 "$scripts/release-state.sh" "$tag" "$commit" --tag-only || fail "The tag or the branch changed, or could not be read. $unfinished"
-result="$(jq -n --arg name "gather-windows $version" --rawfile body "$folder/notes.md" \
-    '{name: $name, body: $body, draft: true, make_latest: "false"}' |
-    gh api -X PATCH "$releases/$id" --input - --jq '"\(.draft) \(.html_url)"')" || fail "The notes were not added. $unfinished"
+# Without its tag in this request, GitHub gives the draft a placeholder such as untagged-4d66.
+result="$(jq -n --arg tag "$tag" --arg commit "$commit" --arg name "gather-windows $version" --rawfile body "$folder/notes.md" \
+    '{tag_name: $tag, target_commitish: $commit, name: $name, body: $body, draft: true, prerelease: true, make_latest: "false"}' |
+    gh api -X PATCH "$releases/$id" --input - --jq '"\(.draft) \(.tag_name) \(.html_url)"')" || fail "The notes were not added. $unfinished"
 [[ "$result" == "true "* ]] || fail "GitHub does not say that this is a draft. Look at the Releases page now."
-echo "Made a draft, which only you can see: ${result#true }"
+[[ "$result" == "true $tag "* ]] || fail "The draft \"gather-windows $version\" does not have the tag $tag. Delete it, then run this job again."
+echo "Made a draft, which only you can see: ${result#"true $tag "}"
