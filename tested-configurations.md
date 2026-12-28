@@ -1,6 +1,6 @@
 # Tested Configurations
 
-What OmniSpaceWM, a remix of OmniWM, and its tools have been tested on, for anyone who wants to use them. As of December 27, 2026.
+What OmniSpaceWM, a remix of OmniWM, and its tools have been tested on, for anyone who wants to use them. As of December 28, 2026.
 
 **Nothing has been tested in a running OmniSpaceWM yet.** The results so far come from automated tests, simulations, and live runs of the tools that work without the app. Update the table after every live test, and say what failed as well as what passed.
 
@@ -56,7 +56,8 @@ Measured on the desk setup on December 25, 2026, with a parking display of 1920 
 | Where does a hidden application open again after quitting? | In view on the main display, in one try |
 
 - **Cost:** about 30 MB of memory with 11 hidden windows and about 140 MB with 219, and no measurable extra processor time with 11.
-- **Windows not wholly on one display** were moved by macOS when the parking display was added or removed. `parktest` puts back those that it chose for the test, with a visible jump. It neither returns nor reports any other.
+- **Windows not wholly on one display** were moved by macOS when the parking display was added or removed. `parktest` puts back those that it chose for the test, with a visible jump. It does not return any other, and reports it since December 28, 2026.
+- **Windows that `parktest` did not touch** can be moved too, also from another Space. On December 27, 2026, each run moved windows of Chrome, Brave and Watchback onto the parking display, and two of them did not go back. macOS remembers the windows of a display by its serial number, and an earlier test had been killed with windows of these applications on it. With a new serial number for each run, no window ended in another place, in one run on each of December 27 and 28.
 - **Sleep:** the LG Ultra HD, connected through the PA32QCV and a CalDigit Element Hub, loses its connection for about three seconds after most wakes, with or without a parking display. Once, in one of four sleeps with a parking display, it did not return until the Mac was shut down and started again. The cause is unknown. It did not happen in two sleeps without a parking display.
 
 ## Where Windows Park on the Desk Setup
