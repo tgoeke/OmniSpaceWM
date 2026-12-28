@@ -5,7 +5,7 @@ let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
 let package = Package(
     name: "ospark",
-    platforms: [.macOS("27.0")],
+    platforms: [.macOS("27.3")],
     targets: [
         // Every wait and timeout, the folders, and the window managers that the tools refuse to run beside. Nothing else,
         // because the check command uses it too.

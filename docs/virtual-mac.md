@@ -106,10 +106,11 @@ It goes on the internal drive, in a folder that only an administrator can change
    tar -xOzf "$VIRTUAL_MAC_FOLDER/download/softnet.tar.gz" softnet | sudo tee /usr/local/libexec/omnispacewm/softnet > /dev/null
    ```
 
-4. Compare it. Go on **only if this says `OK`:**
+4. In the main folder of this repository, compare it with the checksum in `virtual-mac.sh`. Go on **only if this says `OK`:**
 
    ```sh
-   echo "2ea5572268f814317bc3944d1352032f1f4dafe00bfe453eefc64e9dc32627a3  /usr/local/libexec/omnispacewm/softnet" | shasum -a 256 -c -
+   checksum="$(sed -n 's/^softnet_checksum=//p' Scripts/virtual-mac.sh)"
+   echo "$checksum  /usr/local/libexec/omnispacewm/softnet" | shasum -a 256 -c -
    ```
 
    Otherwise, remove it again: `sudo rm /usr/local/libexec/omnispacewm/softnet`
@@ -220,7 +221,7 @@ The next push goes to GitHub's Macs again. A run that already waits keeps waitin
 
 ## Update It
 
-GitHub gives no job to a runner program that is about two months behind. For a newer one, change `runner_version` and `runner_checksum` in `virtual-mac.sh`. The checksum is on the [release page](https://github.com/actions/runner/releases). For a newer macOS or Xcode, pull the new image, and change `source_image` and `source_digest` too. `"$tart" fqn` with the name of the image shows its checksum.
+GitHub gives no job to a runner program that is about two months behind. For a newer one, change `runner_version` and `runner_checksum` in `virtual-mac.sh`. The checksum is on the [release page](https://github.com/actions/runner/releases). For a newer macOS or Xcode, pull the new image, and change `source_image` and `source_digest` too. `"$tart" fqn` with the name of the image shows its checksum. For a newer Xcode, also change its version in `virtual-mac-guest.sh` and `check.yml`, in every place.
 
 For a newer Softnet, change `softnet_checksum`, and follow [Softnet](#2-softnet) again. That needs no new image.
 

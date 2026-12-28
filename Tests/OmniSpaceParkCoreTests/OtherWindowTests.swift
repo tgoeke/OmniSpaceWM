@@ -175,6 +175,65 @@ import Testing
         #expect(isReported(report) == (late != .displayForAMoment), "\(report.logText)")
     }
 
+    /// The comparison of the other windows must be over before the last check of the chosen ones.
+    @Test func aMoveDuringTheLastComparisonKeepsTheSavedPlace() throws {
+        func start() -> FakeParkingMac {
+            let mac = FakeParkingMac()
+            mac.add(12, notes, rect(100, 100, 600, 400))
+            return mac
+        }
+        func run(_ mac: FakeParkingMac) throws {
+            _ = try #require(ParkingTest(.apps(["Notes"], putBack: true), on: mac, settings: Settings())).run()
+        }
+        let first = start()
+        var count = 0
+        first.onApplications = { count += 1 }
+        try run(first)
+        #expect(first.saved == nil)
+
+        let mac = start()
+        var reads = 0
+        mac.onApplications = {
+            reads += 1
+            if reads == count { mac.windowsByNumber[12]?.frame.origin = CGPoint(x: 700, y: 700) }
+        }
+        try run(mac)
+        #expect(reads == count && mac.saved.flatMap(SavedWindows.init)?.windows.map(\.number) == [12])
+    }
+
+    /// The report must not say that it is missing.
+    @Test func seesADisplayThatIsBackDuringTheLastCheck() throws {
+        move(12, to: rect(100, 100, 600, 400))
+        var isUnplugged = false
+        mac.onRemove = { [self] in
+            move(11, to: place.offsetBy(dx: 0, dy: 90))
+            mac.after(limit(.parkingDisplaysSettle) + .milliseconds(500)) { [mac] in
+                mac.unplug(4)
+                isUnplugged = true
+            }
+        }
+        // The first time that Notes is asked after that is in the last check.
+        mac.onAsk = { [mac] in
+            if isUnplugged, !mac.displays.contains(where: { $0.id == 4 }) { mac.displays.append(deskDisplays[3]) }
+        }
+        let report = try run(.apps(["Notes"], putBack: true))
+        #expect(isUnplugged && report.logText.contains("ERR: 2059") && !report.logText.contains("ERR: 2044"), "\(report.logText)")
+    }
+
+    /// Another window of the application fills the lower display. The first two are across its upper edge and wholly above it.
+    @Test(arguments: [
+        (rect(0, -300, 3360, 1400), rect(0, 30, 3360, 1400)), (rect(0, -1400, 3360, 1400), rect(0, 30, 3360, 1400)),
+        (rect(0, -40, 3360, 400), rect(0, 30, 3360, 400)), (rect(0, -115, 3360, 115), rect(0, 700, 3360, 115)),
+        (rect(0, -400, 3360, 400), rect(0, -900, 3360, 400)),
+    ])
+    func reportsAWideWindowThatIsNoToolbar(start: CGRect, end: CGRect) throws {
+        mac.add(13, safari, rect(0, 30, 3360, 1860))
+        mac.add(14, safari, start)
+        mac.onRemove = { [self] in move(14, to: end) }
+        let report = try run()
+        #expect(isReported(report), "\(report.logText)")
+    }
+
     private func limit(_ setting: Setting) -> Duration { Settings().time(setting) }
 
     /// Then it is the owner's change that moved the windows.

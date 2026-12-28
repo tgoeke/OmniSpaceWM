@@ -37,7 +37,16 @@ final class FakeParkingMac: ParkingMac {
     private(set) var messages: [String] = []
 
     var lockResult = LockResult.taken
-    var applications = [notes, safari]
+    /// Runs before the running applications are given.
+    var onApplications: () -> Void = {}
+    private var running = [notes, safari]
+    var applications: [Application] {
+        get {
+            onApplications()
+            return running
+        }
+        set { running = newValue }
+    }
     var runningWindowManagers: [WindowManager] { applications.windowManagers }
     var gatherWindows: String? = "/tools/gather-windows"
     var missingDisplayParts: [String] = []

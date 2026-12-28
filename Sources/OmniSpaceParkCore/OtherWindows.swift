@@ -3,6 +3,7 @@ import CoreGraphics
 /// A window that `parktest` did not choose and that macOS moved during a test. It has no field for a title.
 struct MovedWindow: Equatable, Sendable {
     var application: String
+    var pid: Int32
     var number: Int
     var start: CGRect
     /// Its first place on the parking display, if it was there.
@@ -76,7 +77,7 @@ struct OtherWindows {
             }
             guard parked != nil || isElsewhere else { return nil }
             return MovedWindow(
-                application: name, number: number, start: original.window.frame, parkedAt: parked,
+                application: name, pid: original.window.pid, number: number, start: original.window.frame, parkedAt: parked,
                 end: looks[.end] == nil ? .unknown : end.map { .at($0.window.frame) } ?? .closed)
         }
     }
@@ -96,12 +97,15 @@ extension OtherWindows.Look {
     }
 
     /// Whether it is a toolbar that a fullscreen window hides here and shows in the other look, as in `gather-windows`. Without a
-    /// permission, a window counts as fullscreen if it reaches both sides and the bottom of its display.
+    /// permission, a window counts as fullscreen if it reaches both sides and the bottom of its display. An ordinary window can be
+    /// as wide as a toolbar, but it is higher, or not at the top edge.
     fileprivate func isHiddenBar(_ bar: ListedWindow, in other: Self) -> Bool {
         guard let shown = other.entry(bar)?.window.frame, abs(shown.minX - bar.frame.minX) <= 2, abs(shown.width - bar.frame.width) <= 2
         else { return false }
         return displays.physical.map(\.whole).contains { display in
-            windows.values.contains { window, isOnScreen in
+            let top = display.frame.minY
+            guard abs(bar.frame.maxY - top) <= 2, shown.minY >= top - 2, shown.maxY <= top + display.frame.height / 4 else { return false }
+            return windows.values.contains { window, isOnScreen in
                 isOnScreen && window.pid == bar.pid && window.number != bar.number && abs(window.frame.minX - display.frame.minX) <= 2
                     && abs(window.frame.maxX - display.frame.maxX) <= 2 && abs(window.frame.maxY - display.frame.maxY) <= 2
                     && [display].hide(bar.frame, of: window.frame)

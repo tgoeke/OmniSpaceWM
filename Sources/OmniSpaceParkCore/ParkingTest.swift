@@ -289,11 +289,13 @@ public final class ParkingTest {
         lookAtOthersAtTheEnd()
         lookAgain()
         let didDisplaysChange = lastDifference != difference
+        let others = findMovedWindows()
+        // From here on, nothing but the displays is looked at until the saved positions are deleted.
         checkReturns(on: last.physical)
         mac.closeOwnWindows()
         /// A dialog follows its window, so it is not back either if that is not.
         let notBack = Set(windows.filter { !$0.hasReturned }.map(\.window.pid))
-        let moved = findMovedWindows { notBack.contains($0.pid) }
+        let moved = others.filter { !notBack.contains($0.pid) }
         let savedNote = deletePositions(ifDisplaysAreTheSame: !didDisplaysChange)
         let end = last.physical
 
@@ -374,8 +376,9 @@ public final class ParkingTest {
 
     /// Keeps only the windows that are not back and may still be open. Says what is left or went wrong.
     private func deletePositions(ifDisplaysAreTheSame areSame: Bool) -> Notice? {
-        // Otherwise a window can be back where it belonged before, and its original place would be deleted.
-        if savedCommand == .apps, wasCreated, !areSame || haveDisplaysChanged() {
+        // Otherwise a window can be back where it belonged before, and its original place would be deleted. The last look at
+        // the displays always happens, because the report compares them.
+        if savedCommand == .apps, wasCreated, haveDisplaysChanged() || !areSame {
             for index in windows.indices { windows[index].canStay = false }
             return Notice(text: Messages.changedAtTheEnd(isAgain: false))
         }
@@ -1021,11 +1024,11 @@ public final class ParkingTest {
     }
 
     /// Compares only what was seen already.
-    private func findMovedWindows(except isLeftOut: (ListedWindow) -> Bool = { _ in false }) -> [MovedWindow] {
+    private func findMovedWindows() -> [MovedWindow] {
         guard wasCreated else { return [] }
         let chosen = Set(windows.map(\.window.number))
         return otherWindows.moved(among: mac.applications, areDisplaysSame: !somebodyChangedDisplays) {
-            chosen.contains($0.number) || $0.pid == mac.pid || isLeftOut($0)
+            chosen.contains($0.number) || $0.pid == mac.pid
         }
     }
 

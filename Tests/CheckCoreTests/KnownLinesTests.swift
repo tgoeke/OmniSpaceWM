@@ -144,7 +144,7 @@ import Testing
 
     @Test func c8_knowsWhatParktestPrintsAboutOtherWindows() {
         let moved = [(nil, .at(place)), (place, .closed), (place, .unknown), (place, .at(place))].map { parkedAt, end in
-            MovedWindow(application: "Mail (Beta)", number: 7, start: place, parkedAt: parkedAt, end: end)
+            MovedWindow(application: "Mail (Beta)", pid: 1, number: 7, start: place, parkedAt: parkedAt, end: end)
         }
         var other = moved[0]
         other.application = "Notes"
