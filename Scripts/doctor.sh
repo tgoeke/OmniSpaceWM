@@ -52,8 +52,10 @@ check_prerequisites() {
 
   if version="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null)"; then
     echo "macOS SDK: $version"
-    major="${version%%.*}"
-    [ "$major" -ge 27 ] || problem "The selected macOS SDK must be version 27 or newer."
+    IFS=. read -r major minor _ <<< "$version"
+    if [ "${major:-0}" -lt 27 ] || { [ "${major:-0}" -eq 27 ] && [ "${minor:-0}" -lt 3 ]; }; then
+      problem "The selected macOS SDK must be version 27.3 or newer; install Xcode 27.3 or newer."
+    fi
   else
     problem "The selected Xcode has no usable macOS SDK."
   fi

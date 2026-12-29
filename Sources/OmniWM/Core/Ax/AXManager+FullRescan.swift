@@ -45,7 +45,7 @@ extension AXManager {
         preservingPIDsByWindowId: [Int: pid_t],
         requiresTitleForApp: (String?, String?) -> Bool
     ) async throws -> FullRescanEnumeration {
-        var discoveryEvidence = fullRescanDiscoveryEvidence()
+        var discoveryEvidence = Self.fullRescanDiscoveryEvidence()
         _ = try await mergeFullRescanWindowServerEvidence(
             windowIds: Set(preservingPIDsByWindowId.keys),
             expectedPIDsByWindowId: preservingPIDsByWindowId,

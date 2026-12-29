@@ -39,6 +39,7 @@ final class SteamUpdaterWindow {
     private static let confirmationTimeout: Duration = .seconds(1)
     let token: WindowToken
     private let visibility: VisibilityOperations
+    private let controlledApps: OmniSpaceControlledApps
     private var wantsHidden = false
     private var ownsHide = false
     private var hideInFlight = false
@@ -46,9 +47,12 @@ final class SteamUpdaterWindow {
     private var retirementDeadline: ContinuousClock.Instant?
     private var visibilityTask: Task<Void, Never>?
 
-    init(token: WindowToken, visibility: VisibilityOperations) {
+    init(
+        token: WindowToken, visibility: VisibilityOperations, controlledApps: OmniSpaceControlledApps = .live
+    ) {
         self.token = token
         self.visibility = visibility
+        self.controlledApps = controlledApps
     }
 
     convenience init(application: NSRunningApplication, token: WindowToken) {
@@ -60,6 +64,10 @@ final class SteamUpdaterWindow {
                 WorkspaceEventObservation.observeApplicationVisibility(pid: token.pid, hidden: hidden, changed: changed)
             }
         ))
+    }
+
+    var mayBeControlled: Bool {
+        !controlledApps.excludes(Self.bundleId)
     }
 
     var isTerminated: Bool {
@@ -161,7 +169,7 @@ final class SteamUpdaterWindow {
             if let retirementDeadline, visibility.now() >= retirementDeadline { return }
             let hidden = wantsHidden
             if hidden {
-                guard visibility.canHide() else {
+                guard mayBeControlled, visibility.canHide() else {
                     awaitsWindowOrderIn = true
                     return
                 }
@@ -244,7 +252,7 @@ extension LayoutRefreshController {
         for pid in snapshot.failedPIDs {
             guard let bootstrap = steamBootstrapForPID(pid),
                   !snapshot.windows.contains(where: { $0.pid == pid }), manager.entries(forPid: pid).isEmpty,
-                  let (window, frame) = bootstrap.visibleUpdater(),
+                  let (window, frame) = bootstrap.visibleUpdater(), window.mayBeControlled,
                   snapshot.exactWindowIds?.contains(window.token.windowId) != false,
                   let monitor = controller.placementResolver.monitorForAppKitFrame(frame),
                   let workspace = manager.activeWorkspaceOrFirst(on: monitor.id),

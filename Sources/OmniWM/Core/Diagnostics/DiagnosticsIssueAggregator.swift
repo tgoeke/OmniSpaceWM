@@ -7,12 +7,17 @@ import Foundation
 enum DiagnosticsIssueAggregator {
     static func applicableIssues(
         controller: WMController,
-        systemHotkeyQuery: HotkeyAdvisoryDetector.SystemHotkeyQuery = HotkeyAdvisoryDetector.liveSystemHotkeyQuery
+        systemHotkeyQuery: HotkeyAdvisoryDetector.SystemHotkeyQuery = HotkeyAdvisoryDetector.liveSystemHotkeyQuery,
+        controlledApps: OmniSpaceControlledApps = .live
     ) -> [DiagnosticsIssue] {
         var issues: [DiagnosticsIssue] = []
 
         if !controller.accessibilityPermissionGranted {
             issues.append(DiagnosticsIssue(kind: .accessibilityNotGranted))
+        }
+        let appsWithoutPermission = controlledApps.appsWithoutPermission()
+        if !appsWithoutPermission.isEmpty {
+            issues.append(DiagnosticsIssue(kind: .accessibilityLimited(apps: appsWithoutPermission)))
         }
         if let issue = controller.inputTapIssue {
             issues.append(issue)

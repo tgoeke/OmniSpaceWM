@@ -6,13 +6,14 @@ import SwiftUI
 
 struct WelcomeSystemChecks: View {
     @State private var permissions: [LaunchPermissionKind: Bool] = [:]
+    @State private var controlsOnlySomeApps = false
     @State private var spaces = DisplaySpacesMode.unavailable
     @State private var stageManager: Bool?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach([LaunchPermissionKind.accessibility, .inputMonitoring]) { kind in
-                row(kind.title, detail: kind.detail, status: permissionStatus(kind), destination: kind.settingsURL)
+                row(kind.title, detail: detail(kind), status: permissionStatus(kind), destination: kind.settingsURL)
             }
             row(
                 "Displays have separate Spaces",
@@ -38,8 +39,18 @@ struct WelcomeSystemChecks: View {
         URL(string: WindowTilingSettingsProbe.desktopAndDockSettingsURLString)
     }
 
+    private func detail(_ kind: LaunchPermissionKind) -> String {
+        Self.detail(kind, limited: permissions[kind] == true && controlsOnlySomeApps)
+    }
+
+    static func detail(_ kind: LaunchPermissionKind, limited: Bool) -> String {
+        kind == .accessibility && limited
+            ? "\(kind.detail)\n\n\(OmniSpacePermissionTexts.limitedHelp)" : kind.detail
+    }
+
     private func permissionStatus(_ kind: LaunchPermissionKind) -> String {
         guard let granted = permissions[kind] else { return "Unknown" }
+        if granted, kind == .accessibility, controlsOnlySomeApps { return OmniSpacePermissionTexts.limitedStatus }
         return granted ? "Granted" : "Not Granted"
     }
 
@@ -73,6 +84,7 @@ struct WelcomeSystemChecks: View {
             .accessibility: environment.accessibilityGranted(),
             .inputMonitoring: environment.inputMonitoringGranted()
         ]
+        controlsOnlySomeApps = environment.accessibilityLimited()
         spaces = SkyLight.shared.displaysHaveSeparateSpaces
         let domain = "com.apple.WindowManager"
         MissionControlGestureProbe.synchronizePreferences(in: domain)

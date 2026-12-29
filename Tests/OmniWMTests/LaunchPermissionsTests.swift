@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 @testable import OmniWM
+import SwiftUI
 import XCTest
 
 @MainActor
 final class LaunchPermissionsTests: XCTestCase {
     private final class State {
         var accessibilityGranted = false
+        var accessibilityLimited = false
         var inputMonitoringGranted = false
         var screenRecordingGranted = false
         var requested: [LaunchPermissionKind] = []
+        var opened: [String] = []
     }
 
     func testRequiredPermissionMatrix() {
@@ -106,6 +110,134 @@ final class LaunchPermissionsTests: XCTestCase {
         XCTAssertFalse(LaunchPermissionsModel(environment: environment(state), runtimeState: reopened).needsPrompt)
     }
 
+    func testOpenSettingsOpensTheListOfThePermissionAndRequestsNothing() {
+        let state = State()
+        let model = LaunchPermissionsModel(environment: environment(state), runtimeState: runtimeState())
+
+        LaunchPermissionKind.allCases.forEach(model.openSettings)
+
+        XCTAssertEqual(state.opened, [
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent",
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture"
+        ])
+        XCTAssertEqual(state.requested, [])
+    }
+
+    func testDataLinkOpensThePageOfTheGuide() {
+        let state = State()
+        let model = LaunchPermissionsModel(environment: environment(state), runtimeState: runtimeState())
+
+        model.openDataPage()
+
+        XCTAssertEqual(
+            state.opened,
+            ["https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/permissions-and-data.md"]
+        )
+    }
+
+    func testPermissionForSomeAppsStartsWithoutAskingAgain() {
+        let state = State()
+        state.accessibilityGranted = true
+        state.accessibilityLimited = true
+        state.inputMonitoringGranted = true
+        state.screenRecordingGranted = true
+        let model = LaunchPermissionsModel(environment: environment(state), runtimeState: runtimeState())
+
+        XCTAssertTrue(model.snapshot.accessibilityLimited)
+        XCTAssertFalse(model.needsPrompt)
+        XCTAssertTrue(model.confirmStart())
+        XCTAssertEqual(state.requested, [])
+        XCTAssertEqual(state.opened, [])
+    }
+
+    func testLosingThePermissionAsksOnlyWhenTheButtonIsClicked() {
+        let state = State()
+        state.accessibilityGranted = true
+        state.inputMonitoringGranted = true
+        let model = LaunchPermissionsModel(environment: environment(state), runtimeState: runtimeState())
+
+        state.accessibilityGranted = false
+        model.refresh()
+        XCTAssertFalse(model.confirmStart())
+        XCTAssertFalse(model.snapshot.accessibilityGranted)
+        XCTAssertEqual(state.requested, [])
+
+        model.request(.accessibility)
+        XCTAssertEqual(state.requested, [.accessibility])
+    }
+
+    func testEveryStateFitsWithoutScrollingAtTheNormalSize() throws {
+        for list in OmniSpaceControlList.allCases {
+            for (name, granted, limited) in [
+                ("missing", false, false), ("some-apps", true, true), ("granted", true, false)
+            ] where !limited || list.offersChoiceOfApps {
+                let state = State()
+                state.accessibilityGranted = granted
+                state.accessibilityLimited = limited
+                state.inputMonitoringGranted = granted
+                let model = LaunchPermissionsModel(
+                    environment: environment(state, list: list), runtimeState: runtimeState()
+                )
+                for dark in [false, true] {
+                    try checkFit(model, name: "\(list)-\(name)-\(dark ? "dark" : "light")", dark: dark)
+                }
+            }
+        }
+    }
+
+    func testButtonsStayInTheWindowOnALowDisplay() throws {
+        let model = LaunchPermissionsModel(environment: environment(State()), runtimeState: runtimeState())
+        let (window, host) = hostedView(model, size: LaunchPermissionsView.minimumSize)
+        defer { window.close() }
+
+        XCTAssertEqual(host.frame.size, LaunchPermissionsView.minimumSize)
+        let scrollView = try XCTUnwrap(scrollView(in: host))
+        let visible = scrollView.convert(scrollView.bounds, to: host)
+        XCTAssertTrue(host.bounds.contains(visible))
+        XCTAssertLessThan(visible.height, LaunchPermissionsView.minimumSize.height - 100)
+        XCTAssertGreaterThan(try XCTUnwrap(scrollView.documentView).frame.height, visible.height)
+    }
+
+    private func checkFit(_ model: LaunchPermissionsModel, name: String, dark: Bool) throws {
+        let (window, host) = hostedView(model, size: LaunchPermissionsView.normalSize, dark: dark)
+        defer { window.close() }
+
+        XCTAssertEqual(host.frame.size, LaunchPermissionsView.normalSize, name)
+        let scrollView = try XCTUnwrap(scrollView(in: host), name)
+        let content = try XCTUnwrap(scrollView.documentView, name)
+        XCTAssertGreaterThan(content.frame.height, 0, name)
+        XCTAssertLessThanOrEqual(content.frame.height, scrollView.contentView.bounds.height, name)
+
+        guard let directory = ProcessInfo.processInfo.environment["OMNIWM_PERMISSIONS_PREVIEW_DIR"] else { return }
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let folder = URL(fileURLWithPath: directory, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            .write(to: folder.appendingPathComponent(name + ".png"))
+    }
+
+    private func hostedView(
+        _ model: LaunchPermissionsModel, size: NSSize, dark: Bool = false
+    ) -> (NSWindow, NSHostingView<LaunchPermissionsView>) {
+        let host = NSHostingView(rootView: LaunchPermissionsView(model: model, onStart: {}, onQuit: {}))
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        return (window, host)
+    }
+
+    private func scrollView(in view: NSView) -> NSScrollView? {
+        if let scrollView = view as? NSScrollView { return scrollView }
+        return view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
+    }
+
     private func temporaryDirectory() -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("LaunchPermissionsTests-\(UUID().uuidString)")
@@ -117,14 +249,19 @@ final class LaunchPermissionsTests: XCTestCase {
         RuntimeStateStore(directory: temporaryDirectory(), deferSaves: false)
     }
 
-    private func environment(_ state: State) -> LaunchPermissionEnvironment {
+    private func environment(
+        _ state: State, list: OmniSpaceControlList = .protectionOverride
+    ) -> LaunchPermissionEnvironment {
         LaunchPermissionEnvironment(
+            controlList: list,
             accessibilityGranted: { state.accessibilityGranted },
+            accessibilityLimited: { state.accessibilityLimited },
             requestAccessibility: { state.requested.append(.accessibility) },
             inputMonitoringGranted: { state.inputMonitoringGranted },
             requestInputMonitoring: { state.requested.append(.inputMonitoring) },
             screenRecordingGranted: { state.screenRecordingGranted },
-            requestScreenRecording: { state.requested.append(.screenRecording) }
+            requestScreenRecording: { state.requested.append(.screenRecording) },
+            openURL: { state.opened.append($0.absoluteString) }
         )
     }
 }

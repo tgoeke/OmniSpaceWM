@@ -51,15 +51,6 @@ extension AXManager {
         return (try? await AppAXContextRegistry.getOrCreate(app, pid: pid)) != nil
     }
 
-    func requestPermission() -> Bool {
-        if AccessibilityPermissionMonitor.shared.isGranted { return true }
-
-        let options: NSDictionary = [axTrustedCheckOptionPrompt as NSString: true]
-        _ = AXIsProcessTrustedWithOptions(options)
-
-        return AccessibilityPermissionMonitor.shared.isGranted
-    }
-
     static func shouldTrack(_ app: NSRunningApplication, pid: pid_t) -> Bool {
         guard !app.isTerminated, app.activationPolicy != .prohibited else { return false }
         guard pid > 0, pid != ProcessInfo.processInfo.processIdentifier else { return false }

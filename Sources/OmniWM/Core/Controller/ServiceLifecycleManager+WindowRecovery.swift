@@ -20,7 +20,7 @@ struct StopRecoveryOperations {
 }
 
 extension ServiceLifecycleManager {
-    func stopWindowTargets() -> [StopWindowTarget] {
+    func stopWindowTargets(includingOffscreenWindowsOfOthers: Bool = true) -> [StopWindowTarget] {
         guard let controller else { return [] }
         let manager = controller.workspaceManager
         return manager.allEntries().compactMap { entry in
@@ -37,7 +37,10 @@ extension ServiceLifecycleManager {
             let parkedByOmniWM = hidden != nil || reveal != nil
                 || controller.axManager.pendingParkWindowIds.contains(entry.windowId)
                 || controller.axManager.verifiedParkFrame(for: entry.windowId) != nil
-            guard parkedByOmniWM || offscreen && !entry.observedState.isNativeWithdrawn else { return nil }
+            let returnFailed = controller.axManager.isAwaitingFrameWrite(entry.windowId)
+                || controller.axManager.recentFrameWriteFailure(for: entry.windowId) != nil
+            guard parkedByOmniWM || offscreen && !entry.observedState.isNativeWithdrawn
+                && (includingOffscreenWindowsOfOthers || returnFailed) else { return nil }
             let monitor = manager.monitor(for: entry.workspaceId)
                 ?? (hidden?.referenceMonitorId ?? entry.floatingState?.referenceMonitorId)
                 .flatMap { manager.monitor(byId: $0) }

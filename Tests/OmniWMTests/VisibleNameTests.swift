@@ -24,7 +24,8 @@ final class VisibleNameTests: XCTestCase {
         #"com\.barut\.OmniWM\.(?!dev\b)[A-Za-z.-]+"#,
         #"\bOmniWM[.-][A-Z][A-Za-z.]+"#,
         #"https://github\.com/OmniNull/OmniWM(?![A-Za-z/]*/releases)"#,
-        #"https://omniwm\.app"#
+        #"https://omniwm\.app"#,
+        #"OmniWM's community catalog"#
     ]
 
     /// Texts that keep the old name, by file. Each entry must still be in its file.
@@ -156,7 +157,7 @@ final class VisibleNameTests: XCTestCase {
         XCTAssertEqual(found.map(\.line), [3, 4, 7, 9, 11])
         XCTAssertEqual(found.first?.content, "Quit OmniWM")
         for text in [
-            "OmniWM’s",
+            "OmniWM’s", "OmniWM asks GitHub for OmniWM's community catalog",
             "omniwm-dev",
             "com.barut.OmniWM", "com.barut.OmniWM.dev", "OmniWM-managed",
             "/OmniWM.app",
@@ -168,7 +169,8 @@ final class VisibleNameTests: XCTestCase {
             XCTAssertTrue(Self.hasOldName(text), text)
         }
         for text in [
-            "OmniSpaceWM", "osctl", "OMNIWM_SOCKET", "omniwm.run", "com.barut.OmniWM.shell.audio",
+            "updates to OmniWM's community catalog", "OmniSpaceWM", "osctl", "OMNIWM_SOCKET", "omniwm.run",
+            "com.barut.OmniWM.shell.audio",
             "https://omniwm.app/guides/", "https://github.com/OmniNull/OmniWM"
         ] {
             XCTAssertFalse(Self.hasOldName(text), text)
