@@ -193,7 +193,7 @@ nap() {
 }
 # Usage: alive NUMBER   Only programs that this shell started and that still run. Another one can get the number of one that
 # ended.
-alive() { [[ -n "$1" ]] && grep -qx "$1" <<< "$(jobs -rp)"; }
+alive() { [[ -n "$1" && $'\n'"$(jobs -rp)"$'\n' == *$'\n'"$1"$'\n'* ]]; }
 
 # The folder must be the right one, because things in it are deleted. A link could lead to another place.
 open_folder() {
@@ -367,7 +367,7 @@ leftovers() {
     done
     for path in "$folder/download"/ospark-runner-part.*; do
         # As mktemp names them.
-        [[ -f "$path" && ! -L "$path" && "${path##*.}" =~ ^[A-Za-z0-9]{6}$ ]] || continue
+        [[ -f "$path" && ! -L "$path" && "${path##*/}" =~ ^ospark-runner-part\.[A-Za-z0-9]{6}$ ]] || continue
         rm -f "${path:?}"
         say "A download that was interrupted is deleted"
     done
@@ -530,7 +530,8 @@ still_closed() {
     now="$(way_out)" || now=""
     [[ -z "$now" || "$now" == "$way" ]] || fail "The way of this Mac to the internet changed while the virtual Mac worked, perhaps through a VPN, so it is stopped. Start again."
     wrong="$(outside)" || fail "The networks of this Mac could not be read."
-    wrong="$(grep -vx unknown <<< "$wrong" | sort -u | xargs)" || true
+    # Without <<<, which needs space for a temporary file.
+    wrong="$(printf '%s\n' "$wrong" | awk 'NF && $0 != "unknown"' | sort -u | xargs)" || fail "The networks of this Mac could not be read."
     [[ -z "$wrong" ]] || fail "The virtual Mac could now reach a network of this Mac that is not blocked, so it is stopped: $wrong. Leave that network, or add it to VIRTUAL_MAC_BLOCK."
 }
 

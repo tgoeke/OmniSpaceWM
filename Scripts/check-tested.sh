@@ -16,7 +16,7 @@ file=.github/workflows/check.yml
 found="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/${file##*/}/runs?head_sha=$commit&event=push&branch=ospark&per_page=100" \
     --jq "[.workflow_runs[] | select(.head_sha == \"$commit\" and .event == \"push\" and .head_branch == \"ospark\" and
         (.path // \"\" | split(\"@\")[0]) == \"$file\" and .head_repository.full_name == \"$GITHUB_REPOSITORY\")] |
-        max_by(.id) | if . == null then \"none\" else \"\\(.status) \\(.conclusion) \\(.id)\" end")" ||
+        max_by([.run_started_at, .id]) | if . == null then \"none\" else \"\\(.status) \\(.conclusion) \\(.id)\" end")" ||
     fail "GitHub did not say whether the check of commit ${commit:0:9} passed."
 case "$found" in
     "completed success "*) echo "The check of commit ${commit:0:9} passed: run ${found##* }" ;;

@@ -38,9 +38,11 @@ func value(_ element: AXUIElement, _ attribute: String) -> AnyObject? {
     return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
 }
 
-/// Nil if a number is not finite, or so large that no display can be there. An application can report any.
+/// Nil if a number is not finite, or so large that no display can be there, or if the size is negative. An application can
+/// report any.
 func usable(_ frame: CGRect) -> CGRect? {
-    [frame.origin.x, frame.origin.y, frame.size.width, frame.size.height].allSatisfy { abs($0) < 1_000_000_000 } ? frame : nil
+    guard frame.size.width >= 0, frame.size.height >= 0 else { return nil }
+    return [frame.origin.x, frame.origin.y, frame.size.width, frame.size.height].allSatisfy { abs($0) < 1_000_000_000 } ? frame : nil
 }
 
 /// Measured from the top left corner of the main display, like the list of macOS.

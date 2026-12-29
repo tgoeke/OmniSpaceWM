@@ -165,8 +165,10 @@ order.each { |text, found| wrong(text) unless found }
 wrong("the steps of the signing are in another order") unless ordered.(order.map(&:last))
 clean = order.assoc("the keys are not deleted")[1][0]
 built = "${{ needs.build.outputs.commit }}"
-wrong("the check is not asked about again before the signing") unless
-  sign["steps"][order.assoc("the check is not asked about again before the signing")[1][0]]["env"]["COMMIT"] == built
+again = sign["steps"][order.assoc("the check is not asked about again before the signing")[1][0]]
+# Whole lines, so that a comment does not count.
+wrong("the check is not asked about again before the signing") unless again["env"]["COMMIT"] == built &&
+  again["run"].lines.map(&:strip) == ['./Scripts/check-release.sh "$TAG"', './Scripts/check-tested.sh "$COMMIT"']
 again = draft["steps"][-2]
 wrong("the check is not asked about again before the draft") unless
   again["run"] == './Scripts/check-tested.sh "$COMMIT"' && again["env"]["COMMIT"] == built && draft["steps"].last["run"].include?("draft-release.sh")

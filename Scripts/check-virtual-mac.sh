@@ -447,6 +447,22 @@ echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
 if wait "$running"; then fail "a job goes on with a route that is not blocked"; fi
 grep -q "could now reach a network of this Mac that is not blocked, so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped the job"
 nothing_left "a new route during the job"
+# Also if this Mac has no space for a temporary file. Then bash cannot pass a text to a program with <<<.
+{
+    sed -n -e '/^alive()/p' -e '/^still_closed() {/,/^}/p' Scripts/virtual-mac.sh
+    cat <<'SHELL'
+fail() { echo "FAILED: $1"; exit 1; }
+way_out() { :; }
+outside() { printf 'unknown\nutun7 (route)\n'; }
+sleep 5 &
+alive $! || echo "no program runs"
+! alive 1 || echo "another program counts"
+{ kill $!; wait $!; } 2> /dev/null
+still_closed
+SHELL
+} > "$folder/no-space.sh"
+said="$(ulimit -f 0; /bin/bash "$folder/no-space.sh" 2>&1)" || true
+[[ "$said" == "FAILED: The virtual Mac could now reach"*": utun7 (route). Leave"* ]] || fail "without space for a temporary file, it misses a new route: $said"
 # A VPN that takes all traffic has no other route than the one to the internet.
 # The router of another network can have the same address.
 for way in "interface: utun7" $'gateway: 10.1.1.1\ninterface: utun7' $'gateway: 192.168.77.1\ninterface: en7'; do
@@ -836,10 +852,11 @@ echo "something else" > "$FAKE/download"
 if prepare; then fail "it takes a download with another checksum"; fi
 grep -q "The download of the runner has another checksum" "$folder/output" || fail "it does not say that the download is wrong"
 [[ -z "$(ls "$drive/download")" ]] || fail "a wrong download stays: $(ls "$drive/download")"
-touch "$FAKE/no-internet" "$drive/download/ospark-runner-part.abc123" "$drive/download/ospark-runner-part.notes" "$drive/download/of-the-owner"
+touch "$FAKE/no-internet" "$drive/download/ospark-runner-part.abc123" "$drive/download/ospark-runner-part.notes" \
+    "$drive/download/ospark-runner-part.notes.abc123" "$drive/download/of-the-owner"
 if prepare; then fail "it goes on without a download"; fi
-[[ "$(ls "$drive/download" | xargs)" == "of-the-owner ospark-runner-part.notes" ]] || fail "a part of a download stays, or something else is gone"
-rm "$drive/download/ospark-runner-part.notes"
+[[ "$(ls "$drive/download" | xargs)" == "of-the-owner ospark-runner-part.notes ospark-runner-part.notes.abc123" ]] || fail "a part of a download stays, or something else is gone"
+rm "$drive/download/ospark-runner-part.notes" "$drive/download/ospark-runner-part.notes.abc123"
 mv "$FAKE/no-internet" "$FAKE/internet"
 cp "$FAKE/right" "$FAKE/download"
 sed -nE 's/^source_digest=.*-(sha256:[0-9a-f]+)}"$/\1/p' Scripts/virtual-mac.sh > "$FAKE/digest"

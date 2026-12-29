@@ -140,7 +140,7 @@ runs() {
     local change id=10
     for change in "$@"; do
         jq -n --arg sha "$good" --argjson id $((id++)) '{$id, head_sha: $sha, event: "push", head_branch: "ospark", status: "completed",
-            conclusion: "success", path: ".github/workflows/check.yml", head_repository: {full_name: "owner/tools"}} | '"$change"
+            run_started_at: "2026-01-01T00:00:\($id)Z", conclusion: "success", path: ".github/workflows/check.yml", head_repository: {full_name: "owner/tools"}} | '"$change"
     done | jq -s '{workflow_runs: .}' > "$FAKE/runs"
 }
 runs .
@@ -156,6 +156,9 @@ runs . '.conclusion = "failure" | .path += "@refs/heads/ospark"'
 stops "did not pass: run 11" "${tested[@]}"
 runs '.path += "@refs/heads/ospark"'
 "${tested[@]}" > /dev/null || fail "the path with its branch is refused"
+# A repeated run keeps its number.
+runs '.conclusion = "failure" | .run_started_at = "2026-01-02T00:00:00Z"' .
+stops "did not pass: run 10" "${tested[@]}"
 for conclusion in failure cancelled skipped timed_out neutral action_required; do
     runs ".conclusion = \"$conclusion\""
     stops "did not pass" "${tested[@]}"
@@ -491,6 +494,7 @@ broken tools-release 's/tools-v\*/*/' "something else than a tag"
 broken tools-release '/CHECKSUM  built/d' "the checksum of the built package is not checked before the signing"
 broken tools-release '/^  sign:/,$s/^( +).*check-release.sh.*/\1true/' "the tag is not checked again"
 broken tools-release '/^  sign:/,/^  draft:/s/^( +).*check-tested.sh.*/\1true/' "the check is not asked about again before the signing"
+broken tools-release '/^  sign:/,/^  draft:/s/^( +)(.*check-tested.sh.*)/\1# \2/' "the check is not asked about again before the signing"
 broken tools-release '/^  sign:/,/^  draft:/s/COMMIT: .*/COMMIT: ${{ github.event.before }}/' "the check is not asked about again before the signing"
 broken tools-release '/^  draft:/,$s/run: .*check-tested.sh.*/run: true/' "the check is not asked about again before the draft"
 broken tools-release '/^  build:/,/^  sign:/s/run: .*check-release.sh.*/run: true/' "a step before the package is kept is missing"

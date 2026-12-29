@@ -84,6 +84,8 @@ TART_HOME="$VIRTUAL_MAC_FOLDER/tart" "$tart" rename omnispacewm-base omnispacewm
 ./Scripts/virtual-mac.sh prepare-app
 ```
 
+If you set `VIRTUAL_MAC_REPOSITORY` to another repository, its image is called `omnispacewm-base-OWNER.NAME`. An older `omnispacewm-base` can come from that repository too. If so, make it again.
+
 ## Set It Up
 
 You need an Apple silicon Mac with macOS 27, and a drive with the APFS format and about 300 GB free (a check wants at least 200 GiB). APFS copies the image of about 87 GB in a moment, and only changes take space.
@@ -300,6 +302,8 @@ TART_HOME="$VIRTUAL_MAC_FOLDER/tart" "$tart" rename ospark-base ospark-base-27.3
 TART_HOME="$VIRTUAL_MAC_FOLDER/tart" "$tart" rename omnispacewm-base omnispacewm-base-27.3
 ./Scripts/virtual-mac.sh prepare-app
 ```
+
+If you set `VIRTUAL_MAC_REPOSITORY`, use the name `omnispacewm-base-OWNER.NAME` for the second one.
 
 ## Remove Everything
 

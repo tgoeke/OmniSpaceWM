@@ -131,7 +131,7 @@ final class Mover: Sendable {
             case .notInView: choice = .leave
             // It stays where it is without an answer from macOS, because it can be on another Space. Not if it was out of
             // reach from the start.
-            case .notCompared where choice == .leave || !displays.lose(move.window.frame):
+            case .notCompared where choice == .leave || !displays.lose(suspect.places.reported):
                 note(.notCompared, for: move)
                 return nil
             // Any other choice needs only the place that the application reports.

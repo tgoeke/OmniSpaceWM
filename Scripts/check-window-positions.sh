@@ -24,5 +24,7 @@ SWIFT
 xcrun swiftc -swift-version 6 "$folder/main.swift" -o "$folder/positions"
 said="$("$folder/positions" 2>&1)" || fail "a position ends the program: $said"
 [[ "$(head -n 12 <<< "$said" | sort -u)" == "not given" ]] || fail "it uses a position that no display can have: $said"
+# The last one has a negative height.
+[[ "$(tail -n 1 <<< "$said")" == "not given" ]] || fail "it uses a negative size: $said"
 [[ "$(tail -n 2 <<< "$said" | head -n 1)" == "(-1190, 0), 400 x 300" ]] || fail "it does not print a usual position: $said"
 echo "A position that no display can have does not end window-positions"
