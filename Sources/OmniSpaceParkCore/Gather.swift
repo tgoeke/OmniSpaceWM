@@ -199,6 +199,15 @@ public struct Gather: Sendable {
             }
         }
 
+        /// Whether its application took it back after the move. One that was there before the move and was to stay there
+        /// is where the move left it.
+        func wasTakenBack(_ window: MisplacedWindow, to place: CGRect) -> Bool {
+            guard let before = landed[window.id], place.isClose(to: before),
+                let after = reported[window.application]?.first(where: { $0.id == window.id })
+            else { return false }
+            return TwoPlaces(reported: after.frame, listed: place).areApart
+        }
+
         /// `window` is what a newer look found.
         mutating func update(_ suspect: MisplacedWindow, _ window: AppWindow) {
             // Its place in the first list is old now.
@@ -363,10 +372,14 @@ public struct Gather: Sendable {
                     seen.suspects[suspect.id] = suspect
                 }
                 seen.isAnyNotCompared = true
-            case .notAsked:
-                // Then its move asks macOS whether it is still on this Space.
-                seen.suspects[suspect.id] = suspect
-                seen.isAnyNotCompared = true
+            case .notAsked(let listing):
+                if listing == .notInView || listing == .notKnown && mayHaveLeft {
+                    seen.remove(suspect)
+                } else {
+                    // Then its move asks macOS whether it is still on this Space.
+                    seen.suspects[suspect.id] = suspect
+                }
+                if listing != .notInView { seen.isAnyNotCompared = true }
             case .noAnswer(let isForbidden, let listing):
                 if listing == .notInView || listing == .notKnown && mayHaveLeft {
                     seen.remove(suspect)
@@ -385,7 +398,7 @@ public struct Gather: Sendable {
     /// The same as `look`, after a pause.
     private func lookOnceMore(at windows: [MisplacedWindow], on mac: any MacReader, until deadline: Instant) -> [Look] {
         guard !windows.isEmpty else { return [] }
-        guard .now + limits.secondLook < deadline else { return windows.map { _ in .notAsked } }
+        guard .now + limits.secondLook < deadline else { return windows.map { _ in .notAsked(nil) } }
         Thread.sleep(forTimeInterval: limits.secondLook.inSeconds)
         return look(at: windows, on: mac, until: deadline)
     }
@@ -402,6 +415,8 @@ public struct Gather: Sendable {
             meanwhile: { list = mac.listed(Set(windows.map(\.number)), until: min(deadline, .now + limits.request)) }
         ) { application in
             for window in groups[application] ?? [] where .now < deadline {
+                // Until it answers.
+                answers.value.withLock { $0[window.id] = .failure(NoAnswer()) }
                 let answer: Result<AppWindow?, NoAnswer>
                 do throws(NoAnswer) {
                     answer = .success(try mac.look(at: window.id, inHiddenApplication: application.isHidden))
@@ -411,13 +426,16 @@ public struct Gather: Sendable {
             }
         }
         let answered = answers.value.withLock { $0 }
+        let silent = Set(windows.filter { if case .failure = answered[$0.id] { true } else { false } }.map(\.application))
         return windows.map { window in
             let listing = list?.listing(of: window.number) ?? .notKnown
             return switch answered[window.id] {
             case .success(let now): now.map { Look($0, listing) } ?? .closed
             case _ where !mac.isRunning(window.application): .closed
             case .failure(let error): .noAnswer(isForbidden: error.isForbidden, listing)
-            case nil: .noAnswer(isForbidden: false, listing)
+            // It was not asked about this window, because it did not answer for another one.
+            case nil where silent.contains(window.application): .noAnswer(isForbidden: false, listing)
+            case nil: .notAsked(listing)
             }
         }
     }
@@ -534,6 +552,7 @@ public struct Gather: Sendable {
         }
         for window in seen.misplaced {
             let last = places[window.id]
+            if case .agrees(let place) = last, seen.wasTakenBack(window, to: place), !mac.displays.lose(place) { outcomes[window.id] = .stuck }
             let (wasMoved, wasInMotion) = (seen.outcomes[window.id] != nil, seen.inMotion.contains(window.id))
             // One that was left alone can be on another Space, or still in motion.
             let isUnknown = last == .notKnown || last == .notInView && wasMoved || last == .inMotion && (wasMoved || !wasInMotion)
@@ -559,7 +578,7 @@ public struct Gather: Sendable {
             case .notInView, .inMotion: if seen.landed[window.id] != nil { findings.hasWindowList = false }
             // Its application took it back. At any other place in reach, somebody can have taken it there.
             case .agrees(let place):
-                if let before = seen.landed[window.id], place.isClose(to: before), !mac.displays.lose(place) { outcomes[window.id] = .stuck }
+                if seen.wasTakenBack(window, to: place), !mac.displays.lose(place) { outcomes[window.id] = .stuck }
             case .gone, nil: break
             }
         }

@@ -474,6 +474,24 @@ import Testing
         #expect(!mac.requests.isEmpty)
         #expect(report.text.contains("ERR: 1007") == isBack && report.text.contains("MSG: 1104") == !isBack, "\(report.text)")
         #expect(report.status == (isBack ? 1 : 0))
+        // The same for one whose two places were apart, which is moved without `--all` too.
+        for arguments in [[], ["--all"]] {
+            let mac = self.mac(inView, CGVector(dx: 40, dy: 0))
+            mac.beforeLastList { mac in
+                if !mac.requests.isEmpty { mac.change(0) { $0.frame = isBack ? inView : inView.offsetBy(dx: 100, dy: 300) } }
+            }
+            let report = try gather(arguments, on: mac)
+            #expect(!mac.requests.isEmpty)
+            #expect(report.text.contains("ERR: 1007") == isBack && report.text.contains("MSG: 1104") == !isBack, "\(report.text)")
+            #expect(report.text.contains("(Notes) may have been invisible") && report.status == (isBack ? 1 : 0), "\(report.text)")
+        }
+    }
+
+    /// Its application reported this place before the move too, but only the move made it true.
+    @Test(arguments: [[], ["--all"]]) func aWindowThatWasToStayWhereItWasIsASuccess(arguments: [String]) throws {
+        let mac = mac(rect(0, 30, 900, 700), CGVector(dx: 716, dy: 300))
+        let report = try gather(arguments, on: mac)
+        #expect(!mac.requests.isEmpty && report.text.contains("MSG: 1104") && report.status == 0, "\(report.text)")
     }
 
     /// It is on the main display already, so there was nothing to do.
@@ -649,6 +667,22 @@ import Testing
         #expect(.now - start < limits.whole)
         #expect(report.text.contains("may have been invisible") && report.text.contains("did not answer (Safari). ERR: 1009"), "\(report.text)")
         #expect(mac.frames == [rect(0, 30, 900, 700), inView] && report.status == 1)
+    }
+
+    /// With the default times. One application uses up the time for reading, and another one the time for moving. So nobody
+    /// is asked at the last look, which is no silence.
+    @Test func anApplicationThatWasNotAskedIsNotNamed() throws {
+        let mail = app(3, "Mail")
+        let mac = FakeMac(
+            displays: [center, right, above], applications: [notes, safari, mail], behaviors: [2: .stuckWhenMoved, 3: .neverAnswers])
+        defer { mac.thaw() }
+        mac.change(mac.add(notes, elsewhere)) { $0.listedAside = Self.aside }
+        mac.add(safari, lost)
+        mac.add(mail, inView)
+        let report = try gather(on: mac, limits: Limits(Settings()))
+        #expect(report.lines.starts(with: ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104"]), "\(report.text)")
+        #expect(report.lines.contains("One application did not answer (Mail). ERR: 1009") && mac.checked == ["Mail"], "\(report.text)")
+        #expect(report.lines.last == notChecked && report.status == 1, "\(report.text)")
     }
 
     /// Both windows have two places, and one application freezes during the pause.

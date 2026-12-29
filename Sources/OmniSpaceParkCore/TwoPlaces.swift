@@ -32,8 +32,8 @@ enum Look: Sendable {
     case closed
     /// Only its application said where it is.
     case notCompared(AppWindow)
-    /// There was no time to ask.
-    case notAsked
+    /// There was no time to ask its application. Nil if there was none for a look at all.
+    case notAsked(Listing?)
     /// From its application. macOS can still have said where the window is.
     case noAnswer(isForbidden: Bool, Listing)
 
