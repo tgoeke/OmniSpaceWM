@@ -226,16 +226,207 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
         XCTAssertEqual(cells(saved), openingGrid.map(cell))
     }
 
+    func testAChoiceStaysWhenTheFileCatchesUpWithItAndThenChangesAgain() throws {
+        let displays = makeDisplays(3)
+        let settings = try makeSettings(displays)
+        let opening = settings.pointer.enabled
+        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: displays), for: displays)
+        settings.monitors.routingMode = .custom
+        var draft = makeDraft(settings, displays)
+        draft.mouseWarpEnabled = !opening
+        try draft.place(displays[2].id, at: XCTUnwrap(draft.cell(for: displays[1].id)))
+        let chosen = try XCTUnwrap(draft.routingSettings(monitors: displays))
+        draft.adoptUntouched(
+            mouseWarpEnabled: !opening,
+            routing: .init(mode: .custom, arrangements: [MonitorArrangement(monitors: chosen)]),
+            monitors: displays
+        )
+        let editor = openSettings(displays, folder: "config", deferSaves: false)
+        editor.monitors.storeRoutingLayout(verticalGrid(displays), for: displays)
+
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+
+        let saved = openSettings(displays, folder: "config", deferSaves: false)
+        XCTAssertEqual(saved.pointer.enabled, !opening)
+        XCTAssertEqual(cells(saved), chosen.map(cell))
+    }
+
+    func testAChoiceStaysWhenTheUserReturnsToTheOpeningValuesBeforeTheFileChanges() throws {
+        let displays = makeDisplays(3)
+        let settings = try makeSettings(displays)
+        let opening = settings.pointer.enabled
+        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: displays), for: displays)
+        settings.monitors.routingMode = .custom
+        var draft = makeDraft(settings, displays)
+        let openingCell = try XCTUnwrap(draft.cell(for: displays[2].id))
+        let openingGrid = try XCTUnwrap(draft.routingSettings(monitors: displays))
+        draft.mouseWarpEnabled = !opening
+        draft.mouseWarpEnabled = opening
+        try draft.place(displays[2].id, at: XCTUnwrap(draft.cell(for: displays[1].id)))
+        draft.place(displays[2].id, at: openingCell)
+        let editor = openSettings(displays, folder: "config", deferSaves: false)
+        editor.pointer.enabled = !opening
+        editor.monitors.storeRoutingLayout(verticalGrid(displays), for: displays)
+
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+
+        let saved = openSettings(displays, folder: "config", deferSaves: false)
+        XCTAssertEqual(saved.pointer.enabled, opening)
+        XCTAssertEqual(cells(saved), openingGrid.map(cell))
+    }
+
+    func testFinishLeavesAnUntouchedGridAsItIsInTheFile() throws {
+        let displays = makeDisplays(3)
+        var gaps = verticalGrid(displays)
+        gaps[1].gridRow = 3
+        gaps[2].gridRow = 7
+        var diagonal = gaps
+        diagonal[1].gridColumn = 1
+        let larger = verticalGrid(makeDisplays(4))
+        let edits: [(MonitorConfigurationSettings) -> Void] = [
+            { _ in },
+            { $0.arrangements = [MonitorArrangement(monitors: gaps)] },
+            { $0.arrangements = [MonitorArrangement(monitors: diagonal)] },
+            { $0.arrangements = [MonitorArrangement(monitors: larger)] },
+            { $0.arrangements = [] },
+            { $0.routingMode = .macOS }
+        ]
+        for (index, edit) in edits.enumerated() {
+            for openingGrid in [gaps, larger] {
+                let folder = "grid-\(index)-\(openingGrid.count)"
+                let settings = try makeSettings(displays, folder: folder)
+                settings.monitors.arrangements = [MonitorArrangement(monitors: openingGrid)]
+                settings.monitors.routingMode = .custom
+                var draft = makeDraft(settings, displays)
+                draft.mouseWarpEnabled.toggle()
+                let editor = openSettings(displays, folder: folder, deferSaves: false)
+                edit(editor.monitors)
+                let edited = openSettings(displays, folder: folder, deferSaves: false).monitors.export()
+
+                XCTAssertEqual(
+                    settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false)
+                )
+
+                let saved = openSettings(displays, folder: folder, deferSaves: false)
+                XCTAssertEqual(saved.monitors.export(), edited, folder)
+                XCTAssertNotEqual(saved.pointer.enabled, editor.pointer.enabled)
+            }
+        }
+    }
+
+    func testTheGuideShowsTheMacOSArrangementWhenTheSavedGridIsDeleted() throws {
+        let displays = makeDisplays(3)
+        let settings = try makeSettings(displays)
+        settings.monitors.storeRoutingLayout(verticalGrid(displays), for: displays)
+        settings.monitors.routingMode = .custom
+        var draft = makeDraft(settings, displays)
+        XCTAssertEqual(draft.arrangementID, settings.monitors.arrangements[0].id)
+
+        draft.adoptUntouched(
+            mouseWarpEnabled: true, routing: .init(mode: .custom, arrangements: []), monitors: displays
+        )
+
+        XCTAssertEqual(
+            draft.routingSettings(monitors: displays)?.map(cell),
+            MonitorRouting.seedLayout(from: displays).map(cell)
+        )
+        XCTAssertNil(draft.arrangementID)
+    }
+
+    func testOneAnswerAboutAFormulaSavesTheWholeSetupOrNothing() throws {
+        let displays = makeDisplays(4)
+        for deferSaves in [true, false] {
+            for replace in [true, false] {
+                let folder = "whole-\(deferSaves)-\(replace)"
+                let first = try makeSettings(displays, homes: displays.prefix(3).map(home), folder: folder)
+                first.workspaces.configurations += (4 ... 9).map {
+                    WorkspaceConfiguration(name: String($0), monitorAssignment: home(displays[0]))
+                }
+                try replaceMouseWarpWithFormula(first.settingsFileURL)
+                let settings = openSettings(displays, folder: folder, deferSaves: deferSaves)
+                settings.formulaConfirmation.canPresent = { true }
+                var hotkeyChanges = 0
+                settings.onDynamicHotkeysChanged = { hotkeyChanges += 1 }
+                let before = settings.toExport()
+                let source = try Data(contentsOf: settings.settingsFileURL)
+                var draft = makeDraft(settings, displays)
+                draft.mouseWarpEnabled = false
+                draft.addWorkspace(for: displays[3], in: displays)
+
+                XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .needsConfirmation)
+                XCTAssertEqual(settings.toExport(), before)
+                XCTAssertEqual(try Data(contentsOf: settings.settingsFileURL), source)
+                XCTAssertEqual(hotkeyChanges, 0)
+                try settings.formulaConfirmation.answer(
+                    XCTUnwrap(settings.formulaConfirmation.question).id, replace: replace
+                )
+
+                XCTAssertNil(settings.formulaConfirmation.question)
+                let saved = openSettings(displays, folder: folder, deferSaves: false)
+                XCTAssertEqual(saved.pointer.enabled, !replace)
+                XCTAssertEqual(saved.monitors.arrangements.count, replace ? 1 : 0)
+                XCTAssertEqual(saved.workspaces.configurations.count, replace ? 10 : 9)
+                XCTAssertEqual(saved.hotkeyBindings.contains { $0.id == "switchWorkspace.9" }, replace)
+                XCTAssertEqual(saved.workspaces.configurations, settings.workspaces.configurations)
+            }
+        }
+    }
+
+    func testTheRunningMouseWarpFollowsTheSettingsWhenAFormulaNeedsAnAnswer() throws {
+        let displays = makeDisplays(3)
+        for deferSaves in [true, false] {
+            for replace in [true, false] {
+                let folder = "running-\(deferSaves)-\(replace)"
+                try replaceMouseWarpWithFormula(makeSettings(displays, folder: folder).settingsFileURL)
+                let settings = openSettings(displays, folder: folder, deferSaves: deferSaves)
+                settings.formulaConfirmation.canPresent = { true }
+                var running = settings.pointer.enabled
+                settings.onPointerSettingsChanged = { [weak settings] in
+                    running = settings?.pointer.enabled ?? running
+                }
+                var draft = makeDraft(settings, displays)
+                draft.mouseWarpEnabled = false
+
+                XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .needsConfirmation)
+                XCTAssertTrue(running, folder)
+                try settings.formulaConfirmation.answer(
+                    XCTUnwrap(settings.formulaConfirmation.question).id, replace: replace
+                )
+
+                XCTAssertEqual(running, !replace, folder)
+                XCTAssertEqual(settings.pointer.enabled, !replace, folder)
+            }
+        }
+    }
+
+    func testAnAddedWorkspaceAndMouseWarpStillReportTheirChanges() throws {
+        let displays = makeDisplays(4)
+        let settings = try makeSettings(displays, homes: displays.prefix(3).map(home))
+        settings.workspaces.configurations += (4 ... 9).map {
+            WorkspaceConfiguration(name: String($0), monitorAssignment: home(displays[0]))
+        }
+        var reported = false
+        settings.onDynamicHotkeysChanged = { [weak settings] in
+            reported = settings?.hotkeyBindings.contains { $0.id == "switchWorkspace.9" } == true
+        }
+        var running = settings.pointer.enabled
+        settings.onPointerSettingsChanged = { [weak settings] in running = settings?.pointer.enabled ?? running }
+        var draft = makeDraft(settings, displays)
+        draft.addWorkspace(for: displays[3], in: displays)
+        draft.mouseWarpEnabled = !running
+        let chosen = draft.mouseWarpEnabled
+
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: true))
+        XCTAssertTrue(reported)
+        XCTAssertEqual(running, chosen)
+    }
+
     func testFinishAsksBeforeItReplacesAFormula() throws {
         let displays = makeDisplays(3)
         for deferSaves in [true, false] {
             let folder = "formula-\(deferSaves)"
             let file = try makeSettings(displays, folder: folder).settingsFileURL
-            let source = try String(contentsOf: file, encoding: .utf8)
-            let table = try XCTUnwrap(source.range(of: "mouseWarp = {"))
-            let value = try XCTUnwrap(source.range(of: "enabled = true", range: table.upperBound ..< source.endIndex))
-            try source.replacingCharacters(in: value, with: "enabled = not false")
-                .write(to: file, atomically: true, encoding: .utf8)
+            try replaceMouseWarpWithFormula(file)
             let settings = openSettings(displays, folder: folder, deferSaves: deferSaves)
             settings.formulaConfirmation.canPresent = { true }
             var draft = makeDraft(settings, displays)
@@ -290,6 +481,14 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
         let now = displays.enumerated().map { makeDisplay($0.offset + 1, isMain: $0.offset == 2) }
 
         assertRefused(settings, &draft, now, uncovered: [now[2]])
+    }
+
+    private func replaceMouseWarpWithFormula(_ file: URL) throws {
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let table = try XCTUnwrap(source.range(of: "mouseWarp = {"))
+        let value = try XCTUnwrap(source.range(of: "enabled = true", range: table.upperBound ..< source.endIndex))
+        try source.replacingCharacters(in: value, with: "enabled = not false")
+            .write(to: file, atomically: true, encoding: .utf8)
     }
 
     private func assertRefused(

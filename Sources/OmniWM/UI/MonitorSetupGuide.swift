@@ -270,7 +270,7 @@ struct MonitorSetupGuide: View {
 
     private func restartWithCurrentDisplays() {
         let monitors = liveMonitors
-        let mouseWarpEnabled = draft.mouseWarpEnabled
+        let mouseWarpChoice = draft.mouseWarpChoice
         draftMonitors = monitors
         draft = MonitorSetupDraft(
             monitors: monitors,
@@ -280,7 +280,7 @@ struct MonitorSetupGuide: View {
             workspaceConfigurations: settings.workspaces.configurations,
             monitorRanking: settings.monitors.ranking
         )
-        draft.mouseWarpEnabled = mouseWarpEnabled
+        if let mouseWarpChoice { draft.mouseWarpEnabled = mouseWarpChoice }
         selectedMonitor = monitors.first?.id
         confirmedMacOSArrangement = false
         step = .macOSArrangement

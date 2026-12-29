@@ -355,6 +355,19 @@ extension SettingsStore {
         persistence.flushNow()
     }
 
+    func saveTogether(_ change: () -> Void) {
+        let previousBindings = hotkeyBindings
+        let previousPointer = pointer.export()
+        isApplyingExport = true
+        restoringFormulaDraft = true
+        change()
+        restoringFormulaDraft = false
+        isApplyingExport = false
+        scheduleSave()
+        if pointer.export() != previousPointer { onPointerSettingsChanged?() }
+        if hotkeyBindings != previousBindings { onDynamicHotkeysChanged?() }
+    }
+
     func commitSettingsDraft(_ draft: SettingsExport, verifyUnchanged: Bool = false) throws {
         let changesSettings = draft != toExport()
         guard changesSettings || verifyUnchanged else { return }
