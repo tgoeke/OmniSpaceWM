@@ -67,9 +67,10 @@ case "$method ${url%%\?*}" in
     "GET $base/actions/jobs/"*)
         [[ ! -e "$FAKE/silent" || ! -e "$FAKE/ended" ]] || { touch "$FAKE/asking"; sleep 15; touch "$FAKE/answered"; }
         jq --argjson job "${url##*/}" '.jobs[] | select(.id == $job)' "$FAKE/github" ;;
-    "GET $base/git/ref/heads/"*) jq -n --arg ref "${url##*/}" '{object: {sha: (input | .[$ref] // error("Not Found"))}}' "$FAKE/tips" ;;
+    "GET $base/git/ref/heads/"*) jq -n --arg ref "${url#*/heads/}" '{object: {sha: (input | .[$ref] // error("Not Found"))}}' "$FAKE/tips" ;;
     "GET $base/activity") ref="${url#*ref=}"; jq --arg ref "${ref%%&*}" '[.[] | select(.ref == $ref)]' "$FAKE/activity" ;;
-    "GET $base/compare/ospark..."* | "GET $base/compare/topic/1.2-check..."* | "GET $base/compare/a%2Bb@c=d,e..."* | "GET $base/compare/_release..."* | "GET $base/compare/%2Bx..."*) jq -n --arg place "$(cat "$FAKE/place")" '{status: $place}' ;;
+    # The tip of a branch, never its name, which a tag can have too.
+    "GET $base/compare/$TIP..."*) jq -n --arg place "$(cat "$FAKE/place")" '{status: $place}' ;;
     "GET $base/actions/runners")
         # GitHub can still be making one that nobody got an answer for.
         if [[ -e "$FAKE/slow-runner" ]]; then
@@ -234,7 +235,7 @@ chmod 4755 "$VIRTUAL_MAC_SOFTNET"
 sum="$(shasum -a 256 < "$VIRTUAL_MAC_SOFTNET" | cut -d ' ' -f 1)"
 programs='[^[:alnum:]]/bin/df |/usr/bin/(stat|nc) |/sbin/(route|ping) |/usr/sbin/(ipconfig|netstat) |/sbin/ifconfig |/usr/libexec/ApplicationFirewall/socketfilterfw '
 sed -E -e "s#(/bin|/usr/bin|/usr/sbin|/sbin|/usr/libexec/ApplicationFirewall)/(df|stat|nc|route|ping|ipconfig|ifconfig|netstat|socketfilterfw) #$folder/bin/\\2 #g" \
-    -e "s|^softnet_checksum=.*|softnet_checksum=$sum|" Scripts/virtual-mac.sh > "$folder/scripts/virtual-mac.sh"
+    -e "s|^softnet_checksum=.*|softnet_checksum=$sum|" -e "s|^usual_repository=.*|usual_repository=owner/tools|" Scripts/virtual-mac.sh > "$folder/scripts/virtual-mac.sh"
 ! grep -v '^ *#' "$folder/scripts/virtual-mac.sh" | grep -E "$programs" || fail "not every stand-in is in its place"
 grep -q "^softnet_checksum=$sum$" "$folder/scripts/virtual-mac.sh" || fail "it wants another Softnet"
 cp Scripts/virtual-mac-guest.sh "$folder/scripts/"
@@ -242,6 +243,8 @@ chmod +x "$folder/scripts/"*
 export PATH="$folder/bin:$PATH"
 script="$folder/scripts/virtual-mac.sh"
 commit=0123456789012345678901234567890123456789
+# The newest commit of every branch of the tools, and of the app except dev.
+export TIP=9876543210987654321098765432109876543210
 
 # Usage: moved HOW WHO COMMIT [REF]   The last change of a branch, dev if no other one is named.
 moved() {
@@ -286,7 +289,7 @@ ROUTES
     echo behind > "$FAKE/place"
     echo success > "$FAKE/conclusion"
     moved push owner "$commit"
-    jq -n --arg commit "$commit" '{dev: $commit}' > "$FAKE/tips"
+    jq -n --arg commit "$commit" '{dev: $commit} + ([("ospark", "topic/1.2-check", "a%2Bb@c=d,e", "_release", "%2Bx") | {(.): env.TIP}] | add)' > "$FAKE/tips"
     : > "$FAKE/calls"
 }
 # Usage: change FILTER   Changes what GitHub knows.
@@ -321,7 +324,8 @@ echo "- One waiting push of the owner gets one virtual Mac, which is deleted"
 reset
 "$script" check > "$folder/output" 2>&1 || fail "a good run failed"
 nothing_left "passed"
-grep -q "The check passed: https://github.com/owner/tools/actions/runs/100" "$folder/output" || fail "it does not name the run"
+# A later attempt has another address.
+grep -q "The check passed: https://github.com/owner/tools/actions/runs/100/attempts/2$" "$folder/output" || fail "it does not name the attempt"
 [[ "$(< "$FAKE/received")" == "$SECRET" ]] || fail "the registration did not arrive"
 ! grep -qF "$SECRET" "$FAKE/calls" "$folder/output" || fail "the registration was in a command or the output"
 [[ "$(jq -c '[.labels, .runner_group_id, (.name | test("^ospark-check-100-[0-9a-f]{8}$"))]' "$FAKE/asked")" == '[["ospark-virtual-mac"],1,true]' ]] || fail "another runner: $(< "$FAKE/asked")"
@@ -460,14 +464,25 @@ echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
 if wait "$running"; then fail "it waits for the result with a route that is not blocked"; fi
 grep -q "so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped waiting for the result"
 nothing_left "a new route before the result"
-# Also while GitHub keeps it waiting for an answer, and if the reason cannot be written down, as on a full drive.
-for reason in "so it is stopped: utun7 (route)" "is not watched any more, so the virtual Mac is stopped"; do
+# Also while GitHub keeps it waiting for an answer, and if the reason cannot be written down, as on a full drive, or if the
+# drive hangs. Whoever writes into a pipe that nobody reads waits forever.
+mkfifo "$folder/hanging"
+for drive_is in fine full hanging; do
     reset; touch "$FAKE/slow-result" "$FAKE/silent"
     start_until asking
-    [[ "$reason" == so* ]] || ln -s "$folder/none/opened" "$drive/copies/$(jq -r .name "$FAKE/asked")/opened"
+    name="$(jq -r .name "$FAKE/asked")"
+    guest="$(< "$vms/$name/running")"
+    reason="is not watched any more, so the virtual Mac is stopped"
+    case $drive_is in
+        fine) reason="so it is stopped: utun7 (route)" ;;
+        full) ln -s "$folder/none/opened" "$drive/copies/$name/opened" ;;
+        hanging) ln -s "$folder/hanging" "$drive/copies/$name/opened" ;;
+    esac
     echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
-    for ((i = 0; i < 100; i++)); do [[ ! -e "$vms/$(jq -r .name "$FAKE/asked")/stopped" ]] || break; sleep 0.1; done
-    [[ -e "$vms/$(jq -r .name "$FAKE/asked")/stopped" && ! -e "$FAKE/answered" ]] || fail "it stops the virtual Mac only after GitHub answered"
+    for ((i = 0; i < 100; i++)); do kill -0 "$guest" 2> /dev/null || break; sleep 0.1; done
+    ! kill -0 "$guest" 2> /dev/null && [[ ! -e "$FAKE/answered" ]] || fail "it does not stop the virtual Mac before GitHub answers, and the drive is $drive_is"
+    # Lets the one that writes end.
+    [[ $drive_is != hanging ]] || perl -e 'alarm 10; open my $pipe, "<", $ARGV[0]; <$pipe>' "$folder/hanging"
     if wait "$running"; then fail "it counts as passed with a route that is not blocked"; fi
     grep -qF "$reason" "$folder/output" || fail "it does not say why it stopped while GitHub was silent"
     nothing_left "a new route while GitHub was silent"
@@ -508,6 +523,8 @@ done
 refused '.jobs[1] = .jobs[0] + {id: 1002}' "More than one job could take this runner"
 refused '.runs[1].status = "in_progress" | .jobs[1].labels = ["ospark-virtual-mac"]' "More than one job could take this runner"
 reset; echo diverged > "$FAKE/place"; refuses "is not on the branch ospark"
+# The branch is gone. A tag with its name could still be there.
+reset; echo '{}' > "$FAKE/tips"; refuses "GitHub does not know the branch ospark, or did not answer"
 for name in topic/1.2-check a+b@c=d,e; do
     reset; change ".runs[0].head_branch = \"$name\""
     "$script" check > "$folder/output" 2>&1 || fail "a branch of the tools is refused: $name"
@@ -665,8 +682,9 @@ kill -9 "$running"
 wait "$running" 2> /dev/null || true
 left="$(ls "$drive/copies")"
 [[ "$left" =~ ^ospark-check-100-[0-9a-f]{8}$ && -e "$vms/$left" ]] || fail "nothing was left of the killed run: $left"
-for ((i = 0; i < 100; i++)); do [[ ! -e "$vms/$left/stopped" ]] || break; sleep 0.1; done
-[[ -e "$vms/$left/stopped" ]] || fail "the virtual Mac of a killed run goes on"
+guest="$(< "$vms/$left/running")"
+for ((i = 0; i < 100; i++)); do kill -0 "$guest" 2> /dev/null || break; sleep 0.1; done
+! kill -0 "$guest" 2> /dev/null || fail "the virtual Mac of a killed run goes on"
 [[ "$(< "$drive/copies/$left/registered")" == "owner/tools 23" ]] || fail "the note does not say which runner it is"
 [[ "$(ls "$drive/copies/$left" | xargs)" == "registered tart.log" ]] || fail "half of a note is left"
 # With the pattern, but nobody wrote it down.
@@ -818,9 +836,10 @@ echo "something else" > "$FAKE/download"
 if prepare; then fail "it takes a download with another checksum"; fi
 grep -q "The download of the runner has another checksum" "$folder/output" || fail "it does not say that the download is wrong"
 [[ -z "$(ls "$drive/download")" ]] || fail "a wrong download stays: $(ls "$drive/download")"
-touch "$FAKE/no-internet" "$drive/download/ospark-runner-part.abc123" "$drive/download/of-the-owner"
+touch "$FAKE/no-internet" "$drive/download/ospark-runner-part.abc123" "$drive/download/ospark-runner-part.notes" "$drive/download/of-the-owner"
 if prepare; then fail "it goes on without a download"; fi
-[[ "$(ls "$drive/download")" == of-the-owner ]] || fail "a part of a download stays, or something else is gone"
+[[ "$(ls "$drive/download" | xargs)" == "of-the-owner ospark-runner-part.notes" ]] || fail "a part of a download stays, or something else is gone"
+rm "$drive/download/ospark-runner-part.notes"
 mv "$FAKE/no-internet" "$FAKE/internet"
 cp "$FAKE/right" "$FAKE/download"
 sed -nE 's/^source_digest=.*-(sha256:[0-9a-f]+)}"$/\1/p' Scripts/virtual-mac.sh > "$FAKE/digest"
@@ -923,6 +942,8 @@ for name in a+b@c=d,e _release +x; do
     "$script" check-app > "$folder/output" 2>&1 || fail "a branch of the app is refused: $name"
     grep -qF " guest run owner/tools 100 2 check $commit $name 1" "$FAKE/calls" || fail "it described another branch of the app: $name"
 done
+# It has the source and the tools of one repository.
+for_app; VIRTUAL_MAC_REPOSITORY=owner/other refuses "There is no prepared image. See" check-app
 for_app; echo failure > "$FAKE/conclusion"
 if "$script" check-app > "$folder/output" 2>&1; then fail "a failed check of the app counts as passed"; fi
 grep -q "The check did not pass: failure" "$folder/output" || fail "it does not say that the check of the app failed"

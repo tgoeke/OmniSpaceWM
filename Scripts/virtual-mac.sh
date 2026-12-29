@@ -9,7 +9,7 @@
 # Times are like 30s, 5m or 1h.
 # VIRTUAL_MAC_FOLDER         Everything is in it, and nothing outside is deleted. It must be named OmniSpaceWM-virtual-macs.
 #                            Default: /Volumes/RazerStore/OmniSpaceWM-virtual-macs
-# VIRTUAL_MAC_REPOSITORY     Default: tgoeke/OmniSpaceWM
+# VIRTUAL_MAC_REPOSITORY     Default: tgoeke/OmniSpaceWM. For another one, `prepare-app` makes an image of its own
 # VIRTUAL_MAC_LABEL          The value of the repository variable CHECK_RUNNER, or APP_CHECK_RUNNER for the app.
 #                            Default: ospark-virtual-mac, or omnispacewm-virtual-mac for the app. Another one for the app must
 #                            also be in app-check.yml, which names it
@@ -59,7 +59,8 @@ set -euo pipefail
 umask 077
 scripts="$(cd "$(dirname "$0")" && pwd)"
 folder="${VIRTUAL_MAC_FOLDER:-/Volumes/RazerStore/OmniSpaceWM-virtual-macs}"
-repository="${VIRTUAL_MAC_REPOSITORY:-tgoeke/OmniSpaceWM}"
+usual_repository=tgoeke/OmniSpaceWM
+repository="${VIRTUAL_MAC_REPOSITORY:-$usual_repository}"
 softnet="${VIRTUAL_MAC_SOFTNET:-/usr/local/libexec/omnispacewm/softnet}"
 # The program in the archive of Softnet 0.26.0. Another version needs another checksum here.
 softnet_checksum=2ea5572268f814317bc3944d1352032f1f4dafe00bfe453eefc64e9dc32627a3
@@ -99,6 +100,8 @@ command="${1:-}"
 # Both are checked on every branch that has their workflow.
 if [[ "$command" == *-app ]]; then
     base=omnispacewm-base workflow=app-check.yml usual_label=omnispacewm-virtual-mac usual_job_limit=100m variable=APP_CHECK_RUNNER
+    # It has the source of the app and what that installed, so another repository gets another image.
+    [[ "$repository" == "$usual_repository" ]] || base+="-${repository/\//.}"
 else
     base="$tools_base" workflow=check.yml usual_label=ospark-virtual-mac usual_job_limit=40m variable=CHECK_RUNNER
 fi
@@ -363,7 +366,8 @@ leftovers() {
         remove "$name" || fail "Not everything of the earlier run could be removed, so nothing was started."
     done
     for path in "$folder/download"/ospark-runner-part.*; do
-        [[ -f "$path" && ! -L "$path" ]] || continue
+        # As mktemp names them.
+        [[ -f "$path" && ! -L "$path" && "${path##*.}" =~ ^[A-Za-z0-9]{6}$ ]] || continue
         rm -f "${path:?}"
         say "A download that was interrupted is deleted"
     done
@@ -530,23 +534,23 @@ still_closed() {
     [[ -z "$wrong" ]] || fail "The virtual Mac could now reach a network of this Mac that is not blocked, so it is stopped: $wrong. Leave that network, or add it to VIRTUAL_MAC_BLOCK."
 }
 
-# From the start of the virtual Mac to its end, whatever else this script waits for. It stops the virtual Mac itself, also if
+# From the start of the virtual Mac to its end, whatever else this script waits for. It ends the virtual Mac itself, also if
 # this script is gone.
 watch_network() {
     (
         exec 9>&-
-        # Nothing may end it before the virtual Mac is stopped, for example a reason that a full drive does not take.
+        # Nothing may end it before the virtual Mac is ended.
         set +e
+        # Nothing here may wait for the drive either, because it could hang. Tart is on it, and without this, `fail` looks there.
+        name="$copy" copy="" wrong=""
         while kill -0 $$ 2> /dev/null; do
-            if ! wrong="$(still_closed 2>&1)"; then
-                echo "${wrong#FAILED: }" > "$copies/$copy/opened"
-                break
-            fi
+            wrong="$(still_closed 2>&1)" || break
             nap "$pause"
         done
-        limited $((stop_limit + answer_limit)) "$tart" stop "$copy" --timeout "$stop_limit" < /dev/null
-        # Tart can refuse, and this script can be gone. By now, another program could have the number.
-        [[ "$(/bin/ps -ww -o command= -p "$guest")" != *" run $copy "* ]] || kill -9 "$guest"
+        # In the background, for the same reason.
+        [[ -z "$wrong" ]] || echo "${wrong#FAILED: }" > "$copies/$name/opened" &
+        # By now, another program could have the number.
+        [[ "$(/bin/ps -ww -o command= -p "$guest")" != *" run $name "* ]] || kill -9 "$guest"
     ) > /dev/null 2>&1 &
     watcher=$!
 }
@@ -588,7 +592,7 @@ waiting_jobs() {
 
 # Sets run, attempt, waiting_job, branch and commit to those of the one waiting check, or stops.
 choose_run() {
-    local waiting facts wrong place
+    local waiting facts wrong tip place
     waiting="$(waiting_jobs)"
     [[ -n "$waiting" ]] || fail "No check waits for this virtual Mac. Is the variable $variable of the repository $label? It counts only for runs that start later."
     [[ "$waiting" != *$'\n'* ]] || fail "More than one job could take this runner, so nothing was started. Cancel all but one on GitHub, in the runs: $(cut -d ' ' -f 1 <<< "$waiting" | sort -u | xargs)"
@@ -607,7 +611,10 @@ choose_run() {
     [[ "$branch" =~ $branch_form && "$branch" != *..* ]] || fail "Run $run is refused: the name of its branch has unusual characters. Letters, digits and . _ / + = , @ - can be used."
     commit="$(jq -r .head_sha <<< "$facts")"
     [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "Run $run has no commit."
-    place="$(api "repos/$repository/compare/${branch//+/%2B}...$commit" --jq .status)" || fail "GitHub did not confirm that commit ${commit:0:9} is on the branch $branch."
+    # The full name leaves out a tag with the same name.
+    tip="$(api "repos/$repository/git/ref/heads/${branch//+/%2B}" --jq .object.sha 2> /dev/null)" || tip=""
+    [[ "$tip" =~ ^[0-9a-f]{40}$ ]] || fail "GitHub does not know the branch $branch, or did not answer."
+    place="$(api "repos/$repository/compare/$tip...$commit" --jq .status)" || fail "GitHub did not confirm that commit ${commit:0:9} is on the branch $branch."
     [[ "$place" == identical || "$place" == behind ]] || fail "Run $run is refused: commit ${commit:0:9} is not on the branch $branch."
 }
 
@@ -736,7 +743,7 @@ check() {
     local way router own branch expected config response number started picked=no state status=0 result url problem=""
     [[ -d "$TART_HOME/vms/$base" ]] || fail "There is no prepared image. See docs/virtual-mac.md."
     choose_run
-    url="https://github.com/$repository/actions/runs/$run"
+    url="https://github.com/$repository/actions/runs/$run/attempts/$attempt"
     say "Run $run checks commit ${commit:0:9} of $branch, which the owner pushed: $url"
     look_at_network
 

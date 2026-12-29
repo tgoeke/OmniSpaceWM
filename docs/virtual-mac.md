@@ -16,7 +16,7 @@ GitHub's own Macs have an older macOS than the tools need, and often none is fre
 
 ## Run a Check
 
-After a push to `ospark`, or to another branch with these tools, in the main folder of this repository:
+After a push to `ospark`, or to another branch with these tools, go to the main folder of a checkout of the branch `ospark`. The command runs scripts from that folder on your real Mac, so do not start it from a branch that you have not looked at:
 
 ```sh
 make virtual-mac-check
@@ -29,7 +29,7 @@ A push without this command waits on GitHub for up to 24 hours and then fails.
 **After several pushes:**
 
 - **To the same branch:** the newer push cancels the older check, even if it already runs.
-- **To different branches:** no check cancels another. A push to another branch leaves the check on `ospark` as it is. But the command starts only if a single check of the tools waits, whatever its branch. Cancel the others on GitHub. When the first has ended, choose **Re-run all jobs** in the next one, and start the command again.
+- **To different branches:** no check cancels another, unless the names differ only in capital letters. A push to another branch leaves the check on `ospark` as it is. But the command starts only if a single check of the tools waits, whatever its branch. Cancel the others on GitHub. When the first has ended, choose **Re-run all jobs** in the next one, and start the command again.
 
 **A few kinds of characters in the name of a branch are refused,** such as `#` or a quotation mark. Letters, digits and `. _ / + = , @ -` can be used.
 
