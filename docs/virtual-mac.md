@@ -284,7 +284,7 @@ The next push goes to GitHub's Macs again. The check fails there until they have
 
 ## Update It
 
-GitHub gives no job to a runner program that is about two months behind. For a newer one, change `runner_version` and `runner_checksum` in `virtual-mac.sh`. The checksum is on the [release page](https://github.com/actions/runner/releases). For a newer macOS or Xcode, pull the new image, and change `source_image` and `source_digest` too. `"$tart" fqn` with the name of the image shows its checksum. For a newer Xcode, also change its version in `virtual-mac-guest.sh`, `check.yml` and `tools-release.yml`, in every place.
+GitHub gives no job to a runner program that is about two months behind. For a newer one, change `runner_version` and `runner_checksum` in `virtual-mac.sh`. The checksum is on the [release page](https://github.com/actions/runner/releases). For a newer macOS or Xcode, pull the new image, and change `source_image` and `source_digest` too. `"$tart" fqn` with the name of the image shows its checksum. For a newer Xcode, also change its version in `virtual-mac-guest.sh`, `check.yml` and `tools-release.yml`, in every place. If the app moves to it too, do the same in its `app-check.yml`: in `DEVELOPER_DIR`, and in the step that requires this version. Until then, the check of the app fails with the new image.
 
 For a newer Softnet, download it, change `softnet_checksum`, and follow [Softnet](#2-softnet) again. That needs no new image.
 
