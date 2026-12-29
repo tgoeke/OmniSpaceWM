@@ -14,7 +14,9 @@ export VIRTUAL_MAC_REPOSITORY=owner/tools VIRTUAL_MAC_FREE_SPACE=1 VIRTUAL_MAC_P
 # The developer could have set these.
 unset VIRTUAL_MAC_LABEL VIRTUAL_MAC_BLOCK VIRTUAL_MAC_SOURCE VIRTUAL_MAC_CPUS VIRTUAL_MAC_MEMORY VIRTUAL_MAC_DNS VIRTUAL_MAC_RUNNER \
     VIRTUAL_MAC_WEB_LIMIT VIRTUAL_MAC_PROBE_LIMIT VIRTUAL_MAC_PORTS VIRTUAL_MAC_PUBLIC VIRTUAL_MAC_DIGEST VIRTUAL_MAC_COPY_LIMIT VIRTUAL_MAC_JOB_LIMIT VIRTUAL_MAC_RESULT_LIMIT VIRTUAL_MAC_NETWORK_LIMIT VIRTUAL_MAC_STOP_LIMIT VIRTUAL_MAC_PREPARE_LIMIT VIRTUAL_MAC_PART \
-    VIRTUAL_MAC_RETRY VIRTUAL_MAC_ABSENT_TRIES
+    VIRTUAL_MAC_RETRY VIRTUAL_MAC_ABSENT_TRIES VIRTUAL_MAC_DISPLAY VIRTUAL_MAC_APP_BRANCH VIRTUAL_MAC_APP_PREPARE_LIMIT \
+    VIRTUAL_MAC_LIX VIRTUAL_MAC_LIX_CHECKSUM VIRTUAL_MAC_LIX_INSTALLER_CHECKSUM VIRTUAL_MAC_SOUND VIRTUAL_MAC_SOUND_CHECKSUM \
+    VIRTUAL_MAC_SOUND_LIMIT
 drive="$VIRTUAL_MAC_FOLDER"
 vms="$drive/tart/vms"
 
@@ -63,7 +65,8 @@ case "$method ${url%%\?*}" in
     "GET $base/actions/runs/"*/jobs) run="${url%/jobs*}"; jq --argjson run "${run##*/}" '{jobs: [.jobs[] | select(.run_id == $run)]}' "$FAKE/github" ;;
     "GET $base/actions/runs/"*) jq --argjson run "${url##*/}" '.runs[] | select(.id == $run)' "$FAKE/github" ;;
     "GET $base/actions/jobs/"*) jq --argjson job "${url##*/}" '.jobs[] | select(.id == $job)' "$FAKE/github" ;;
-    "GET $base/compare/ospark..."*) jq -n --arg place "$(cat "$FAKE/place")" '{status: $place}' ;;
+    "GET $base/commits/"*) jq -n --arg sha "$(cat "$FAKE/newest")" '{sha: $sha}' ;;
+    "GET $base/compare/ospark..."* | "GET $base/compare/topic/1.2-check..."*) jq -n --arg place "$(cat "$FAKE/place")" '{status: $place}' ;;
     "GET $base/actions/runners")
         # GitHub can still be making one that nobody got an answer for.
         if [[ -e "$FAKE/slow-runner" ]]; then
@@ -149,7 +152,7 @@ case "$command" in
         [[ "$4" == guest ]]
         case "$5" in
             take) cat >> "$FAKE/received-runner" ;;
-            prepare) echo "changed" >> "$vms/$name/disk"; exit "$(cat "$FAKE/prepares" 2> /dev/null || echo 0)" ;;
+            prepare | prepare-app) echo "changed" >> "$vms/$name/disk"; exit "$(cat "$FAKE/prepares" 2> /dev/null || echo 0)" ;;
             shutdown) touch "$vms/$name/stopped" ;;
             closed)
                 touch "$FAKE/trying"
@@ -268,6 +271,7 @@ ROUTES
     echo "0:80 4750" > "$FAKE/softnet-rights"
     echo behind > "$FAKE/place"
     echo success > "$FAKE/conclusion"
+    echo "$commit" > "$FAKE/newest"
     : > "$FAKE/calls"
 }
 # Usage: change FILTER   Changes what GitHub knows.
@@ -728,6 +732,96 @@ mv "$vms/ospark-base" "$folder/prepared"
 mv "$folder/base" "$vms/ospark-base"
 nothing_left "prepared"
 
+echo "- The image for the app is made from the prepared one, with a closed network"
+reset
+refuses "There is no prepared image. See" check-app
+unset VIRTUAL_MAC_RUNNER VIRTUAL_MAC_RUNNER_CHECKSUM
+prepare_app() { "$script" prepare-app > "$folder/output" 2>&1 < /dev/null; }
+VIRTUAL_MAC_SOFTNET="$folder/rights/none/softnet" refuses "Softnet is not installed" prepare-app
+for size in 1920 1920x1080px 0x1080 "1920x1080 --disk=x"; do VIRTUAL_MAC_DISPLAY="$size" refuses "VIRTUAL_MAC_DISPLAY must be like" prepare-app; done
+for name in "" a..b -x 'a$b' "a b"; do [[ -z "$name" ]] || VIRTUAL_MAC_APP_BRANCH="$name" refuses "VIRTUAL_MAC_APP_BRANCH must be" prepare-app; done
+VIRTUAL_MAC_LIX_CHECKSUM=x refuses "is not one" prepare-app
+VIRTUAL_MAC_SOUND=../x refuses "is not one" prepare-app
+echo none > "$FAKE/newest"; refuses "The branch dev has no commit" prepare-app
+mv "$vms/ospark-base" "$folder/base"
+if prepare_app; then fail "it makes the image for the app out of nothing"; fi
+grep -q "There is no prepared image to start from" "$folder/output" || fail "it does not say what is missing"
+mv "$folder/base" "$vms/ospark-base"
+reset; touch "$FAKE/open"
+if prepare_app; then fail "it prepares with an open network"; fi
+! grep -q " guest prepare-app" "$FAKE/calls" || fail "it installs with an open network"
+nothing_left "an open network"
+reset; echo 1 > "$FAKE/prepares"
+if prepare_app; then fail "an image for the app that is not ready counts"; fi
+nothing_left "an image for the app that is not ready"
+reset
+prepare_app || fail "the image for the app was not prepared"
+[[ "$(ls "$vms" | xargs)" == "of-the-owner omnispacewm-base ospark-base" && "$(< "$vms/omnispacewm-base/disk")" == $'copy\nchanged' ]] || fail "there is no image for the app"
+[[ -z "$(ls "$drive/copies")" ]] || fail "a note is left of the image for the app"
+kept "the image for the app"
+name="$(sed -nE 's/^tart clone ospark-base (ospark-check-0-[0-9a-f]{8})$/\1/p' "$FAKE/calls")"
+[[ -n "$name" ]] || fail "it copied something else"
+grep -qx "tart set $name --cpu 6 --memory 16384 --display 1920x1080px" "$FAKE/calls" || fail "it has another size: $(grep "^tart set" "$FAKE/calls")"
+[[ "$(grep "^tart run" "$FAKE/calls")" == "tart run $name $options --net-softnet --net-softnet-block=@host,$home" ]] || fail "it prepares with other options"
+grep -qE " guest prepare-app owner/tools $commit [0-9.]+ [0-9a-f]{64} [0-9a-f]{64} [0-9.]+ [0-9a-f]{64} 30 1$" "$FAKE/calls" || fail "it installs something else"
+[[ "$(grep -n -m 1 " guest closed " "$FAKE/calls" | cut -d : -f 1)" -lt "$(grep -n -m 1 " guest prepare-app " "$FAKE/calls" | cut -d : -f 1)" ]] || fail "it installs before the network was tried"
+: > "$FAKE/calls"
+if prepare_app; then fail "it replaces the image for the app"; fi
+grep -q "There is a prepared image for the app already" "$folder/output" || fail "it does not say that there is one"
+
+echo "- A push of the app to any branch of ours gets a copy of that image, and nothing else does"
+for_app() {
+    reset
+    change '.runs[0] += {path: ".github/workflows/app-check.yml", head_branch: "topic/1.2-check"} | .jobs[0].labels = ["omnispacewm-virtual-mac"]'
+}
+# The stand-in for the base of the app stays from here on.
+echo keep > "$vms/omnispacewm-base/disk"
+left_from_app() {
+    [[ "$(ls "$vms" | xargs)" == "of-the-owner omnispacewm-base ospark-base" && "$(< "$vms/omnispacewm-base/disk")" == keep ]] || fail "$1: a virtual Mac is left, or an image changed"
+    [[ -z "$(ls -A "$drive/copies")" && "$(jq '.runners | length' "$FAKE/github")" == 0 ]] || fail "$1: a note or a runner is left"
+    kept "$1"
+}
+for_app
+# One for the tools can wait at the same time.
+change '.runs += [.runs[0] + {id: 300, path: ".github/workflows/check.yml", head_branch: "ospark"}] | .jobs += [.jobs[0] + {id: 3001, run_id: 300, labels: ["ospark-virtual-mac"]}]'
+"$script" check-app > "$folder/output" 2>&1 || fail "a good run of the app failed"
+left_from_app "passed"
+grep -q "^tart clone omnispacewm-base ospark-check-100-" "$FAKE/calls" || fail "the app got another image"
+[[ "$(jq -c .labels "$FAKE/asked")" == '["omnispacewm-virtual-mac"]' ]] || fail "the runner for the app has another label"
+grep -q " guest run owner/tools 100 2 check $commit topic/1.2-check 1$" "$FAKE/calls" || fail "it described another job of the app"
+grep -qE "The drive has [0-9]+ GiB free at the end" "$folder/output" || fail "it does not say how much space is left"
+[[ "$(jq -r '.jobs[] | select(.id == 3001).status' "$FAKE/github")" == queued ]] || fail "the check of the tools was touched"
+for_app; echo failure > "$FAKE/conclusion"
+if "$script" check-app > "$folder/output" 2>&1; then fail "a failed check of the app counts as passed"; fi
+grep -q "The check did not pass: failure" "$folder/output" || fail "it does not say that the check of the app failed"
+left_from_app "failed"
+for_app; touch "$FAKE/hang"
+perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' "$script" check-app > "$folder/output" 2>&1 < /dev/null &
+running=$!
+for ((i = 0; i < 200; i++)); do [[ ! -e "$FAKE/working" ]] || break; sleep 0.1; done
+kill -INT "$running"
+if wait "$running"; then fail "a stopped check of the app counts as passed"; fi
+[[ "$(jq -r '.jobs[0].conclusion' "$FAKE/github")" == cancelled ]] || fail "GitHub still waits for the stopped check of the app"
+left_from_app "stopped"
+# Usage: refused_app CHANGE TEXT
+refused_app() { for_app; change "$1"; refuses "$2" check-app; }
+refused_app '.runs[0].event = "pull_request"' "it was not started by a push"
+refused_app '.runs[0].path = ".github/workflows/check.yml"' "it is another workflow"
+refused_app '.runs[0].head_repository.full_name = "stranger/tools"' "it comes from another repository"
+refused_app '.runs[0].actor.login = "stranger"' "it was not started by the owner"
+refused_app '.runs[0].triggering_actor.login = "stranger"' "it was not started by the owner"
+for name in 'a$(b)' 'a"b' 'a b' a..b -x; do
+    for_app; jq --arg name "$name" '.runs[0].head_branch = $name' "$FAKE/github" > "$FAKE/github.new"; mv "$FAKE/github.new" "$FAKE/github"
+    refuses "the name of its branch has unusual characters" check-app
+done
+refused_app '.runs[0].head_branch = null' "the name of its branch has unusual characters"
+refused_app '.jobs[0].labels = ["ospark-virtual-mac"]' "Is the variable APP_CHECK_RUNNER of the repository omnispacewm-virtual-mac?"
+refused_app '.jobs[1].labels = ["self-hosted"]' "More than one job could take this runner"
+for_app; echo diverged > "$FAKE/place"; refuses "is not on the branch topic/1.2-check" check-app
+# The command for the tools does not take the app.
+for_app; refuses "No check waits for this virtual Mac. Is the variable CHECK_RUNNER of" check
+mv "$vms/omnispacewm-base" "$folder/app-base"
+
 echo "- The script for the inside refuses on a real Mac, and lets no other job in"
 reset
 printf '#!/bin/bash\ncat "$FAKE/virtual"\n' > "$folder/bin/sysctl"
@@ -753,7 +847,9 @@ printf '#!/bin/bash\nprintf "An asterisk (*) denotes that a service is disabled.
 chmod +x "$folder/bin/"*
 mark="$folder/mark"
 sed "s|/usr/sbin/sysctl |$folder/bin/sysctl |; s|/bin/ps |$folder/bin/ps |g; s|/usr/bin/sudo |$folder/bin/sudo |; s|/sbin/shutdown |$folder/none/shutdown |
-    s|^mark=.*|mark='$mark'|; s|/Applications/|$folder/applications/|g" Scripts/virtual-mac-guest.sh > "$folder/scripts/guest.sh"
+    s|^mark=.*|mark='$mark'|; s|/Applications/|$folder/applications/|g
+    s|^    export DEVELOPER_DIR=.*|    :|" Scripts/virtual-mac-guest.sh > "$folder/scripts/guest.sh"
+# That folder has no Xcode in it, which git and make would look for.
 # Otherwise this check could turn off the Mac that it runs on.
 ! sed "s|$folder/||g" "$folder/scripts/guest.sh" | grep -E '(/usr/bin|/usr/sbin|/sbin)/(sysctl|sudo|shutdown)|/bin/ps|"/Library' || fail "not every stand-in is in its place"
 [[ "$(PATH="$PATH:/usr/sbin:/sbin" command -v sudo)" == "$folder/bin/sudo" ]] || fail "the stand-in for the rights is not found first"
@@ -777,7 +873,7 @@ echo Runner.Worker > "$FAKE/worker"
 job=(run owner/tools 100 2 check "$commit" ospark 1)
 # A busy Mac can need more than a second to start a stand-in.
 closed=(closed 1 1 4 1 "22 80" 192.0.2.9 192.168.77.1 192.168.77.7)
-for command in take "prepare x" shutdown "${closed[*]}" "${job[*]}"; do
+for command in take "prepare x" "prepare-app owner/tools $commit 1 $sum $sum 1 $sum 1 1" shutdown "${closed[*]}" "${job[*]}"; do
     if guest $command < /dev/null; then fail "it runs on a real Mac: $command"; fi
     grep -q "only for inside the virtual Mac" "$folder/output" || fail "it does not say why: $command"
 done
@@ -789,6 +885,12 @@ guest "${job[@]}" <<< "$SECRET" || fail "the right job is refused"
 [[ "$(< "$FAKE/received")" == "$SECRET" ]] || fail "the runner did not get the registration"
 ! grep -qF "$SECRET" "$folder/output" || fail "the registration was printed"
 [[ ! -e "$FAKE/rights" ]] || fail "the right job turns the virtual Mac off"
+# The app has more branches, with other characters in their names.
+(export GITHUB_REF=refs/heads/topic/1.2-check; guest run owner/tools 100 2 check "$commit" topic/1.2-check 1 <<< "$SECRET") || fail "a branch of the app is refused"
+for name in 'a$(b)' 'a"b' 'a b' ""; do
+    if guest run owner/tools 100 2 check "$commit" "$name" 1 <<< "$SECRET"; then fail "it takes a branch with this name: $name"; fi
+    grep -q "The job is not described as it should be" "$folder/output" || fail "it does not say why: $name"
+done
 # Another job never comes to a later step, even if neither the runner nor the machine can be ended by name.
 for wrong in GITHUB_REPOSITORY=stranger/tools GITHUB_RUN_ID=101 GITHUB_RUN_ATTEMPT=1 GITHUB_JOB=other GITHUB_SHA=1 GITHUB_EVENT_NAME=pull_request GITHUB_REF=refs/tags/ospark; do
     rm -f "${FAKE:?}/rights" "${FAKE:?}/later-step" "${HOME:?}/other-job"
@@ -849,6 +951,59 @@ expected="-n true
 -n mkdir -p /usr/local/bin $folder
 -n tee $mark"
 [[ "$(< "$FAKE/rights")" == "$expected" ]] || fail "it changes something else, or in another order: $(< "$FAKE/rights")"
+
+echo "- Inside, the image for the app gets Nix, Swift, the tools and a sound output, each compared with its checksum"
+app="$folder/app"
+mkdir -p "$app/Scripts"
+# The stand-in for the rights writes none.
+touch "$mark"
+printf '#!/bin/bash\necho swift >> "$FAKE/installed"\nmkdir -p "$HOME/.swiftly/bin"\nprintf "#!/bin/bash\\necho \\"packages \\$*\\" >> \\"\\$FAKE/installed\\"\\n" > "$HOME/.swiftly/bin/swift"\nchmod +x "$HOME/.swiftly/bin/swift"\n' > "$app/Scripts/swift-toolchain.sh"
+chmod +x "$app/Scripts/swift-toolchain.sh"
+printf 'setup:\n\t@[ ! -e "$(FAKE)/no-tools" ]\n\t@echo tools >> "$(FAKE)/installed"\n' > "$app/Makefile"
+printf '#!/bin/bash\ncat "$FAKE/sound"\n' > "$folder/bin/system_profiler"
+chmod +x "$folder/bin/system_profiler"
+# The same for every download: what it does as the installer of Lix is all that counts.
+printf '#!/bin/bash\necho "nix $1 $2 $3 $4 ${5##*/}" >> "$FAKE/installed"\n' > "$folder/lix"
+download="$(shasum -a 256 < "$folder/lix" | cut -d ' ' -f 1)"
+# Usage: prepares_app [LIX [INSTALLER [SOUND [COMMIT]]]]   In a shell of its own, because the settings of Git change.
+prepares_app() {
+    rm -rf "${HOME:?}/omnispacewm-tools" "${HOME:?}/.swiftly"
+    rm -f "${FAKE:?}/rights" "${FAKE:?}/installed"
+    cp "$folder/lix" "$FAKE/download"
+    (
+        source Scripts/plain-git.sh
+        # Instead of GitHub.
+        export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$app.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/owner/tools.git
+        guest prepare-app owner/tools "${4:-$app_commit}" 9.8.7 "${1:-$download}" "${2:-$download}" 6.5.4 "${3:-$download}" 1 1
+    )
+}
+app_commit="$(
+    source Scripts/plain-git.sh
+    git -C "$app" init -q
+    git -C "$app" add .
+    git -C "$app" -c user.name=x -c user.email=x@example.com commit -qm app
+    git -C "$app" rev-parse HEAD
+)"
+echo "Default Output Device: Yes" > "$FAKE/sound"
+prepares_app || fail "the image for the app is not prepared inside"
+[[ "$(< "$FAKE/installed")" == $'nix install macos --no-confirm --nix-package-url lix.tar.xz\nswift\ntools\npackages package resolve' ]] || fail "it installs something else: $(< "$FAKE/installed")"
+[[ "$(sed 's| /[^ ]*/sound.pkg| sound.pkg|' "$FAKE/rights")" == $'-n installer -pkg sound.pkg -target /\n-n killall coreaudiod' ]] || fail "it changes something else: $(< "$FAKE/rights")"
+for wrong in "$sum" "$download $sum" "$download $download $sum"; do
+    if prepares_app $wrong; then fail "it takes a download with another checksum: $wrong"; fi
+    grep -q "This has another checksum, so it is not used: https://" "$folder/output" || fail "it does not name the wrong download"
+done
+if prepares_app "$download" "$download" "$download" "$commit"; then fail "it goes on without the source of the app"; fi
+grep -q "The source of the app could not be downloaded" "$folder/output" || fail "it does not say that the source is missing"
+echo "No device" > "$FAKE/sound"
+if prepares_app; then fail "it goes on without a sound output"; fi
+grep -q "macOS does not use the sound output" "$folder/output" || fail "it does not say that the sound output is missing"
+echo "Default Output Device: Yes" > "$FAKE/sound"
+touch "$FAKE/no-tools"
+if prepares_app; then fail "it goes on without the tools"; fi
+grep -q "The tools of the app could not be installed" "$folder/output" || fail "it does not say that the tools are missing"
+mv "$mark" "$mark.away"
+if prepares_app; then fail "it prepares an image without the mark"; fi
+mv "$mark.away" "$mark"
 
 echo "- The network counts as closed only if the same questions get an answer elsewhere"
 printf '#!/bin/bash\n[[ ! -e "$FAKE/slow-ping6" ]] || exec sleep 20\ncat "$FAKE/answers"\nexit "$(cat "$FAKE/ping6-ends")"\n' > "$folder/bin/ping6"

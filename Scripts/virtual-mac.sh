@@ -1,14 +1,18 @@
 #!/bin/bash
 # Runs the waiting check of GitHub in a virtual Mac without a window, and deletes that Mac. See docs/virtual-mac.md.
-# Usage: virtual-mac.sh check     does the one waiting check of a push to ospark
-#        virtual-mac.sh prepare   makes the prepared image from the downloaded one, once
-#        virtual-mac.sh clean     only removes what a crashed run left. `check` and `prepare` do that first, too
+# Usage: virtual-mac.sh check         does the one waiting check of a push to ospark
+#        virtual-mac.sh check-app     does the one waiting check of a push of the app, OmniSpaceWM, to any branch
+#        virtual-mac.sh prepare       makes the prepared image from the downloaded one, once
+#        virtual-mac.sh prepare-app   makes the one for the app from the prepared image, once
+#        virtual-mac.sh clean         only removes what a crashed run left. The others do that first, too
 #
 # Times are like 30s, 5m or 1h.
 # VIRTUAL_MAC_FOLDER         Everything is in it, and nothing outside is deleted. It must be named OmniSpaceWM-virtual-macs.
 #                            Default: /Volumes/RazerStore/OmniSpaceWM-virtual-macs
 # VIRTUAL_MAC_REPOSITORY     Default: tgoeke/OmniSpaceWM
-# VIRTUAL_MAC_LABEL          The value of the repository variable CHECK_RUNNER. Default: ospark-virtual-mac
+# VIRTUAL_MAC_LABEL          The value of the repository variable CHECK_RUNNER, or APP_CHECK_RUNNER for the app.
+#                            Default: ospark-virtual-mac, or omnispacewm-virtual-mac for the app. Another one for the app must
+#                            also be in app-check.yml, which names it
 # VIRTUAL_MAC_SOFTNET        The program that closes the network. Default: /usr/local/libexec/omnispacewm/softnet
 # VIRTUAL_MAC_BLOCK          More addresses to block, as a comma-separated list like 203.0.113.7/32. Default: none
 # VIRTUAL_MAC_FREE_SPACE     In GiB. With less, nothing starts. Default: 200
@@ -22,7 +26,7 @@
 # VIRTUAL_MAC_RETRY          Inside, between two questions to the internet, or two tries to shut down. Default: 1s
 # VIRTUAL_MAC_PUBLIC         An address on the internet that answers a ping. Default: 1.1.1.1
 # VIRTUAL_MAC_PICKUP_LIMIT   Until GitHub gives it the job. Default: 5m
-# VIRTUAL_MAC_JOB_LIMIT      For the job, which has a limit of its own in check.yml. Default: 40m
+# VIRTUAL_MAC_JOB_LIMIT      For the job, which has a limit of its own in the workflow. Default: 40m, or 100m for the app
 # VIRTUAL_MAC_RESULT_LIMIT   Until GitHub shows the result. Default: 2m
 # VIRTUAL_MAC_STOP_LIMIT     For shutting down, before it is switched off. Default: 30s
 # VIRTUAL_MAC_DELETE_LIMIT   For deleting it, because Tart needs a moment after it ended. Default: 1m
@@ -31,22 +35,31 @@
 #                            Default: 20, 15s
 # VIRTUAL_MAC_ABSENT_TRIES   If GitHub never answered the registration, so often in a row it must be missing in the list.
 #                            Default: 3
+# Only for `prepare` and `prepare-app`:
+# VIRTUAL_MAC_CPUS, VIRTUAL_MAC_MEMORY   Processors, and memory in MiB. Default: 6, 16384
 # Only for `prepare`:
 # VIRTUAL_MAC_SOURCE         The downloaded image. Default: ghcr.io/cirruslabs/macos-golden-gate-xcode:27.3
 # VIRTUAL_MAC_DIGEST         What the downloaded image must be, because its makers can change what the name means.
 #                            Default: see below
-# VIRTUAL_MAC_CPUS, VIRTUAL_MAC_MEMORY   Processors, and memory in MiB. Default: 6, 16384
 # VIRTUAL_MAC_DNS            Name servers on the internet, because it may not ask this Mac. Default: 1.1.1.1 9.9.9.9
 # VIRTUAL_MAC_RUNNER, VIRTUAL_MAC_RUNNER_CHECKSUM   Version and SHA-256 of GitHub's runner. Default: see below
 # VIRTUAL_MAC_PART           In MB. The runner is sent in such parts, because the channel of Tart breaks if it gets 87 MB at
 #                            once. Default: 10
 # VIRTUAL_MAC_PREPARE_LIMIT  For the changes inside. Default: 10m
+# Only for `prepare-app`:
+# VIRTUAL_MAC_DISPLAY        The size of its display in pixels. Default: 1920x1080, because a test fails on a smaller one
+# VIRTUAL_MAC_APP_BRANCH     The branch of the app that says which Swift and which tools it needs. Default: dev
+# VIRTUAL_MAC_APP_PREPARE_LIMIT   For downloading and installing them inside. Default: 1h
+# VIRTUAL_MAC_LIX, VIRTUAL_MAC_LIX_CHECKSUM, VIRTUAL_MAC_LIX_INSTALLER_CHECKSUM   Version and SHA-256 of Lix, the Nix that the
+#                            app uses, and the SHA-256 of its installer. Default: see below
+# VIRTUAL_MAC_SOUND, VIRTUAL_MAC_SOUND_CHECKSUM   Version and SHA-256 of BlackHole, a sound output that nobody hears. The
+#                            virtual Mac has no other, and a test needs one. Default: see below
+# VIRTUAL_MAC_SOUND_LIMIT    Until macOS uses it. Default: 30s
 set -euo pipefail
 umask 077
 scripts="$(cd "$(dirname "$0")" && pwd)"
 folder="${VIRTUAL_MAC_FOLDER:-/Volumes/RazerStore/OmniSpaceWM-virtual-macs}"
 repository="${VIRTUAL_MAC_REPOSITORY:-tgoeke/OmniSpaceWM}"
-label="${VIRTUAL_MAC_LABEL:-ospark-virtual-mac}"
 softnet="${VIRTUAL_MAC_SOFTNET:-/usr/local/libexec/omnispacewm/softnet}"
 # The program in the archive of Softnet 0.26.0. Another version needs another checksum here.
 softnet_checksum=2ea5572268f814317bc3944d1352032f1f4dafe00bfe453eefc64e9dc32627a3
@@ -54,9 +67,15 @@ runner_version="${VIRTUAL_MAC_RUNNER:-2.339.1}"
 runner_checksum="${VIRTUAL_MAC_RUNNER_CHECKSUM:-7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962}"
 source_image="${VIRTUAL_MAC_SOURCE:-ghcr.io/cirruslabs/macos-golden-gate-xcode:27.3}"
 source_digest="${VIRTUAL_MAC_DIGEST:-sha256:94b7a957fc748b3e0a8c70a13f51bd81500cd7114b08669525b50446275fc896}"
-base=ospark-base
-branch=ospark
-# Only a copy with such a name is ever deleted: the number of the run, or 0 while preparing, and a random part.
+# Both as in .github/actions of the app.
+lix_version="${VIRTUAL_MAC_LIX:-2.96.0}"
+lix_checksum="${VIRTUAL_MAC_LIX_CHECKSUM:-8926d62bbf73af935ba75b0775861c52725f8be8e6600e81e200083ea87fa448}"
+lix_installer_checksum="${VIRTUAL_MAC_LIX_INSTALLER_CHECKSUM:-3c71fdcfeddac8fa075b626b6e0ddd9ba73af930e47b4fa027e22c7279f596ae}"
+sound_version="${VIRTUAL_MAC_SOUND:-0.7.1}"
+sound_checksum="${VIRTUAL_MAC_SOUND_CHECKSUM:-57b540f27a3e29c37e310e01bee0fdfab76733087e47f997ef9dccf851400dcf}"
+tools_base=ospark-base
+# Only a copy with such a name is ever deleted: the number of the run, or 0 while preparing, and a random part. Those for the
+# app have it too.
 pattern='^ospark-check-([0-9]+)-[0-9a-f]{8}$'
 copies="$folder/copies"
 tart="$folder/tools/tart.app/Contents/MacOS/tart"
@@ -72,6 +91,16 @@ fail() {
     exit 1
 }
 say() { echo "- $1"; }
+
+command="${1:-}"
+[[ $# == 1 && "$command" =~ ^((check|prepare)(-app)?|clean)$ ]] || fail "Usage: virtual-mac.sh check|check-app|prepare|prepare-app|clean"
+# The tools have one branch. The app is checked on every branch that has its workflow.
+if [[ "$command" == *-app ]]; then
+    base=omnispacewm-base workflow=app-check.yml only_branch="" usual_label=omnispacewm-virtual-mac usual_job_limit=100m variable=APP_CHECK_RUNNER
+else
+    base="$tools_base" workflow=check.yml only_branch=ospark usual_label=ospark-virtual-mac usual_job_limit=40m variable=CHECK_RUNNER
+fi
+label="${VIRTUAL_MAC_LABEL:-$usual_label}"
 
 # Usage: seconds NAME DEFAULT   Turns a setting like 30m into seconds.
 seconds() {
@@ -98,12 +127,14 @@ network_limit="$(seconds NETWORK_LIMIT 1m)"
 web_limit="$(seconds WEB_LIMIT 10s)"
 probe_limit="$(seconds PROBE_LIMIT 3s)"
 pickup_limit="$(seconds PICKUP_LIMIT 5m)"
-job_limit="$(seconds JOB_LIMIT 40m)"
+job_limit="$(seconds JOB_LIMIT "$usual_job_limit")"
 retry="$(seconds RETRY 1s)"
 result_limit="$(seconds RESULT_LIMIT 2m)"
 stop_limit="$(seconds STOP_LIMIT 30s)"
 delete_limit="$(seconds DELETE_LIMIT 1m)"
 prepare_limit="$(seconds PREPARE_LIMIT 10m)"
+app_prepare_limit="$(seconds APP_PREPARE_LIMIT 1h)"
+sound_limit="$(seconds SOUND_LIMIT 30s)"
 pause="$(seconds PAUSE 5s)"
 remove_tries="$(number REMOVE_TRIES 20)"
 absent_tries="$(number ABSENT_TRIES 3)"
@@ -112,6 +143,8 @@ remove_pause="$(seconds REMOVE_PAUSE 15s)"
 free_space="$(number FREE_SPACE 200)"
 cpus="$(number CPUS 6)"
 memory="$(number MEMORY 16384)"
+display="${VIRTUAL_MAC_DISPLAY:-1920x1080}"
+[[ "$display" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || fail "VIRTUAL_MAC_DISPLAY must be like 1920x1080, not $display."
 part_size="$(($(number PART 10) * 1000000))"
 read -r -a ports <<< "${VIRTUAL_MAC_PORTS:-22 53 80 443 445 5900}"
 [[ ${#ports[@]} -gt 0 && "${ports[*]}" =~ ^[0-9\ ]+$ ]] || fail "VIRTUAL_MAC_PORTS must be numbers, not ${ports[*]:-empty}."
@@ -125,6 +158,10 @@ if [[ -n "${VIRTUAL_MAC_BLOCK:-}" ]]; then
 fi
 repository_form='^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
 [[ "$repository" =~ $repository_form ]] || fail "VIRTUAL_MAC_REPOSITORY must be like owner/name."
+# Without anything that a shell or an address on GitHub could read in another way.
+branch_form='^[A-Za-z0-9][A-Za-z0-9._/-]*$'
+app_branch="${VIRTUAL_MAC_APP_BRANCH:-dev}"
+[[ "$app_branch" =~ $branch_form && "$app_branch" != *..* ]] || fail "VIRTUAL_MAC_APP_BRANCH must be the name of a branch."
 # Capital letters would not match below, and a label of GitHub's own Macs must never lead here.
 [[ "$label" =~ ^[a-z0-9-]*virtual-mac$ ]] || fail "VIRTUAL_MAC_LABEL must be in small letters and end with virtual-mac."
 
@@ -162,7 +199,7 @@ alive() { [[ -n "$1" ]] && grep -qx "$1" <<< "$(jobs -rp)"; }
 # The folder must be the right one, because things in it are deleted. A link could lead to another place.
 open_folder() {
     [[ "$folder" == /*/OmniSpaceWM-virtual-macs ]] || fail "VIRTUAL_MAC_FOLDER must be a full path that ends with OmniSpaceWM-virtual-macs."
-    [[ -d "$folder" ]] || fail "$folder is missing. Is the drive connected? To check on GitHub's Macs again, remove the variable CHECK_RUNNER of the repository."
+    [[ -d "$folder" ]] || fail "$folder is missing. Is the drive connected? To check on GitHub's Macs again, remove the variable CHECK_RUNNER of the repository. Without APP_CHECK_RUNNER, the app is not checked."
     # Tart itself deletes what it finds in tmp.
     local path
     for path in "$folder" "$copies" "$folder/lock" "$folder/download" "$TART_HOME" "$TART_HOME"/{vms,tmp,cache}; do
@@ -179,10 +216,14 @@ open_folder() {
     /usr/bin/lockf -s -t 0 9 || fail "Another run uses the virtual Mac now. Nothing was changed."
 }
 
-enough_space() {
-    local free
+# Sets free, in GiB.
+read_space() {
     free="$(/bin/df -g "$folder" | awk 'NR == 2 { print $4 }')"
     [[ "$free" =~ ^[0-9]+$ ]] || fail "The free space of the drive could not be read."
+}
+enough_space() {
+    local free
+    read_space
     ((free >= free_space)) || fail "The drive has $free GiB free, and VIRTUAL_MAC_FREE_SPACE wants $free_space GiB."
 }
 
@@ -502,24 +543,26 @@ waiting_jobs() {
     done
 }
 
-# Sets run, attempt, waiting_job and commit to those of the one waiting check, or stops.
+# Sets run, attempt, waiting_job, branch and commit to those of the one waiting check, or stops.
 choose_run() {
     local waiting facts wrong place
     waiting="$(waiting_jobs)"
-    [[ -n "$waiting" ]] || fail "No check waits for this virtual Mac. Is the variable CHECK_RUNNER of the repository $label? It counts only for runs that start later."
+    [[ -n "$waiting" ]] || fail "No check waits for this virtual Mac. Is the variable $variable of the repository $label? It counts only for runs that start later."
     [[ "$waiting" != *$'\n'* ]] || fail "More than one job could take this runner, so nothing was started. Cancel all but one on GitHub, in the runs: $(cut -d ' ' -f 1 <<< "$waiting" | sort -u | xargs)"
     read -r run waiting_job <<< "$waiting"
     facts="$(api "repos/$repository/actions/runs/$run")" || fail "GitHub did not describe run $run."
-    wrong="$(jq -r --arg repository "$repository" --arg branch "$branch" '
+    wrong="$(jq -r --arg repository "$repository" --arg branch "$only_branch" --arg workflow ".github/workflows/$workflow" '
         if .event != "push" then "it was not started by a push"
-        elif (.path | split("@")[0]) != ".github/workflows/check.yml" then "it is another workflow"
+        elif (.path | split("@")[0]) != $workflow then "it is another workflow"
         elif .repository.full_name != $repository or .head_repository.full_name != $repository then "it comes from another repository"
-        elif .head_branch != $branch then "it is for another branch"
+        elif $branch != "" and .head_branch != $branch then "it is for another branch"
         elif .actor.login != .repository.owner.login or .triggering_actor.login != .repository.owner.login then "it was not started by the owner"
         else "nothing" end' <<< "$facts")" || fail "The description of run $run could not be read."
     [[ "$wrong" == nothing ]] || fail "Run $run is refused: $wrong. No virtual Mac gets it."
     attempt="$(jq -r .run_attempt <<< "$facts")"
     [[ "$attempt" =~ ^[0-9]+$ ]] || fail "Run $run does not say which attempt it is."
+    branch="$(jq -r '.head_branch // ""' <<< "$facts")"
+    [[ "$branch" =~ $branch_form && "$branch" != *..* ]] || fail "Run $run is refused: the name of its branch has unusual characters."
     commit="$(jq -r .head_sha <<< "$facts")"
     [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "Run $run has no commit."
     place="$(api "repos/$repository/compare/$branch...$commit" --jq .status)" || fail "GitHub did not confirm that commit ${commit:0:9} is on the branch $branch."
@@ -531,7 +574,7 @@ choose_run() {
 checksum() { shasum -a 256 < "$1" | cut -d ' ' -f 1; }
 
 prepare() {
-    local archive="$folder/download/actions-runner-osx-arm64-$runner_version.tar.gz" dns started image size sent said
+    local archive="$folder/download/actions-runner-osx-arm64-$runner_version.tar.gz" dns image size sent
     [[ "$runner_version" =~ ^[0-9.]+$ && "$runner_checksum" =~ ^[0-9a-f]{64}$ ]] || fail "The version or checksum of the runner is not one."
     read -r -a dns <<< "${VIRTUAL_MAC_DNS:-1.1.1.1 9.9.9.9}"
     [[ ! -e "$TART_HOME/vms/$base" ]] || fail "There is a prepared image already. docs/virtual-mac.md says how to replace it."
@@ -568,6 +611,12 @@ prepare() {
             "$archive" "$sent" "$part_size" | inside "$answer_limit" take || fail "The runner could not be sent."
     done
     inside "$prepare_limit" prepare "$runner_checksum" "${dns[@]}" < /dev/null || fail "The image could not be prepared."
+    become_image
+}
+
+# Shuts the copy down, and gives it the name of the prepared image.
+become_image() {
+    local started said
     # The end of the channel is no fault here. What it said is shown if the virtual Mac goes on.
     said="$(inside "$answer_limit" shutdown < /dev/null 2>&1)" || true
     started=$SECONDS
@@ -584,16 +633,8 @@ prepare() {
     echo "The prepared image is ready: $base"
 }
 
-check() {
-    local router own network expected config response number started picked=no state status=0 result url problem=""
-    [[ -d "$TART_HOME/vms/$base" ]] || fail "There is no prepared image. See docs/virtual-mac.md."
-    choose_run
-    url="https://github.com/$repository/actions/runs/$run"
-    say "Run $run checks commit ${commit:0:9}, which the owner pushed: $url"
-    look_at_network
-
-    say "Copying the image, and starting it without a window"
-    make_copy "$run" "$base"
+# Starts the copy with a network that is closed off, and tries that from inside. Needs router and own.
+start_closed() {
     # Tart looks for softnet on PATH.
     before=(env "PATH=$(dirname "$softnet"):/usr/bin:/bin:/usr/sbin:/sbin")
     start_copy --net-softnet "--net-softnet-block=$blocked"
@@ -602,11 +643,50 @@ check() {
     inside $((network_limit + answer_limit + (3 * (1 + ${#ports[@]}) + 3) * probe_limit)) \
         closed "$network_limit" "$web_limit" "$probe_limit" "$retry" "${ports[*]}" "$public" "$router" "$own" < /dev/null ||
         fail "The network of the virtual Mac is not as it should be, so it gets no job."
+}
+
+# From the image for the tools, which has the runner and the mark already. The rest comes from the internet, straight into the
+# virtual Mac, so this Mac never opens it.
+prepare_app() {
+    local router own commit text
+    for text in "$lix_checksum" "$lix_installer_checksum" "$sound_checksum"; do
+        [[ "$text" =~ ^[0-9a-f]{64}$ ]] || fail "The checksum of Lix, its installer or BlackHole is not one."
+    done
+    [[ "$lix_version/$sound_version" =~ ^[0-9.]+/[0-9.]+$ ]] || fail "The version of Lix or BlackHole is not one."
+    [[ ! -e "$TART_HOME/vms/$base" ]] || fail "There is a prepared image for the app already. docs/virtual-mac.md says how to replace it."
+    [[ -d "$TART_HOME/vms/$tools_base" ]] || fail "There is no prepared image to start from. Run \`virtual-mac.sh prepare\` first."
+    commit="$(api "repos/$repository/commits/$app_branch" --jq .sha)" || fail "GitHub did not name the newest commit of $app_branch."
+    [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "The branch $app_branch has no commit."
+    look_at_network
+
+    say "Copying the prepared image, and starting it without a window"
+    make_copy 0 "$tools_base"
+    # In pixels, because Tart would otherwise look at the display of this Mac for the sharpness.
+    limited "$answer_limit" "$tart" set "$copy" --cpu "$cpus" --memory "$memory" --display "${display}px" < /dev/null ||
+        fail "Processors, memory and display could not be set."
+    start_closed
+    say "Installing what commit ${commit:0:9} of the app needs. This downloads several GB"
+    inside "$app_prepare_limit" prepare-app "$repository" "$commit" "$lix_version" "$lix_checksum" "$lix_installer_checksum" \
+        "$sound_version" "$sound_checksum" "$sound_limit" "$retry" < /dev/null || fail "The image for the app could not be prepared."
+    become_image
+}
+
+check() {
+    local router own network free branch expected config response number started picked=no state status=0 result url problem=""
+    [[ -d "$TART_HOME/vms/$base" ]] || fail "There is no prepared image. See docs/virtual-mac.md."
+    choose_run
+    url="https://github.com/$repository/actions/runs/$run"
+    say "Run $run checks commit ${commit:0:9} of $branch, which the owner pushed: $url"
+    look_at_network
+
+    say "Copying the image, and starting it without a window"
+    make_copy "$run" "$base"
+    start_closed
 
     # Again, because something else could wait by now.
-    expected="$run $attempt $waiting_job $commit"
+    expected="$run $attempt $waiting_job $branch $commit"
     choose_run
-    [[ "$run $attempt $waiting_job $commit" == "$expected" ]] || fail "Another run waits now. Start again."
+    [[ "$run $attempt $waiting_job $branch $commit" == "$expected" ]] || fail "Another run waits now. Start again."
     # And because this Mac could be in another network by now, or in a VPN.
     network="$router $own"
     read_network
@@ -651,6 +731,9 @@ check() {
     done
     wait "$job" || status=$?
     job=""
+    # Before the copy is deleted, with everything that the job wrote.
+    read_space
+    say "The drive has $free GiB free at the end of the job"
     [[ $status != 3 ]] || fail "GitHub gave the virtual Mac another job, which it refused. Look at the runs on GitHub, and cancel what should not be there."
     [[ $status == 0 ]] || problem="The runner here ended with status $status. "
     alive "$guest" || problem+="The virtual Mac stopped by itself. "
@@ -668,14 +751,15 @@ check() {
     echo "The check passed: $url"
 }
 
-command="${1:-}"
-[[ $# == 1 && "$command" =~ ^(check|prepare|clean)$ ]] || fail "Usage: virtual-mac.sh check|prepare|clean"
 open_folder
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
-# Also without Softnet, which only a check needs.
+# Also without Softnet, which only a virtual Mac with a network needs.
 leftovers
-[[ "$command" != check ]] || check_softnet
-[[ "$command" == clean ]] || { enough_space; "$command"; }
+case "$command" in
+    check | check-app) check_softnet; enough_space; check ;;
+    prepare) enough_space; prepare ;;
+    prepare-app) check_softnet; enough_space; prepare_app ;;
+esac

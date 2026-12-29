@@ -7,7 +7,7 @@ SWIFT := xcrun swift
 
 APPS := .build/test-apps
 
-.PHONY: check build test apps package check-signing virtual-mac-check live-check-build live-check clean
+.PHONY: check build test apps package check-signing virtual-mac-check virtual-mac-app-check live-check-build live-check clean
 
 # Opens and moves no window, and creates no display.
 check: build test apps live-check-build
@@ -45,6 +45,10 @@ check-signing:
 # Does the waiting check of GitHub in a virtual Mac without a window, and deletes it. See docs/virtual-mac.md.
 virtual-mac-check:
 	./Scripts/virtual-mac.sh check
+
+# The same for the waiting check of the app, OmniSpaceWM.
+virtual-mac-app-check:
+	./Scripts/virtual-mac.sh check-app
 
 live-check-build:
 	mkdir -p .build
