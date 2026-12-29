@@ -179,15 +179,15 @@ struct MonitorSetupDraft {
     ) {
         if mouseWarpEnabled == savedMouseWarpEnabled {
             mouseWarpEnabled = saved
-            savedMouseWarpEnabled = saved
         }
-        guard cells == savedCells, routing.mode == .custom, Set(monitors.map(\.id)) == monitorIDs,
+        savedMouseWarpEnabled = saved
+        guard routing.mode == .custom, Set(monitors.map(\.id)) == monitorIDs,
               let index = MonitorRouting.arrangementIndex(for: monitors, in: routing.arrangements),
               let layout = MonitorRouting.completeLayout(routing.arrangements[index].monitors, for: monitors)
         else { return }
         let latest = Self.cells(for: monitors, in: layout)
         guard Self.isCardinallyConnected(latest) else { return }
-        cells = latest
+        if cells == savedCells { cells = latest }
         savedCells = latest
     }
 
