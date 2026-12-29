@@ -170,14 +170,35 @@ final class ShellBuiltInPermissionTests: XCTestCase {
 
     func testTurningLyricsOnLoadsThePlayingTrackWithoutARestart() async throws {
         let value = ShellLyrics(lrc: "[00:01]A line")
-        let settings = ShellPermissionSettings()
-        let permissions = ShellNetworkPermissions(decisions: settings.decisions)
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ShellBuiltInPermissionTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(
+                directory: root.appendingPathComponent("settings"), startWatching: false, deferSaves: false
+            ),
+            runtimeState: RuntimeStateStore(directory: root.appendingPathComponent("state"), deferSaves: false)
+        )
+        let motion = MotionPolicy(animationsEnabled: false)
+        let bar = WorkspaceBarManager(configDirectory: root, motionPolicy: motion)
+        bar.configureShellPermissions(settings: settings)
+        let host = ShellWidgetHost(
+            configDirectory: root,
+            resources: ShellResources(motion: motion),
+            resourceStore: ShellResourceStore(directory: root.appendingPathComponent("resources")),
+            permissions: bar.shellPermissions,
+            world: { ShellWorldData() }, vars: { [:] }, bars: { [:] },
+            onLayoutChange: {}, onCommand: { _, _ in }, onMenu: { _ in }, onPreview: { _ in }, onDrag: { _ in },
+            onPopoutChange: {}, onTitleDemandChange: { _ in }
+        )
         let lyrics = LyricsController(load: { _ in value })
-        let feed = ShellDataFeed(permissions: permissions, lyrics: lyrics, deliver: { _ in })
-        defer { feed.stop() }
-        settings.onDecisionsChange = {
-            permissions.update(decisions: settings.decisions)
-            feed.permissionsChanged()
+        let feed = ShellDataFeed(permissions: bar.shellPermissions, lyrics: lyrics, deliver: { _ in })
+        host.feed = feed
+        bar.shellHost = host
+        defer {
+            bar.shellHost = nil
+            host.stop()
+            feed.stop()
         }
         feed.setDemand(ShellDataKey.lyrics.bit, cadence: .of([(ShellDataKey.lyrics.bit, nil)]))
         var media = ShellMedia()
@@ -188,7 +209,7 @@ final class ShellBuiltInPermissionTests: XCTestCase {
         XCTAssertNil(lyrics.task)
         XCTAssertEqual(feed.current.lyrics?.access, .off)
 
-        settings.setServiceEnabled(true, service: .lyrics)
+        settings.shellPermissions.setServiceEnabled(true, service: .lyrics)
         let task = try XCTUnwrap(lyrics.task)
         await task.value
         XCTAssertEqual(feed.current.lyrics, value)
