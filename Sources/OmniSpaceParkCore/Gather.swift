@@ -103,8 +103,8 @@ public struct Gather: Sendable {
         return Report(findings, options: options, targetIsMain: target.isMain)
     }
 
-    /// For what is only read for the message.
-    private var messageEnd: Instant { min(lastAnswer, start + limits.whole + limits.lastLook) }
+    /// For what is only read for the message. Nothing of that is asked after the whole time.
+    private var messageEnd: Instant { min(start + limits.whole, .now + limits.request) }
 
     /// Nil also if the disk is too slow, because windows can have moved already and the result must say so.
     private func terminalName(on mac: any MacReader) -> String? {
@@ -118,10 +118,10 @@ public struct Gather: Sendable {
     }
 
     /// The only place that decides whether the list of the permission opens, and says whether it did. If nothing is
-    /// allowed yet, it always does, also for a dry run. The limit is below the one that ends a run without an answer.
+    /// allowed yet, it always does, also for a dry run, unless the time is over.
     private func openList(for toAllow: [Application], isTrusted: Bool, on mac: any MacReader) -> Bool {
         guard isAtTerminal, !isTrusted || !options.dryRun && !toAllow.isEmpty else { return false }
-        return runTogether([0], until: start + limits.whole + limits.lastLook) { _ in mac.openPermissionList() }[0] ?? false
+        return runTogether([0], until: start + limits.whole) { _ in mac.openPermissionList() }[0] ?? false
     }
 
     /// Those with a window that this run would move, as far as the list of macOS shows it: it does not tell dialogs and

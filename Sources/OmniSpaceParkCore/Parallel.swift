@@ -10,10 +10,11 @@ private final class Shared<Value: Sendable>: Sendable {
 }
 
 /// Runs every job on its own thread, and returns the results that are ready at the deadline.
-/// A job that never ends is left behind, and a late result is dropped.
+/// A job that never ends is left behind, and a late result is dropped. After the deadline, none is started.
 func runTogether<Key: Hashable & Sendable, Value: Sendable>(
     _ keys: [Key], until deadline: Instant, _ job: @escaping @Sendable (Key) -> Value
 ) -> [Key: Value] {
+    guard .now < deadline else { return [:] }
     let results = Shared<[Key: Value]>([:])
     let group = DispatchGroup()
     for key in keys {

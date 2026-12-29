@@ -605,6 +605,24 @@ import Testing
         }
     }
 
+    /// The name and the list of System Settings share what is left of the whole time.
+    @Test func c12_nothingForTheMessageTakesLongerThanTheWholeRun() throws {
+        for isTrusted in [true, false] {
+            for nameTakes in [0.3, 4] {
+                let mac = FakeMac(
+                    behaviors: isTrusted ? [2: .forbidden] : [:], isTrusted: isTrusted, openingTakes: 4, terminalNameTakes: nameTakes)
+                mac.add(safari, lost)
+                var limits = short
+                (limits.request, limits.whole) = (.seconds(2), .milliseconds(1100))
+                let start = ContinuousClock.now
+                let report = try gather(on: mac, limits: limits, isAtTerminal: true)
+                #expect(ContinuousClock.now - start < limits.whole + .milliseconds(250))
+                // Without time, the list is not opened at all.
+                #expect(mac.openings == (nameTakes < 1 ? 1 : 0) && !report.text.contains("just opened"), "\(report.text)")
+            }
+        }
+    }
+
     /// The permission may be missing for all applications, or for Safari only.
     @Test func c12_opensTheListOfThePermission() throws {
         func opens(
