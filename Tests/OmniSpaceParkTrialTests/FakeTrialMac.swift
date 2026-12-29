@@ -13,6 +13,8 @@ final class FakeTrialMac: TrialMac {
     private(set) var requests: [String] = []
 
     var displays = [state(1, CGRect(x: 0, y: 0, width: 1024, height: 768))]
+    /// Earlier states since the last look, which macOS announced.
+    var announced: [[ConnectedDisplay]] = []
     /// macOS cannot list the displays.
     var cannotList = false
     /// When it can again.
@@ -91,7 +93,8 @@ final class FakeTrialMac: TrialMac {
 
     func readings() -> [DisplayReading] {
         if neverSettles { displays[0].state.refreshRate = displays[0].state.refreshRate == 60 ? 50 : 60 }
-        return [DisplayReading(time: awake, awake: awake, displays: cannotList ? nil : displays)]
+        defer { announced = [] }
+        return (announced + [cannotList ? nil : displays]).map { DisplayReading(time: awake, awake: awake, displays: $0) }
     }
 
     func add(_ display: TrialDisplay) throws(Refusal) -> UInt32 {

@@ -58,6 +58,8 @@ public final class DisplayTrial {
     private let limits: Limits
     /// The displays that GitHub's Mac had before, and where they go: below the main display, where the desk has none.
     private var own: [(id: UInt32, origin: CGPoint)] = []
+    /// Where the displays were since a move of the window began, also for a moment between two looks.
+    private var arrangements: [[UInt32: CGRect]] = []
     /// By name. A display gets a new number each time that it is added.
     private var added: [String: UInt32] = [:]
 
@@ -103,9 +105,12 @@ public final class DisplayTrial {
         mac.say("\n2. The four displays of the desk")
         var problems = desk.dropFirst().flatMap(add)
         mac.say("Arranging the displays as on the desk.")
-        problems += arrange(desk)
-        let four = Self.answer(problems)
-        guard let listed = read() else { return [.works, four] + Self.notTried(2, Self.unlisted) }
+        guard let arranged = place(desk) else {
+            return [.works, Self.answer(problems + [problem(Self.unlisted, isMeasured: false)])] + Self.notTried(2, Self.unlisted)
+        }
+        let four = Self.answer(problems + self.problems(after: arranged, wanted: desk, known: []))
+        // The same list as for the answer. A change after it counts in the next question.
+        let listed = arranged.after
         // A display can also disappear after it was added.
         let missing = desk.map(\.name).filter { name in !listed.contains { $0.id == added[name] } }
         guard missing.isEmpty else { return [.works, four] + Self.notTried(2, "\(missing.joined(separator: ", ")) is missing") }
@@ -164,7 +169,7 @@ public final class DisplayTrial {
     }
 
     /// Puts every display in its place. Gives every difference that is left, without those that are `known` from before.
-    private func arrange(_ wanted: [TrialDisplay], known: [String] = []) -> [Problem] {
+    private func arrange(_ wanted: [TrialDisplay], known: [String]) -> [Problem] {
         guard let change = place(wanted) else { return [problem(Self.unlisted, isMeasured: false)] }
         return problems(after: change, wanted: wanted, known: known)
     }
@@ -237,6 +242,9 @@ public final class DisplayTrial {
         let found = problems(after: change, wanted: changed, known: known)
         // What macOS said is an answer, wherever the displays were.
         guard change.refusal == nil else { return found }
+        guard center(in: change.before) != nil else {
+            return [problem("\(desk[0].name) was not in its place before, so the change of places was not measured", isMeasured: false)]
+        }
         let unclear = [(left, Side.left), (right, .right)].filter { side(of: $0.0, in: change.before) != $0.1 }
         guard unclear.isEmpty else {
             return unclear.map { name, _ in
@@ -251,12 +259,15 @@ public final class DisplayTrial {
 
     private enum Side { case left, right }
 
-    /// Beside the display in the middle, which must be in its own place. Nil if it is on neither side, or missing.
-    private func side(of name: String, in displays: [ConnectedDisplay]) -> Side? {
+    /// The display in the middle. Nil if it is missing or not in its place.
+    private func center(in displays: [ConnectedDisplay]) -> CGRect? {
         let middle = TrialDisplay.desk[0]
-        guard let center = displays.first(where: { $0.id == added[middle.name] })?.frame, center.origin == middle.frame.origin,
-            let frame = displays.first(where: { $0.id == added[name] })?.frame
-        else { return nil }
+        return displays.first { $0.id == added[middle.name] && $0.frame.origin == middle.frame.origin }?.frame
+    }
+
+    /// Beside the display in the middle. Nil if it is on neither side, or if one of the two is missing.
+    private func side(of name: String, in displays: [ConnectedDisplay]) -> Side? {
+        guard let center = center(in: displays), let frame = displays.first(where: { $0.id == added[name] })?.frame else { return nil }
         return frame.maxX <= center.minX ? .left : frame.minX >= center.maxX ? .right : nil
     }
 
@@ -322,16 +333,18 @@ public final class DisplayTrial {
         }
         let target = CGPoint(x: wanted.minX + offset, y: wanted.minY + offset)
         var refusal: Refusal?
+        arrangements = []
+        var isSteady: Bool { arrangements.allSatisfy { $0 == before.places } }
         do throws(Refusal) { try mac.moveTestWindow(window, to: target) } catch { refusal = error }
         var after: Look?
         _ = wait(within: limits.arriving) {
             after = look(at: window)
             guard let after else { return false }
-            return refusal != nil || after.places != before.places || after.window?.origin == target
+            return refusal != nil || !isSteady || after.window?.origin == target
         }
         guard let after else { return problem("\(name): \(Self.unclear)", isMeasured: false) }
         guard after.places[id] != nil else { return problem("macOS does not list \(name)", isMeasured: false) }
-        guard after.places == before.places else {
+        guard isSteady else {
             return problem("\(name): the displays changed during the move, so it was not measured", isMeasured: false)
         }
         guard let frame = after.window else { return problem("\(name): macOS does not list the window any more", isMeasured: false) }
@@ -360,7 +373,11 @@ public final class DisplayTrial {
 
     /// Nil if macOS could not list the displays, or if they changed while the window was read.
     private func look(at window: Int) -> Look? {
-        func places() -> [UInt32: CGRect]? { mac.readings().last?.displays?.states.mapValues(\.frame) }
+        func places() -> [UInt32: CGRect]? {
+            let readings = mac.readings().map { $0.displays?.states.mapValues(\.frame) }
+            arrangements += readings.compactMap { $0 }
+            return readings.last ?? nil
+        }
         let before = places()
         let frame = mac.frame(of: window)
         guard let after = places(), after == before else { return nil }

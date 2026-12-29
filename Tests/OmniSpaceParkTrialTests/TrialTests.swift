@@ -202,6 +202,23 @@ import Testing
         #expect(run(mac) == [.works, .doesNotWork(["U32J59x: missing"]), rest, rest])
     }
 
+    /// The second question must not say that it works and the third one take the loss for known.
+    @Test func aDisplayThatDisappearsBetweenTwoQuestionsCounts() {
+        let mac = FakeTrialMac()
+        mac.at["  Everything is as wanted."] = { mac in
+            mac.at["  Everything is as wanted."] = nil
+            mac.lose("GitHub's display")
+        }
+        // After the LG Ultra HD came back, and after the change of places.
+        #expect(run(mac)[1...2] == [.works, .doesNotWork(["GitHub's display: missing", "GitHub's display: missing"])])
+    }
+
+    @Test func withoutTheDisplayInTheMiddleNoSideIsMeasured() {
+        let mac = FakeTrialMac()
+        mac.movesElsewhere = ["PA32QCV"]
+        #expect(run(mac)[2] == .notMeasured(["PA32QCV was not in its place before, so the change of places was not measured"]))
+    }
+
     private static let changePlaces = "U32J59x and LG Ultra HD change places."
     private static func notOnItsSide(_ name: String) -> String {
         "\(name) was not on its side of PA32QCV before, so its change of place was not measured"
@@ -394,6 +411,17 @@ import Testing
             }
         }
         #expect(run(back)[3] == .notMeasured([changed]))
+    }
+
+    /// Both looks show the same, but macOS announced the state in between.
+    @Test func aDisplayThatIsGoneForAMomentDuringAMoveIsNotMissed() {
+        let mac = FakeTrialMac()
+        mac.keepsWindowOnce = true
+        mac.onMove = { mac in
+            mac.onMove = { _ in }
+            mac.after(.milliseconds(100)) { mac.announced = [mac.displays.filter { $0.frame.origin != CGPoint(x: 0, y: -1890) }] }
+        }
+        #expect(run(mac)[3] == .notMeasured(["TYPE-C: the displays changed during the move, so it was not measured"]))
     }
 
     @Test(arguments: [true, false])
