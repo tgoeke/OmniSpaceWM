@@ -63,6 +63,7 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--status", required=True)
     parser.add_argument("--annotations", type=int, default=10, help="how many names GitHub shows at the top of the run")
+    parser.add_argument("--names", type=int, default=500, help="how many names the summary shows, because GitHub refuses a long one")
     args = parser.parse_args()
 
     known = {line for line in lines(args.known) if not line.startswith("#")}
@@ -72,7 +73,9 @@ def main():
     print("\n".join(text))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as file:
-            file.write("\n".join(text) + "\n")
+            file.write("\n".join(text[:args.names + 2]) + "\n")
+            if len(text) > args.names + 2:
+                file.write(f"- And {len(text) - args.names - 2} more, which the log of this step names\n")
     if os.environ.get("GITHUB_ACTIONS"):
         shown = [f"::error::{label}: {name}" for label, names in problems for name in names]
         print("\n".join(shown[:args.annotations] + [f"::notice::{label}: {name}" for label, names in notes for name in names]))

@@ -37,7 +37,7 @@ class ReportTests(unittest.TestCase):
                      "GITHUB_STEP_SUMMARY": str(summary), **(environment or {})},
             )
             self.assertEqual(result.stderr, "")
-            self.assertTrue(result.stdout.startswith(summary.read_text().rstrip("\n")))
+            self.summary = summary.read_text()
             return result.returncode, result.stdout
 
     def results(self, **changes):
@@ -47,6 +47,7 @@ class ReportTests(unittest.TestCase):
         code, text = self.report(self.results(), "0")
         self.assertEqual(code, 0, text)
         self.assertIn("**Passed.** 5 of 5 tests ran: 5 passed, 0 skipped, 0 failed", text)
+        self.assertEqual(self.summary, text)
         for test in KNOWN:
             self.assertIn(f"- Known failure that passed this time: `{test}`", text)
 
@@ -113,6 +114,15 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(text.count("::error::Failed: "), 10)
         self.assertEqual(text.count("- Failed: `"), 12)
+
+    def test_the_summary_stays_short_enough_for_github(self):
+        tests = [f"OmniWMTests.ManyTests/test{number:05}" for number in range(12000)]
+        code, text = self.report([], "139", listed=tests, known=[])
+        self.assertEqual(code, 1)
+        self.assertEqual(text.count("- Did not run: "), 12000)
+        self.assertLess(len(self.summary), 1_000_000)
+        self.assertEqual(self.summary.count("- Did not run: "), 500)
+        self.assertTrue(self.summary.endswith("- And 11501 more, which the log of this step names\n"), self.summary[-200:])
 
     def test_known_failures_are_the_two_of_the_original(self):
         lines = (ROOT / "Scripts/known-test-failures.txt").read_text().splitlines()
