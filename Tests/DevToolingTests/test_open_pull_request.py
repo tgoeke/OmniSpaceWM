@@ -205,12 +205,14 @@ class OpenPullRequestTests(unittest.TestCase):
 
     def test_refuses_private_details_without_repeating_them(self):
         private = {
-            "a home folder path": ["/Users/someone/file", "file:///Users/someone", "/home/someone/x", "-Users-someone-x"],
+            "a home folder path": ["/Users/someone/file", "file:///Users/someone", "/home/someone/x", "-Users-someone-x",
+                                   "~someone/Library/Logs", r"C:\Users\someone\file", r"C:\\Users\\someone"],
             "a planning number": ["S98.76", "S9Z.87", "s98.76", "(S9Z.87)", "_S98.76_"],
-            "an e-mail address": ["someone@example.com", "<a.b+c@mail.example.org>"],
+            "an e-mail address": ["someone@example.com", "<a.b+c@mail.example.org>", '"Some Team"@example.org'],
             "a home network address": [
                 "10.0.0.1", "192.168.1.20:8080", "172.16.0.1", "172.31.255.1", "100.64.0.1", "169.254.1.1.",
-                "fe80::1", "fd12:3456::1", "a0:b1:c2:d3:e4:f5", "printer.local", "http://nas.lan/", "wiki.home.example.org",
+                "fe80::1", "fd12:3456::1", "a0:b1:c2:d3:e4:f5",
+                "02-00-5E-10-00-01", "printer.local", "http://nas.lan/", "wiki.home.example.org",
             ],
         }
         for kind, examples in private.items():
@@ -251,6 +253,7 @@ class OpenPullRequestTests(unittest.TestCase):
             "OmniWM 0.9.7, macOS 27.3.1, 10.5 s, IOS98.76 and 1.10.0.0.1\n"
             "~/.config/omnispacewm, ~/.local/bin, .env.local and settings.local.json\n"
             "actions/checkout@v7.0.1, @someone, 172.32.0.1, 8.8.8.8 and 12:30:15\n"
+            "~~old/new~~, HEAD~2/file, 2026-12-28-10-30-15, \"a name\" @someone and C:\\Windows\\file\n"
             "`$(touch nothing)` \"quotes\" and \\backslashes\\\n"
         )
         self.assert_opened(self.run_script(title="Fix \"this\" $HOME"), "dev", "a-change", "Fix \"this\" $HOME")
@@ -260,6 +263,17 @@ class OpenPullRequestTests(unittest.TestCase):
         self.assert_refused(self.run_script(), "is empty")
         self.text.unlink()
         self.assert_refused(self.run_script(), "cannot be read")
+
+    def test_tells_headings_from_text(self):
+        for text in ("   ## Tests That Ran\n", "#\n", "## A\n###### B\n", "#\tA\n", "## A\r\n##\r\n"):
+            with self.subTest(text=text):
+                self.text.write_text(text)
+                self.assert_refused(self.run_script(), "has only headings and comments")
+        for text in ("#123 fixes a crash\n", "####### seven\n"):
+            with self.subTest(text=text):
+                self.calls.unlink(missing_ok=True)
+                self.text.write_text(text)
+                self.assert_opened(self.run_script(), "dev", "a-change")
 
     def test_wrong_arguments(self):
         self.assert_refused(self.run_script("--merge"), "Unknown argument: --merge", 2)
