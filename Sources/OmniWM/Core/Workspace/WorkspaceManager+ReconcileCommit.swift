@@ -57,11 +57,13 @@ extension WorkspaceManager {
         snapshot: ReconcileSnapshot
     ) -> ActionPlan {
         var plan = plan
+        let interactionIsConnected = snapshot.interactionMonitorId.map(hasMonitor) ?? false
         let restoreEventPlan = RestorePlanner().planEvent(
             .init(
                 event: event,
                 snapshot: snapshot,
-                monitors: monitors
+                monitors: monitors,
+                visibleAssignments: interactionIsConnected ? [:] : activeVisibleWorkspaceMap()
             )
         )
         if let restoreRefresh = plannedRestoreRefresh(

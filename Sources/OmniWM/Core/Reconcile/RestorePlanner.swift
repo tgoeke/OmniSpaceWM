@@ -20,6 +20,7 @@ struct RestorePlanner {
         let event: WMEvent
         let snapshot: ReconcileSnapshot
         let monitors: [Monitor]
+        var visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID] = [:]
     }
 
     struct EventPlan: Equatable {
@@ -71,7 +72,8 @@ struct RestorePlanner {
             previousInteractionMonitorId: input.snapshot.previousInteractionMonitorId,
             nativeManagedFocusToken: input.snapshot.nativeManagedFocusToken,
             windows: input.snapshot.windows,
-            monitors: input.monitors
+            monitors: input.monitors,
+            visibleAssignments: input.visibleAssignments
         )
         plan.interactionMonitorId = reconciled.interactionMonitorId
         plan.previousInteractionMonitorId = reconciled.previousInteractionMonitorId
@@ -114,7 +116,7 @@ struct RestorePlanner {
         nativeManagedFocusToken: WindowToken?,
         windows: [ReconcileWindowSnapshot],
         monitors: [Monitor],
-        visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID] = [:]
+        visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID]
     ) -> (interactionMonitorId: Monitor.ID?, previousInteractionMonitorId: Monitor.ID?) {
         let validMonitorIds = Set(monitors.map(\.id))
         let focusedWorkspaceId = nativeManagedFocusToken.flatMap { token in
@@ -122,7 +124,6 @@ struct RestorePlanner {
         }
         let focusedWorkspaceMonitorId = focusedWorkspaceId.flatMap { workspaceId in
             visibleAssignments.first(where: { $0.value == workspaceId })?.key
-                ?? Monitor.sortedByPosition(monitors).first?.id
         }
 
         let resolvedInteractionMonitorId = interactionMonitorId.flatMap {

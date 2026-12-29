@@ -140,11 +140,7 @@ extension WMController {
     @discardableResult
     func selectNativeFullscreenPlaceholder(_ entry: WindowState) -> Bool {
         let token = entry.token
-        let changed = workspaceManager.selectNativeFullscreenPlaceholder(
-            token,
-            in: entry.workspaceId,
-            onMonitor: workspaceManager.monitorId(for: entry.workspaceId)
-        )
+        let changed = workspaceManager.selectNativeFullscreenPlaceholder(token, in: entry.workspaceId)
         let workspaceId = workspaceManager.workspace(for: token) ?? entry.workspaceId
         if let activeRequest = intentLedger.activeManagedRequest {
             _ = cancelManagedFocusRequest(activeRequest)

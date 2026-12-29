@@ -55,26 +55,89 @@ final class RestorePlannerInteractionMonitorTests: XCTestCase {
         }
     }
 
+    func testFocusedWindowSelectsTheDisplayShowingItsWorkspace() {
+        let displays = (0 ..< 4).map { index in
+            monitor(displayId: CGMainDisplayID() &+ UInt32(index), origin: CGPoint(x: (index - 2) * -3440, y: 0))
+        }
+        let workspaces = displays.map { _ in WorkspaceDescriptor.ID() }
+        let visible = Dictionary(uniqueKeysWithValues: zip(displays.map(\.id), workspaces))
+        for (display, workspace) in zip(displays, workspaces) {
+            let missing = plan(monitors: displays, focusedWorkspace: workspace, visibleAssignments: visible)
+            XCTAssertEqual(missing.interactionMonitorId, display.id)
+            let stale = plan(
+                monitors: displays, interactionMonitorId: Monitor.ID(displayId: CGMainDisplayID() &+ 9),
+                focusedWorkspace: workspace, visibleAssignments: visible
+            )
+            XCTAssertEqual(stale.interactionMonitorId, display.id)
+            let connected = plan(
+                monitors: displays, interactionMonitorId: display.id,
+                focusedWorkspace: WorkspaceDescriptor.ID(), visibleAssignments: visible
+            )
+            XCTAssertEqual(connected.interactionMonitorId, display.id)
+        }
+        let unseen = plan(monitors: displays, focusedWorkspace: WorkspaceDescriptor.ID(), visibleAssignments: visible)
+        XCTAssertEqual(unseen.interactionMonitorId, displays[0].id)
+        XCTAssertNotEqual(unseen.interactionMonitorId, Monitor.sortedByPosition(displays).first?.id)
+    }
+
+    func testALostDisplayInUseIsReplacedByTheMainDisplayBeforeTheLeftmost() {
+        let (primary, secondary) = monitors(secondaryOrigin: CGPoint(x: -3440, y: 0))
+        let lost = monitor(displayId: primary.displayId &+ 2, origin: CGPoint(x: 3440, y: 0))
+        let workspace = WorkspaceDescriptor.ID()
+        for visible in [[:], [secondary.id: workspace], [primary.id: workspace]] {
+            for owner in [NativeFocusOwner.none, .ownedSurface] {
+                let plan = MonitorTopologyRestorePlanner.plan(.init(
+                    snapshot: ReconcileSnapshot(
+                        topologyProfile: TopologyProfile(monitors: [primary, secondary, lost]),
+                        focusSession: FocusSessionSnapshot(nativeFocusOwner: owner, interactionMonitorId: lost.id),
+                        windows: []
+                    ),
+                    previousMonitors: [primary, secondary, lost], newMonitors: [secondary, primary],
+                    visibleWorkspaceMap: visible, disconnectedVisibleWorkspaceCache: [:],
+                    runtimeOverrideReconnectPreferences: [:],
+                    interactionMonitorId: lost.id, previousInteractionMonitorId: nil,
+                    workspaceExists: { $0 == workspace },
+                    homeMonitorId: { _, _ in visible.keys.first }, effectiveMonitorId: { _, _ in visible.keys.first }
+                ))
+                XCTAssertEqual(plan.visibleAssignments, visible)
+                XCTAssertEqual(plan.interactionMonitorId, primary.id)
+            }
+        }
+    }
+
     private func plan(
         monitors: [Monitor],
         interactionMonitorId: Monitor.ID? = nil,
-        previousInteractionMonitorId: Monitor.ID? = nil
+        previousInteractionMonitorId: Monitor.ID? = nil,
+        focusedWorkspace: WorkspaceDescriptor.ID? = nil,
+        visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID] = [:]
     ) -> RestorePlanner.EventPlan {
         let sessions = Dictionary(uniqueKeysWithValues: monitors.map {
             ($0.id, MonitorSession(visibleWorkspaceId: WorkspaceDescriptor.ID(), previousVisibleWorkspaceId: nil))
         })
+        let token = WindowToken(pid: 1, windowId: 1)
+        let windows = focusedWorkspace.map {
+            [ReconcileWindowSnapshot(
+                token: token, workspaceId: $0, mode: .tiling, lifecyclePhase: .tiled,
+                observedState: .initial(workspaceId: $0, monitorId: nil),
+                desiredState: .initial(workspaceId: $0, monitorId: nil, disposition: .tiling),
+                restoreWorkspaceId: nil
+            )]
+        } ?? []
         return RestorePlanner().planEvent(
             .init(
                 event: .visibleWorkspacesChanged(sessions: sessions, source: .workspaceManager),
                 snapshot: ReconcileSnapshot(
                     topologyProfile: TopologyProfile(monitors: monitors),
                     focusSession: FocusSessionSnapshot(
+                        nativeFocusOwner: focusedWorkspace == nil ? .none : .managed(token),
                         interactionMonitorId: interactionMonitorId,
                         previousInteractionMonitorId: previousInteractionMonitorId
                     ),
-                    windows: []
+                    windows: windows
                 ),
-                monitors: monitors
+                monitors: monitors,
+                visibleAssignments: visibleAssignments
             )
         )
     }

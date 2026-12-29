@@ -51,7 +51,8 @@ extension WorkspaceManager {
         else {
             return false
         }
-        let normalizedMonitorId = monitorId.flatMap { self.monitor(byId: $0)?.id } ?? self.monitorId(for: workspaceId)
+        let normalizedMonitorId = monitorId.flatMap { self.monitor(byId: $0)?.id }
+            ?? (hasKnownMonitor(for: workspaceId) ? self.monitorId(for: workspaceId) : nil)
         var changed = rememberFocus(token, in: workspaceId)
         if let normalizedMonitorId {
             changed = updateInteractionMonitor(normalizedMonitorId, preservePrevious: true, notify: false) || changed

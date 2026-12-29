@@ -35,7 +35,7 @@ extension StateReducer {
                 var focusSession = adoptingManagedFocus(
                     in: currentSnapshot.focusSession,
                     token: token,
-                    monitorId: monitorId,
+                    monitorId: nil,
                     mode: mode
                 )
                 _ = focusSession.rememberFocus(token, in: workspaceId, mode: mode)
