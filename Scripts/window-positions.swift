@@ -108,6 +108,7 @@ for application in found {
         print("    Difference:  \(Int(distance.rounded())) points")
     }
     for (number, own) in reported.sorted(by: { $0.key < $1.key }) {
+        if own.frame == nil { isIncomplete = true }
         print("  Window \(number)\(own.state), not listed by macOS\n    Application: \(text(own.frame))")
     }
 }
