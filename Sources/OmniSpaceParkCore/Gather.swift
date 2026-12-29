@@ -92,6 +92,8 @@ public struct Gather: Sendable {
                 }
             }
             seen.update(landings)
+            // Such a window can still have to go to the main display, even if its two places agree at the end.
+            if options.all, landings.values.contains(.notCompared) { seen.isAnyNotCompared = true }
             seen.inMotion = mover.inMotion
         }
         lookAgain(at: mac, changes, seen, &findings)
@@ -168,10 +170,13 @@ public struct Gather: Sendable {
             }
         }
 
-        mutating func update(_ window: AppWindow, of application: Application) {
-            guard let index = reported[application]?.firstIndex(where: { $0.id == window.id }) else { return }
-            reported[application]?[index].kind = window.kind
-            reported[application]?[index].frame = window.frame
+        /// `window` is what a newer look found.
+        mutating func update(_ suspect: MisplacedWindow, _ window: AppWindow) {
+            // Its place in the first list is old now.
+            listed.removeAll { $0.number == suspect.number }
+            guard let index = reported[suspect.application]?.firstIndex(where: { $0.id == window.id }) else { return }
+            reported[suspect.application]?[index].kind = window.kind
+            reported[suspect.application]?[index].frame = window.frame
         }
 
         /// If it comes back, it counts as a new one.
@@ -291,16 +296,18 @@ public struct Gather: Sendable {
         // There must be time left to move the windows.
         let looks = lookOnceMore(at: suspects, on: mac, until: start + limits.moving - limits.request - limits.settle)
         for (suspect, look) in zip(suspects, looks) {
+            // Without an answer from macOS, it can be on another Space now, unless it was out of reach from the start.
+            let mayHaveLeft = !mac.displays.lose(suspect.places.reported)
             switch look {
             case .apart(_, let places) where places.areSame(as: suspect.places): seen.misplaced.append(suspect)
-            case .apart(let window, _), .agrees(let window, _), .notOrdinary(let window): seen.update(window, of: suspect.application)
+            case .apart(let window, _), .agrees(let window, _), .notOrdinary(let window): seen.update(suspect, window)
             case .closed, .notInView: seen.remove(suspect)
             case .notCompared(let window):
-                // It can be on another Space now, unless it was out of reach from the start.
-                if mac.displays.lose(suspect.places.reported) { seen.update(window, of: suspect.application) } else { seen.remove(suspect) }
+                if mayHaveLeft { seen.remove(suspect) } else { seen.update(suspect, window) }
                 seen.isAnyNotCompared = true
             case .notAsked: seen.isAnyNotCompared = true
-            case .noAnswer(let isForbidden):
+            case .noAnswer(let isForbidden, let listing):
+                if listing == .notInView || listing == .notKnown && mayHaveLeft { seen.remove(suspect) }
                 findings.unchecked.append(suspect.application)
                 if isForbidden { findings.forbidden.insert(suspect.application) }
             }
@@ -337,11 +344,12 @@ public struct Gather: Sendable {
         }
         let answered = answers.value.withLock { $0 }
         return windows.map { window in
-            switch answered[window.id] {
-            case .success(let now): now.map { Look($0, list?.listing(of: window.number) ?? .notKnown) } ?? .closed
+            let listing = list?.listing(of: window.number) ?? .notKnown
+            return switch answered[window.id] {
+            case .success(let now): now.map { Look($0, listing) } ?? .closed
             case _ where !mac.isRunning(window.application): .closed
-            case .failure(let error): .noAnswer(isForbidden: error.isForbidden)
-            case nil: .noAnswer(isForbidden: false)
+            case .failure(let error): .noAnswer(isForbidden: error.isForbidden, listing)
+            case nil: .noAnswer(isForbidden: false, listing)
             }
         }
     }

@@ -343,7 +343,43 @@ import Testing
         #expect(mac.frames[0].origin == CGPoint(x: 0, y: 30) && report.status == 0, "\(report.text)")
     }
 
+    /// Its application gives no answer after the pause, but does just before the move.
+    @Test(arguments: [(inView, CGVector(dx: 40, dy: 0), FakeMac.OffScreen.otherSpace), (inView, CGVector(dx: 40, dy: 0), .refused),
+        (lost, CGVector(dx: -2000, dy: 0), .otherSpace)])
+    func leavesItAloneOnAnotherSpaceEvenIfItsApplicationWasSilent(frame: CGRect, aside: CGVector, offScreen: FakeMac.OffScreen) throws {
+        for arguments in [["--all"], ["--dry-run", "--all"]] {
+            let mac = mac(frame, aside)
+            mac.beforeMoving { $0.change(0) { ($0.isListed, $0.offScreen, $0.answersOnlyLooks) = (false, offScreen, 0) } }
+            mac.afterSecondLook { $0.change(0) { $0.answersOnlyLooks = .max } }
+            let report = try gather(arguments, on: mac)
+            #expect(mac.requests.isEmpty && report.status == 1)
+            #expect(report.text.contains("ERR: 1009") && !report.text.contains("MSG: 1103"), "\(report.text)")
+        }
+    }
+
     // MARK: Without an answer from macOS
+
+    /// With `--all`, it still had to go to the main display.
+    @Test func aWindowThatAllDidNotMoveIsNoSuccess() throws {
+        let mac = mac(inView, CGVector(dx: 40, dy: 0))
+        mac.afterSecondLook { mac in
+            mac.loseNextList()
+            mac.change(0) { $0.listedAside = .zero }
+        }
+        let report = try gather(["--all"], on: mac)
+        #expect(mac.requests.isEmpty && report.status == 1 && report.text.contains("ERR: 1015"), "\(report.text)")
+    }
+
+    /// The second look found it in reach. Without a new list at the end, its place in the first one says nothing.
+    @Test(arguments: [true, false]) func anOldPlaceIsNotReportedAsTheNewOne(isListed: Bool) throws {
+        let mac = FakeMac(displays: [center, right, above], givesOffScreenList: false)
+        mac.change(mac.add(notes, lost)) { $0.listedAside = CGVector(dx: 500, dy: 0) }
+        mac.beforeMoving { $0.change(0) { ($0.frame, $0.listedAside, $0.isListed) = (elsewhere, .zero, isListed) } }
+        // After the second look.
+        mac.beforeLastList { $0.loseLists() }
+        let report = try gather(on: mac)
+        #expect(report.lines == ["Some windows could not be checked. Run the command again. ERR: 1015"] && report.status == 1, "\(report.text)")
+    }
 
     /// One list at the start, and one at the end.
     @Test(arguments: [[], ["--dry-run"]]) func asksForNoListIfNothingIsToCompare(arguments: [String]) throws {

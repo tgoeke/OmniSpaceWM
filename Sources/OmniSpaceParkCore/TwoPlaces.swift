@@ -34,7 +34,8 @@ enum Look: Sendable {
     case notCompared(AppWindow)
     /// There was no time to ask.
     case notAsked
-    case noAnswer(isForbidden: Bool)
+    /// From its application. macOS can still have said where the window is.
+    case noAnswer(isForbidden: Bool, Listing)
 
     init(_ window: AppWindow, _ listing: Listing) {
         self = switch listing {
