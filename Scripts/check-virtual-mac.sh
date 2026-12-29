@@ -222,12 +222,13 @@ while [[ $# -gt 0 ]]; do [[ "$1" != -o ]] || to="$2"; shift; done
 [[ ! -e "$FAKE/no-internet" ]] || exit 1
 [[ "$to" == /dev/null ]] || cat "$FAKE/download" > "$to"
 CURL
+printf '#!/bin/bash\n[[ ! -e "$FAKE/no-df" || ! -e "$FAKE/working" ]] || exit 1\nexec /bin/df "$@"\n' > "$folder/bin/df"
 chmod +x "$folder/bin/"* "$drive/tools/tart.app/Contents/MacOS/tart"
 echo "stand-in" > "$VIRTUAL_MAC_SOFTNET"
 chmod 4755 "$VIRTUAL_MAC_SOFTNET"
 sum="$(shasum -a 256 < "$VIRTUAL_MAC_SOFTNET" | cut -d ' ' -f 1)"
-programs='/usr/bin/(stat|nc) |/sbin/(route|ping) |/usr/sbin/(ipconfig|netstat) |/sbin/ifconfig |/usr/libexec/ApplicationFirewall/socketfilterfw '
-sed -E -e "s#(/usr/bin|/usr/sbin|/sbin|/usr/libexec/ApplicationFirewall)/(stat|nc|route|ping|ipconfig|ifconfig|netstat|socketfilterfw) #$folder/bin/\\2 #g" \
+programs='[^[:alnum:]]/bin/df |/usr/bin/(stat|nc) |/sbin/(route|ping) |/usr/sbin/(ipconfig|netstat) |/sbin/ifconfig |/usr/libexec/ApplicationFirewall/socketfilterfw '
+sed -E -e "s#(/bin|/usr/bin|/usr/sbin|/sbin|/usr/libexec/ApplicationFirewall)/(df|stat|nc|route|ping|ipconfig|ifconfig|netstat|socketfilterfw) #$folder/bin/\\2 #g" \
     -e "s|^softnet_checksum=.*|softnet_checksum=$sum|" Scripts/virtual-mac.sh > "$folder/scripts/virtual-mac.sh"
 ! grep -v '^ *#' "$folder/scripts/virtual-mac.sh" | grep -E "$programs" || fail "not every stand-in is in its place"
 grep -q "^softnet_checksum=$sum$" "$folder/scripts/virtual-mac.sh" || fail "it wants another Softnet"
@@ -339,6 +340,10 @@ GH_DEBUG=api DEBUG=api bash -x "$script" check > "$folder/output" 2>&1 || fail "
 grep -q "^+* *choose_run" "$folder/output" || fail "nothing was traced"
 [[ "$(< "$FAKE/received")" == "$SECRET" ]] || fail "the registration did not arrive with tracing"
 ! grep -qF "$SECRET" "$folder/output" || fail "tracing shows the registration"
+# Without an answer about the drive, the result of the check still counts.
+reset; touch "$FAKE/no-df"
+"$script" check > "$folder/output" 2>&1 || fail "a good run failed because the drive did not answer"
+grep -q "The free space at the end of the job is unknown" "$folder/output" || fail "it does not say that the drive did not answer"
 reset
 VIRTUAL_MAC_BLOCK=203.0.113.7/32 "$script" check > "$folder/output" 2>&1 || fail "a good run failed with one more blocked address"
 grep "^tart run" "$FAKE/calls" | grep -q -- "--net-softnet-block=@host,$home,203.0.113.7/32$" || fail "the additional address is not blocked"
@@ -988,12 +993,15 @@ printf '#!/bin/bash\necho swift >> "$FAKE/installed"\nmkdir -p "$HOME/.swiftly/b
 chmod +x "$app/Scripts/swift-toolchain.sh"
 printf 'setup:\n\t@[ ! -e "$(FAKE)/no-tools" ]\n\t@echo tools >> "$(FAKE)/installed"\n' > "$app/Makefile"
 printf '#!/bin/bash\ncat "$FAKE/sound"\n' > "$folder/bin/system_profiler"
-chmod +x "$folder/bin/system_profiler"
+# Without a name, macOS makes a folder in another place than TMPDIR.
+printf '#!/bin/bash\n[[ "$*" == -d ]] && exec /usr/bin/mktemp -d "$FAKE/work.XXXXXX"\n' > "$folder/bin/mktemp"
+chmod +x "$folder/bin/system_profiler" "$folder/bin/mktemp"
 # The same for every download: what it does as the installer of Lix is all that counts.
 printf '#!/bin/bash\necho "nix $1 $2 $3 $4 ${5##*/}" >> "$FAKE/installed"\n' > "$folder/lix"
 download="$(shasum -a 256 < "$folder/lix" | cut -d ' ' -f 1)"
 # Usage: prepares_app [LIX [INSTALLER [SOUND [COMMIT]]]]   In a shell of its own, because the settings of Git change.
 prepares_app() {
+    local status=0
     rm -rf "${HOME:?}/omnispacewm-tools" "${HOME:?}/.swiftly"
     rm -f "${FAKE:?}/rights" "${FAKE:?}/installed"
     cp "$folder/lix" "$FAKE/download"
@@ -1002,7 +1010,9 @@ prepares_app() {
         # Instead of GitHub.
         export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$app.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/owner/tools.git
         guest prepare-app owner/tools "${4:-$app_commit}" 9.8.7 "${1:-$download}" "${2:-$download}" 6.5.4 "${3:-$download}" 1 1
-    )
+    ) || status=$?
+    [[ -z "$(find "$FAKE" -name "work.*")" ]] || fail "its folder for downloads is left"
+    return "$status"
 }
 app_commit="$(
     source Scripts/plain-git.sh

@@ -216,14 +216,12 @@ open_folder() {
     /usr/bin/lockf -s -t 0 9 || fail "Another run uses the virtual Mac now. Nothing was changed."
 }
 
-# Sets free, in GiB.
-read_space() {
-    free="$(/bin/df -g "$folder" | awk 'NR == 2 { print $4 }')"
-    [[ "$free" =~ ^[0-9]+$ ]] || fail "The free space of the drive could not be read."
-}
+# Prints it in GiB, or nothing.
+read_space() { /bin/df -g "$folder" | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print $4 }'; }
 enough_space() {
     local free
-    read_space
+    free="$(read_space)" || free=""
+    [[ -n "$free" ]] || fail "The free space of the drive could not be read."
     ((free >= free_space)) || fail "The drive has $free GiB free, and VIRTUAL_MAC_FREE_SPACE wants $free_space GiB."
 }
 
@@ -754,8 +752,8 @@ check() {
     wait "$job" || status=$?
     job=""
     # Before the copy is deleted, with everything that the job wrote.
-    read_space
-    say "The drive has $free GiB free at the end of the job"
+    free="$(read_space)" || free=""
+    if [[ -n "$free" ]]; then say "The drive has $free GiB free at the end of the job"; else say "The free space at the end of the job is unknown"; fi
     [[ $status != 3 ]] || fail "GitHub gave the virtual Mac another job, which it refused. Look at the runs on GitHub, and cancel what should not be there."
     [[ $status == 0 ]] || problem="The runner here ended with status $status. "
     alive "$guest" || problem+="The virtual Mac stopped by itself. "

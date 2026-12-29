@@ -62,11 +62,13 @@ download() {
 prepare-app() {
     local repository="$1" commit="$2" lix="$3" lix_checksum="$4" installer_checksum="$5" sound="$6" sound_checksum="$7" limit="$8" pause="$9"
     # It stays, because Nix keeps only what a folder still points to.
-    local work source="$HOME/omnispacewm-tools" started
+    local source="$HOME/omnispacewm-tools" started
     [[ -f "$mark" ]] || fail "This image was not prepared."
     [[ ! -e "$source" ]] || fail "The tools of the app are there already."
     export DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
+    # Not local, because the trap can come after the end of this.
     work="$(mktemp -d)"
+    trap 'rm -rf "${work:?}"' EXIT
 
     echo "- The source of the app"
     git init --quiet "$source"
@@ -91,7 +93,6 @@ prepare-app() {
         ((SECONDS - started < limit)) || fail "macOS does not use the sound output."
         sleep "$pause"
     done
-    rm -rf "${work:?}"
 
     cd "$source"
     echo "- Swift, as .swift-version says"
