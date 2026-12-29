@@ -538,7 +538,7 @@ import Testing
         let mac = fake()
         mac.add(tool, rect(5051, 900, 800, 600))
         // Its place no longer says which window it is.
-        mac.beforeLastList { $0.change(1) { $0.frame.origin.y += 100 } }
+        mac.beforeLastList { $0.change(1) { $0.frame.origin.y = 1000 } }
         let two = try gather(on: mac)
         #expect(two.lines == ["Could not move one window:", "  Tool: 1", "ERR: 1007", mayHaveMoved], "\(two.text)")
     }

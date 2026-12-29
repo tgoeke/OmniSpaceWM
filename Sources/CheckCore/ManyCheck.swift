@@ -872,13 +872,14 @@ extension Run {
     var returnedTestWindows: Int { testWindows(in: [.moved, .notFullyVisible]) }
 
     /// Whether a real run lists exactly the test windows that came back. More can be back only if it says that it does not
-    /// know where they are, and fewer only if it names those that are out of reach again. Without the permission for an
-    /// application, it cannot have returned its windows, so that explains nothing.
+    /// know where they are or whether they can be seen, and fewer only if it names those that are out of reach again.
+    /// Without the permission for an application, it cannot have returned its windows, so that explains nothing.
     func lists(_ back: [Window], _ known: Set<String>) -> Bool {
         func named(_ cause: GatherAnswer.Cause) -> Int {
             answer.problems.filter { $0.cause == cause && $0.text == TestAppKind.windows.name }.map(\.windows).reduce(0, +)
         }
         let unknown = testWindows(in: [.notMoved, .notInTime]) + named(.mayHaveMoved) + excused(back, known, by: [.noAnswer])
+            + answer.problems.filter { $0.cause == .wrongPosition }.map { testWindows(of: $0, known) }.reduce(0, +)
         return (-named(.nowOutOfReach)...unknown).contains(back.count - returnedTestWindows)
     }
 
@@ -896,18 +897,20 @@ extension Run {
         return Dictionary(grouping: windows, by: \.pid).values.map(\.count).sorted(by: >).prefix(processes).reduce(0, +)
     }
 
-    /// How many test windows `gather-windows` says it has not dealt with, in any of its ways to say so. A line for several
-    /// applications has only their sum, so it counts with as many as can be test windows.
+    /// A line for several applications has only the sum of their windows, so it counts with as many as can be test windows.
+    private func testWindows(of problem: GatherAnswer.Problem, _ known: Set<String>) -> Int {
+        let names = problem.names(among: known)
+        return names.contains(TestAppKind.windows.name) ? max(problem.windows - names.count + 1, 0) : 0
+    }
+
+    /// How many test windows `gather-windows` says it has not dealt with, in any of its ways to say so.
     func unfinishedTestWindows(_ known: Set<String>) -> Int {
         let name = TestAppKind.windows.name
         let answer = answer
         let listed = answer.rows.filter { row in
             row.name == name && [.notFullyVisible, .notMoved, .notInTime].contains(row.list)
         }.compactMap(\.count)
-        let named = answer.problems.filter { $0.windows > 0 }.map { problem in
-            let names = problem.names(among: known)
-            return names.contains(name) ? max(problem.windows - names.count + 1, 0) : 0
-        }
+        let named = answer.problems.filter { $0.windows > 0 }.map { testWindows(of: $0, known) }
         return (listed + named).reduce(0, +)
     }
 

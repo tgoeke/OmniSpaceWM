@@ -11,6 +11,8 @@ import Testing
     private let stillInvisible = "One application window (Notes) may still be invisible. "
         + "Click Notes in the Dock, then choose Window > Center in the menu bar. ERR: 1021"
 
+    private let notChecked = "Some windows could not be checked. Run the command again. ERR: 1015"
+
     /// Both places are in reach, so nothing else would find it.
     private func mac(
         _ behavior: FakeMac.Behavior = .normal, _ frame: CGRect = elsewhere, aside: CGVector = Self.aside,
@@ -159,12 +161,32 @@ import Testing
         #expect(!report.text.contains("invisible") && mac.requests.isEmpty && report.status == 0, "\(report.text)")
     }
 
-    /// Without its number, nobody can say which window of the list it is.
-    @Test func doesNotGuessWithoutANumber() throws {
+    /// Without its number, nobody can say which window of the list it is. So it was not compared.
+    @Test(arguments: [[], ["--dry-run"]]) func doesNotGuessWithoutANumber(arguments: [String]) throws {
         let mac = FakeMac(givesNumbers: false)
         mac.add(notes, inView)
         mac.change(0) { $0.listedAside = CGVector(dx: -400, dy: 200) }
-        #expect(try !gather(on: mac).text.contains("invisible") && mac.requests.isEmpty)
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [notChecked] && report.status == 1 && mac.requests.isEmpty, "\(report.text)")
+    }
+
+    /// One is behind a tab, so macOS does not list it, and the other one is where its application says.
+    @Test func aWindowWithoutANumberThatIsNotListedIsNoProblem() throws {
+        let mac = FakeMac(givesNumbers: false)
+        mac.add(notes, inView)
+        mac.add(notes, elsewhere, offScreen: .tab)
+        let report = try gather(on: mac)
+        #expect(report.text == "No windows out of reach on the visible Spaces. MSG: 1101" && report.status == 0, "\(report.text)")
+    }
+
+    /// It moved only for a moment, and its places are still apart at the end.
+    @Test(arguments: [[], ["--dry-run"]]) func comparesAWindowThatMovedBetweenTheTwoLooks(arguments: [String]) throws {
+        let mac = mac(aside: CGVector(dx: 100, dy: 0))
+        // After the first list.
+        mac.beforeMoving { $0.change(0) { $0.frame.origin.x += 1 } }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [arguments.isEmpty ? stillInvisible : notChecked] && report.status == 1, "\(report.text)")
+        #expect(mac.requests.isEmpty)
     }
 
     @Test func rescuesLostWindowsAsBefore() throws {
@@ -189,6 +211,14 @@ import Testing
             #expect(report.lines == [stillInvisible], "\(behavior)")
             #expect(report.status == 1)
         }
+    }
+
+    /// The two places agreed at first.
+    @Test func findsAWindowWhosePlacesAreApartOnlyAfterTheMove() throws {
+        let mac = mac(.normal, inView, aside: .zero)
+        mac.afterFirstMove { $0.change(0) { $0.listedAside = CGVector(dx: 40, dy: 0) } }
+        let report = try gather(["--all"], on: mac)
+        #expect(!mac.requests.isEmpty && report.lines == [stillInvisible] && report.status == 1, "\(report.text)")
     }
 
     /// macOS can list the new place a moment later.
@@ -358,6 +388,16 @@ import Testing
         }
     }
 
+    /// The same, but macOS still listed it here while its application was silent.
+    @Test(arguments: [(["--all"], inView, CGVector(dx: 40, dy: 0)), ([], lost, CGVector(dx: -2000, dy: 0))])
+    func leavesItAloneIfItWentToAnotherSpaceAfterItsApplicationWasSilent(arguments: [String], frame: CGRect, aside: CGVector) throws {
+        let mac = mac(frame, aside)
+        mac.beforeMoving { $0.change(0) { $0.answersOnlyLooks = 0 } }
+        mac.afterSecondLook { $0.change(0) { ($0.isListed, $0.offScreen, $0.answersOnlyLooks) = (false, .otherSpace, .max) } }
+        let report = try gather(arguments, on: mac)
+        #expect(mac.requests.isEmpty && report.text.contains("ERR: 1009") && !report.text.contains("1104") && report.status == 1, "\(report.text)")
+    }
+
     // MARK: Without an answer from macOS
 
     /// With `--all`, it still had to go to the main display.
@@ -369,6 +409,54 @@ import Testing
         }
         let report = try gather(["--all"], on: mac)
         #expect(mac.requests.isEmpty && report.status == 1 && report.text.contains("ERR: 1015"), "\(report.text)")
+    }
+
+    /// It is on the main display already, so there was nothing to do.
+    @Test func aWindowThatAllDidNotHaveToMoveIsASuccess() throws {
+        let mac = mac(elsewhere, CGVector(dx: 40, dy: 0))
+        mac.afterSecondLook { mac in
+            mac.loseNextList()
+            mac.change(0) { $0.listedAside = .zero }
+        }
+        let report = try gather(["--all"], on: mac)
+        #expect(mac.requests.isEmpty && report.status == 0, "\(report.text)")
+        #expect(report.lines == ["One application window (Notes) may have been invisible. MSG: 1105"])
+    }
+
+    /// The last list shows it out of reach, but then it closes.
+    @Test func aWindowThatClosesAfterTheLastListIsNotOutOfReach() throws {
+        let mac = mac()
+        mac.afterFirstMove { $0.change(0) { $0.listedAside = CGVector(dx: 5051, dy: 0) } }
+        mac.duringOffScreenList { mac in
+            if !mac.requests.isEmpty { mac.change(0) { $0.isClosed = true } }
+        }
+        let report = try gather(on: mac)
+        #expect(!report.text.contains("ERR") && report.status == 0, "\(report.text)")
+    }
+
+    /// The last list does not show it, and the last look finds it out of reach.
+    @Test func aWindowThatOnlyTheLastLookFindsIsJudged() throws {
+        let mac = mac()
+        mac.beforeLastList { mac in
+            if !mac.requests.isEmpty { mac.change(0) { $0.isListed = false } }
+        }
+        mac.duringOffScreenList { mac in
+            guard !mac.requests.isEmpty else { return }
+            mac.beforeLastList { _ in }
+            mac.change(0) { ($0.frame, $0.listedAside, $0.isListed) = (lost, .zero, true) }
+        }
+        let report = try gather(on: mac)
+        #expect(report.text.contains("(Notes) is now out of reach") && report.status == 1, "\(report.text)")
+    }
+
+    /// The displays change while the last list is read.
+    @Test func noticesDisplaysThatChangeAtTheEnd() throws {
+        let mac = mac()
+        mac.beforeLastList { mac in
+            if !mac.requests.isEmpty { mac.changeDisplays() }
+        }
+        let report = try gather(on: mac)
+        #expect(report.text.contains("ERR: 1005") && report.status == 1, "\(report.text)")
     }
 
     /// The second look found it in reach. Without a new list at the end, its place in the first one says nothing.
@@ -576,6 +664,35 @@ import Testing
     @Test func aPermissionThatWasTakenBackIsNoSilence() throws {
         let report = try gather(on: mac(.forbiddenWhenReadAgain))
         #expect(report.text.contains("ERR: 1010") && !report.text.contains("did not answer") && report.status == 1, "\(report.text)")
+    }
+
+    /// The same after the move.
+    @Test func aPermissionThatWasTakenBackAtTheEndIsNamed() throws {
+        let mac = mac()
+        mac.beforeLastList { mac in
+            if !mac.requests.isEmpty { mac.forbid(notes) }
+        }
+        let report = try gather(on: mac)
+        #expect(report.text.contains("ERR: 1010") && report.text.contains("ERR: 1015") && report.status == 1, "\(report.text)")
+    }
+
+    /// Nobody can add this one to the list of the permission, so no other message would say it.
+    @Test func aRefusalOfAnApplicationThatCannotBeAllowedIsNoSuccess() throws {
+        let tool = Application(pid: 1, name: "Tool", bundleID: nil, isHidden: false, isBackground: false)
+        let mac = FakeMac(applications: [tool], behaviors: [1: .forbiddenWhenReadAgain])
+        mac.change(mac.add(tool, inView)) { $0.listedAside = CGVector(dx: 100, dy: 0) }
+        let report = try gather(on: mac)
+        #expect(report.lines == [notChecked] && report.status == 1, "\(report.text)")
+    }
+
+    /// Its answers for both windows take longer together than one request may.
+    @Test func waitsForEachWindowOfASlowApplication() throws {
+        let mac = FakeMac(displays: [center, right, above], lookTakes: 0.6)
+        for _ in 0..<2 { mac.change(mac.add(notes, elsewhere)) { $0.listedAside = Self.aside } }
+        var limits = Limits(Settings())
+        (limits.settle, limits.secondLook, limits.moving, limits.whole) = (.zero, .zero, .seconds(20), .seconds(24))
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.text.contains("2 application windows (Notes) may have been invisible") && report.status == 0, "\(report.text)")
     }
 
     /// Then nothing is known about it, and the time that is left is for the lost windows.

@@ -288,6 +288,21 @@ import Testing
         #expect(Run(output: invisible, status: 1, seconds: 8).unfinishedTestWindows(["Mail", name]) == 4)
     }
 
+    /// Such a window can be back, but it is not in the list of the moved ones.
+    @Test func c2_aWrongPositionExplainsAWindowThatIsNotListed() {
+        let name = TestAppKind.windows.name
+        let back = [Window(number: 1, pid: 1, application: name, isTest: true, isOnScreen: true, frame: .zero)]
+        let center = "in the Dock, then choose Window > Center in the menu bar. ERR: 1021"
+        for (line, count) in [
+            ("One application window (\(name)) may still be invisible. Click \(name) \(center)", 1),
+            ("2 application windows (Mail, \(name)) may still be invisible. Click each application \(center)", 1),
+            ("One application window (Mail) may still be invisible. Click Mail \(center)", 0),
+        ] {
+            let run = Run(output: line, status: 1, seconds: 8)
+            #expect(run.lists(back, ["Mail", name]) == (count == 1) && !run.lists(back + back, ["Mail", name]), "\(line)")
+        }
+    }
+
     /// It opens after the check has begun, and is too small for the checks of the window list.
     @Test func c2_looksAgainBeforeEachRescue() throws {
         for run in 1...2 {

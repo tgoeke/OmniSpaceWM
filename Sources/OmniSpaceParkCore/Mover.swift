@@ -7,8 +7,10 @@ struct Move: Sendable {
     var application: Application
     var window: AppWindow
     var target: CGRect
-    /// If its application and macOS report different places, it is moved even if one of them is in reach.
-    var misplaced: MisplacedWindow?
+    /// If its two places were apart at the first look. It is not moved if it went to another Space since.
+    var suspect: MisplacedWindow?
+    /// Whether they were still so at the second look. Then it is moved even if one of them is in reach.
+    var isMisplaced = false
 }
 
 enum Landing: Equatable, Sendable {
@@ -120,10 +122,10 @@ final class Mover: Sendable {
             return nil
         }
         var choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
-        if let misplaced = move.misplaced, choice.mayMove {
+        if let suspect = move.suspect, choice.mayMove {
             // macOS can have caught up since the second look, or the window can have gone to another Space.
-            let look = Look(now, listing(misplaced.number))
-            let isInMotion = if case .apart(_, let places) = look { !places.areSame(as: misplaced.places) } else { false }
+            let look = Look(now, listing(suspect.number))
+            let isInMotion = if move.isMisplaced, case .apart(_, let places) = look { !places.areSame(as: suspect.places) } else { false }
             if isInMotion { inMotionOnes.withLock { _ = $0.insert(move.window.id) } }
             switch look {
             case .notInView: choice = .leave
@@ -134,7 +136,7 @@ final class Mover: Sendable {
                 return nil
             // Any other choice needs only the place that the application reports.
             case _ where choice != .leave: break
-            case .apart:
+            case .apart where move.isMisplaced:
                 if isInMotion {
                     note(.inMotion, for: move)
                     return nil

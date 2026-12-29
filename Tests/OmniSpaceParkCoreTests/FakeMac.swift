@@ -130,6 +130,7 @@ final class FakeMac: Mac {
         var losesNextList = false
         var losesLists = false
         var silent: Set<Int32> = []
+        var forbidden: Set<Int32> = []
         var haveQuit: Set<Int32> = []
     }
 
@@ -231,7 +232,7 @@ final class FakeMac: Mac {
     func beforeMoving(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.beforeMoving = change } }
     /// Runs once, as soon as a window was asked to move.
     func afterFirstMove(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterFirstMove = change } }
-    /// Runs once, after the windows were moved and before macOS lists them again.
+    /// Runs before each list of macOS except the first one.
     func beforeLastList(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.beforeLastList = change } }
     /// Runs once, after the second look at windows whose places were apart, and before the look that each move starts with.
     func afterSecondLook(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterSecondLook = change } }
@@ -253,6 +254,8 @@ final class FakeMac: Mac {
     func loseLists() { state.withLock { $0.losesLists = true } }
     /// Gives no answer when a window is read again, until `thaw()`.
     func freeze(_ application: Application) { state.withLock { _ = $0.silent.insert(application.pid) } }
+    /// The permission is taken back, so none of its windows can be read again.
+    func forbid(_ application: Application) { state.withLock { _ = $0.forbidden.insert(application.pid) } }
     func giveOnlyOneList() { state.withLock { $0.givesOnlyOneList = true } }
     func changeDisplays() { state.withLock { $0.displaysChanged = true } }
     /// They are back as they were after the first check.
@@ -384,6 +387,7 @@ final class FakeMac: Mac {
             return state.windows[window].answersOnlyLooks >= 0
         }
         guard isAnswered else { throw NoAnswer() }
+        if state.withLock({ $0.forbidden.contains($0.windows[window].pid) }) { throw NoAnswer(isForbidden: true) }
         if state.withLock({ $0.silent.contains($0.windows[window].pid) }) { ice.wait() }
         switch state.withLock({ behavior(of: $0.windows[window]) }) {
         case .givesNoAnswerWhenReadAgain: throw NoAnswer()
