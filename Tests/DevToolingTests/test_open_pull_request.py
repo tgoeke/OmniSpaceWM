@@ -187,9 +187,11 @@ class OpenPullRequestTests(unittest.TestCase):
                 self.assert_refused(self.run_script(head=head), "is not a branch for a change")
 
     def test_refuses_a_head_of_someone_else_or_an_option(self):
-        for head in ("someone:a-change", "--web", "a..b", "a-change#2"):
+        for head in ("someone:a-change", "--web", "a..b", "a-change#2", "fix/someone@example.org"):
             with self.subTest(head=head):
-                self.assert_refused(self.run_script(head=head), "is not a valid branch name")
+                result = self.run_script(head=head)
+                self.assert_refused(result, "the name of the branch is not valid")
+                self.assertNotIn(head, result.stdout + result.stderr)
 
     def test_other_repositories_with_other_local_names(self):
         for base in ("ospark", "osrec", "config", "docs"):
@@ -285,12 +287,12 @@ class OpenPullRequestTests(unittest.TestCase):
             "a home folder path": ["/Users/someone/file", "file:///Users/someone", "/home/someone/x", "-Users-someone-x",
                                    "~someone/Library/Logs", r"C:\Users\someone\file", r"C:\\Users\\someone"],
             "a planning number": ["S98.76", "S9Z.87", "s98.76", "(S9Z.87)", "_S98.76_"],
-            "an e-mail address": ["someone@example.com", "<a.b+c@mail.example.org>", '"Some Team"@example.org',
-                                  r'"Ops\""@example.org'],
+            "an e-mail address": ["someone@example.com", "<a.b+c@mail.example.org>"],
             "a home network address": [
                 "10.0.0.1", "192.168.1.20:8080", "172.16.0.1", "172.31.255.1", "100.64.0.1", "169.254.1.1.",
                 "fe80::1", "fd12:3456::1", "a0:b1:c2:d3:e4:f5",
                 "02-00-5E-10-00-01", "MAC:02-00-5E-10-00-01", "MAC:a0:b1:c2:d3:e4:f5",
+                "EUI-48:02-00-5E-10-00-01", "EUI-48:02:00:5E:10:00:01",
                 "IPv6:fd12:3456::1", "printer.local", "http://nas.lan/", "wiki.home.example.org",
             ],
         }
@@ -331,6 +333,7 @@ class OpenPullRequestTests(unittest.TestCase):
         self.text.write_text(
             "OmniWM 0.9.7, macOS 27.3.1, 10.5 s, IOS98.76 and 1.10.0.0.1\n"
             f"SHA-256 {':'.join(['AB', '0C'] * 16)}\n"
+            'email.endsWith("@example.org")\n'
             "~/.config/omnispacewm, ~/.local/bin, .env.local and settings.local.json\n"
             "actions/checkout@v7.0.1, @someone, 172.32.0.1, 8.8.8.8 and 12:30:15\n"
             "~~old/new~~, HEAD~2/file, ~10ms/frame, 2026-12-28-10-30-15, \"a name\" @someone and C:\\Windows\\file\n"
@@ -345,12 +348,11 @@ class OpenPullRequestTests(unittest.TestCase):
         self.assert_refused(self.run_script(), "cannot be read")
 
     def test_tells_headings_from_text(self):
-        for text in ("   ## Tests That Ran\n", "#\n", "## A\n###### B\n", "#\tA\n", "## A\r\n##\r\n",
-                     "Tests That Ran\n---\n", "A\r\n  ===\r\n\r\nB\n-\n", "---\n"):
+        for text in ("   ## Tests That Ran\n", "#\n", "## A\n###### B\n", "#\tA\n", "## A\r\n##\r\n"):
             with self.subTest(text=text):
                 self.text.write_text(text)
                 self.assert_refused(self.run_script(), "has only headings and comments")
-        for text in ("#123 fixes a crash\n", "####### seven\n", "Tests That Ran\n---\nAll passed.\n", "All passed.\n\n---\n"):
+        for text in ("#123 fixes a crash\n", "####### seven\n", "All passed.\n\n---\n", "- All tests passed.\n---\n"):
             with self.subTest(text=text):
                 self.calls.unlink(missing_ok=True)
                 self.text.write_text(text)

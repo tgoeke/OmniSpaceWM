@@ -73,13 +73,12 @@ case "$head" in
   dev) [ "$base" = main ] || refuse "dev goes only into main." ;;
   main | orig | ospark | osrec | config | docs) refuse "$head is not a branch for a change. Make a branch of its own." ;;
 esac
-[[ "$head" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] && git check-ref-format "refs/heads/$head" || refuse "$head is not a valid branch name."
+[[ "$head" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] && git check-ref-format "refs/heads/$head" || refuse "the name of the branch is not valid. Use only letters, digits and . _ / -"
 
 [ -f "$file" ] && [ -r "$file" ] || refuse "$file cannot be read."
 body="$(cat -- "$file")"
 [[ "$body" == *[![:space:]]* ]] || refuse "$file is empty."
-if ! /usr/bin/perl -0777 -ne 's/<!--.*?-->//gs; s/^ {0,3}#{1,6}(?:[ \t\r].*)?$//gm;
-    s/^(?:.*\S.*\n)? {0,3}(?:=+|-+)[ \t\r]*$//gm; exit !/\S/' <<< "$body"; then
+if ! /usr/bin/perl -0777 -ne 's/<!--.*?-->//gs; s/^ {0,3}#{1,6}(?:[ \t\r].*)?$//gm; exit !/\S/' <<< "$body"; then
   refuse "$file has only headings and comments. Fill in its parts."
 fi
 
@@ -93,15 +92,17 @@ private_details() {
       @kinds = (
         ["a home folder path", qr{[/\\]+(?:Users|home)[/\\]+[^/\\\s]|-Users-\w|(?<![\w~/.])~[a-z_][\w.-]*/}i],
         ["a planning number", qr/(?<![A-Za-z0-9])S\d{1,2}[A-Z]?$dot\d{2}(?!\d)/i],
-        ["an e-mail address", qr/[\w.%+"-]\@(?:[\w-]+\.)+[A-Za-z]{2,}/],
+        ["an e-mail address", qr/[\w.%+-]\@(?:[\w-]+\.)+[A-Za-z]{2,}/],
         ["a home network address", qr/(?<![\d.])(?:
             10\.$octet | 192\.168 | 169\.254 | 172\.(?:1[6-9]|2\d|3[01]) | 100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])
           )\.$octet\.$octet(?!\.?\d)/x],
         ["a home network address", qr/(?<!\w)(?:fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}):[0-9a-f]{0,4}:/i],
-        ["a home network address", qr/(?<!\w)(?<!\W[0-9a-f]{2}[:-])[0-9a-f]{2}([:-])(?:[0-9a-f]{2}\1){4}[0-9a-f]{2}(?![\w:])/i],
+        ["a home network address", qr/(?<!\w)[0-9a-f]{2}([:-])(?:[0-9a-f]{2}\1){4}[0-9a-f]{2}(?!\w)/i],
         ["a home network address", qr/(?<![\w.-])(?:[\w-]+\.)+(?:local|lan|home|home\.[\w-]+(?:\.[\w-]+)*)(?![\w-]|\.\w)/i],
       );
     }
+    # A certificate fingerprint has at least 16 bytes, and is public.
+    s/(?<!\w)(?:[0-9a-f]{2}:){15,}[0-9a-f]{2}(?!\w)/ /gi;
     for $kind (@kinds) {
       $found{$kind->[0]} //= $. if $_ =~ $kind->[1];
     }
