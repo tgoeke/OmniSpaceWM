@@ -268,7 +268,7 @@ import Testing
 
     @Test func c6_saysHowTimesContradict() {
         #expect(mistakes(#"{ "rescue.reading": 6.3 }"#) == [
-            "rescue.reading + rescue.request + rescue.pauseBeforeSecondLook + rescue.pauseBeforeLastLook is 8.2 s, but must be less than rescue.moving, "
+            "rescue.reading + rescue.request + rescue.pauseBeforeLastLook is 7.7 s, but must be less than rescue.moving, "
                 + "which is 7.5 s"
         ])
         #expect(mistakes(#"{ "testApps.equalLooks": 21 }"#) == [
@@ -292,6 +292,12 @@ import Testing
             { "parking.steadyAfterSleep": 60, "parking.displayMissingAfterSleep": 300,
               "parking.longestWaitAfterSleep": 1800 }
             """) == [])
+    }
+
+    /// The second look is left out if there is no time for it, so its pause makes no file wrong that was right before.
+    @Test func c6_thePauseBeforeTheSecondLookNeedNotFit() {
+        #expect(mistakes(#"{ "rescue.moving": 5.7 }"#) == [])
+        #expect(mistakes(#"{ "rescue.pauseBeforeSecondLook": 5 }"#) == [])
     }
 
     @Test func c6_theDefaultsFollowEveryRule() {
