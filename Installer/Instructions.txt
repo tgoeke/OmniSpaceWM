@@ -70,6 +70,9 @@ Delete the following file and folder:
     /usr/local/bin/gather-windows
     /usr/local/share/doc/gather-windows
 
+If your terminal application needs the permission only for this tool, remove it
+in System Settings > Privacy & Security > System & App Protection Override.
+
 MORE INFORMATION
 
 Full guide, troubleshooting and message codes:

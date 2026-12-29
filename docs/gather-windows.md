@@ -102,8 +102,8 @@ A run usually takes a few seconds. Changes that you make during this time have t
 | --- | --- |
 | The application does not respond | Wait until it responds, then run the command again. If it stays frozen, force it to quit and reopen it |
 | Not all windows were moved in time | Run the command again. To allow more time, see [Settings](settings.md#which-limits-must-i-change-together) |
-| The application moves its window away again | Quit and reopen the application |
-| A lost window is not found | Click the application in the Dock, then choose **Window > Center** in the menu bar. If that does not help, quit and reopen the application |
+| The application moves its window away again | [Quit and reopen the application](message-codes.md#before-you-quit-an-application) |
+| A lost window is not found | Click the application in the Dock, then choose **Window > Center** in the menu bar. If that does not help, [quit and reopen the application](message-codes.md#before-you-quit-an-application) |
 
 ## Limitations
 
