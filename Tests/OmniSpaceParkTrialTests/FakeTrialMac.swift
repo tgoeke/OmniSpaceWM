@@ -21,17 +21,25 @@ final class FakeTrialMac: TrialMac {
     /// The names of displays that macOS refuses, or takes but never lists.
     var refused: Set<String> = []
     var neverListed: Set<String> = []
+    /// Refused when they are added again.
+    var comesOnlyOnce: Set<String> = []
     /// Displays that cannot be removed.
     var staysListed = false
     /// macOS adds every display without a doubled resolution first.
     var startsWithoutDoubling = false
     var offersNoDoubling = false
     var refusesPositions = false
+    /// macOS puts a display that is added again where it was.
+    var remembersPlaces = false
+    private var places: [String: CGPoint] = [:]
     /// macOS puts a display somewhere else than asked.
     var movesElsewhere: Set<String> = []
+    /// One display changes its refresh rate at every look.
+    var neverSettles = false
 
     var hasTestApp = true
     var windowOpens = true
+    var testAppEnds = false
     var refusesToMove: Set<String> = []
     var keepsWindow = false
     private(set) var window: CGRect?
@@ -57,11 +65,14 @@ final class FakeTrialMac: TrialMac {
 
     private var names: [UInt32: String] = [:]
 
-    func readings() -> [DisplayReading] { [DisplayReading(time: awake, awake: awake, displays: displays)] }
+    func readings() -> [DisplayReading] {
+        if neverSettles { displays[0].state.refreshRate = displays[0].state.refreshRate == 60 ? 50 : 60 }
+        return [DisplayReading(time: awake, awake: awake, displays: displays)]
+    }
 
     func add(_ display: TrialDisplay) throws(Refusal) -> UInt32 {
         requests.append("add \(display.name)")
-        guard !refused.contains(display.name) else { throw Refusal("macOS refused the resolution") }
+        guard !refused.contains(display.name), !(comesOnlyOnce.contains(display.name) && names.values.contains(display.name)) else { throw Refusal("macOS refused the resolution") }
         nextID += 1
         let id = nextID
         names[id] = display.name
@@ -69,7 +80,8 @@ final class FakeTrialMac: TrialMac {
         after { [self] in
             // To the right of all others, as macOS does it.
             let edge = displays.map(\.frame.maxX).max() ?? 0
-            let place = CGRect(origin: CGPoint(x: edge, y: 0), size: display.frame.size)
+            let origin = (remembersPlaces ? places[display.name] : nil) ?? CGPoint(x: edge, y: 0)
+            let place = CGRect(origin: origin, size: display.frame.size)
             displays.append(Self.state(id, place, scale: startsWithoutDoubling ? 1 : display.scale))
         }
         return id
@@ -96,6 +108,7 @@ final class FakeTrialMac: TrialMac {
         after { [self] in
             displays = displays.map { display in
                 guard var origin = origins[display.id] else { return display }
+                if let name = names[display.id] { places[name] = origin }
                 if let name = names[display.id], movesElsewhere.contains(name) { origin.y += 40 }
                 return Self.state(display.id, CGRect(origin: origin, size: display.frame.size), scale: display.state.scale)
             }
@@ -107,8 +120,8 @@ final class FakeTrialMac: TrialMac {
     func openTestWindow(at frame: CGRect) -> Bool {
         requests.append("open the window")
         guard hasTestApp else { return false }
-        testApp = TestAppStatus(pid: 42)
-        if windowOpens {
+        testApp = TestAppStatus(pid: 42, end: testAppEnds ? .other : nil)
+        if windowOpens, !testAppEnds {
             window = frame
             testApp?.output = "opened pid=42 window=7 frame=0,0,480,320 state=normal\n"
         }

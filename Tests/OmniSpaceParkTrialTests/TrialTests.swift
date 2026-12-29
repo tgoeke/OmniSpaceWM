@@ -154,9 +154,13 @@ import Testing
         let mac = FakeTrialMac()
         mac.startsWithoutDoubling = true
         mac.offersNoDoubling = true
+        mac.remembersPlaces = true
         let answers = run(mac)
         let differences = ["PA32QCV", "TYPE-C", "LG Ultra HD"].map { "\($0): wanted 2x, has 1x" }
-        #expect(answers[0] == .works && answers[1] == .doesNotWork(differences) && answers[3] == .works)
+        #expect(answers == [.works, .doesNotWork(differences), .works, .works], "The scale says nothing about coming and going")
+        #expect(mac.lines.contains("Everything is as it was before."))
+        // The displays did move, so the log has the time.
+        #expect(mac.lines.count { $0 == "Done after 0.3 s." } == 2 && !mac.lines.contains { $0.hasPrefix("Not every") })
         #expect(mac.lines.contains("macOS did not change the resolution: it offers only 3360 x 1890 at 1x"))
     }
 
@@ -170,13 +174,33 @@ import Testing
         changing.movesElsewhere = ["TYPE-C"]
         #expect(run(changing)[1] == .doesNotWork(["TYPE-C: wanted at (0, -1890), is at (0, -1850)"]))
         #expect(changing.lines.contains("  - TYPE-C: wanted at (0, -1890), is at (0, -1850)"))
+        #expect(changing.lines.contains("Not every display is in its place after 10 seconds. The last change came after 0.3 s."))
     }
 
     @Test func aDisplayThatStaysIsNamed() {
         let mac = FakeTrialMac()
         mac.staysListed = true
-        #expect(run(mac)[2] == .doesNotWork(["macOS still listed LG Ultra HD after 15 seconds"]))
+        #expect(run(mac)[2] == .doesNotWork([
+            "macOS still listed LG Ultra HD after 15 seconds", "It was not tried whether the portrait displays can change places",
+        ]))
         #expect(mac.lines.contains("macOS still listed one after 15 seconds."))
+    }
+
+    @Test func aDisplayThatDoesNotComeBackIsNamed() {
+        let mac = FakeTrialMac()
+        mac.comesOnlyOnce = ["LG Ultra HD"]
+        #expect(run(mac)[2] == .doesNotWork([
+            "LG Ultra HD was not added: macOS refused the resolution", "It was not tried whether the portrait displays can change places",
+        ]))
+    }
+
+    /// Otherwise, only the time limit of the workflow would end the run, without results.
+    @Test func displaysThatNeverSettleDoNotHoldUpTheTrial() {
+        let mac = FakeTrialMac()
+        mac.neverSettles = true
+        #expect(run(mac) == [.works, .works, .works, .works])
+        #expect(mac.awake < .seconds(180) && mac.lines.contains("The displays were still changing after 11 seconds."), "\(mac.lines)")
+        #expect(mac.lines.contains("macOS listed it after 0.3 s."))
     }
 
     // MARK: The window
@@ -205,7 +229,9 @@ import Testing
     }
 
     @Test func aTestApplicationThatDoesNotOpenIsNamed() {
-        let missing = FakeTrialMac(), slow = FakeTrialMac()
+        let missing = FakeTrialMac(), slow = FakeTrialMac(), ending = FakeTrialMac()
+        ending.testAppEnds = true
+        #expect(run(ending)[3] == .doesNotWork(["The test application ended before its window opened"]))
         missing.hasTestApp = false
         slow.windowOpens = false
         #expect(run(missing)[3] == .doesNotWork(["The test application could not be started"]))

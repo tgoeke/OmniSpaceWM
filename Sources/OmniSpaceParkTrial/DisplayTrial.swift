@@ -86,7 +86,8 @@ public final class DisplayTrial {
         guard missing.isEmpty else { return [.works, four] + Self.notTried(2, "\(missing.joined(separator: ", ")) is missing") }
 
         mac.say("\n3. Displays that come and go")
-        problems = comeAndGo(desk)
+        // Another scale, for example, is an answer to the second question only.
+        problems = comeAndGo(desk, known: differences(displays, wanted: desk))
         let changes: Answer = problems.isEmpty ? .works : .doesNotWork(problems)
 
         mac.say("\n4. A real window")
@@ -131,7 +132,8 @@ public final class DisplayTrial {
         return []
     }
 
-    /// Puts every display in its place. Gives every difference that is left.
+    /// Puts every display in its place. Gives every difference that is left. The time is that until all are in their places,
+    /// because another resolution does not change any more.
     private func arrange(_ wanted: [TrialDisplay]) -> [String] {
         let present = wanted.filter { added[$0.name] != nil }
         var origins: [UInt32: CGPoint] = [:]
@@ -145,19 +147,26 @@ public final class DisplayTrial {
         var refusal: Refusal?
         let change = change(within: limits.appearing) {
             do throws(Refusal) { try mac.setOrigins(origins) } catch { refusal = error }
-        } until: { displays in refusal != nil || differences(displays, wanted: present).isEmpty }
+        } until: { displays in
+            refusal != nil || present.allSatisfy { wanted in
+                displays.contains { $0.id == added[wanted.name] && $0.frame.origin == wanted.frame.origin }
+            }
+        }
         if let refusal {
             mac.say("macOS did not change the positions: \(refusal.text)")
         } else if let took = change.took {
             mac.say("Done after \(took.text).")
         } else {
-            mac.say("Not everything is as wanted after \(limits.appearing.plainText).")
+            let last = change.last.map { "The last change came after \($0.text)." } ?? "Nothing changed."
+            mac.say("Not every display is in its place after \(limits.appearing.plainText). \(last)")
         }
         list(change.displays, wanted: present)
         return (refusal.map { ["macOS did not change the positions: \($0.text)"] } ?? []) + differences(change.displays, wanted: present)
     }
 
-    private func comeAndGo(_ desk: [TrialDisplay]) -> [String] {
+    /// `known` are the differences from before, which are not counted again.
+    private func comeAndGo(_ desk: [TrialDisplay], known: [String]) -> [String] {
+        let notMoved = "It was not tried whether the portrait displays can change places"
         let leaving = desk.first { $0.name == TrialDisplay.right }!
         var problems: [String] = []
 
@@ -165,20 +174,20 @@ public final class DisplayTrial {
         let id = added[leaving.name]!
         let change = change(within: limits.disappearing) { mac.remove(id) } until: { displays in !displays.contains { $0.id == id } }
         guard let took = change.took else {
-            return [problem("macOS still listed \(leaving.name) after \(limits.disappearing.plainText)")]
+            return [problem("macOS still listed \(leaving.name) after \(limits.disappearing.plainText)"), problem(notMoved)]
         }
         added[leaving.name] = nil
         mac.say("It was gone after \(took.text).")
         list(change.displays, wanted: desk.filter { $0 != leaving })
 
         problems += add(leaving)
-        guard added[leaving.name] != nil else { return problems }
-        let moved = differences(displays, wanted: desk)
-        mac.say(moved.isEmpty ? "Everything is where it was before." : "Not everything is where it was before. Arranging the displays again.")
-        if !moved.isEmpty { problems += arrange(desk) }
+        guard added[leaving.name] != nil else { return problems + [problem(notMoved)] }
+        let moved = differences(displays, wanted: desk).filter { !known.contains($0) }
+        mac.say(moved.isEmpty ? "Everything is as it was before." : "Not everything is as it was before. Arranging the displays again.")
+        if !moved.isEmpty { problems += arrange(desk).filter { !known.contains($0) } }
 
         mac.say("\(TrialDisplay.left) and \(TrialDisplay.right) change places.")
-        return problems + arrange(TrialDisplay.changingPlaces(desk))
+        return problems + arrange(TrialDisplay.changingPlaces(desk)).filter { !known.contains($0) }
     }
 
     private func cleanUp() {
@@ -203,8 +212,9 @@ public final class DisplayTrial {
         guard mac.openTestWindow(at: CGRect(origin: main.frame.origin, size: size).offsetBy(dx: offset / 2, dy: offset / 2)) else {
             return [problem("The test application could not be started")]
         }
-        guard wait(within: limits.opening, until: { mac.testApp?.window != nil || mac.testApp?.end != nil }), mac.testApp?.end == nil,
-            let window = mac.testApp?.window, let opened = mac.frame(of: window)
+        let opens = wait(within: limits.opening) { mac.testApp?.window != nil || mac.testApp?.end != nil }
+        guard mac.testApp?.end == nil else { return [problem("The test application ended before its window opened")] }
+        guard opens, let window = mac.testApp?.window, let opened = mac.frame(of: window)
         else { return [problem("The test window did not open within \(limits.opening.plainText)")] }
         mac.say("The test window opened at \(opened.origin.text).")
         guard mac.isTrusted else {
@@ -247,26 +257,42 @@ public final class DisplayTrial {
     /// Now. Empty if macOS does not list them.
     private var displays: [ConnectedDisplay] { mac.readings().last?.displays ?? [] }
 
-    /// Starts a change and waits until the displays are as wanted and stay so. `took` is the time until they were, or nil
-    /// if they were not in time.
-    private func change(
-        within limit: Duration, by action: () -> Void, until isDone: ([ConnectedDisplay]) -> Bool
-    ) -> (displays: [ConnectedDisplay], took: Duration?) {
-        // Announcements from before the change.
-        _ = mac.readings()
+    private struct Change {
+        let displays: [ConnectedDisplay]
+        /// Until the displays were as wanted. Nil if they were not in time.
+        let took: Duration?
+        /// Until macOS changed something for the last time. Nil if it changed nothing.
+        let last: Duration?
+    }
+
+    /// Starts a change, and waits until the displays are as wanted and nothing changes any more.
+    private func change(within limit: Duration, by action: () -> Void, until isDone: ([ConnectedDisplay]) -> Bool) -> Change {
+        // Also takes the announcements from before the change.
+        var latest = displays
         let start = mac.awake
         action()
-        var latest: [ConnectedDisplay] = []
         var since: Duration?
+        var last: Duration?
+        func result() -> Change {
+            Change(displays: latest, took: since.map { max($0 - start, .zero) }, last: last.map { max($0 - start, .zero) })
+        }
         while true {
             for reading in mac.readings() {
                 let displays = reading.displays ?? []
-                if displays.states != latest.states { since = nil }
+                if displays.states != latest.states { last = reading.awake }
                 latest = displays
                 if reading.displays != nil, isDone(displays) { since = since ?? reading.awake } else { since = nil }
             }
-            if let since, mac.awake - since >= limits.settling { return (latest, max(since - start, .zero)) }
-            if since == nil, mac.awake - start >= limit { return (latest, nil) }
+            let passed = mac.awake - start
+            if let since {
+                if mac.awake - max(since, last ?? since) >= limits.settling { return result() }
+                if passed >= limit + limits.settling {
+                    mac.say("The displays were still changing after \((limit + limits.settling).plainText).")
+                    return result()
+                }
+            } else if passed >= limit {
+                return result()
+            }
             mac.wait(limits.look)
         }
     }
