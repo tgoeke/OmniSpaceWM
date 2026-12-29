@@ -67,7 +67,56 @@ final class MonitorConfigurationSettings {
     }
 }
 
+enum OmniSpaceMonitorSetupFinish: Equatable {
+    case saved(workspacesChanged: Bool)
+    case checkWorkspaces
+    case displaysChanged
+    case notSaved
+    case needsConfirmation
+}
+
 extension SettingsStore {
+    func finishMonitorSetup(_ draft: inout MonitorSetupDraft, monitors: [Monitor]) -> OmniSpaceMonitorSetupFinish {
+        readChangedSettingsFile()
+        draft.adoptUntouched(
+            mouseWarpEnabled: pointer.enabled,
+            routing: self.monitors.export(),
+            monitors: monitors
+        )
+        guard !draft.adoptSaved(
+            ranking: self.monitors.ranking,
+            workspaceConfigurations: workspaces.configurations
+        ) else { return .checkWorkspaces }
+        guard let routingSettings = draft.routingSettings(monitors: monitors) else { return .displaysChanged }
+        guard draft.hasWorkspaceCoverage(in: monitors) else { return .checkWorkspaces }
+        let workspacesChanged = workspaces.configurations != draft.workspaceConfigurations
+        applyMonitorSetup(
+            routingSettings: routingSettings,
+            monitors: monitors,
+            mouseWarpEnabled: draft.mouseWarpEnabled,
+            workspaceConfigurations: draft.workspaceConfigurations
+        )
+        savePendingChanges()
+        guard !needsFormulaConfirmation else { return .needsConfirmation }
+        guard configNotice == nil,
+              hasMonitorSetup(draft, routingSettings: routingSettings, monitors: monitors)
+        else { return .notSaved }
+        return .saved(workspacesChanged: workspacesChanged)
+    }
+
+    private func hasMonitorSetup(
+        _ draft: MonitorSetupDraft,
+        routingSettings: [MonitorRoutingSettings],
+        monitors: [Monitor]
+    ) -> Bool {
+        let arrangements = self.monitors.arrangements
+        guard let index = MonitorRouting.exactArrangementIndex(for: monitors, in: arrangements) else { return false }
+        return arrangements[index].monitors == routingSettings
+            && self.monitors.routingMode == .custom
+            && pointer.enabled == draft.mouseWarpEnabled
+            && workspaces.configurations == draft.workspaceConfigurations
+    }
+
     func applyMonitorSetup(
         routingSettings: [MonitorRoutingSettings],
         monitors: [Monitor],

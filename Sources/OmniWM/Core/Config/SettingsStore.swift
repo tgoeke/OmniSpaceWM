@@ -338,6 +338,18 @@ extension SettingsStore {
         }
     }
 
+    func readChangedSettingsFile() {
+        persistence.handlePossibleSettingsFileChange()
+    }
+
+    var needsFormulaConfirmation: Bool {
+        persistence.needsFormulaConfirmation
+    }
+
+    func savePendingChanges() {
+        persistence.flushNow()
+    }
+
     func commitSettingsDraft(_ draft: SettingsExport, verifyUnchanged: Bool = false) throws {
         let changesSettings = draft != toExport()
         guard changesSettings || verifyUnchanged else { return }

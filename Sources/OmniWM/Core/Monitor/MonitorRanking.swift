@@ -6,6 +6,10 @@ import Foundation
 enum MonitorRanking {
     static let assignableRanks = 4 ... 8
 
+    static func isAssignable(_ rank: Int) -> Bool {
+        assignableRanks.contains(rank)
+    }
+
     static func roleOrder(ranking: [OutputId], sortedMonitors: [Monitor]) -> [Monitor] {
         var ordered: [Monitor] = []
         visitRoleCandidates(ranking: ranking, sortedMonitors: sortedMonitors) { monitor in

@@ -60,6 +60,11 @@ extension MonitorAssignment: Codable {
         case main, secondary, tertiary, rank, specificDisplay
     }
 
+    private static var unassignableRankMessage: String {
+        let ranks = MonitorRanking.assignableRanks
+        return "Expected a rank from \(ranks.lowerBound) to \(ranks.upperBound). For the first three ranks, use type \"main\", \"secondary\" or \"tertiary\"."
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let type = try container.decode(AssignmentType.self, forKey: .type)
@@ -69,11 +74,11 @@ extension MonitorAssignment: Codable {
         case .tertiary: self = .tertiary
         case .rank:
             let rank = try container.decode(Int.self, forKey: .rank)
-            guard MonitorRanking.assignableRanks.contains(rank) else {
+            guard MonitorRanking.isAssignable(rank) else {
                 throw DecodingError.dataCorruptedError(
                     forKey: .rank,
                     in: container,
-                    debugDescription: "Expected a rank from \(MonitorRanking.assignableRanks.lowerBound) to \(MonitorRanking.assignableRanks.upperBound). For the first three ranks, use type \"main\", \"secondary\" or \"tertiary\"."
+                    debugDescription: Self.unassignableRankMessage
                 )
             }
             self = .rank(rank)
@@ -93,6 +98,12 @@ extension MonitorAssignment: Codable {
         case .tertiary:
             try container.encode(AssignmentType.tertiary, forKey: .type)
         case let .rank(rank):
+            guard MonitorRanking.isAssignable(rank) else {
+                throw EncodingError.invalidValue(rank, EncodingError.Context(
+                    codingPath: encoder.codingPath + [CodingKeys.rank],
+                    debugDescription: Self.unassignableRankMessage
+                ))
+            }
             try container.encode(AssignmentType.rank, forKey: .type)
             try container.encode(rank, forKey: .rank)
         case let .specificDisplay(output):

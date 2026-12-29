@@ -215,6 +215,10 @@ extension SettingsFilePersistence {
         }
     }
 
+    var needsFormulaConfirmation: Bool {
+        confirmation.question != nil || pendingSave?.prepared?.patch.question != nil
+    }
+
     func editList(at path: [String], keeping indices: [Int?], _ edit: () -> Void) {
         let prior = activeOrigins
         activeOrigins = SettingsListIdentity.composing(prior ?? [:], with: [path: indices])

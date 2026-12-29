@@ -41,6 +41,7 @@ struct MonitorSetupGuide: View {
     @State private var liveMonitors: [Monitor]
     @State private var selectedMonitor: Monitor.ID?
     @State private var confirmedMacOSArrangement = false
+    @State private var saveFailed = false
     @State private var identificationOverlayController: MonitorIdentificationOverlayController
     @AccessibilityFocusState private var headingFocused: Bool
 
@@ -117,6 +118,12 @@ struct MonitorSetupGuide: View {
         }
         .onChange(of: settings.workspaces.configurations) { _, _ in
             adoptSavedSettings()
+        }
+        .onChange(of: settings.pointer.enabled) { _, _ in
+            adoptUntouchedSettings()
+        }
+        .onChange(of: settings.monitors.export()) { _, _ in
+            adoptUntouchedSettings()
         }
         .onReceive(
             NotificationCenter.default
@@ -212,6 +219,12 @@ struct MonitorSetupGuide: View {
 
             Spacer()
 
+            if step == .mouseWarp, saveFailed {
+                Label("The settings could not be saved.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            }
+
             if step != .macOSArrangement {
                 Button("Back") {
                     step = Step(rawValue: step.rawValue - 1) ?? .macOSArrangement
@@ -247,17 +260,27 @@ struct MonitorSetupGuide: View {
         return monitors
     }
 
+    private func adoptUntouchedSettings() {
+        draft.adoptUntouched(
+            mouseWarpEnabled: settings.pointer.enabled,
+            routing: settings.monitors.export(),
+            monitors: draftMonitors
+        )
+    }
+
     private func restartWithCurrentDisplays() {
         let monitors = liveMonitors
+        let mouseWarpEnabled = draft.mouseWarpEnabled
         draftMonitors = monitors
         draft = MonitorSetupDraft(
             monitors: monitors,
             routingMode: settings.monitors.routingMode,
             arrangements: settings.monitors.arrangements,
-            mouseWarpEnabled: draft.mouseWarpEnabled,
+            mouseWarpEnabled: settings.pointer.enabled,
             workspaceConfigurations: settings.workspaces.configurations,
             monitorRanking: settings.monitors.ranking
         )
+        draft.mouseWarpEnabled = mouseWarpEnabled
         selectedMonitor = monitors.first?.id
         confirmedMacOSArrangement = false
         step = .macOSArrangement
@@ -276,24 +299,26 @@ struct MonitorSetupGuide: View {
 
     private func finish() {
         let monitors = refreshLiveMonitors()
-        guard !adoptSavedSettings(),
-              draft.readiness(for: monitors) == .ready,
-              let routingSettings = draft.routingSettings(monitors: monitors)
-        else { return }
-        guard draft.hasWorkspaceCoverage(in: monitors) else {
+        saveFailed = false
+        switch settings.finishMonitorSetup(&draft, monitors: monitors) {
+        case .displaysChanged:
+            return
+        case .checkWorkspaces:
             step = .workspaceHomes
             return
-        }
-
-        let workspaceConfigurationsChanged = settings.workspaces.configurations != draft.workspaceConfigurations
-        settings.applyMonitorSetup(
-            routingSettings: routingSettings,
-            monitors: monitors,
-            mouseWarpEnabled: draft.mouseWarpEnabled,
-            workspaceConfigurations: draft.workspaceConfigurations
-        )
-        if workspaceConfigurationsChanged {
+        case .notSaved:
+            saveFailed = true
             controller.updateWorkspaceConfig()
+            return
+        case .needsConfirmation:
+            controller.updateWorkspaceConfig()
+            identificationOverlayController.hide()
+            onFinish()
+            return
+        case let .saved(workspacesChanged):
+            if workspacesChanged {
+                controller.updateWorkspaceConfig()
+            }
         }
         controller.resetMouseWarpTransientState()
         settings.monitorSetupStatus = .completed
