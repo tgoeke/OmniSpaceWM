@@ -25,8 +25,27 @@ final class MonitorDisplayRankTests: XCTestCase {
     func testRanksOutsideTheAssignableRangeResolveToNoDisplay() {
         let displays = (1 ... 9).map { makeMonitor($0) }
 
-        for rank in [-1, 0, 9, 10] {
+        for rank in [-1, 0, 1, 2, 3, 9, 10] {
             XCTAssertNil(MonitorDescription.rank(rank).resolveMonitor(sortedMonitors: displays), "\(rank)")
+        }
+    }
+
+    func testRanksOutsideTheAssignableRangeAreRefusedEverywhere() throws {
+        let displays = (1 ... 9).map { makeMonitor($0) }
+        for rank in [Int.min, -1, 0, 1, 2, 3, 9, 10, Int.max] {
+            XCTAssertFalse(MonitorRanking.isAssignable(rank), "\(rank)")
+            XCTAssertThrowsError(try JSONEncoder().encode(MonitorAssignment.rank(rank)), "\(rank)")
+            XCTAssertThrowsError(try decodeAssignment("{ type = 'rank', rank = \(rank) }"), "\(rank)")
+
+            var draft = makeDraft(displays, ranking: [])
+            draft.addWorkspace(for: displays[0], in: displays)
+            let workspace = try XCTUnwrap(draft.workspaceConfigurations.first)
+            draft.setMonitorAssignment(.rank(rank), for: workspace.id)
+            XCTAssertEqual(draft.monitorAssignment(for: workspace.id), workspace.monitorAssignment, "\(rank)")
+        }
+        for rank in 4 ... 8 {
+            XCTAssertTrue(MonitorRanking.isAssignable(rank), "\(rank)")
+            XCTAssertNoThrow(try JSONEncoder().encode(MonitorAssignment.rank(rank)), "\(rank)")
         }
     }
 

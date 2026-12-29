@@ -185,7 +185,7 @@ struct MonitorSetupDraft {
             ranking: monitorRanking,
             sortedMonitors: Monitor.sortedByPosition(monitors)
         ).firstIndex(where: { $0.id == monitor.id }).map { $0 + 1 }
-        let assignment: MonitorAssignment = if let rank, MonitorRanking.assignableRanks.contains(rank) {
+        let assignment: MonitorAssignment = if let rank, MonitorRanking.isAssignable(rank) {
             .rank(rank)
         } else {
             .specificDisplay(OutputId(from: monitor))
@@ -219,6 +219,7 @@ struct MonitorSetupDraft {
         _ assignment: MonitorAssignment,
         for workspaceID: WorkspaceConfiguration.ID
     ) {
+        if case let .rank(rank) = assignment, !MonitorRanking.isAssignable(rank) { return }
         guard let index = workspaceConfigurations.firstIndex(where: { $0.id == workspaceID }) else {
             return
         }

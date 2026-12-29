@@ -19,6 +19,7 @@ enum MonitorDescription: Equatable {
         case .tertiary:
             return rankedMonitor(2, sortedMonitors: sortedMonitors, ranking: ranking)
         case let .rank(rank):
+            guard MonitorRanking.isAssignable(rank) else { return nil }
             return rankedMonitor(rank - 1, sortedMonitors: sortedMonitors, ranking: ranking)
         case let .output(output):
             return output.resolveMonitor(in: sortedMonitors)
