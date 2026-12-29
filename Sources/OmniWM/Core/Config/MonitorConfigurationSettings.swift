@@ -72,6 +72,7 @@ enum OmniSpaceMonitorSetupFinish: Equatable {
     case checkWorkspaces
     case displaysChanged
     case notSaved
+    case needsConfirmation
 }
 
 extension SettingsStore {
@@ -95,7 +96,9 @@ extension SettingsStore {
             mouseWarpEnabled: draft.mouseWarpEnabled,
             workspaceConfigurations: draft.workspaceConfigurations
         )
-        guard savePendingChanges(),
+        savePendingChanges()
+        guard !needsFormulaConfirmation else { return .needsConfirmation }
+        guard configNotice == nil,
               hasMonitorSetup(draft, routingSettings: routingSettings, monitors: monitors)
         else { return .notSaved }
         return .saved(workspacesChanged: workspacesChanged)

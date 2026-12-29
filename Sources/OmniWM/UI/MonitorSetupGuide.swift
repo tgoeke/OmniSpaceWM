@@ -308,6 +308,12 @@ struct MonitorSetupGuide: View {
             return
         case .notSaved:
             saveFailed = true
+            controller.updateWorkspaceConfig()
+            return
+        case .needsConfirmation:
+            controller.updateWorkspaceConfig()
+            identificationOverlayController.hide()
+            onFinish()
             return
         case let .saved(workspacesChanged):
             if workspacesChanged {

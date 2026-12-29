@@ -226,6 +226,33 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
         XCTAssertEqual(cells(saved), openingGrid.map(cell))
     }
 
+    func testFinishAsksBeforeItReplacesAFormula() throws {
+        let displays = makeDisplays(3)
+        for deferSaves in [true, false] {
+            let folder = "formula-\(deferSaves)"
+            let file = try makeSettings(displays, folder: folder).settingsFileURL
+            let source = try String(contentsOf: file, encoding: .utf8)
+            let table = try XCTUnwrap(source.range(of: "mouseWarp = {"))
+            let value = try XCTUnwrap(source.range(of: "enabled = true", range: table.upperBound ..< source.endIndex))
+            try source.replacingCharacters(in: value, with: "enabled = not false")
+                .write(to: file, atomically: true, encoding: .utf8)
+            let settings = openSettings(displays, folder: folder, deferSaves: deferSaves)
+            settings.formulaConfirmation.canPresent = { true }
+            var draft = makeDraft(settings, displays)
+            draft.mouseWarpEnabled = false
+
+            XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .needsConfirmation)
+            XCTAssertTrue(settings.pointer.enabled)
+            settings.savePendingChanges()
+            try settings.formulaConfirmation.answer(
+                XCTUnwrap(settings.formulaConfirmation.question).id, replace: true
+            )
+
+            XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+            XCTAssertFalse(openSettings(displays, folder: folder, deferSaves: false).pointer.enabled)
+        }
+    }
+
     func testFinishSavesTheWorkspaceThatWasAddedForADisplay() throws {
         let displays = makeDisplays(4)
         let settings = try makeSettings(displays, homes: displays.prefix(3).map(home))

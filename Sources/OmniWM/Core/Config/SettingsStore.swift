@@ -342,9 +342,12 @@ extension SettingsStore {
         persistence.handlePossibleSettingsFileChange()
     }
 
-    func savePendingChanges() -> Bool {
+    var needsFormulaConfirmation: Bool {
+        persistence.needsFormulaConfirmation
+    }
+
+    func savePendingChanges() {
         persistence.flushNow()
-        return configNotice == nil && formulaConfirmation.question == nil
     }
 
     func commitSettingsDraft(_ draft: SettingsExport, verifyUnchanged: Bool = false) throws {
