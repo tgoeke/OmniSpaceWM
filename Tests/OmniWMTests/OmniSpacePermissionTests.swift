@@ -72,6 +72,17 @@ final class OmniSpacePermissionTests: XCTestCase {
         XCTAssertFalse(OmniSpaceControlledApps.isEligible(.prohibited, hasWindow: true))
     }
 
+    func testOnlyTheExplainedButtonAsksForControl() throws {
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        let asking = try files.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+            .filter { try String(contentsOf: $0, encoding: .utf8).contains("axTrustedCheckOptionPrompt as NSString") }
+            .map(\.lastPathComponent)
+        XCTAssertEqual(asking, ["LaunchPermissionsWindowController.swift"])
+    }
+
     func testWindowsOfAnAppThatLosesPermissionAreReleasedUnlessParked() throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "OmniSpacePermissionRelease")
         defer { controller.layoutRefreshController.resetState() }

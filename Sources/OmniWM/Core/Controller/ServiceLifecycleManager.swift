@@ -87,7 +87,6 @@ final class ServiceLifecycleManager {
                         self.startPermissionMonitoring()
                         return
                     }
-                    _ = self.controller?.axManager.requestPermission() ?? false
                 }
             }
         }
