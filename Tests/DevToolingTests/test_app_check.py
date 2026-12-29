@@ -118,6 +118,16 @@ class ReportTests(unittest.TestCase):
                 self.assertEqual(code, 1, text)
                 self.assertIn(f"exit status {status or 'missing'}", text)
 
+    def test_without_known_failures_only_exit_status_0_passes(self):
+        self.assertEqual(self.report(self.results(), "0", known=[])[0], 0)
+        name = OTHER[0].split("/")[1]
+        for changes in ({}, {name: "failed"}, {name: "skipped"}, {name: None}):
+            for status in ("1", "2", "139", ""):
+                with self.subTest(changes=changes, status=status):
+                    code, text = self.report(self.results(**changes), status, known=[])
+                    self.assertEqual(code, 1, text)
+                    self.assertIn(f"- The test run did not end with exit status 0: `exit status {status or 'missing'}`", text)
+
     def test_a_known_failure_hides_no_failure_outside_it(self):
         results = self.results(**{KNOWN[0].split("/")[1]: "failed"})
         self.assertEqual(self.report(results, "1")[0], 0)
@@ -207,12 +217,9 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(self.summary.count("- Did not run: "), 500)
         self.assertTrue(self.summary.endswith("- And 11501 more, which the log of this step names\n"), self.summary[-200:])
 
-    def test_known_failures_are_the_two_of_the_original(self):
+    def test_no_test_may_fail_at_present(self):
         lines = (ROOT / "Scripts/known-test-failures.txt").read_text().splitlines()
-        self.assertEqual([line for line in lines if not line.startswith("#")], KNOWN)
-        source = (ROOT / "Tests/OmniWMTests/FloatingCloseFocusTests.swift").read_text()
-        for test in KNOWN:
-            self.assertIn(f"func {test.split('/')[1]}(", source)
+        self.assertEqual([line for line in lines if not line.startswith("#")], [])
 
 
 class PythonReportTests(unittest.TestCase):
