@@ -57,7 +57,7 @@ struct OmniSpaceControlledApps {
                 return isAllowed(bundleID as CFString)
             },
             runningApps: {
-                let pidsWithWindows = Set(SkyLight.shared.queryAllVisibleWindows().map(\.pid))
+                let pidsWithWindows = AXManager.fullRescanDiscoveryEvidence().pidsWithWindows
                 return NSWorkspace.shared.runningApplications.compactMap { app in
                     let hasWindow = pidsWithWindows.contains(app.processIdentifier)
                     guard isEligible(app.activationPolicy, hasWindow: hasWindow),

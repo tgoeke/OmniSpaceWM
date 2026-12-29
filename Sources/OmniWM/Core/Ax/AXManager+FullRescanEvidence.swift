@@ -125,7 +125,7 @@ extension AXManager {
         }
     }
 
-    func fullRescanDiscoveryEvidence() -> FullRescanDiscoveryEvidence {
+    static func fullRescanDiscoveryEvidence() -> FullRescanDiscoveryEvidence {
         let visibleWindows = SkyLight.shared.queryAllVisibleWindows()
         var evidence = FullRescanDiscoveryEvidence(
             pidsWithWindows: Set(visibleWindows.map { $0.pid }),
