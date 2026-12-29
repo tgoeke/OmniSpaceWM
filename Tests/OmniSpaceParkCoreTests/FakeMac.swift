@@ -265,6 +265,7 @@ final class FakeMac: Mac {
 
     var requests: [Request] { state.withLock { $0.requests } }
     var hiddenReads: Int { state.withLock { $0.hiddenReads } }
+    var listReads: Int { state.withLock { $0.listReads } }
     var frames: [CGRect] { state.withLock { $0.windows.map(\.frame) } }
 
     func isRunning(_ application: Application) -> Bool {

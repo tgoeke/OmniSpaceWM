@@ -955,6 +955,17 @@ import Testing
         #expect(try gather(on: mac).status == 0)
     }
 
+    /// The list only names the applications in the message.
+    @Test func c13_withoutPermissionNothingIsAskedAfterTheWholeTime() throws {
+        var limits = Limits(Settings())
+        limits.lastLook = .seconds(2)
+        let mac = FakeMac(isTrusted: false, listTakes: 1)
+        mac.add(notes, lost)
+        let start = ContinuousClock.now
+        let report = Gather(GatherOptions(), limits: limits, start: start - limits.whole).run(on: mac)
+        #expect(.now - start < .milliseconds(800) && report.status == 2 && report.text.contains("ERR: 1001"), "\(report.text)")
+    }
+
     @Test func c13_permissionComesBeforeEverythingElse() throws {
         let mac = FakeMac(behaviors: [1: .frozen], isTrusted: false)
         #expect(try gather(["--dry-run"], on: mac).status == 2)

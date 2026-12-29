@@ -345,6 +345,13 @@ import Testing
 
     // MARK: Without an answer from macOS
 
+    /// One list at the start, and one at the end.
+    @Test(arguments: [[], ["--dry-run"]]) func asksForNoListIfNothingIsToCompare(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, inView)
+        #expect(try gather(arguments, on: mac).status == 0 && mac.listReads == 2)
+    }
+
     /// The application finds it in reach, but macOS does not say where it is.
     @Test(arguments: [[], ["--dry-run"]]) func usesTheNewPlaceEvenIfItCannotBeCompared(arguments: [String]) throws {
         let mac = mac(lost, CGVector(dx: -2000, dy: 0))

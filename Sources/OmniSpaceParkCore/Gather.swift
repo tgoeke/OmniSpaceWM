@@ -54,7 +54,7 @@ public struct Gather: Sendable {
 
     public func run(on mac: any Mac) -> Report {
         guard mac.isTrusted else {
-            let windows = mac.canNameApplications ? mac.listed(until: lastAnswer)?.windows : nil
+            let windows = mac.canNameApplications ? mac.listed(until: messageEnd)?.windows : nil
             let toAllow = applicationsToAllow(among: mac.applications, windows ?? [], on: mac)
             return .noPermission(
                 terminal: terminalName(on: mac), for: toAllow.named(namesInSettings(of: toAllow, on: mac)), canNameApplications: mac.canNameApplications,
@@ -317,6 +317,7 @@ public struct Gather: Sendable {
 
     /// Reads both places of each window again, at the same time. Gives one answer for each, in the same order.
     private func look(at windows: [MisplacedWindow], on mac: any MacReader, until deadline: Instant) -> [Look] {
+        guard !windows.isEmpty else { return [] }
         var list: Listed?
         let groups = Dictionary(grouping: windows, by: \.application)
         // What an application has answered counts, even if it does not answer for its next window.
