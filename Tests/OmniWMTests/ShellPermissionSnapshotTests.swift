@@ -117,7 +117,7 @@ final class ShellPermissionSnapshotTests: XCTestCase {
         XCTAssertTrue(permissions.update(decisions: decisions))
         XCTAssertGreaterThan(permissions.snapshot.revision, revision)
         revision = permissions.snapshot.revision
-        decisions.services.lyrics = false
+        decisions.services.lyrics = true
         XCTAssertTrue(permissions.update(decisions: decisions))
         XCTAssertGreaterThan(permissions.snapshot.revision, revision)
         revision = permissions.snapshot.revision
@@ -134,8 +134,17 @@ final class ShellPermissionSnapshotTests: XCTestCase {
         XCTAssertEqual(permissions.snapshot.revision, revision)
     }
 
-    func testBuiltInsDefaultOnAndRestrictEveryURLToTheirFixedHTTPSHosts() throws {
+    func testLyricsDefaultOffAndPermitNoRequest() throws {
         let permissions = ShellNetworkPermissions()
+        XCTAssertEqual(permissions.access(.weather), .ok)
+        XCTAssertEqual(permissions.access(.lyrics), .off)
+        XCTAssertFalse(permissions.permits(
+            try XCTUnwrap(URL(string: "https://lrclib.net/api/get")), service: .lyrics
+        ))
+    }
+
+    func testEnabledBuiltInsRestrictEveryURLToTheirFixedHTTPSHosts() throws {
+        let permissions = ShellNetworkPermissions.lyricsOn()
         for service in ShellBuiltInService.allCases {
             XCTAssertEqual(permissions.access(service), .ok)
             for host in service.hosts {

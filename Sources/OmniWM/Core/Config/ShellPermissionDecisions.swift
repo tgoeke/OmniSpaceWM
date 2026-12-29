@@ -255,7 +255,7 @@ struct ShellPermissionDecisions: Codable, Equatable, Sendable {
 
     struct Services: Codable, Equatable, Sendable {
         var weather = true
-        var lyrics = true
+        var lyrics = false
     }
 
     var widgets: [Widget] = []
@@ -364,6 +364,6 @@ extension ShellPermissionDecisions.Services {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         weather = try container.decodeIfPresent(Bool.self, forKey: .weather) ?? true
-        lyrics = try container.decodeIfPresent(Bool.self, forKey: .lyrics) ?? true
+        lyrics = try container.decodeIfPresent(Bool.self, forKey: .lyrics) ?? false
     }
 }

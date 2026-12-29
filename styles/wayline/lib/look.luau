@@ -406,7 +406,7 @@ local function mediaLyrics(lyrics)
         end
     else
         rows[#rows + 1] = ui.text{ text = lyrics.message,
-            size = 13, color = "secondaryForeground", maxWidth = width }
+            size = 13, color = "secondaryForeground", maxWidth = width, lines = 3 }
     end
     rows[#rows + 1] = ui.box{ w = 1, h = 4 }
     return dividedCard({

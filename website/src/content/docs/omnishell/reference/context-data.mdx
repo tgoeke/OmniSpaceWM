@@ -133,7 +133,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 
 ## Weather and lyrics access
 
-**Settings > Network & Permissions > Built-in Services** controls Weather and Lyrics. Both default to on and ask no per-host prompt. Weather uses `api.open-meteo.com` and `geocoding-api.open-meteo.com` for your configured city or coordinates; Lyrics uses `lrclib.net` for the playing track. Organization host rules and service blocks apply to both, including redirects. Turning a service off cancels its work and clears its data; Lyrics also clears its cache. Turning it back on re-evaluates current widget demand.
+**Settings > Network & Permissions > Built-in Services** controls Weather and Lyrics. Weather is on by default and Lyrics is off. Neither asks per host. Weather uses `api.open-meteo.com` and `geocoding-api.open-meteo.com` for your configured city or coordinates; Lyrics uses `lrclib.net` for the playing track. Organization host rules and service blocks apply to both, including redirects. Turning a service off cancels its work and clears its data; Lyrics also clears its cache. Turning it back on re-evaluates current widget demand.
 
 When present, both feeds include `access`: `"ok"`, `"off"` or `"blocked"`. A disabled or blocked weather value contains **only** `access`, with no temperature, status or forecast arrays. Lyrics keeps `status="none"` and an empty `lines` array. Check access before reading measurements or treating missing lyrics as a search result:
 

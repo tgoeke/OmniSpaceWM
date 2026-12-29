@@ -464,7 +464,8 @@ local function mediaLyrics(m)
                     color = entry.current and "accent" or "secondaryForeground" } }
         end
     else
-        rows[#rows + 1] = ui.text{ text = lyric.message, size = 13, color = "secondaryForeground", maxWidth = MEDIA_CARD }
+        rows[#rows + 1] = ui.text{ text = lyric.message, size = 13, color = "secondaryForeground", maxWidth = MEDIA_CARD,
+            lines = 3 }
     end
     return statsCard(rows)
 end
