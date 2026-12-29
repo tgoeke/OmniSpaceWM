@@ -124,6 +124,7 @@ final class FakeMac: Mac {
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
         var beforeLastList: (@Sendable (FakeMac) -> Void)?
         var afterSecondList: (@Sendable (FakeMac) -> Void)?
+        var haveQuit: Set<Int32> = []
     }
 
     let isTrusted: Bool
@@ -246,7 +247,16 @@ final class FakeMac: Mac {
     var hiddenReads: Int { state.withLock { $0.hiddenReads } }
     var frames: [CGRect] { state.withLock { $0.windows.map(\.frame) } }
 
-    func isRunning(_ application: Application) -> Bool { !ended.contains(application.pid) }
+    func isRunning(_ application: Application) -> Bool {
+        !ended.contains(application.pid) && !state.withLock { $0.haveQuit.contains(application.pid) }
+    }
+    /// Its windows are gone, and it answers no more.
+    func quit(_ application: Application) {
+        state.withLock { state in
+            state.haveQuit.insert(application.pid)
+            for index in state.windows.indices where state.windows[index].pid == application.pid { state.windows[index].isClosed = true }
+        }
+    }
 
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         if ended.contains(application.pid) { throw NoAnswer() }
@@ -339,6 +349,7 @@ final class FakeMac: Mac {
     }
 
     func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? {
+        if state.withLock({ $0.haveQuit.contains($0.windows[window].pid) }) { throw NoAnswer() }
         switch state.withLock({ behavior(of: $0.windows[window]) }) {
         case .givesNoAnswerWhenReadAgain: throw NoAnswer()
         case .forbiddenWhenReadAgain: throw NoAnswer(isForbidden: true)

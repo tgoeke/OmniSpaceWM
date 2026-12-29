@@ -14,9 +14,9 @@ public enum Messages {
     // A list and the line of its code follow the next two.
     static func moved(_ count: Int, to display: String) -> String { "Moved \(windows(count)) to \(display):" }
     static func wouldMove(_ count: Int, to display: String) -> String { "Would move \(windows(count)) to \(display):" }
-    /// Beside one of the two. `wasMoved`: not for a dry run.
-    static func mayBeInvisible(_ count: Int, of name: String, wasMoved: Bool) -> String {
-        coded(.mayBeInvisible, "\(number(count, "One")) application \(plural("window", count)) (\(name)) may \(wasMoved ? "have been" : "be") invisible.")
+    /// Beside one of the two. `isPast`: the application and macOS agree again.
+    static func mayBeInvisible(_ count: Int, of name: String, isPast: Bool) -> String {
+        coded(.mayBeInvisible, "\(number(count, "One")) application \(plural("window", count)) (\(name)) may \(isPast ? "have been" : "be") invisible.")
     }
     /// Nil if there is nothing to say.
     static func skipped(minimized: Int, fullscreen: Int, hidden: Int) -> String? {

@@ -155,6 +155,14 @@ public struct Gather: Sendable {
         /// Whether two places were apart, but there was no time or no window list for the second look.
         var isAnyNotCompared = false
 
+        /// Whether nobody knows if the window was moved.
+        func isUnsettled(_ window: MisplacedWindow) -> Bool {
+            switch outcomes[window.id] {
+            case .unconfirmed, .mayHaveMoved: true
+            default: false
+            }
+        }
+
         mutating func update(_ landings: [Int: Landing]) {
             // The first list says nothing about these any more.
             let landed = Set(landings.keys.compactMap { numbers[$0] })
@@ -274,6 +282,8 @@ public struct Gather: Sendable {
             case .at, .gone: break
             case .notKnown: isAnyNotCompared = true
             case .noAnswer(let isForbidden):
+                // It can have quit during the pause.
+                guard mac.isRunning(suspect.application) else { break }
                 findings.unchecked.append(suspect.application)
                 if isForbidden { findings.forbidden.insert(suspect.application) }
             }
@@ -325,8 +335,7 @@ public struct Gather: Sendable {
         let places = Dictionary(windows.map { ($0.number, $0.frame) }, uniquingKeysWith: { first, _ in first })
         let suspects = seen.misplaced.filter { window in
             // Nobody knows where these are, and the report says so.
-            if case .unconfirmed? = seen.outcomes[window.id] { return false }
-            if case .mayHaveMoved? = seen.outcomes[window.id] { return false }
+            guard !seen.isUnsettled(window) else { return false }
             return places[window.number].map { TwoPlaces(reported: window.places.reported, listed: $0).areApart } ?? false
         }
         var still: Set<Int> = []
@@ -377,7 +386,13 @@ public struct Gather: Sendable {
             if let window { outcomes[window.id] = outcome } else { findings[outcome].append(application) }
         }
         for id in misplaced { outcomes[id] = .wrongPosition }
-        findings.misplaced = seen.misplaced.filter { !misplaced.contains($0.id) }.map(\.application)
+        for window in seen.misplaced where !misplaced.contains(window.id) {
+            if options.dryRun || seen.isUnsettled(window) {
+                findings.misplaced.append(window.application)
+            } else {
+                findings.wereMisplaced.append(window.application)
+            }
+        }
         if seen.isAnyNotCompared { findings.hasWindowList = false }
         for (application, reported) in seen.reported {
             for window in reported { if let outcome = outcomes[window.id] { findings[outcome].append(application) } }

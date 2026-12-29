@@ -181,7 +181,7 @@ import Testing
             findings.unchecked = Array(Set(applications)) + [mail].filter { _ in applications.count > 1 }
             (findings[.notReported], findings[.maybeSheet]) = (applications, applications)
             (findings[.dialog], findings[.nowLost]) = (applications, applications)
-            (findings.misplaced, findings[.wrongPosition]) = (applications, applications)
+            (findings.misplaced, findings.wereMisplaced, findings[.wrongPosition]) = (applications, applications, applications)
             (findings.minimized, findings.inHiddenApplications) = (2, 1)
             return Report(findings, options: GatherOptions(), targetIsMain: true).lines
         }
@@ -192,6 +192,7 @@ import Testing
             "One window may not have moved in time. Run this again:", "  Notes: 1", "ERR: 1008",
             "One application did not answer (Notes). ERR: 1009",
             "One application window (Notes) may have been invisible. MSG: 1105",
+            "One application window (Notes) may be invisible. MSG: 1105",
             "One application window (Notes) still reports a wrong position and may be invisible. "
                 + "Choose Window > Center in the menu bar of the application. ERR: 1021",
             "Could not move one application window (Notes). Quit and reopen the application. ERR: 1011",
@@ -206,6 +207,7 @@ import Testing
             "2 windows may not have moved in time. Run this again:", "  Notes: 2", "ERR: 1008",
             "2 applications did not answer (Mail, Notes). ERR: 1009",
             "2 application windows (Notes) may have been invisible. MSG: 1105",
+            "2 application windows (Notes) may be invisible. MSG: 1105",
             "2 application windows (Notes) still report a wrong position and may be invisible. "
                 + "Choose Window > Center in the menu bar of the application. ERR: 1021",
             "Could not move 2 application windows (Notes). Quit and reopen the application. ERR: 1011",

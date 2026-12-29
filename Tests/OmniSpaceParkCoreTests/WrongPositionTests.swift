@@ -163,7 +163,53 @@ import Testing
         #expect(report.lines == ["One application window (Notes) may have been invisible. MSG: 1105"] && report.status == 0)
     }
 
+    /// Each window of one application is judged for itself.
+    @Test func tellsTheWindowsOfOneApplicationApart() throws {
+        let mac = mac()
+        let other = mac.add(notes, inView)
+        mac.change(other) { ($0.listedAside, $0.staysAside) = (CGVector(dx: -300, dy: 100), true) }
+        let report = try gather(on: mac)
+        #expect(report.lines == [
+            "Moved one window to the main display:", "  Notes: 1", "MSG: 1104", "One application window (Notes) may have been invisible. MSG: 1105",
+            "One application window (Notes) still reports a wrong position and may be invisible. " + again,
+        ])
+        #expect(report.status == 1)
+    }
+
+    /// Nothing says that it can be seen again.
+    @Test func aWindowThatWasNotMovedMayStillBeInvisible() throws {
+        let changed = mac()
+        changed.afterSecondList { $0.changeDisplays() }
+        for mac in [changed, mac(.givesNoAnswerWhenMoved)] {
+            let report = try gather(on: mac)
+            #expect(report.lines.contains("One application window (Notes) may be invisible. MSG: 1105"), "\(report.text)")
+            #expect(report.text.contains("ERR: 1008") && !report.text.contains("have been") && report.status == 1, "\(report.text)")
+        }
+    }
+
     // MARK: Time and answers
+
+    @Test func anApplicationThatQuitDuringThePauseIsNoSilence() throws {
+        let mac = mac()
+        // After the first list.
+        mac.beforeMoving { $0.quit(notes) }
+        let report = try gather(on: mac)
+        #expect(report.text == "No windows out of reach on the visible Spaces. MSG: 1101" && report.status == 0, "\(report.text)")
+    }
+
+    /// With the default times. The other application uses up the time for reading.
+    @Test func findsItBesideAFrozenApplication() throws {
+        let mac = FakeMac(displays: [center, right, above], behaviors: [2: .neverAnswers])
+        defer { mac.thaw() }
+        mac.change(mac.add(notes, elsewhere)) { $0.listedAside = Self.aside }
+        mac.add(safari, inView)
+        let limits = Limits(Settings())
+        let start = ContinuousClock.now
+        let report = try gather(on: mac, limits: limits)
+        #expect(.now - start < limits.whole)
+        #expect(report.text.contains("may have been invisible") && report.text.contains("did not answer (Safari). ERR: 1009"), "\(report.text)")
+        #expect(mac.frames == [rect(0, 30, 900, 700), inView] && report.status == 1)
+    }
 
     /// It answered at first, and does not hold up the others.
     @Test(arguments: [FakeMac.Behavior.givesNoAnswerWhenReadAgain, .neverAnswersWhenReadAgain])

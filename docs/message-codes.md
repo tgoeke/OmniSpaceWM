@@ -35,7 +35,7 @@
 | 1102 | `Every standard window is already on the main display. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]` | The same, with `--all`. Dialogs and panels are not moved, so one can still be on another display | Nothing |
 | 1103 | `Would move one window to the main display:` | Nothing has moved yet | To move the window, repeat the command without `--dry-run` |
 | 1104 | `Moved one window to the main display:` | The window is back | If you do not see it, look behind the others |
-| 1105 | `One application window (Notes) may be invisible.` | The application and macOS report different positions for it, more than 10 points apart. It is also in the list of 1103 or 1104. After the move, the message says `may have been invisible` | With `--dry-run`, repeat the command without it. Otherwise nothing |
+| 1105 | `One application window (Notes) may be invisible.` | The application and macOS report different positions for it, more than 10 points apart. It is also in the list of 1103 or 1104. If both agree after the move, the message says `may have been invisible` | For `may be invisible`, run the command without `--dry-run`. Otherwise nothing |
 
 ## `parktest`
 

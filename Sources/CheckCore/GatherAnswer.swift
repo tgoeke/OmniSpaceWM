@@ -148,7 +148,7 @@ struct GatherAnswer {
                 problems.append(problem)
                 note("\(problem.cause) \(problem.windows > 0 ? problem.text : "")")
             } else if let found = Self.mayBeInvisible.groups(in: line) {
-                note("invisible \(found[0])", isProblem: false)
+                note("invisible \(found)", isProblem: false)
             } else if Self.permissionMissing.groups(in: line) != nil {
                 isPermissionMissing = true
                 note(Self.permissionCode)
@@ -292,9 +292,9 @@ struct GatherAnswer {
             "# application windows \\((.+)\\) still report a wrong position and may be invisible\\. \(center)", " ERR: 1021"),
     ]
 
-    /// Beside a list, for a window that was found because of its position.
+    /// Beside a list, for a window that was found because of its position. One can still be so, and another one not any more.
     private static let mayBeInvisible = Pattern(
-        "((?:One application window|\(several) application windows) \\((?:.+)\\)) may (?:be|have been) invisible\\. MSG: 1105")
+        "((?:One application window|\(several) application windows) \\((?:.+)\\)) may (be|have been) invisible\\. MSG: 1105")
 
     /// At the end of a run, which does not change its result.
     private static let aboutTheLog = Pattern("The log of this run is not complete: .+ ERR: 1016|The log could not be written in .+ ERR: 1017")
