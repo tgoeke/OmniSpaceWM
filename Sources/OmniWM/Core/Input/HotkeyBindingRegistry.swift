@@ -56,9 +56,9 @@ enum HotkeyBindingRegistry {
             )
         }
         let workspaceTen = specs.filter { isWorkspaceTen($0.id) }
-        let others = result + rows.values
+        let added = workspaceTen.filter { existing[$0.id] == nil }
         for row in workspaceTen.compactMap({ existing[$0.id] })
-            + workspaceTen.filter({ existing[$0.id] == nil }).compactMap({ startingBinding(for: $0.id, among: others) })
+            + added.compactMap({ startingBinding(for: $0.id, among: bindings) })
         {
             rows[row.id] = leavingUsedKeys(row, to: result + rows.values)
         }
@@ -102,12 +102,11 @@ enum HotkeyBindingRegistry {
         return row
     }
 
-    static func changedWorkspaceTenBindings(
+    static func workspaceTenBindings(
         in bindings: [HotkeyBinding], missingFrom current: [HotkeyBinding]
     ) -> [HotkeyBinding] {
         bindings.filter { row in
-            isWorkspaceTen(row.id) && !isDefaultWhenMissing(row, among: current)
-                && !current.contains { $0.id == row.id }
+            isWorkspaceTen(row.id) && !current.contains { $0.id == row.id }
         }
     }
 

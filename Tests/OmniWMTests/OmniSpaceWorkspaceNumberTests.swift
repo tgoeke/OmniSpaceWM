@@ -495,6 +495,71 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
         assertKeys(openSettings(), .unassigned, .unassigned)
     }
 
+    func testShortcutsThatStartedUnassignedStayUnassignedWhenWorkspaceTenReturns() {
+        let first = openSettings()
+        clearWorkspaceShortcuts(first)
+        first.workspaces.configurations.append(ten)
+        first.workspaces.configurations.removeLast()
+        first.resetBindings(for: "switchWorkspace.0")
+
+        for reopens in [false, true] {
+            let settings = reopens ? openSettings() : first
+            settings.workspaces.configurations.append(ten)
+            assertKeys(settings, .unassigned, .unassigned)
+            settings.workspaces.configurations.removeLast()
+        }
+    }
+
+    func testWorkspaceTenKeepsItsKeysWhenTheOnlyOtherShortcutBelongsToARemovedWorkspace() throws {
+        for editsFile in [false, true] {
+            let settings = openSettings()
+            settings.liveWorkspaceNamesForHotkeys = { ["11"] }
+            settings.workspaces.configurations.append(WorkspaceConfiguration(name: "11"))
+            clearWorkspaceShortcuts(settings)
+            settings.updateTrigger(for: "switchWorkspace.10", newTrigger: otherKey)
+            settings.workspaces.configurations.append(ten)
+            if editsFile {
+                var export = settings.toExport()
+                export.workspaceConfigurations.removeAll { $0.name == "11" }
+                export.hotkeyBindings.removeAll { HotkeyBindingRegistry.isWorkspaceTen($0.id) }
+                try write(export)
+                persistence?.handlePossibleSettingsFileChange()
+            } else {
+                settings.workspaces.configurations.removeAll { $0.name == "11" }
+            }
+            XCTAssertFalse(try savedSource().contains(switchID))
+            assertKeys(settings, switchKey, moveKey)
+
+            let reopened = openSettings()
+            XCTAssertNil(key("switchWorkspace.10", reopened))
+            assertKeys(reopened, switchKey, moveKey)
+            reopened.updateTrigger(for: "openCommandPalette", newTrigger: otherKey)
+            XCTAssertNil(reopened.configNotice)
+            assertKeys(openSettings(), switchKey, moveKey)
+            try FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    func testASavedDefaultShortcutStaysWhenTheOthersAreClearedBeforeWorkspaceTenReturns() throws {
+        for reopens in [false, true] {
+            var export = SettingsExport.defaults()
+            try export.hotkeyBindings.append(
+                XCTUnwrap(HotkeyBindingRegistry.makeBinding(id: switchID, trigger: switchKey))
+            )
+            try write(export)
+            var settings = openSettings()
+            settings.workspaces.configurations.append(WorkspaceConfiguration(name: "11"))
+            clearWorkspaceShortcuts(settings)
+            XCTAssertNil(key(switchID, settings))
+            if reopens { settings = openSettings() }
+            settings.workspaces.configurations.append(ten)
+
+            assertKeys(settings, switchKey, .unassigned)
+            assertKeys(openSettings(), switchKey, .unassigned)
+            try FileManager.default.removeItem(at: directory)
+        }
+    }
+
     func testTheNoteInSettingsDescribesNumbersNamesAndShortcuts() {
         XCTAssertEqual(
             WorkspaceConfigurationAddPolicy.footerText,
