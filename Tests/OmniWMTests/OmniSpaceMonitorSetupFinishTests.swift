@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import CoreGraphics
+import Foundation
+@testable import OmniWM
+import XCTest
+
+@MainActor
+final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
+    private var directory = URL(fileURLWithPath: "/")
+
+    override func setUp() async throws {
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OmniSpaceMonitorSetupFinishTests-\(UUID().uuidString)", isDirectory: true)
+        let root = directory
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+    }
+
+    func testFinishSavesWhenNothingChangedMeanwhile() throws {
+        let displays = makeDisplays(3)
+        let settings = try makeSettings(displays)
+        var draft = makeDraft(settings, displays)
+
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+        XCTAssertEqual(settings.monitors.routingMode, .custom)
+        XCTAssertEqual(settings.monitors.arrangements.count, 1)
+    }
+
+    func testFinishSavesNothingWhenARankingChangeLeavesADisplayWithoutAWorkspace() throws {
+        let displays = makeDisplays(4)
+        let settings = try makeSettings(displays, homes: displays.prefix(3).map(home) + [.rank(4)])
+        var draft = makeDraft(settings, displays)
+        XCTAssertTrue(draft.hasWorkspaceCoverage(in: displays))
+
+        let ranking = settings.monitors.ranking
+        settings.monitors.ranking = [ranking[3], ranking[1], ranking[2], ranking[0]]
+
+        assertRefused(settings, &draft, displays, uncovered: [displays[3]])
+    }
+
+    func testFinishSavesNothingWhenAWorkspaceChangeLeavesADisplayWithoutAWorkspace() throws {
+        let displays = makeDisplays(3)
+        let settings = try makeSettings(displays)
+        var draft = makeDraft(settings, displays)
+
+        settings.workspaces.configurations.removeLast()
+
+        assertRefused(settings, &draft, displays, uncovered: [displays[2]])
+    }
+
+    func testFinishSavesNothingWhenTheFileChangedButWasNotReadYet() throws {
+        let displays = makeDisplays(4)
+        let edits: [(MonitorAssignment, (SettingsStore) -> Void)] = [
+            (.rank(4), { $0.monitors.ranking.swapAt(0, 3) }),
+            (home(displays[3]), { $0.workspaces.configurations.removeLast() })
+        ]
+        for (index, (lastHome, edit)) in edits.enumerated() {
+            let folder = "file-\(index)"
+            let settings = try makeSettings(
+                displays, homes: displays.prefix(3).map(home) + [lastHome], folder: folder, deferSaves: true
+            )
+            var draft = makeDraft(settings, displays)
+            let editor = openSettings(displays, folder: folder, deferSaves: false)
+            edit(editor)
+            let saved = try Data(contentsOf: editor.settingsFileURL)
+
+            assertRefused(settings, &draft, displays, uncovered: [displays[3]])
+
+            settings.flushNow()
+            XCTAssertEqual(try Data(contentsOf: editor.settingsFileURL), saved)
+        }
+    }
+
+    func testFinishSavesNothingWhenDisplaysChanged() throws {
+        let displays = makeDisplays(4)
+        let before = Array(displays.prefix(3))
+        for now in [displays, Array(displays.prefix(2)), [displays[0], displays[1], displays[3]]] {
+            let settings = try makeSettings(before, folder: UUID().uuidString)
+            var draft = makeDraft(settings, before)
+            let saved = settings.toExport()
+
+            XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: now), .displaysChanged)
+            XCTAssertEqual(settings.toExport(), saved)
+        }
+    }
+
+    func testFinishChecksCoverageAgainWhenTheMainDisplayChanged() throws {
+        let displays = makeDisplays(3)
+        let homes = [home(displays[0]), .secondary, .tertiary]
+        let settings = try makeSettings(displays, homes: homes, ranked: false)
+        var draft = makeDraft(settings, displays)
+        let now = displays.enumerated().map { makeDisplay($0.offset + 1, isMain: $0.offset == 2) }
+
+        assertRefused(settings, &draft, now, uncovered: [now[2]])
+    }
+
+    private func assertRefused(
+        _ settings: SettingsStore,
+        _ draft: inout MonitorSetupDraft,
+        _ displays: [Monitor],
+        uncovered: [Monitor],
+        line: UInt = #line
+    ) {
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .checkWorkspaces, line: line)
+        XCTAssertEqual(settings.monitors.routingMode, .macOS, line: line)
+        XCTAssertEqual(settings.monitors.arrangements, [], line: line)
+        XCTAssertEqual(draft.uncoveredMonitors(in: displays).map(\.id), uncovered.map(\.id), line: line)
+        let saved = settings.toExport()
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .checkWorkspaces, line: line)
+        XCTAssertEqual(settings.toExport(), saved, line: line)
+    }
+
+    private func home(_ display: Monitor) -> MonitorAssignment {
+        .specificDisplay(OutputId(from: display))
+    }
+
+    private func makeDraft(_ settings: SettingsStore, _ displays: [Monitor]) -> MonitorSetupDraft {
+        MonitorSetupDraft(
+            monitors: displays,
+            routingMode: settings.monitors.routingMode,
+            arrangements: settings.monitors.arrangements,
+            mouseWarpEnabled: settings.pointer.enabled,
+            workspaceConfigurations: settings.workspaces.configurations,
+            monitorRanking: settings.monitors.ranking
+        )
+    }
+
+    private func makeSettings(
+        _ displays: [Monitor],
+        homes: [MonitorAssignment]? = nil,
+        ranked: Bool = true,
+        folder: String = "config",
+        deferSaves: Bool = false
+    ) throws -> SettingsStore {
+        let first = openSettings(displays, folder: folder, deferSaves: false)
+        first.workspaces.configurations = (homes ?? displays.map(home)).enumerated().map { index, home in
+            WorkspaceConfiguration(name: String(index + 1), monitorAssignment: home)
+        }
+        if ranked { first.monitors.ranking = displays.map(OutputId.init(from:)) }
+        return openSettings(displays, folder: folder, deferSaves: deferSaves)
+    }
+
+    private func openSettings(_ displays: [Monitor], folder: String, deferSaves: Bool) -> SettingsStore {
+        SettingsStore(
+            persistence: SettingsFilePersistence(
+                directory: directory.appendingPathComponent(folder),
+                startWatching: false,
+                deferSaves: deferSaves,
+                monitorProvider: { displays }
+            ),
+            runtimeState: RuntimeStateStore(directory: directory.appendingPathComponent("state"), deferSaves: false)
+        )
+    }
+
+    private func makeDisplays(_ count: Int) -> [Monitor] {
+        (1 ... count).map { makeDisplay($0, isMain: $0 == 1) }
+    }
+
+    private func makeDisplay(_ index: Int, isMain: Bool) -> Monitor {
+        let displayId = CGDirectDisplayID(970_000 + index)
+        let frame = CGRect(x: CGFloat(index * 600), y: 0, width: 600, height: 400)
+        return Monitor(
+            id: .init(displayId: displayId),
+            displayId: displayId,
+            frame: frame,
+            visibleFrame: frame,
+            hasNotch: false,
+            name: "Display \(index)",
+            displayUUID: String(format: "00000000-0000-4000-8000-%012d", index),
+            isMain: isMain
+        )
+    }
+}

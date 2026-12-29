@@ -276,24 +276,16 @@ struct MonitorSetupGuide: View {
 
     private func finish() {
         let monitors = refreshLiveMonitors()
-        guard !adoptSavedSettings(),
-              draft.readiness(for: monitors) == .ready,
-              let routingSettings = draft.routingSettings(monitors: monitors)
-        else { return }
-        guard draft.hasWorkspaceCoverage(in: monitors) else {
+        switch settings.finishMonitorSetup(&draft, monitors: monitors) {
+        case .displaysChanged:
+            return
+        case .checkWorkspaces:
             step = .workspaceHomes
             return
-        }
-
-        let workspaceConfigurationsChanged = settings.workspaces.configurations != draft.workspaceConfigurations
-        settings.applyMonitorSetup(
-            routingSettings: routingSettings,
-            monitors: monitors,
-            mouseWarpEnabled: draft.mouseWarpEnabled,
-            workspaceConfigurations: draft.workspaceConfigurations
-        )
-        if workspaceConfigurationsChanged {
-            controller.updateWorkspaceConfig()
+        case let .saved(workspacesChanged):
+            if workspacesChanged {
+                controller.updateWorkspaceConfig()
+            }
         }
         controller.resetMouseWarpTransientState()
         settings.monitorSetupStatus = .completed

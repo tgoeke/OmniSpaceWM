@@ -67,7 +67,31 @@ final class MonitorConfigurationSettings {
     }
 }
 
+enum OmniSpaceMonitorSetupFinish: Equatable {
+    case saved(workspacesChanged: Bool)
+    case checkWorkspaces
+    case displaysChanged
+}
+
 extension SettingsStore {
+    func finishMonitorSetup(_ draft: inout MonitorSetupDraft, monitors: [Monitor]) -> OmniSpaceMonitorSetupFinish {
+        readChangedSettingsFile()
+        guard !draft.adoptSaved(
+            ranking: self.monitors.ranking,
+            workspaceConfigurations: workspaces.configurations
+        ) else { return .checkWorkspaces }
+        guard let routingSettings = draft.routingSettings(monitors: monitors) else { return .displaysChanged }
+        guard draft.hasWorkspaceCoverage(in: monitors) else { return .checkWorkspaces }
+        let workspacesChanged = workspaces.configurations != draft.workspaceConfigurations
+        applyMonitorSetup(
+            routingSettings: routingSettings,
+            monitors: monitors,
+            mouseWarpEnabled: draft.mouseWarpEnabled,
+            workspaceConfigurations: draft.workspaceConfigurations
+        )
+        return .saved(workspacesChanged: workspacesChanged)
+    }
+
     func applyMonitorSetup(
         routingSettings: [MonitorRoutingSettings],
         monitors: [Monitor],
