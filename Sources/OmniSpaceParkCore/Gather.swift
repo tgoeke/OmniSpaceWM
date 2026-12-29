@@ -296,7 +296,8 @@ public struct Gather: Sendable {
             case .apart(let window, _), .agrees(let window, _), .notOrdinary(let window): seen.update(window, of: suspect.application)
             case .closed, .notInView: seen.remove(suspect)
             case .notCompared(let window):
-                seen.update(window, of: suspect.application)
+                // It can be on another Space now, unless it was out of reach from the start.
+                if mac.displays.lose(suspect.places.reported) { seen.update(window, of: suspect.application) } else { seen.remove(suspect) }
                 seen.isAnyNotCompared = true
             case .notAsked: seen.isAnyNotCompared = true
             case .noAnswer(let isForbidden):

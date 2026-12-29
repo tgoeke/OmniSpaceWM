@@ -313,6 +313,36 @@ import Testing
         #expect(later.requests.isEmpty && last.status == (arguments.contains("--dry-run") ? 1 : 0), "\(last.text)")
     }
 
+    /// The same, but macOS does not say whether the window is still here. It was in reach before, so nothing shows that it is lost.
+    @Test(arguments: [[], ["--all"], ["--dry-run"], ["--dry-run", "--all"]])
+    func leavesAWindowAloneThatMayHaveGoneToAnotherSpace(arguments: [String]) throws {
+        let leave: @Sendable (FakeMac) -> Void = {
+            $0.change(0) { ($0.frame, $0.listedAside, $0.isListed, $0.offScreen) = (lost, .zero, false, .refused) }
+        }
+        let mac = mac()
+        mac.beforeMoving(leave)
+        let report = try gather(arguments, on: mac)
+        #expect(mac.requests.isEmpty && report.status == 1)
+        #expect(report.lines == ["Some windows could not be checked. Run the command again. ERR: 1015"])
+        if arguments.contains("--dry-run") { return }
+        // Just before the move.
+        let later = self.mac()
+        later.afterSecondLook(leave)
+        let last = try gather(arguments, on: later)
+        #expect(later.requests.isEmpty && last.status == 1)
+        #expect(last.lines == [
+            "One application window (Notes) may be invisible. MSG: 1105", "Some windows could not be checked. Run the command again. ERR: 1015",
+        ])
+    }
+
+    /// One that was out of reach from the start is lost, whatever macOS says.
+    @Test func rescuesALostWindowEvenIfItCannotBeCompared() throws {
+        let mac = mac(lost, CGVector(dx: -2000, dy: 0))
+        mac.afterSecondLook { $0.loseNextList() }
+        let report = try gather(on: mac)
+        #expect(mac.frames[0].origin == CGPoint(x: 0, y: 30) && report.status == 0, "\(report.text)")
+    }
+
     // MARK: Without an answer from macOS
 
     /// The application finds it in reach, but macOS does not say where it is.

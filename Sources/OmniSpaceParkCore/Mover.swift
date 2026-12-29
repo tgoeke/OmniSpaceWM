@@ -127,6 +127,11 @@ final class Mover: Sendable {
             if isInMotion { inMotionOnes.withLock { _ = $0.insert(move.window.id) } }
             switch look {
             case .notInView: choice = .leave
+            // It stays where it is without an answer from macOS, because it can be on another Space. Not if it was out of
+            // reach from the start.
+            case .notCompared where choice == .leave || !displays.lose(move.window.frame):
+                note(.notCompared, for: move)
+                return nil
             // Any other choice needs only the place that the application reports.
             case _ where choice != .leave: break
             case .apart:
@@ -135,10 +140,6 @@ final class Mover: Sendable {
                     return nil
                 }
                 choice = .move(isLost: true)
-            // Without an answer from macOS, the window stays where it is.
-            case .notCompared:
-                note(.notCompared, for: move)
-                return nil
             default: break
             }
         }
