@@ -233,7 +233,7 @@ Go on only if the run with 200 windows passed. The test windows close themselves
 
 This shows that such a window is found and moved. It does not show that a window that has really become invisible can be seen again.
 
-`window-positions` takes the name or the bundle ID of any open application. For each of its windows, it prints the position from macOS and the one from the application. It moves nothing and prints no titles. The exit status is `0` if all positions agree, `1` if those of a window in view are more than 10 points apart, and `2` if something could not be read.
+`window-positions` takes the name or the bundle ID of any open application. For each of its windows, it prints the position from macOS and the one from the application. It moves nothing and prints no titles. The exit status is `0` if all positions agree, `1` if those of a window in view are more than 10 points apart, and `2` if something could not be read, or if the application does not report a window in view.
 
 ## Check Another Command
 

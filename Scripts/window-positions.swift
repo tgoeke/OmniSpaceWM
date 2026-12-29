@@ -1,7 +1,8 @@
 // Prints where the windows of one application are, as macOS lists them and as the application reports them. The two are
 // normally the same. It only reads, and prints no titles.
 // Usage: window-positions NAME-OR-BUNDLE-ID   `make window-positions` builds it in .build.
-// Exit status: 0 all agree, 1 a window has two places, 2 it could not run or could not read everything.
+// Exit status: 0 all agree, 1 a window has two places, 2 it could not run, could not read everything, or the
+// application does not report a window in view.
 import AppKit
 import ApplicationServices
 
@@ -84,7 +85,11 @@ for application in found {
     for entry in entries ?? [] where entry[kCGWindowOwnerPID as String] as? Int32 == pid && entry[kCGWindowLayer as String] as? Int == 0 {
         guard let number = entry[kCGWindowNumber as String] as? Int, let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
             let listed = CGRect(dictionaryRepresentation: bounds)
-        else { continue }
+        else {
+            print("  macOS gave no position for a window.")
+            isIncomplete = true
+            continue
+        }
         let isInView = entry[kCGWindowIsOnscreen as String] as? Bool == true
         let own = reported.removeValue(forKey: number)
         // Tabs, closed windows and helpers, which nobody sees.
@@ -93,6 +98,7 @@ for application in found {
         print("    macOS:       \(text(listed))")
         guard let own else {
             print("    Application: does not report this window")
+            isIncomplete = true
             continue
         }
         print("    Application: \(text(own.frame))")
