@@ -126,13 +126,16 @@ final class OmniSpacePermissionTests: XCTestCase {
             fixture.controller.releaseWindowsWithoutPermission(
                 controlledApps(allowed: allowed, running: []),
                 bundleID: { $0 == fixture.allowed.pid ? "a" : "b" },
-                move: { for position in $0 { moved[position.token] = position.frame } }
+                move: {
+                    for position in $0 { moved[position.token] = position.frame }
+                    return .submitted
+                }
             )
         }
 
         release(allowed: ["a", "b"])
         XCTAssertEqual(moved, [:])
-        XCTAssertEqual(manager.allEntries().count, 4)
+        XCTAssertEqual(manager.allEntries().count, 5)
 
         release(allowed: ["a"])
         XCTAssertEqual(Set(moved.keys), [fixture.parked, fixture.stranded])
@@ -146,11 +149,53 @@ final class OmniSpacePermissionTests: XCTestCase {
         let manager = fixture.controller.workspaceManager
         var moved: [WindowToken] = []
 
-        fixture.controller.returnParkedWindows { moved += $0.map(\.token) }
+        fixture.controller.returnParkedWindows {
+            moved += $0.map(\.token)
+            return .submitted
+        }
 
         XCTAssertEqual(Set(moved), [fixture.allowed, fixture.parked, fixture.stranded])
-        XCTAssertEqual(manager.allEntries().count, 4)
+        XCTAssertEqual(manager.allEntries().count, 5)
         XCTAssertTrue(manager.allEntries().allSatisfy { $0.hiddenState == nil })
+    }
+
+    func testAParkedWindowIsKeptUntilItCanReturn() throws {
+        let fixture = try parkedFixture()
+        let manager = fixture.controller.workspaceManager
+        var moved: [WindowToken] = []
+        var result = SkyLight.TransactionSubmissionResult.submitted
+        func release() {
+            fixture.controller.releaseWindowsWithoutPermission(
+                controlledApps(allowed: ["a"], running: []),
+                bundleID: { $0 == fixture.allowed.pid ? "a" : "b" },
+                move: {
+                    moved = $0.map(\.token)
+                    return result
+                }
+            )
+        }
+        func showDesktop(_ current: UInt64) {
+            manager.commitSpaceTopology(SpaceTopology(
+                displays: [.init(displayIdentifier: "73000", spaceIds: [1, 2], currentSpaceId: current)],
+                activeSpaceId: current, windowSpace: [fixture.parked.windowId: 1]
+            ))
+        }
+
+        showDesktop(2)
+        release()
+        XCTAssertFalse(moved.contains(fixture.parked))
+        XCTAssertNotNil(manager.hiddenState(for: fixture.parked))
+
+        showDesktop(1)
+        result = .unavailable
+        release()
+        XCTAssertEqual(moved, [fixture.parked])
+        XCTAssertNotNil(manager.hiddenState(for: fixture.parked))
+
+        result = .submitted
+        release()
+        XCTAssertEqual(moved, [fixture.parked])
+        XCTAssertNil(manager.entry(for: fixture.parked))
     }
 
     private struct ParkedFixture {
@@ -161,6 +206,8 @@ final class OmniSpacePermissionTests: XCTestCase {
         let parked = WindowToken(pid: 73_003, windowId: 73_005)
         /// Offscreen, but its hidden state is gone because its return was refused.
         let stranded = WindowToken(pid: 73_003, windowId: 73_006)
+        /// Put offscreen by its own app.
+        let putAway = WindowToken(pid: 73_003, windowId: 73_007)
     }
 
     private func parkedFixture() throws -> ParkedFixture {
@@ -175,12 +222,12 @@ final class OmniSpacePermissionTests: XCTestCase {
         manager.applyMonitorConfigurationChange([monitor])
         let workspace = try XCTUnwrap(manager.activeWorkspaceOrFirst(on: monitor.id)).id
         let fixture = ParkedFixture(controller: controller, monitor: monitor)
-        for token in [fixture.allowed, fixture.visible, fixture.parked, fixture.stranded] {
+        for token in [fixture.allowed, fixture.visible, fixture.parked, fixture.stranded, fixture.putAway] {
             manager.addWindow(
                 WindowAdmissionTestSupport.axRef(for: token), pid: token.pid, windowId: token.windowId, to: workspace
             )
         }
-        for token in [fixture.allowed, fixture.parked] {
+        for token in [fixture.allowed, fixture.parked, fixture.stranded] {
             manager.setHiddenState(
                 HiddenState(proportionalPosition: .zero, referenceMonitorId: monitor.id, reason: .workspaceInactive),
                 for: token
@@ -189,6 +236,13 @@ final class OmniSpacePermissionTests: XCTestCase {
         controller.layoutRefreshController.fastFrameProvider = { token, _ in
             CGRect(x: token == fixture.visible ? 100 : 1199, y: 100, width: 400, height: 300)
         }
+        for token in [fixture.stranded, fixture.putAway] { _ = manager.setWindowMode(.floating, for: token) }
+        manager.setFloatingState(.init(
+            lastFrame: CGRect(x: 150, y: 180, width: 400, height: 300), normalizedOrigin: nil,
+            referenceMonitorId: monitor.id, restoreToFloating: true
+        ), for: fixture.stranded)
+        controller.layoutRefreshController.restoreWorkspaceInactiveFloatingWindows(activeWorkspaceIds: [workspace])
+        XCTAssertNil(manager.hiddenState(for: fixture.stranded))
         return fixture
     }
 

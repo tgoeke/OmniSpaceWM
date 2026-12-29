@@ -115,7 +115,10 @@ final class SteamUpdaterWindowTests: XCTestCase {
         application.isAllowed = false
         fixture.controller.releaseWindowsWithoutPermission(
             application.controlledApps, bundleID: { _ in SteamUpdaterWindow.bundleId },
-            move: { _ in XCTFail("Steam is hidden, not parked") }
+            move: { _ in
+                XCTFail("Steam is hidden, not parked")
+                return .submitted
+            }
         )
         await refresh.pendingSteamUpdaterRestoration?.task?.value
 

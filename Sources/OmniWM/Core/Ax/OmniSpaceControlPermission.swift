@@ -100,8 +100,8 @@ struct OmniSpaceControlledApps {
 }
 
 extension WMController {
-    /// Moves windows through the window server, which needs no permission to control their app.
-    typealias WindowMover = ([SkyLightPositionTarget]) -> Void
+    // Moves windows through the window server, which needs no permission to control their app.
+    typealias WindowMover = ([SkyLightPositionTarget]) -> SkyLight.TransactionSubmissionResult
 
     static let moveWindowsWithoutPermission: WindowMover = {
         SkyLight.shared.batchMoveWindows(AXManager.windowServerPositions($0))
@@ -122,24 +122,28 @@ extension WMController {
         for window in excluded.values.joined() {
             if window.target == .steamUpdater {
                 layoutRefreshController.retireSteamUpdaterWindow()
-            } else {
+            } else if workspaceManager.hiddenState(for: window.token) == nil {
                 axEventHandler.retireManagedWindowAfterDecisionRejection(window)
             }
         }
     }
 
-    /// Without the permission a parked window could never come back, so it returns when the permission is lost.
+    // Without the permission a parked window could never come back, so it returns when the permission is lost.
     func returnParkedWindows(
         of pids: Set<pid_t>? = nil, move: WindowMover = WMController.moveWindowsWithoutPermission
     ) {
         var positions: [SkyLightPositionTarget] = []
-        for target in serviceLifecycleManager.stopWindowTargets() where pids?.contains(target.token.pid) ?? true {
+        var outcomes: [StopWindowOutcome] = []
+        for target in serviceLifecycleManager.stopWindowTargets(includingOffscreenWindowsOfOthers: false)
+            where pids?.contains(target.token.pid) ?? true
+        {
             guard let current = layoutRefreshController.fastFrame(for: target.token, axRef: target.window),
                   let frame = target.destination(for: current)
             else { continue }
             positions.append(SkyLightPositionTarget(token: target.token, frame: frame))
-            serviceLifecycleManager.reconcileStopOutcome(StopWindowOutcome(target: target, frame: frame))
+            outcomes.append(StopWindowOutcome(target: target, frame: frame))
         }
-        if !positions.isEmpty { move(positions) }
+        guard !positions.isEmpty, move(positions) != .unavailable else { return }
+        outcomes.forEach(serviceLifecycleManager.reconcileStopOutcome)
     }
 }
