@@ -13,6 +13,12 @@ final class FakeTrialMac: TrialMac {
     private(set) var requests: [String] = []
 
     var displays = [state(1, CGRect(x: 0, y: 0, width: 1024, height: 768))]
+    /// macOS cannot list the displays.
+    var cannotList = false
+    /// When it can again.
+    var failsUntil: Duration?
+    /// What happens when the trial has said a line.
+    var at: [String: (FakeTrialMac) -> Void] = [:]
     private var nextID: UInt32 = 10
     private var later: [(time: Duration, change: () -> Void)] = []
 
@@ -42,6 +48,8 @@ final class FakeTrialMac: TrialMac {
     var testAppEnds = false
     var refusesToMove: Set<String> = []
     var keepsWindow = false
+    /// macOS ignores the first move only.
+    var keepsWindowOnce = false
     private(set) var window: CGRect?
     private(set) var testApp: TestAppStatus?
 
@@ -54,20 +62,32 @@ final class FakeTrialMac: TrialMac {
 
     func wait(_ duration: Duration) {
         awake += duration
+        if let failsUntil, awake >= failsUntil { cannotList = false }
         while let index = later.firstIndex(where: { $0.time <= awake }) { later.remove(at: index).change() }
     }
 
-    func say(_ text: String) { lines += text.split(separator: "\n").map(String.init) }
+    func say(_ text: String) {
+        lines += text.split(separator: "\n").map(String.init)
+        at[text]?(self)
+    }
+
+    func lose(_ name: String) { displays.removeAll { names[$0.id] == name } }
+
+    func put(_ name: String, at origin: CGPoint) {
+        displays = displays.map {
+            names[$0.id] == name ? Self.state($0.id, CGRect(origin: origin, size: $0.frame.size), scale: $0.state.scale) : $0
+        }
+    }
 
     private func after(_ change: @escaping () -> Void) { later.append((awake + delay, change)) }
 
     // MARK: Displays
 
-    private var names: [UInt32: String] = [:]
+    private var names: [UInt32: String] = [1: "GitHub's display"]
 
     func readings() -> [DisplayReading] {
         if neverSettles { displays[0].state.refreshRate = displays[0].state.refreshRate == 60 ? 50 : 60 }
-        return [DisplayReading(time: awake, awake: awake, displays: displays)]
+        return [DisplayReading(time: awake, awake: awake, displays: cannotList ? nil : displays)]
     }
 
     func add(_ display: TrialDisplay) throws(Refusal) -> UInt32 {
@@ -140,6 +160,7 @@ final class FakeTrialMac: TrialMac {
         let name = displays.first { $0.frame.contains(origin) }.flatMap { names[$0.id] } ?? "nowhere"
         requests.append("move to \(name)")
         guard !refusesToMove.contains(name) else { throw Refusal("the application did not answer") }
-        if !keepsWindow { self.window?.origin = origin }
+        defer { keepsWindowOnce = false }
+        if !keepsWindow, !keepsWindowOnce { self.window?.origin = origin }
     }
 }

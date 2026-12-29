@@ -17,10 +17,10 @@ The program `ospark-display-trial` does this on GitHub's Mac:
 1. It adds one virtual display. If macOS does not list it, the trial ends here.
 2. It adds three more, and arranges all four as on the desk in [Tested Configurations](https://github.com/tgoeke/OmniSpaceWM/blob/docs/tested-configurations.md).
 3. It removes the LG Ultra HD and adds it again. Then the two portrait displays change places.
-4. It opens a test window and moves it to each display.
+4. It opens a test window on the main display and moves it to the three others, and then back.
 5. It removes the displays.
 
-The display that GitHub's Mac already has stays connected, below the four.
+The display that GitHub's Mac already has stays connected, below the four. If it disappears or ends up elsewhere, question 2 does not work.
 
 **The program refuses to run on every other Mac,** also in our own [virtual Mac](virtual-mac.md). It never asks for a macOS permission. If the permission to control other applications is missing, the window is not moved, and the log says so.
 
@@ -28,7 +28,7 @@ The display that GitHub's Mac already has stays connected, below the four.
 
 ## Results
 
-For each run, write `works`, `does not work` or `not tried`.
+For each run, write `works`, `does not work`, `not measured` or `not tried`.
 
 | | Run 1 | Run 2 | Run 3 |
 | --- | --- | --- | --- |
@@ -40,14 +40,14 @@ For each run, write `works`, `does not work` or `not tried`.
 | 3. Displays that come and go | | | |
 | 4. A real window | | | |
 
-For all three runs together, write `works every time`, `works sometimes` or `does not work`. A question that was not tried counts as `does not work`, with the reason.
+For all three runs together, count only the runs that measured the question, and write `works every time`, `works sometimes` or `does not work`. If no run measured it, write `not measured` or `not tried`, with the reason.
 
-| Question | Answer | What macOS Reported |
-| --- | --- | --- |
-| 1. One virtual display | Not known yet | |
-| 2. The four displays of the desk | Not known yet | |
-| 3. Displays that come and go | Not known yet | |
-| 4. A real window | Not known yet | |
+| Question | Answer | Runs That Measured It | What macOS Reported |
+| --- | --- | --- | --- |
+| 1. One virtual display | Not known yet | | |
+| 2. The four displays of the desk | Not known yet | | |
+| 3. Displays that come and go | Not known yet | | |
+| 4. A real window | Not known yet | | |
 
 How long macOS took, in seconds:
 
@@ -96,6 +96,8 @@ A difference that question 2 already names, such as a wrong scale, does not coun
 | --- | --- |
 | The run is green | The program finished. Some answers can still be `does not work` |
 | The run is red | It gave no complete answer. The step that failed says why. Do not count it as one of the three runs |
+| `not measured` | Nothing failed, but the log cannot show that macOS did it. For example, a display was already gone before it was to be removed |
+| `not tried` | An earlier step failed, so the program did not get to this question |
 | `macOS listed it after 0.8 s.` | The time from the request until macOS reported the display |
 | `PA32QCV: at (0, 0), 3360 x 1890 points, 2x, main` | What macOS reported: position, size, scale, and whether it is the main display |
 | `Differences:` | Everything that is not as wanted at that moment. After a removal, this is only information |

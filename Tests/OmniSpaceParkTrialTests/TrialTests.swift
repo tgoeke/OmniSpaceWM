@@ -108,7 +108,7 @@ import Testing
         #expect(run(mac) == [.works, .works, .works, .works])
         #expect(mac.requests == [
             "add PA32QCV", "add TYPE-C", "add U32J59x", "add LG Ultra HD", "positions", "remove LG Ultra HD", "add LG Ultra HD", "positions",
-            "positions", "open the window", "move to PA32QCV", "move to TYPE-C", "move to U32J59x", "move to LG Ultra HD",
+            "positions", "open the window", "move to TYPE-C", "move to U32J59x", "move to LG Ultra HD", "move to PA32QCV",
             "close the test application",
         ] + mac.requests.suffix(4))
         #expect(Set(mac.requests.suffix(4)) == Set(TrialDisplay.desk.map { "remove \($0.name)" }))
@@ -194,6 +194,64 @@ import Testing
         ]))
     }
 
+    /// The question before names it, so this one must not take it for a known difference.
+    @Test func aDisplayThatDisappearsAfterItWasAddedIsMissing() {
+        let mac = FakeTrialMac()
+        mac.at["Arranging the displays as on the desk."] = { $0.lose("U32J59x") }
+        let rest = DisplayTrial.Answer.notTried("U32J59x is missing")
+        #expect(run(mac) == [.works, .doesNotWork(["U32J59x: missing"]), rest, rest])
+    }
+
+    private static let changePlaces = "U32J59x and LG Ultra HD change places."
+
+    @Test func aPortraitDisplayThatDisappearsBeforeTheChangeIsNamed() {
+        let mac = FakeTrialMac()
+        mac.at[Self.changePlaces] = { $0.lose("U32J59x") }
+        #expect(run(mac)[2] == .doesNotWork(["U32J59x was already missing, so its change of place was not measured", "U32J59x: missing"]))
+    }
+
+    @Test func aPortraitDisplayThatIsAlreadyInItsNewPlaceIsNotMeasured() {
+        let mac = FakeTrialMac()
+        mac.at[Self.changePlaces] = { $0.put("U32J59x", at: CGPoint(x: 3360, y: -1890)) }
+        #expect(run(mac)[2] == .notMeasured(["U32J59x was already in its new place, so its change of place was not measured"]))
+    }
+
+    @Test func aDisplayThatIsGoneBeforeItsRemovalIsNotMeasured() {
+        let mac = FakeTrialMac()
+        mac.at["Removing LG Ultra HD."] = { $0.lose("LG Ultra HD") }
+        #expect(run(mac)[2] == .notMeasured(["LG Ultra HD was already missing, so the removal was not measured"]))
+        #expect(!mac.lines.contains { $0.hasPrefix("It was gone after") })
+    }
+
+    @Test func theDisplayThatWasThereBeforeCountsToo() {
+        let losing = FakeTrialMac(), moving = FakeTrialMac()
+        losing.at["Arranging the displays as on the desk."] = { $0.lose("GitHub's display") }
+        #expect(run(losing) == [.works, .doesNotWork(["GitHub's display: missing"]), .works, .works])
+        moving.movesElsewhere = ["GitHub's display"]
+        #expect(run(moving)[1] == .doesNotWork(["GitHub's display: wanted at (0, 1890), is at (0, 1930)"]))
+    }
+
+    @Test func aMacWhoseDisplaysCannotBeListedIsNotChanged() {
+        let mac = FakeTrialMac()
+        mac.cannotList = true
+        #expect(run(mac) == Array(repeating: .notTried("macOS could not list the displays"), count: 4))
+        #expect(mac.requests == ["close the test application"] && !mac.lines.contains { $0.hasPrefix("Displays at the start") })
+    }
+
+    @Test func aFailedLookIsRepeatedAndNotTakenForMissingDisplays() {
+        let short = FakeTrialMac(), long = FakeTrialMac()
+        short.cannotList = true
+        short.failsUntil = .seconds(2)
+        #expect(run(short) == [.works, .works, .works, .works])
+        long.at["Arranging the displays as on the desk."] = { $0.cannotList = true }
+        let unlisted = "macOS could not list the displays"
+        #expect(run(long) == [.works, .notMeasured([unlisted]), .notTried(unlisted), .notTried(unlisted)])
+
+        let first = FakeTrialMac()
+        first.at["Adding PA32QCV."] = { $0.cannotList = true }
+        #expect(run(first) == [.notMeasured([unlisted])] + Array(repeating: .notTried(unlisted), count: 3))
+    }
+
     /// Otherwise, only the time limit of the workflow would end the run, without results.
     @Test func displaysThatNeverSettleDoNotHoldUpTheTrial() {
         let mac = FakeTrialMac()
@@ -216,7 +274,7 @@ import Testing
     @Test func eachDisplayGetsItsOwnAnswer() {
         let mac = FakeTrialMac()
         mac.refusesToMove = ["TYPE-C"]
-        #expect(run(mac)[3] == .doesNotWork(["TYPE-C: macOS did not move the window: the application did not answer. It is at (200, 200)"]))
+        #expect(run(mac)[3] == .doesNotWork(["TYPE-C: macOS did not move the window: the application did not answer. It is at (100, 100)"]))
         #expect(mac.requests.contains("move to LG Ultra HD"))
     }
 
@@ -224,8 +282,28 @@ import Testing
         let mac = FakeTrialMac()
         mac.keepsWindow = true
         guard case .doesNotWork(let reasons) = run(mac)[3] else { Issue.record("It counts as moved"); return }
-        #expect(reasons == ["TYPE-C", "U32J59x", "LG Ultra HD"].map { "\($0): the window is not there, but at (100, 100)" })
-        #expect(mac.lines.contains("PA32QCV: the window is there, at (100, 100), and not at (200, 200)."))
+        #expect(reasons == ["TYPE-C", "U32J59x", "LG Ultra HD"].map { "\($0): the window did not move. It is at (100, 100)" }
+            + ["PA32QCV: the window was already there, at (100, 100), so no move was measured"])
+    }
+
+    @Test func aFirstMoveThatMacOSIgnoresCounts() {
+        let mac = FakeTrialMac()
+        mac.keepsWindowOnce = true
+        #expect(run(mac)[3] == .doesNotWork(["TYPE-C: the window did not move. It is at (100, 100)"]))
+    }
+
+    @Test func aWindowOnTwoDisplaysAtOnceIsNotMeasured() {
+        let mac = FakeTrialMac()
+        mac.at["The test window opened at (100, 100)."] = { $0.put("GitHub's display", at: CGPoint(x: 0, y: -1890)) }
+        #expect(run(mac)[3] == .notMeasured(["TYPE-C: the window is at (200, -1690), but another display is there too"]))
+        #expect(mac.lines.contains("4. A real window: not measured"))
+    }
+
+    @Test func theWindowIsLookedForWhereTheDisplayIsNow() {
+        let mac = FakeTrialMac()
+        mac.at["The test window opened at (100, 100)."] = { $0.put("TYPE-C", at: CGPoint(x: 0, y: -3000)) }
+        #expect(run(mac)[3] == .works)
+        #expect(mac.lines.contains("TYPE-C: the window is there, at (200, -2800)."))
     }
 
     @Test func aTestApplicationThatDoesNotOpenIsNamed() {
@@ -239,6 +317,15 @@ import Testing
     }
 
     // MARK: The workflow
+
+    /// Every answer that the program can give.
+    @Test func theGuideNamesEveryAnswer() throws {
+        let guide = try text("docs/display-trial.md")
+        for answer in [DisplayTrial.Answer.works, .doesNotWork(["a"]), .notMeasured(["a"]), .notTried("a")] {
+            let name = answer.text.prefix { $0 != "\n" && $0 != "," }
+            #expect(guide.contains("`\(name)`"), "\(name)")
+        }
+    }
 
     /// With a mistake in them, the program would use the defaults.
     @Test func theSettingsInTheWorkflowAreValid() throws {
