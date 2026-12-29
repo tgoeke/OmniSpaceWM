@@ -352,10 +352,14 @@ extension SettingsStore {
 
     func saveTogether(_ change: () -> Void) {
         let previousBindings = hotkeyBindings
+        let previousPointer = pointer.export()
         isApplyingExport = true
+        restoringFormulaDraft = true
         change()
+        restoringFormulaDraft = false
         isApplyingExport = false
         scheduleSave()
+        if pointer.export() != previousPointer { onPointerSettingsChanged?() }
         if hotkeyBindings != previousBindings { onDynamicHotkeysChanged?() }
     }
 

@@ -372,7 +372,34 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
         }
     }
 
-    func testAnAddedWorkspaceStillReportsItsShortcuts() throws {
+    func testTheRunningMouseWarpFollowsTheSettingsWhenAFormulaNeedsAnAnswer() throws {
+        let displays = makeDisplays(3)
+        for deferSaves in [true, false] {
+            for replace in [true, false] {
+                let folder = "running-\(deferSaves)-\(replace)"
+                try replaceMouseWarpWithFormula(makeSettings(displays, folder: folder).settingsFileURL)
+                let settings = openSettings(displays, folder: folder, deferSaves: deferSaves)
+                settings.formulaConfirmation.canPresent = { true }
+                var running = settings.pointer.enabled
+                settings.onPointerSettingsChanged = { [weak settings] in
+                    running = settings?.pointer.enabled ?? running
+                }
+                var draft = makeDraft(settings, displays)
+                draft.mouseWarpEnabled = false
+
+                XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .needsConfirmation)
+                XCTAssertTrue(running, folder)
+                try settings.formulaConfirmation.answer(
+                    XCTUnwrap(settings.formulaConfirmation.question).id, replace: replace
+                )
+
+                XCTAssertEqual(running, !replace, folder)
+                XCTAssertEqual(settings.pointer.enabled, !replace, folder)
+            }
+        }
+    }
+
+    func testAnAddedWorkspaceAndMouseWarpStillReportTheirChanges() throws {
         let displays = makeDisplays(4)
         let settings = try makeSettings(displays, homes: displays.prefix(3).map(home))
         settings.workspaces.configurations += (4 ... 9).map {
@@ -382,11 +409,16 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
         settings.onDynamicHotkeysChanged = { [weak settings] in
             reported = settings?.hotkeyBindings.contains { $0.id == "switchWorkspace.9" } == true
         }
+        var running = settings.pointer.enabled
+        settings.onPointerSettingsChanged = { [weak settings] in running = settings?.pointer.enabled ?? running }
         var draft = makeDraft(settings, displays)
         draft.addWorkspace(for: displays[3], in: displays)
+        draft.mouseWarpEnabled = !running
+        let chosen = draft.mouseWarpEnabled
 
         XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: true))
         XCTAssertTrue(reported)
+        XCTAssertEqual(running, chosen)
     }
 
     func testFinishAsksBeforeItReplacesAFormula() throws {
