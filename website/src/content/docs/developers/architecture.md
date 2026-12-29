@@ -749,6 +749,8 @@ Focus management is split across several objects (there is no single coordinator
    intentLedger.confirmManagedRequest cancels the deadline.
 ```
 
+A confirmation without a connected monitor uses the monitor that shows the window's workspace. If none does, the interaction monitor stays the same. When the interaction monitor disconnects, a replacement is chosen in this order: the focused or pending window's workspace, the last selected managed window's workspace, the workspace that was visible on the lost monitor, the main display, then position. A request to use a monitor that is not connected is ignored.
+
 | Type | Purpose |
 |------|---------|
 | `KeyboardFocusTarget` | Resolved focus: `token`, `axRef`, `workspaceId`, `isManaged`. |

@@ -208,28 +208,25 @@ enum MonitorTopologyRestorePlanner {
     ) -> (interactionMonitorId: Monitor.ID?, previousInteractionMonitorId: Monitor.ID?) {
         let sortedMonitors = Monitor.sortedByPosition(input.newMonitors)
         let validMonitorIds = Set(sortedMonitors.map(\.id))
-        let confirmedFocusMonitorId = focus.confirmedFocusWorkspaceId.flatMap { workspaceId in
-            sortedMonitors.first(where: { visibleAssignments[$0.id] == workspaceId })?.id
+        func monitorId(showing workspaceId: WorkspaceDescriptor.ID?) -> Monitor.ID? {
+            guard let workspaceId else { return nil }
+            return sortedMonitors.first(where: { visibleAssignments[$0.id] == workspaceId })?.id
         }
-        let pendingFocusMonitorId = focus.pendingFocusWorkspaceId.flatMap { workspaceId in
-            sortedMonitors.first(where: { visibleAssignments[$0.id] == workspaceId })?.id
-        }
+        let confirmedFocusMonitorId = monitorId(showing: focus.confirmedFocusWorkspaceId)
+        let pendingFocusMonitorId = monitorId(showing: focus.pendingFocusWorkspaceId)
         let connectedInteractionMonitorId = input.interactionMonitorId.flatMap {
             validMonitorIds.contains($0) ? $0 : nil
         }
-        let firstAssignedMonitorId = sortedMonitors.first(where: {
-            visibleAssignments[$0.id] != nil
-        })?.id
-        let resolvedInteractionMonitorId = focus.prioritizesInteractionMonitor
-            ? connectedInteractionMonitorId
-            ?? pendingFocusMonitorId
-            ?? firstAssignedMonitorId
-            ?? sortedMonitors.first?.id
-            : confirmedFocusMonitorId
-            ?? pendingFocusMonitorId
-            ?? connectedInteractionMonitorId
-            ?? firstAssignedMonitorId
-            ?? sortedMonitors.first?.id
+        let formerlyVisibleWorkspaceId = input.interactionMonitorId.flatMap { input.visibleWorkspaceMap[$0] }
+        let replacementMonitorId = monitorId(showing: focus.selectedWorkspaceId)
+            ?? monitorId(showing: formerlyVisibleWorkspaceId)
+        let assignedMonitors = sortedMonitors.filter { visibleAssignments[$0.id] != nil }
+        let lastResortMonitorId = (assignedMonitors.first(where: \.isMain) ?? assignedMonitors.first
+            ?? sortedMonitors.first)?.id
+        let knownMonitorId = focus.prioritizesInteractionMonitor
+            ? connectedInteractionMonitorId ?? pendingFocusMonitorId
+            : confirmedFocusMonitorId ?? pendingFocusMonitorId ?? connectedInteractionMonitorId
+        let resolvedInteractionMonitorId = knownMonitorId ?? replacementMonitorId ?? lastResortMonitorId
 
         let resolvedPreviousInteractionMonitorId: Monitor.ID?
         if let connectedInteractionMonitorId,
@@ -248,6 +245,7 @@ enum MonitorTopologyRestorePlanner {
 
 private struct MonitorRestoreFocusPriority {
     let confirmedFocusWorkspaceId: WorkspaceDescriptor.ID?
+    let selectedWorkspaceId: WorkspaceDescriptor.ID?
     let prioritizesInteractionMonitor: Bool
     let pendingFocusWorkspaceId: WorkspaceDescriptor.ID?
 
@@ -260,6 +258,8 @@ private struct MonitorRestoreFocusPriority {
              .none:
             confirmedFocusWorkspaceId = nil
         }
+        let selectedToken = snapshot.selectedManagedToken
+        selectedWorkspaceId = snapshot.windows.first(where: { $0.token == selectedToken })?.workspaceId
         switch snapshot.focusSession.nativeFocusOwner {
         case .external,
              .ownedSurface:

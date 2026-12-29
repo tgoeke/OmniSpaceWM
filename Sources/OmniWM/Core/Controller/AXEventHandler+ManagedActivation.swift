@@ -119,8 +119,10 @@ extension AXEventHandler {
         request: ManagedActivationRequest,
         controller: WMController
     ) -> ManagedActivationObservation {
-        let monitorId = controller.workspaceManager.monitorId(for: entry.workspaceId)
         let shouldActivateWorkspace = !isWorkspaceActive && !controller.isTransferringWindow
+        let monitorId = shouldActivateWorkspace
+            ? controller.workspaceManager.monitorId(for: entry.workspaceId)
+            : controller.workspaceManager.monitorIdShowingWorkspace(entry.workspaceId)
         let isRetriedAuthoritativeSystemModalFocus = request.source.isAuthoritative
             && request.origin == .retry
             && controller.workspaceManager.systemModalFocusToken == entry.token

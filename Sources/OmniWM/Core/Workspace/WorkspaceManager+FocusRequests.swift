@@ -9,8 +9,8 @@ import QuartzCore
 extension WorkspaceManager {
     @discardableResult
     func setInteractionMonitor(_ monitorId: Monitor.ID?, preservePrevious: Bool = true) -> Bool {
-        let normalizedMonitorId = monitorId.flatMap { self.monitor(byId: $0)?.id }
-        return updateInteractionMonitor(normalizedMonitorId, preservePrevious: preservePrevious, notify: true)
+        if let monitorId, !hasMonitor(monitorId) { return false }
+        return updateInteractionMonitor(monitorId, preservePrevious: preservePrevious, notify: true)
     }
 
     @discardableResult
@@ -20,7 +20,7 @@ extension WorkspaceManager {
         onMonitor monitorId: Monitor.ID? = nil,
         trace: FocusPipelineTrace.Activation? = nil
     ) -> Bool {
-        let normalizedMonitorId = monitorId.flatMap { self.monitor(byId: $0)?.id }
+        let normalizedMonitorId = connectedMonitorId(monitorId) ?? monitorIdShowingWorkspace(workspaceId)
         guard canConfirmManagedFocus(token, in: workspaceId, requestId: nil) else {
             return false
         }
@@ -47,25 +47,25 @@ extension WorkspaceManager {
         requestId: UInt64? = nil,
         trace: FocusPipelineTrace.Activation? = nil
     ) -> Bool {
-        let normalizedMonitorId = monitorId.flatMap { self.monitor(byId: $0)?.id } ?? self.monitorId(for: workspaceId)
+        let givenMonitorId = connectedMonitorId(monitorId)
         guard canConfirmManagedFocus(token, in: workspaceId, requestId: requestId) else {
             return false
         }
         var changed = false
 
         if activateWorkspaceOnMonitor,
-           let normalizedMonitorId,
-           let monitor = monitor(byId: normalizedMonitorId)
+           let monitor = givenMonitorId.flatMap(monitor(byId:)) ?? monitor(for: workspaceId)
         {
             changed = setActiveWorkspaceInternal(
                 workspaceId,
-                on: normalizedMonitorId,
+                on: monitor.id,
                 anchorPoint: monitor.workspaceAnchorPoint,
                 updateInteractionMonitor: false,
                 notify: false
             ) || changed
         }
 
+        let normalizedMonitorId = givenMonitorId ?? monitorIdShowingWorkspace(workspaceId)
         if let normalizedMonitorId {
             changed = updateInteractionMonitor(normalizedMonitorId, preservePrevious: true, notify: false) || changed
         }
@@ -81,6 +81,10 @@ extension WorkspaceManager {
 
         drainPendingRuntimeMonitorOverrideClears()
         return changed
+    }
+
+    private func connectedMonitorId(_ monitorId: Monitor.ID?) -> Monitor.ID? {
+        monitorId.flatMap { hasMonitor($0) ? $0 : nil }
     }
 
     private func applyManagedFocusConfirmation(
