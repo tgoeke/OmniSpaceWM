@@ -14,6 +14,10 @@ public enum Messages {
     // A list and the line of its code follow the next two.
     static func moved(_ count: Int, to display: String) -> String { "Moved \(windows(count)) to \(display):" }
     static func wouldMove(_ count: Int, to display: String) -> String { "Would move \(windows(count)) to \(display):" }
+    /// Beside one of the two. `wasMoved`: not for a dry run.
+    static func mayBeInvisible(_ count: Int, of name: String, wasMoved: Bool) -> String {
+        coded(.mayBeInvisible, "\(number(count, "One")) application \(plural("window", count)) (\(name)) may \(wasMoved ? "have been" : "be") invisible.")
+    }
     /// Nil if there is nothing to say.
     static func skipped(minimized: Int, fullscreen: Int, hidden: Int) -> String? {
         minimized + fullscreen + hidden == 0
@@ -104,6 +108,11 @@ public enum Messages {
 
     static func mayHaveMoved(_ count: Int, of name: String) -> String {
         coded(.mayHaveMoved, "\(number(count, "One")) application \(plural("window", count)) (\(name)) may have moved.")
+    }
+    static func wrongPosition(_ count: Int, of name: String) -> String {
+        coded(.wrongPosition, "\(number(count, "One")) application \(plural("window", count)) (\(name)) still "
+            + "\(count == 1 ? "reports" : "report") a wrong position and may be invisible. "
+            + "Choose Window > Center in the menu bar of the application.")
     }
 
     // MARK: Beside the result

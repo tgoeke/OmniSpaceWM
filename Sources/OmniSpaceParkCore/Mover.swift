@@ -7,6 +7,8 @@ struct Move: Sendable {
     var application: Application
     var window: AppWindow
     var target: CGRect
+    /// Its application and macOS report different places, so it is moved even if one of them is in reach.
+    var isMisplaced = false
 }
 
 enum Landing: Equatable, Sendable {
@@ -107,7 +109,10 @@ final class Mover: Sendable {
             note(.closed, for: move)
             return nil
         }
-        let choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
+        // One that has moved since then is judged like any other.
+        let isStillMisplaced = move.isMisplaced && !isHidden && now.kind == .ordinary && now.frame.hasOrigin(of: move.window.frame)
+        let choice = isStillMisplaced
+            ? .move(isLost: true) : Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
         guard case .move = choice else {
             note(.skipped(choice), for: move)
             return nil

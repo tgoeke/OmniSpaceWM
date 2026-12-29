@@ -44,6 +44,7 @@ import Testing
             // Added with story S1.09.
             .checkManyWindowsOpen: 60, .checkManyWindowsMove: 10, .checkParktestTime: 600, .checkParktestStops: 300,
             .checkMemoryAnswer: 2,
+            .rescuePauseBeforeSecondLook: 0.5,
             .testAppsPauseBetweenLooks: 0.1, .testAppsEqualLooks: 5, .testAppsMostLooks: 20, .testAppsStateChanges: 5,
             .testAppsPauseBeforeFightingBack: 0.15, .testAppsPauseBeforeFreezing: 0.5, .testAppsPauseWhileFrozen: 0.02,
             .testAppsPauseBetweenParentChecks: 0.25, .testAppsLongestRun: 4200,
@@ -267,7 +268,7 @@ import Testing
 
     @Test func c6_saysHowTimesContradict() {
         #expect(mistakes(#"{ "rescue.reading": 6.3 }"#) == [
-            "rescue.reading + rescue.request + rescue.pauseBeforeLastLook is 7.7 s, but must be less than rescue.moving, "
+            "rescue.reading + rescue.request + rescue.pauseBeforeSecondLook + rescue.pauseBeforeLastLook is 8.2 s, but must be less than rescue.moving, "
                 + "which is 7.5 s"
         ])
         #expect(mistakes(#"{ "testApps.equalLooks": 21 }"#) == [

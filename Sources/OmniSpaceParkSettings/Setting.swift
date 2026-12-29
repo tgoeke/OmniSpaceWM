@@ -32,6 +32,7 @@ public enum Setting: String, CaseIterable, Sendable {
     case rescueReading = "rescue.reading"
     case rescueMoving = "rescue.moving"
     case rescueWhole = "rescue.whole"
+    case rescuePauseBeforeSecondLook = "rescue.pauseBeforeSecondLook"
     case rescuePauseBeforeLastLook = "rescue.pauseBeforeLastLook"
     case rescueLastWindowList = "rescue.lastWindowList"
     case rescueMacOSDoesNotAnswer = "rescue.macOSDoesNotAnswer"
@@ -143,6 +144,8 @@ public enum Setting: String, CaseIterable, Sendable {
             Definition(7.5, 1...24, "From the start until the last window is moved")
         case .rescueWhole:
             Definition(8, 1.5...25, "From the start until the end")
+        case .rescuePauseBeforeSecondLook:
+            Definition(0.5, 0.05...5, "Before the second look at a window for which its application and macOS report different positions")
         case .rescuePauseBeforeLastLook:
             Definition(0.4, 0.05...5, "Before the last look at moved windows, because some go back a moment later")
         case .rescueLastWindowList:

@@ -24,16 +24,18 @@
 | 1012 | `One application window (Notes) is still out of reach. Quit and reopen the application.` | It may be a sheet, a dialog attached to another window. A sheet follows its window. The second sentence can be the other one of 1011 | Bring the other windows back first. If this one does not follow, [do what the message says](#before-you-quit-an-application) |
 | 1013 | `Could not move one application dialog or panel (Notes).` | A dialog or panel is out of reach. The command does not move those | Switch to the application and press Escape, which closes many dialogs. If that does not help, [quit the application and open it again](#before-you-quit-an-application) |
 | 1014 | `One application window (Notes) is now out of reach. Run the command again.` | It went out of reach during the run | Do what it says |
-| 1015 | `Some windows could not be checked. Run the command again.` | macOS gave no complete list of windows | Do what it says. If the message stays, [report it](../INSTALL.md#support) |
+| 1015 | `Some windows could not be checked. Run the command again.` | macOS gave no complete list of windows, or there was no time for the second look at a window with two different positions | Do what it says. If the message stays, [report it](../INSTALL.md#support) |
 | 1016 | `The log of this run is not complete: …` | The disk was full or slow. The windows are not affected | Nothing, unless you need the log |
 | 1017 | `The log could not be written in …` | The folder cannot be used, or the disk is full or slow. The windows are not affected | Nothing, unless you need the log. Then check that folder |
 | 1018 | `The defaults were used.` | The lines above name the mistakes in your settings file. The command ran without it | Correct the file or delete it. See [Settings](settings.md) |
 | 1019 | `Unknown option --dryrun. Run "gather-windows --help".` | The command was typed wrongly, and nothing ran | Correct it and run it again |
 | 1020 | `One application window (Notes) may have moved.` | The permission was taken back during the run, after the request to move the window. So its place is not known | Allow the application again, then run the command again |
+| 1021 | `One application window (Notes) still reports a wrong position and may be invisible. Choose Window > Center in the menu bar of the application.` | After the move, the application and macOS still report different positions, or the command could not compare them again | Switch to the application and do what it says, for each of its windows that you cannot see. If that does not help, [quit the application and open it again](#before-you-quit-an-application) |
 | 1101 | `No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]` | Only the desktops (Spaces) that you see now were checked. Minimized and fullscreen windows and those of hidden applications were left alone. If there are none, the message does not mention them | If a window is missing, switch to its Space and run the command again |
 | 1102 | `Every standard window is already on the main display. [Skipped: 2 minimized, 0 fullscreen, 1 hidden]` | The same, with `--all`. Dialogs and panels are not moved, so one can still be on another display | Nothing |
 | 1103 | `Would move one window to the main display:` | Nothing has moved yet | To move the window, repeat the command without `--dry-run` |
 | 1104 | `Moved one window to the main display:` | The window is back | If you do not see it, look behind the others |
+| 1105 | `One application window (Notes) may be invisible.` | The application and macOS report different positions for it, more than 10 points apart. It is also in the list of 1103 or 1104. After the move, the message says `may have been invisible` | With `--dry-run`, repeat the command without it. Otherwise nothing |
 
 ## `parktest`
 

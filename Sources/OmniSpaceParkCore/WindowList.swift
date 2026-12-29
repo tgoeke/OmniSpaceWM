@@ -55,6 +55,8 @@ enum Outcome: Sendable {
     case dialog
     /// It was in reach, minimized, hidden or not open when the applications were asked.
     case nowLost
+    /// Its application and macOS still report different places after the move.
+    case wrongPosition
 }
 
 extension ListedWindow {
