@@ -193,8 +193,8 @@ import Testing
             "One application did not answer (Notes). ERR: 1009",
             "One application window (Notes) may have been invisible. MSG: 1105",
             "One application window (Notes) may be invisible. MSG: 1105",
-            "One application window (Notes) still reports a wrong position and may be invisible. "
-                + "Choose Window > Center in the menu bar of the application. ERR: 1021",
+            "One application window (Notes) may still be invisible. "
+                + "Click Notes in the Dock, then choose Window > Center in the menu bar. ERR: 1021",
             "Could not move one application window (Notes). Quit and reopen the application. ERR: 1011",
             "One application window (Notes) is still out of reach. Quit and reopen the application. ERR: 1012",
             "Could not move one application dialog or panel (Notes). ERR: 1013",
@@ -208,13 +208,15 @@ import Testing
             "2 applications did not answer (Mail, Notes). ERR: 1009",
             "2 application windows (Notes) may have been invisible. MSG: 1105",
             "2 application windows (Notes) may be invisible. MSG: 1105",
-            "2 application windows (Notes) still report a wrong position and may be invisible. "
-                + "Choose Window > Center in the menu bar of the application. ERR: 1021",
+            "2 application windows (Notes) may still be invisible. "
+                + "Click Notes in the Dock, then choose Window > Center in the menu bar. ERR: 1021",
             "Could not move 2 application windows (Notes). Quit and reopen the application. ERR: 1011",
             "2 application windows (Notes) are still out of reach. Quit and reopen the application. ERR: 1012",
             "Could not move 2 application dialogs or panels (Notes). ERR: 1013",
             "2 application windows (Notes) are now out of reach. Run the command again. ERR: 1014",
         ])
+        #expect(Messages.wrongPosition(of: [notes, mail]) == "2 application windows (Mail, Notes) may still be invisible. "
+            + "Click each application in the Dock, then choose Window > Center in the menu bar. ERR: 1021")
         // Quitting would lose the places that parktest saved.
         #expect(Messages.notReported(1, of: "Notes", mayBeSaved: true)
             == "Could not move one application window (Notes). Run \"parktest restore\" first. ERR: 1011")

@@ -376,7 +376,7 @@ enum ManyCriterion: Int, Judged {
             }
             names.formUnion(desk.printableNames)
             let known = names.union([TestAppKind.windows.name])
-            let named = run.unfinishedTestWindows
+            let named = run.unfinishedTestWindows(known)
             let excuses = run.reasonsNotToCountTestWindows(known)
             let back = earlier.filter { old in found.contains { $0.number == old.number && !screens.areOutOfReach($0.frame) } }
             if !run.lists(back, known) {
@@ -896,14 +896,19 @@ extension Run {
         return Dictionary(grouping: windows, by: \.pid).values.map(\.count).sorted(by: >).prefix(processes).reduce(0, +)
     }
 
-    /// How many test windows `gather-windows` says it has not dealt with, in any of its ways to say so.
-    var unfinishedTestWindows: Int {
+    /// How many test windows `gather-windows` says it has not dealt with, in any of its ways to say so. A line for several
+    /// applications has only their sum, so it counts with as many as can be test windows.
+    func unfinishedTestWindows(_ known: Set<String>) -> Int {
         let name = TestAppKind.windows.name
         let answer = answer
         let listed = answer.rows.filter { row in
             row.name == name && [.notFullyVisible, .notMoved, .notInTime].contains(row.list)
         }.compactMap(\.count)
-        return (listed + answer.problems.filter { $0.windows > 0 && $0.text == name }.map(\.windows)).reduce(0, +)
+        let named = answer.problems.filter { $0.windows > 0 }.map { problem in
+            let names = problem.names(among: known)
+            return names.contains(name) ? max(problem.windows - names.count + 1, 0) : 0
+        }
+        return (listed + named).reduce(0, +)
     }
 
     /// Without those that the terminal may not control, or only those.

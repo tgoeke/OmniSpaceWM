@@ -277,12 +277,15 @@ import Testing
             5 application windows (\(name)) are now out of reach. Run the command again. ERR: 1014
             """
         let run = Run(output: output, status: 1, seconds: 8)
-        #expect(run.unfinishedTestWindows == 71)
+        #expect(run.unfinishedTestWindows(["Mail", name]) == 71)
         #expect(run.reasonsNotToCountTestWindows(["Mail", name]) == ["a test application that did not answer"])
         let one = "Moved one window, but it's not fully visible or has the wrong size:\n  \(name): 1\nERR: 1006"
-        #expect(Run(output: one, status: 1, seconds: 8).unfinishedTestWindows == 1)
+        #expect(Run(output: one, status: 1, seconds: 8).unfinishedTestWindows([name]) == 1)
         let silent = "One application did not answer (\(name)). ERR: 1009"
-        #expect(Run(output: silent, status: 1, seconds: 8).unfinishedTestWindows == 0)
+        #expect(Run(output: silent, status: 1, seconds: 8).unfinishedTestWindows([name]) == 0)
+        let invisible = "5 application windows (Mail, \(name)) may still be invisible. "
+            + "Click each application in the Dock, then choose Window > Center in the menu bar. ERR: 1021"
+        #expect(Run(output: invisible, status: 1, seconds: 8).unfinishedTestWindows(["Mail", name]) == 4)
     }
 
     /// It opens after the check has begun, and is too small for the checks of the window list.

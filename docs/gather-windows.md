@@ -42,7 +42,7 @@ Each message has a number, which is explained in [Message Codes](message-codes.m
 | Code | Description |
 | --- | --- |
 | `0` | No windows are lost, or all of them were moved. `--dry-run --all` can still list windows on other displays |
-| `1` | A lost window was found with `--dry-run`, a window could not be moved completely into view or still reports a wrong position, a display changed, or some windows could not be checked |
+| `1` | A lost window was found with `--dry-run`, a window could not be moved completely into view or may still be invisible, a display changed, or some windows could not be checked |
 | `2` | The command could not run, for example because of an unknown option, a missing permission or a running window manager |
 
 A problem with the settings file or the log does not change the exit code.
@@ -66,7 +66,7 @@ MSG: 1103
 One application window (Notes) may be invisible. MSG: 1105
 ```
 
-After the move, both positions are compared again. If they still differ, the message ends with `ERR: 1021`. Choose **Window > Center** in the menu bar of the application.
+After the move, both positions are compared again. If they still differ, the message ends with `ERR: 1021`. Click the application in the Dock, then choose **Window > Center** in the menu bar. For several windows, repeat this for each one that you cannot see.
 
 The following windows are not moved:
 
@@ -103,7 +103,7 @@ A run usually takes a few seconds. Changes that you make during this time have t
 | The application does not respond | Wait until it responds, then run the command again. If it stays frozen, force it to quit and reopen it |
 | Not all windows were moved in time | Run the command again. To allow more time, see [Settings](settings.md#which-limits-must-i-change-together) |
 | The application moves its window away again | Quit and reopen the application |
-| A lost window is not found | Choose **Window > Center** in the menu bar of the application. If that does not help, quit and reopen the application |
+| A lost window is not found | Click the application in the Dock, then choose **Window > Center** in the menu bar. If that does not help, quit and reopen the application |
 
 ## Limitations
 

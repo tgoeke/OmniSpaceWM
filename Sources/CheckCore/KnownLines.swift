@@ -90,8 +90,10 @@ struct KnownLines {
         "{One application window (@) is|+ application windows (@) are} now out of reach. Run the command again. ERR: 1014",
         "{One application window|+ application windows} (@) may have moved. ERR: 1020",
         "{One application window|+ application windows} (@) may {be|have been} invisible. MSG: 1105",
-        "{One application window (@) still reports|+ application windows (@) still report} a wrong position and may be invisible. "
-            + "Choose Window > Center in the menu bar of the application. ERR: 1021",
+        "{One application window|+ application windows} (@) may still be invisible. "
+            + "Click @ in the Dock, then choose Window > Center in the menu bar. ERR: 1021",
+        "+ application windows (@, ^) may still be invisible. "
+            + "Click each application in the Dock, then choose Window > Center in the menu bar. ERR: 1021",
         "Some windows could not be checked. Run the command again. ERR: 1015",
         "The log of this run is not complete: @/~ ERR: 1016",
         "The log could not be written in @ ERR: 1017",
