@@ -49,6 +49,11 @@ extension WorkspaceManager {
             record.workspaceId = workspace
             upsertNativeFullscreenRecord(record)
         }
+        if adoptNativeFocus, let shownMonitorId = monitorIdShowingWorkspace(workspace) {
+            updateInteractionMonitor(
+                shownMonitorId, preservePrevious: true, notify: false, drainRuntimeOverrides: false
+            )
+        }
         let txn = recordReconcileEvent(
             .windowAdmitted(
                 token: token,

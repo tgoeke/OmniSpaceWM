@@ -178,6 +178,28 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
         }
     }
 
+    func testANewFocusedWindowUsesOnlyADisplayThatShowsItsWorkspace() throws {
+        for start in 0 ..< 4 {
+            for target in 0 ..< 4 {
+                for isShown in [false, true] {
+                    let desk = try makeDesk(4)
+                    defer { desk.controller.deadlineWheel.stop() }
+                    let manager = desk.manager
+                    _ = manager.setInteractionMonitor(desk.displays[start].id)
+                    let token = WindowToken(pid: 990_100, windowId: 990_500)
+                    XCTAssertTrue(manager.recordExternalFocus(pid: token.pid, windowId: token.windowId))
+                    _ = addWindow(300, to: isShown ? desk.shown[target] : desk.hidden[target], manager: manager)
+
+                    let context = "\(start) to \(target), shown \(isShown)"
+                    XCTAssertEqual(manager.nativeManagedFocusToken, token, context)
+                    XCTAssertEqual(
+                        manager.interactionMonitorId, desk.displays[isShown ? target : start].id, context
+                    )
+                }
+            }
+        }
+    }
+
     func testReducerKeepsTheDisplayInUseWhenAConfirmationNamesNone() {
         let workspace = WorkspaceDescriptor.ID()
         let token = WindowToken(pid: 990_002, windowId: 2)
