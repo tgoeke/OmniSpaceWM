@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the waiting check of GitHub in a virtual Mac without a window, and deletes that Mac. See docs/virtual-mac.md.
-# Usage: virtual-mac.sh check         does the one waiting check of a push to ospark
+# Usage: virtual-mac.sh check         does the one waiting check of a push of the tools to any branch
 #        virtual-mac.sh check-app     does the one waiting check of a push of the app, OmniSpaceWM, to any branch
 #        virtual-mac.sh prepare       makes the prepared image from the downloaded one, once
 #        virtual-mac.sh prepare-app   makes the one for the app from the prepared image, once
@@ -96,11 +96,11 @@ say() { echo "- $1"; }
 
 command="${1:-}"
 [[ $# == 1 && "$command" =~ ^((check|prepare)(-app)?|clean)$ ]] || fail "Usage: virtual-mac.sh check|check-app|prepare|prepare-app|clean"
-# The tools have one branch. The app is checked on every branch that has its workflow.
+# Both are checked on every branch that has their workflow.
 if [[ "$command" == *-app ]]; then
-    base=omnispacewm-base workflow=app-check.yml only_branch="" usual_label=omnispacewm-virtual-mac usual_job_limit=100m variable=APP_CHECK_RUNNER
+    base=omnispacewm-base workflow=app-check.yml usual_label=omnispacewm-virtual-mac usual_job_limit=100m variable=APP_CHECK_RUNNER
 else
-    base="$tools_base" workflow=check.yml only_branch=ospark usual_label=ospark-virtual-mac usual_job_limit=40m variable=CHECK_RUNNER
+    base="$tools_base" workflow=check.yml usual_label=ospark-virtual-mac usual_job_limit=40m variable=CHECK_RUNNER
 fi
 label="${VIRTUAL_MAC_LABEL:-$usual_label}"
 
@@ -594,11 +594,10 @@ choose_run() {
     [[ "$waiting" != *$'\n'* ]] || fail "More than one job could take this runner, so nothing was started. Cancel all but one on GitHub, in the runs: $(cut -d ' ' -f 1 <<< "$waiting" | sort -u | xargs)"
     read -r run waiting_job <<< "$waiting"
     facts="$(api "repos/$repository/actions/runs/$run")" || fail "GitHub did not describe run $run."
-    wrong="$(jq -r --arg repository "$repository" --arg branch "$only_branch" --arg workflow ".github/workflows/$workflow" '
+    wrong="$(jq -r --arg repository "$repository" --arg workflow ".github/workflows/$workflow" '
         if .event != "push" then "it was not started by a push"
         elif (.path | split("@")[0]) != $workflow then "it is another workflow"
         elif .repository.full_name != $repository or .head_repository.full_name != $repository then "it comes from another repository"
-        elif $branch != "" and .head_branch != $branch then "it is for another branch"
         elif .actor.login != .repository.owner.login or .triggering_actor.login != .repository.owner.login then "it was not started by the owner"
         else "nothing" end' <<< "$facts")" || fail "The description of run $run could not be read."
     [[ "$wrong" == nothing ]] || fail "Run $run is refused: $wrong. No virtual Mac gets it."

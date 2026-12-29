@@ -487,7 +487,7 @@ if wait "$running"; then fail "a job goes on although nobody watches the network
 grep -q "is not watched any more, so the virtual Mac is stopped" "$folder/output" || fail "it does not say that nobody watches the network"
 nothing_left "without the watch"
 
-echo "- Only a push of the owner to ospark gets in"
+echo "- Only a push of the owner to a branch of ours gets in"
 # Usage: refused CHANGE TEXT
 refused() { reset; change "$1"; refuses "$2"; }
 refused '.runs[0].event = "pull_request"' "it was not started by a push"
@@ -496,7 +496,6 @@ refused '.runs[0].path = ".github/workflows/other.yml"' "it is another workflow"
 refused '.runs[0].head_repository.full_name = "stranger/tools"' "it comes from another repository"
 refused '.runs[0].repository.full_name = "owner/other"' "it comes from another repository"
 refused '.runs[0].head_repository = null' "it comes from another repository"
-refused '.runs[0].head_branch = "other"' "it is for another branch"
 refused '.runs[0].actor.login = "stranger"' "it was not started by the owner"
 refused '.runs[0].triggering_actor.login = "stranger"' "it was not started by the owner"
 refused '.runs[0].head_sha = "short"' "has no commit"
@@ -509,6 +508,20 @@ done
 refused '.jobs[1] = .jobs[0] + {id: 1002}' "More than one job could take this runner"
 refused '.runs[1].status = "in_progress" | .jobs[1].labels = ["ospark-virtual-mac"]' "More than one job could take this runner"
 reset; echo diverged > "$FAKE/place"; refuses "is not on the branch ospark"
+for name in topic/1.2-check a+b@c=d,e; do
+    reset; change ".runs[0].head_branch = \"$name\""
+    "$script" check > "$folder/output" 2>&1 || fail "a branch of the tools is refused: $name"
+    grep -qF " guest run owner/tools 100 2 check $commit $name 1" "$FAKE/calls" || fail "it described another branch of the tools: $name"
+    nothing_left "passed on $name"
+done
+reset; change '.runs[0].head_branch = "topic/1.2-check"'
+echo diverged > "$FAKE/place"; refuses "is not on the branch topic/1.2-check"
+refused '.runs[0].head_branch = "a b"' "the name of its branch has unusual characters"
+refused '.runs[0].head_branch = null' "the name of its branch has unusual characters"
+# One on ospark and one on another branch. The owner chooses, and the command cancels neither.
+refused '.runs += [.runs[0] + {id: 300, head_branch: "topic/1.2-check"}] | .jobs += [.jobs[0] + {id: 3001, run_id: 300}]' \
+    "Cancel all but one on GitHub, in the runs: 100 300"
+[[ "$(jq -c '[.jobs[] | select(.run_id != 200).status]' "$FAKE/github")" == '["queued","queued"]' ]] || fail "it touched one of the two waiting checks"
 
 echo "- Without a closed network, enough space, the drive or the image, nothing starts"
 reset
@@ -1004,11 +1017,11 @@ guest "${job[@]}" <<< "$SECRET" || fail "the right job is refused"
 [[ "$(< "$FAKE/received")" == "$SECRET" ]] || fail "the runner did not get the registration"
 ! grep -qF "$SECRET" "$folder/output" || fail "the registration was printed"
 [[ ! -e "$FAKE/rights" ]] || fail "the right job turns the virtual Mac off"
-# The app has more branches, with other characters in their names.
+# Branches can have other characters in their names.
 for name in topic/1.2-check a+b@c=d,e _release +x; do
     rm -f "${FAKE:?}/later-step"
-    (export GITHUB_REF="refs/heads/$name"; guest run owner/tools 100 2 check "$commit" "$name" 1 <<< "$SECRET") || fail "a branch of the app is refused: $name"
-    [[ -e "$FAKE/later-step" ]] || fail "the job of a branch of the app does not go on: $name"
+    (export GITHUB_REF="refs/heads/$name"; guest run owner/tools 100 2 check "$commit" "$name" 1 <<< "$SECRET") || fail "a branch is refused: $name"
+    [[ -e "$FAKE/later-step" ]] || fail "the job of a branch does not go on: $name"
 done
 for name in 'a$(b)' 'a"b' 'a b' ""; do
     if guest run owner/tools 100 2 check "$commit" "$name" 1 <<< "$SECRET"; then fail "it takes a branch with this name: $name"; fi
