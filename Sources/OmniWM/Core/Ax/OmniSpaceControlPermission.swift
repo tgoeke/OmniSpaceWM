@@ -59,9 +59,8 @@ struct OmniSpaceControlledApps {
             runningApps: {
                 let pidsWithWindows = Set(SkyLight.shared.queryAllVisibleWindows().map(\.pid))
                 return NSWorkspace.shared.runningApplications.compactMap { app in
-                    guard isEligible(
-                        app.activationPolicy, hasWindow: pidsWithWindows.contains(app.processIdentifier)
-                    ),
+                    let hasWindow = pidsWithWindows.contains(app.processIdentifier)
+                    guard isEligible(app.activationPolicy, hasWindow: hasWindow),
                           AXManager.shouldTrack(app, pid: app.processIdentifier),
                           let bundleID = app.bundleIdentifier
                     else { return nil }
