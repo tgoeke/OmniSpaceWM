@@ -201,7 +201,7 @@ struct MonitorSetupDraft {
         if savedLayout != nil { hasSeenSavedLayout = true }
         guard !hasEditedGrid else { return }
         let latest = Self.cells(for: monitors, in: savedLayout ?? MonitorRouting.seedLayout(from: monitors))
-        if Self.isCardinallyConnected(latest) { cells = latest }
+        if savedLayout != nil || Self.isCardinallyConnected(latest) { cells = latest }
     }
 
     private static func isSame(_ first: [WorkspaceConfiguration], _ second: [WorkspaceConfiguration]) -> Bool {
