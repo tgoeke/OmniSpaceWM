@@ -665,11 +665,11 @@ prepare_app() {
     [[ -d "$TART_HOME/vms/$tools_base" ]] || fail "There is no prepared image to start from. Run \`virtual-mac.sh prepare\` first."
     # Its code runs in the image that every later check trusts, so the owner must have brought the branch to this commit. The full
     # name leaves out a tag with the same name.
+    commit="$(api "repos/$repository/git/ref/heads/${app_branch//+/%2B}" --jq .object.sha 2> /dev/null)" || commit=""
+    [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "GitHub does not know the branch $app_branch, or did not answer."
     text="$(api "repos/$repository/activity?ref=refs/heads/${app_branch//+/%2B}&per_page=1" \
-        --jq ".[] | select(.activity_type != \"branch_deletion\")
-            | \"\(.after) \((.actor.login // \"\" | ascii_downcase) == (\"${repository%%/*}\" | ascii_downcase))\"")" || fail "GitHub did not say who changed $app_branch last."
-    commit="${text%% *}"
-    [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "There is no branch $app_branch."
+        --jq ".[] | \"\(.after) \((.actor.login // \"\" | ascii_downcase) == (\"${repository%%/*}\" | ascii_downcase))\"")" || fail "GitHub did not say who changed $app_branch last."
+    [[ "$text" == "$commit "* ]] || fail "The image is not made, because GitHub does not say who brought $app_branch to commit ${commit:0:9}. Start again later."
     [[ "${text#* }" == true ]] || fail "The image is not made, because it was not the owner who brought $app_branch to commit ${commit:0:9}."
     look_at_network
 

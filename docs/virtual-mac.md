@@ -265,6 +265,8 @@ The next push goes to GitHub's Macs again. The check fails there until they have
 | Run … is refused | Do not run it here. It is not your own push, and the message says what is wrong |
 | … has another checksum, so it is not used | Its makers replaced the file. If the app already uses a newer one, take the version and checksums from its folder `.github/actions`, and change them in `virtual-mac.sh` |
 | The image is not made, because it was not the owner … | Look at the last change of that branch. If you agree with it, push to the branch yourself |
+| GitHub does not say who brought … to commit … | The branch changed a moment ago, or GitHub is late. Start again in a few minutes |
+| The network of this Mac is not watched any more | The program that watches it ended. Start again |
 | The virtual Mac could now reach a network …, or the way of this Mac to the internet changed | This Mac got a new network or route during the run, perhaps through a VPN. Disconnect it, and start again |
 | The name of its branch has unusual characters | Push the commit to a branch with another name |
 | Softnet … | Follow [Softnet](#2-softnet) again |

@@ -64,7 +64,10 @@ case "$method ${url%%\?*}" in
         jq --arg status "${status%%&*}" '{workflow_runs: [.runs[] | select(.status == $status)]}' "$FAKE/github" ;;
     "GET $base/actions/runs/"*/jobs) run="${url%/jobs*}"; jq --argjson run "${run##*/}" '{jobs: [.jobs[] | select(.run_id == $run)]}' "$FAKE/github" ;;
     "GET $base/actions/runs/"*) jq --argjson run "${url##*/}" '.runs[] | select(.id == $run)' "$FAKE/github" ;;
-    "GET $base/actions/jobs/"*) jq --argjson job "${url##*/}" '.jobs[] | select(.id == $job)' "$FAKE/github" ;;
+    "GET $base/actions/jobs/"*)
+        [[ ! -e "$FAKE/silent" || ! -e "$FAKE/ended" ]] || { touch "$FAKE/asking"; sleep 15; touch "$FAKE/answered"; }
+        jq --argjson job "${url##*/}" '.jobs[] | select(.id == $job)' "$FAKE/github" ;;
+    "GET $base/git/ref/heads/"*) jq -n --arg ref "${url##*/}" '{object: {sha: (input | .[$ref] // error("Not Found"))}}' "$FAKE/tips" ;;
     "GET $base/activity") ref="${url#*ref=}"; jq --arg ref "${ref%%&*}" '[.[] | select(.ref == $ref)]' "$FAKE/activity" ;;
     "GET $base/compare/ospark..."* | "GET $base/compare/topic/1.2-check..."* | "GET $base/compare/a%2Bb@c=d,e..."* | "GET $base/compare/_release..."* | "GET $base/compare/%2Bx..."*) jq -n --arg place "$(cat "$FAKE/place")" '{status: $place}' ;;
     "GET $base/actions/runners")
@@ -283,6 +286,7 @@ ROUTES
     echo behind > "$FAKE/place"
     echo success > "$FAKE/conclusion"
     moved push owner "$commit"
+    jq -n --arg commit "$commit" '{dev: $commit}' > "$FAKE/tips"
     : > "$FAKE/calls"
 }
 # Usage: change FILTER   Changes what GitHub knows.
@@ -796,9 +800,11 @@ for name in APP_PREPARE_LIMIT SOUND_LIMIT; do (export "VIRTUAL_MAC_$name=0s"; re
 VIRTUAL_MAC_LIX_CHECKSUM=x refuses "is not one" prepare-app
 VIRTUAL_MAC_SOUND=../x refuses "is not one" prepare-app
 moved push stranger "$commit"; refuses "it was not the owner who brought dev to commit ${commit:0:9}" prepare-app
-moved branch_deletion owner 0000000000000000000000000000000000000000; refuses "There is no branch dev" prepare-app
-moved push owner "$commit" refs/tags/dev; refuses "There is no branch dev" prepare-app
-moved push owner short; refuses "There is no branch dev" prepare-app
+# GitHub could still name an earlier change, or the branch could be gone.
+moved push owner "$sum"; refuses "GitHub does not say who brought dev to commit ${commit:0:9}" prepare-app
+moved push owner "$commit" refs/tags/dev; refuses "GitHub does not say who brought dev to commit ${commit:0:9}" prepare-app
+reset; echo '{}' > "$FAKE/tips"; refuses "GitHub does not know the branch dev" prepare-app
+echo '{"dev": "short"}' > "$FAKE/tips"; refuses "GitHub does not know the branch dev" prepare-app
 reset
 mv "$vms/ospark-base" "$folder/base"
 if prepare_app; then fail "it makes the image for the app out of nothing"; fi
