@@ -72,8 +72,28 @@ NSArray<NSString *> *CVirtualDisplayMissingParts(void) {
                        width:(uint32_t)width
                       height:(uint32_t)height
                  refreshRate:(double)refreshRate {
+    return [self initWithName:name vendor:vendor product:product serial:serial width:width height:height scale:1
+                  refreshRate:refreshRate problem:nil];
+}
+
+- (instancetype)initWithName:(NSString *)name
+                      vendor:(uint32_t)vendor
+                     product:(uint32_t)product
+                      serial:(uint32_t)serial
+                       width:(uint32_t)width
+                      height:(uint32_t)height
+                       scale:(uint32_t)scale
+                 refreshRate:(double)refreshRate
+                     problem:(NSString **)problem {
     self = [super init];
-    if (!self || CVirtualDisplayMissingParts().count > 0) return nil;
+    // Kept outside the pool, which would release a text that was made inside it.
+    NSString *reason = nil;
+    if (!self) return nil;
+    NSArray<NSString *> *missing = CVirtualDisplayMissingParts();
+    if (missing.count > 0) {
+        if (problem) *problem = [@"macOS lacks " stringByAppendingString:[missing componentsJoinedByString:@", "]];
+        return nil;
+    }
     // Nothing may keep the display alive after `remove`.
     @autoreleasepool {
         @try {
@@ -82,9 +102,9 @@ NSArray<NSString *> *CVirtualDisplayMissingParts(void) {
             descriptor.vendorID = vendor;
             descriptor.productID = product;
             descriptor.serialNum = serial;
-            descriptor.maxPixelsWide = width;
-            descriptor.maxPixelsHigh = height;
-            // About 100 pixels per inch, so that macOS does not choose a doubled resolution.
+            descriptor.maxPixelsWide = width * scale;
+            descriptor.maxPixelsHigh = height * scale;
+            // About 100 points per inch, so that macOS does not choose another scale.
             descriptor.sizeInMillimeters = CGSizeMake(width * 0.25, height * 0.25);
             // The colors of sRGB.
             descriptor.redPrimary = CGPointMake(0.64, 0.33);
@@ -97,20 +117,31 @@ NSArray<NSString *> *CVirtualDisplayMissingParts(void) {
                                                                                                     height:height
                                                                                                refreshRate:refreshRate];
             CGVirtualDisplaySettings *settings = [NSClassFromString(@"CGVirtualDisplaySettings") new];
-            if (!descriptor || !mode || !settings) return nil;
-            settings.hiDPI = 0;
-            settings.modes = @[ mode ];
-
-            _display = [[NSClassFromString(@"CGVirtualDisplay") alloc] initWithDescriptor:descriptor];
-            if (!_display || ![_display applySettings:settings] || _display.displayID == kCGNullDirectDisplay) {
-                _display = nil;
-                return nil;
+            // Then the size of a mode is in points.
+            settings.hiDPI = scale > 1;
+            if (descriptor && mode && settings) {
+                settings.modes = @[ mode ];
+                _display = [[NSClassFromString(@"CGVirtualDisplay") alloc] initWithDescriptor:descriptor];
+                if (!_display) {
+                    reason = @"macOS made no display from the description";
+                } else if (![_display applySettings:settings]) {
+                    reason = @"macOS refused the resolution";
+                } else if (_display.displayID == kCGNullDirectDisplay) {
+                    reason = @"macOS gave the display no number";
+                } else {
+                    _displayID = _display.displayID;
+                }
+            } else {
+                reason = @"macOS made no description, mode or settings for a display";
             }
-            _displayID = _display.displayID;
         } @catch (NSException *exception) {
-            _display = nil;
-            return nil;
+            reason = [NSString stringWithFormat:@"macOS reported %@: %@", exception.name, exception.reason];
         }
+        if (reason) _display = nil;
+    }
+    if (reason) {
+        if (problem) *problem = reason;
+        return nil;
     }
     return self;
 }

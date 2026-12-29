@@ -16,7 +16,19 @@ NSArray<NSString *> *CVirtualDisplayMissingParts(void);
                                serial:(uint32_t)serial
                                 width:(uint32_t)width
                                height:(uint32_t)height
-                          refreshRate:(double)refreshRate NS_DESIGNATED_INITIALIZER;
+                          refreshRate:(double)refreshRate;
+
+/// The width and height are in points, and each point is `scale` pixels wide, 1 or 2. `problem` gets the reason if this
+/// returns nil. macOS can use another resolution than the wanted one, so the result must be read back.
+- (nullable instancetype)initWithName:(NSString *)name
+                               vendor:(uint32_t)vendor
+                              product:(uint32_t)product
+                               serial:(uint32_t)serial
+                                width:(uint32_t)width
+                               height:(uint32_t)height
+                                scale:(uint32_t)scale
+                          refreshRate:(double)refreshRate
+                              problem:(NSString *_Nullable *_Nullable)problem NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 
 @property(nonatomic, readonly) uint32_t displayID;
