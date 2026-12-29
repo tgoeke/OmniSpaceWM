@@ -1,0 +1,122 @@
+# Checks every push of OmniSpaceWM to a branch of this repository: format, lint, build and all Swift tests. It runs only in the
+# throwaway virtual Mac of the owner, which docs/virtual-mac.md on the branch ospark describes, and never for a pull request.
+# The workflows of the original project, such as ci.yml, are turned off here.
+name: App Check
+
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+# A newer push to a branch takes the place of an older one, which would otherwise wait for a day.
+concurrency:
+  group: app-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # Without this repository variable, nothing waits for the virtual Mac.
+    if: vars.APP_CHECK_RUNNER == 'omnispacewm-virtual-mac'
+    runs-on: omnispacewm-virtual-mac
+    # For everything, in minutes. GitHub stops the run after it.
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      # The size of the display that the tests need.
+      DISPLAY_SIZE: 1920x1080
+      # In seconds: how long to wait for the volume of Nix, which macOS connects after the start.
+      NIX_LIMIT: 120
+      # In seconds, between two looks for it.
+      NIX_PAUSE: 1
+      # In seconds, between two measurements of memory and storage.
+      WATCH_PAUSE: 5
+    defaults:
+      run:
+        # Unlike the default, this also fails if a command before a pipe fails.
+        shell: bash
+    steps:
+      - name: Is this a machine that is thrown away?
+        env:
+          MACHINE: ${{ runner.environment }}
+        run: |
+          mark="/Library/Application Support/works.summitcode.omnispacewm/throwaway-virtual-mac"
+          virtual="$(/usr/sbin/sysctl -n kern.hv_vmm_present)" || virtual="no answer"
+          [[ "$virtual" == 1 && "$MACHINE" == self-hosted && -f "$mark" ]] ||
+            { echo "::error::This is not our virtual Mac: $MACHINE, and kern.hv_vmm_present is $virtual"; exit 1; }
+
+      - name: Require Xcode 27.3 and the right display, and show the versions
+        run: |
+          sw_vers
+          version="$(xcodebuild -version)"
+          echo "$version"
+          [[ "${version%%$'\n'*}" == "Xcode 27.3" ]] || { echo "::error::Expected Xcode 27.3. No other Xcode is used."; exit 1; }
+          size="$(xcrun swift -e 'import CoreGraphics
+            let size = CGDisplayBounds(CGMainDisplayID()).size
+            print("\(Int(size.width))x\(Int(size.height))")')"
+          echo "Display: $size"
+          [[ "$size" == "$DISPLAY_SIZE" ]] || { echo "::error::The display is $size, and the tests need $DISPLAY_SIZE"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Before any code of this commit runs, which could change the folder.
+      - name: Is this the commit that was pushed?
+        run: |
+          commit="$(git rev-parse HEAD)"
+          [[ "$commit" == "$GITHUB_SHA" ]] || { echo "::error::This run is for commit ${GITHUB_SHA:0:9}, but ${commit:0:9} was checked out."; exit 1; }
+
+      - name: Measure memory and storage from here on
+        run: nohup ./Scripts/watch-resources.sh watch "$RUNNER_TEMP/resources" > /dev/null 2>&1 &
+
+      # The image has them. Only what this commit changed is downloaded.
+      - name: Get the pinned Swift and the tools
+        run: |
+          nix=/nix/var/nix/profiles/default/bin
+          started=$SECONDS
+          until [[ -x "$nix/nix" ]]; do
+            ((SECONDS - started < NIX_LIMIT)) || { echo "::error::Nix is missing. Was this image made with prepare-app?"; exit 1; }
+            sleep "$NIX_PAUSE"
+          done
+          export PATH="$PATH:$nix"
+          ./Scripts/swift-toolchain.sh
+          make setup
+          echo "$PWD/.cache/flake-tools/bin" >> "$GITHUB_PATH"
+
+      - name: Check format and lint
+        run: make format-check lint
+
+      - name: Build the app
+        run: make build
+
+      - name: Build and list the tests
+        run: |
+          library="$(./Scripts/ghostty-preflight.sh print-library-dir)"
+          export LIBRARY_PATH="$library"
+          "$HOME/.swiftly/bin/swift" build --build-tests --arch arm64
+          "$HOME/.swiftly/bin/swift" test list --skip-build --arch arm64 > "$RUNNER_TEMP/listed.txt"
+
+      # One after another, as on a Mac with displays. The next step says whether the result counts as passed.
+      - name: Run every test
+        id: tests
+        timeout-minutes: 60
+        run: |
+          library="$(./Scripts/ghostty-preflight.sh print-library-dir)"
+          export LIBRARY_PATH="$library"
+          status=0
+          "$HOME/.swiftly/bin/swift" test --skip-build --arch arm64 2>&1 | tee "$RUNNER_TEMP/tests.log" || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Name every test that failed or did not run
+        if: always()
+        env:
+          STATUS: ${{ steps.tests.outputs.status }}
+        run: |
+          python3 Scripts/test_report.py --listed "$RUNNER_TEMP/listed.txt" --log "$RUNNER_TEMP/tests.log" \
+            --status "$STATUS" --known Scripts/known-test-failures.txt
+
+      - name: Say how much memory and storage it needed
+        if: always()
+        run: ./Scripts/watch-resources.sh report "$RUNNER_TEMP/resources" | tee -a "$GITHUB_STEP_SUMMARY"

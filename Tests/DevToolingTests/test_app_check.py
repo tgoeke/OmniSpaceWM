@@ -1,0 +1,191 @@
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+KNOWN = ["OmniWMTests.FloatingCloseFocusTests/testCloseAndFocusNotificationsInEitherOrderKeepThePreviousTile",
+         "OmniWMTests.FloatingCloseFocusTests/testFocusDuringReplacementHoldKeepsThePreviousTile"]
+OTHER = ["OmniWMTests.OneTests/testFirst", "OmniWMTests.OneTests/testSecond", "OmniWMCatalogTests.TwoTests/testThird"]
+
+
+def case(test, result, before=""):
+    suite, name = test.split("/")
+    start = f"Test Case '-[{suite} {name}]' started.\n"
+    return start if result is None else f"{start}{before}Test Case '-[{suite} {name}]' {result} (0.001 seconds).\n"
+
+
+class ReportTests(unittest.TestCase):
+    def report(self, results, status, listed=None, extra="", known=None, environment=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "listed").write_text("\n".join(KNOWN + OTHER if listed is None else listed) + "\n")
+            if results is not None:
+                (directory / "log").write_text("Build complete!\n" + "".join(case(*result) for result in results) + extra)
+            names = directory / "known"
+            names.write_text("# A comment\n" + "\n".join(KNOWN if known is None else known) + "\n")
+            summary = directory / "summary"
+            result = subprocess.run(
+                [sys.executable, ROOT / "Scripts/test_report.py", "--listed", directory / "listed", "--log", directory / "log",
+                 "--status", status, "--known", names],
+                capture_output=True, text=True,
+                env={**{key: value for key, value in os.environ.items() if not key.startswith("GITHUB_")},
+                     "GITHUB_STEP_SUMMARY": str(summary), **(environment or {})},
+            )
+            self.assertEqual(result.stderr, "")
+            self.assertTrue(result.stdout.startswith(summary.read_text().rstrip("\n")))
+            return result.returncode, result.stdout
+
+    def results(self, **changes):
+        return [(test, changes.get(test.split("/")[1], "passed")) for test in KNOWN + OTHER]
+
+    def test_all_passed_names_the_known_failures_that_did_not_fail(self):
+        code, text = self.report(self.results(), "0")
+        self.assertEqual(code, 0, text)
+        self.assertIn("**Passed.** 5 of 5 tests ran: 5 passed, 0 skipped, 0 failed", text)
+        for test in KNOWN:
+            self.assertIn(f"- Known failure that passed this time: `{test}`", text)
+
+    def test_known_failures_count_as_passed_and_are_named(self):
+        changes = {test.split("/")[1]: "failed" for test in KNOWN}
+        code, text = self.report(self.results(**changes), "1")
+        self.assertEqual(code, 0, text)
+        self.assertIn("**Passed.** 5 of 5 tests ran: 3 passed, 0 skipped, 2 failed", text)
+        for test in KNOWN:
+            self.assertIn(f"- Known failure: `{test}`", text)
+
+    def test_any_other_result_fails_and_is_named(self):
+        first = OTHER[0]
+        name = first.split("/")[1]
+        cases = [
+            (self.results(**{name: "failed"}), "1", f"- Failed: `{first}`"),
+            (self.results(**{name: "skipped"}), "0", f"- Skipped: `{first}`"),
+            (self.results(**{name: None}), "1", f"- Started, but never ended: `{first}`"),
+            ([result for result in self.results() if result[0] != first], "0", f"- Did not run: `{first}`"),
+            (self.results() + [(first, "failed")], "1", f"- Failed: `{first}`"),
+            (self.results() + [("OmniWMTests.OneTests/testNew", "passed")], "0",
+             "- Ran, but is not in the list of tests: `OmniWMTests.OneTests/testNew`"),
+        ]
+        for results, status, expected in cases:
+            with self.subTest(expected=expected, status=status):
+                code, text = self.report(results, status)
+                self.assertEqual(code, 1, text)
+                self.assertIn("**Failed.**", text)
+                self.assertIn(expected, text)
+
+    def test_the_exit_status_must_fit_the_results(self):
+        known = {KNOWN[0].split("/")[1]: "failed"}
+        for changes, status in (({}, "1"), ({}, ""), ({}, "139"), (known, "0"), (known, "139"), (known, "")):
+            with self.subTest(changes=changes, status=status):
+                code, text = self.report(self.results(**changes), status)
+                self.assertEqual(code, 1, text)
+                self.assertIn(f"exit status {status or 'missing'}", text)
+
+    def test_without_tests_it_fails(self):
+        for results in (None, [], self.results()):
+            code, text = self.report(results, "0", listed=[])
+            self.assertEqual(code, 1, text)
+            self.assertIn("The list of tests is empty", text)
+        code, text = self.report(None, "")
+        self.assertEqual(code, 1, text)
+        self.assertEqual(text.count("- Did not run: "), 5)
+
+    def test_unreadable_and_outdated_names_fail(self):
+        code, text = self.report(self.results(), "0", listed=KNOWN + OTHER + ["OmniWMTests.NewStyle/works()"])
+        self.assertEqual(code, 1, text)
+        self.assertIn("cannot be read: `OmniWMTests.NewStyle/works()`", text)
+        code, text = self.report(self.results(), "0", known=["OmniWMTests.OneTests/testRenamed"])
+        self.assertEqual(code, 1, text)
+        self.assertIn("there is no such test: `OmniWMTests.OneTests/testRenamed`", text)
+
+    def test_a_result_after_other_output_in_the_same_line_counts(self):
+        results = [(test, "passed", "output without an end of line") for test in KNOWN + OTHER]
+        self.assertEqual(self.report(results, "0")[0], 0)
+
+    def test_github_shows_only_the_first_names_at_the_top(self):
+        tests = [f"OmniWMTests.ManyTests/test{number:02}" for number in range(12)]
+        code, text = self.report([(test, "failed") for test in tests], "1", listed=tests, known=[],
+                                 environment={"GITHUB_ACTIONS": "true"})
+        self.assertEqual(code, 1)
+        self.assertEqual(text.count("::error::Failed: "), 10)
+        self.assertEqual(text.count("- Failed: `"), 12)
+
+    def test_known_failures_are_the_two_of_the_original(self):
+        lines = (ROOT / "Scripts/known-test-failures.txt").read_text().splitlines()
+        self.assertEqual([line for line in lines if not line.startswith("#")], KNOWN)
+        source = (ROOT / "Tests/OmniWMTests/FloatingCloseFocusTests.swift").read_text()
+        for test in KNOWN:
+            self.assertIn(f"func {test.split('/')[1]}(", source)
+
+
+class ResourceTests(unittest.TestCase):
+    SCRIPT = ROOT / "Scripts/watch-resources.sh"
+
+    def test_report_gives_the_extremes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "resources"
+            missing = subprocess.run([self.SCRIPT, "report", file], check=True, capture_output=True, text=True).stdout
+            self.assertEqual(missing, "Memory and storage were not measured.\n")
+            file.write_text("2048  10240\n")
+            unreadable = subprocess.run([self.SCRIPT, "report", file], check=True, capture_output=True, text=True).stdout
+            self.assertIn("Memory and storage could not be read.\n", unreadable)
+            file.write_text("2048 0 10240\n4096 512 5120\n1024 0 7168\n10")
+            said = subprocess.run([self.SCRIPT, "report", file], check=True, capture_output=True, text=True).stdout
+        self.assertIn("At most 4.0 GB of memory and 0.5 GB of swap were used. "
+                      "10.0 GB of storage were free at first, and at least 5.0 GB later.\n", said)
+
+    def test_other_words_are_refused(self):
+        for arguments in ([], ["watch"], ["other", "file"]):
+            self.assertEqual(subprocess.run([self.SCRIPT, *arguments], capture_output=True).returncode, 64)
+
+
+class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.text = (ROOT / ".github/workflows/app-check.yml").read_text()
+        self.code = "\n".join(line for line in self.text.splitlines() if not line.lstrip().startswith("#"))
+
+    def test_only_pushes_to_branches_start_it(self):
+        triggers = self.code.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertEqual(triggers.strip("\n"), "  push:\n    branches: ['**']")
+        self.assertNotIn("pull_request", self.code)
+
+    def test_it_runs_only_in_the_virtual_mac_and_only_when_turned_on(self):
+        self.assertEqual(re.findall(r"runs-on: (.+)", self.code), ["omnispacewm-virtual-mac"])
+        self.assertIn("    if: vars.APP_CHECK_RUNNER == 'omnispacewm-virtual-mac'\n", self.code)
+        for path in (ROOT / ".github/workflows").iterdir():
+            if path.name != "app-check.yml":
+                self.assertNotRegex(path.read_text(), "virtual-mac|APP_CHECK_RUNNER|self-hosted", path.name)
+
+    def test_it_can_only_read_and_knows_no_secret(self):
+        self.assertIn("\npermissions:\n  contents: read\n", self.code)
+        self.assertEqual(self.code.count("permissions:"), 1)
+        self.assertNotRegex(self.code, r"secrets|write|github\.token|environment:")
+        self.assertIn("persist-credentials: false", self.code)
+
+    def test_actions_are_pinned_to_a_commit(self):
+        actions = re.findall(r"uses: (\S+)", self.code)
+        self.assertTrue(actions)
+        for action in actions:
+            self.assertRegex(action, r"^actions/[a-z-]+@[0-9a-f]{40}$")
+
+    def test_the_machine_is_asked_first_and_the_commit_before_any_code_runs(self):
+        order = ["Is this a machine that is thrown away?", "actions/checkout@", "Is this the commit that was pushed?", "./Scripts/",
+                 "make setup", "make format-check lint", "make build", "--build-tests", "test list", " test --skip-build",
+                 "test_report.py"]
+        places = [self.code.index(text) for text in order]
+        self.assertEqual(places, sorted(places))
+        self.assertIn('[[ "$virtual" == 1 && "$MACHINE" == self-hosted && -f "$mark" ]] ||', self.code)
+
+    def test_no_failure_is_hidden(self):
+        self.assertIn("        shell: bash\n", self.code)
+        self.assertNotIn("continue-on-error", self.code)
+        self.assertEqual(self.code.count("if: always()"), 2)
+        self.assertEqual(re.findall(r"\|\| (?!\{|status=\$\?|virtual=.no answer.)(.+)", self.code), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

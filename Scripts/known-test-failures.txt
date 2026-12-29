@@ -1,0 +1,4 @@
+# Tests of the original OmniWM that may fail. They often do on a Mac with several displays, also without our changes.
+# Scripts/test_report.py names them in every report. Any other failure makes the check fail.
+OmniWMTests.FloatingCloseFocusTests/testCloseAndFocusNotificationsInEitherOrderKeepThePreviousTile
+OmniWMTests.FloatingCloseFocusTests/testFocusDuringReplacementHoldKeepsThePreviousTile
