@@ -18,7 +18,7 @@ As of December 27, 2026:
 
 | Part | State |
 | --- | --- |
-| `gather-windows` brings lost windows back | [Version 0.1.1](https://github.com/tgoeke/OmniSpaceWM/releases/tag/tools-v0.1.1) can be downloaded. Tried with real windows on one Mac with four displays |
+| `gather-windows` brings lost windows back | [Version 0.1.4](https://github.com/tgoeke/OmniSpaceWM/releases/tag/tools-v0.1.4) can be downloaded. Tried with real windows on one Mac with four displays |
 | `parktest` tries hiding windows on a display that exists only in software | Finished as a trial, on the same Mac. Not for daily use |
 | The app: a workspace (a group of windows) can belong to display 4 to 8 | Automated tests only. Two tests from OmniWM fail on this Mac. **Never run live** |
 | `osrec`, a layout recorder, and `init.luau`, a script for the app | Passed their own tests. **Never used with the running app** |
