@@ -16,7 +16,7 @@ public enum TestAppKind: String, CaseIterable, Sendable {
 
     public var usage: String {
         let own = switch self {
-        case .windows: " [--state normal|minimized|hidden|fullscreen] [--title TEXT] [--count NUMBER]"
+        case .windows: " [--state normal|minimized|hidden|fullscreen] [--title TEXT] [--count NUMBER] [--report-offset X,Y]"
         case .frozen: " --freeze SECONDS"
         case .fighter, .reopener: ""
         }
