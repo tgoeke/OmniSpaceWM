@@ -34,6 +34,8 @@ After every push to the `ospark` branch, GitHub runs `make check` on a clean Mac
 
 GitHub's macOS can be older than yours, so a green mark says nothing about behavior that is new in a later version. The second step of each run prints its version.
 
+[Virtual Displays on GitHub's Mac](display-trial.md) is a separate trial, with its own branch and workflow. This check does not depend on it.
+
 A run can also fail after about 15 minutes with "The job was not acquired by Runner of type hosted". Then GitHub had no Mac free and tested nothing. Run it again.
 
 | Check | GitHub | Your Own Mac |
@@ -295,6 +297,7 @@ Add `--fullscreen` at the end for the fullscreen window. The exit status is `0` 
 | `OmniSpaceParkSettings` | Has the list of settings, reads and checks the file, and names the folders of the tools and the two window managers that they refuse to run beside |
 | `OmniSpaceParkCore` | Makes the decisions, and holds the order of the steps and the report |
 | `OmniSpaceParkMac` | Reads and changes the Mac. Only `SavedFolder` writes the saved positions, and only `LogFile` and `LogFolder` write and delete logs |
+| `OmniSpaceParkTrial` | Holds the steps and the answers of the [display trial](display-trial.md), and refuses every Mac that is not one of GitHub's |
 | `CVirtualDisplay` | The only code that touches the private display classes |
 | `CheckCore` | Compares and judges. It shares only the settings with `gather-windows`, so that a mistake in one is not repeated in the other |
 | `TestAppCore` | Has the rules of the test applications. `SavedPlace` in it looks for the saved positions, for both `parktest` and `ospark-check` |
