@@ -1,8 +1,8 @@
 // Prints where the windows of one application are, as macOS lists them and as the application reports them. The two are
 // normally the same. It only reads, and prints no titles.
 // Usage: window-positions NAME-OR-BUNDLE-ID   `make window-positions` builds it in .build.
-// Exit status: 0 all agree, 1 a window has two places, 2 none was found, but it could not run, could not read
-// everything, or the application does not report a window in view.
+// Exit status: 0 all agree, 1 a window in view that is not fullscreen has two places, 2 none was found, but it could not run,
+// could not read everything, or the application does not report a window in view.
 import AppKit
 import ApplicationServices
 
@@ -38,6 +38,11 @@ func value(_ element: AXUIElement, _ attribute: String) -> AnyObject? {
     return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
 }
 
+/// Nil if a number is not finite, or so large that no display can be there. An application can report any.
+func usable(_ frame: CGRect) -> CGRect? {
+    [frame.origin.x, frame.origin.y, frame.size.width, frame.size.height].allSatisfy { abs($0) < 1_000_000_000 } ? frame : nil
+}
+
 /// Measured from the top left corner of the main display, like the list of macOS.
 func frame(of window: AXUIElement) -> CGRect? {
     var frame = CGRect.zero
@@ -45,7 +50,7 @@ func frame(of window: AXUIElement) -> CGRect? {
         let size = value(window, kAXSizeAttribute), CFGetTypeID(size) == AXValueGetTypeID(),
         AXValueGetValue(position as! AXValue, .cgPoint, &frame.origin), AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
     else { return nil }
-    return frame
+    return usable(frame)
 }
 
 func text(_ frame: CGRect?) -> String {
@@ -84,7 +89,7 @@ for application in found {
     }
     for entry in entries ?? [] where entry[kCGWindowOwnerPID as String] as? Int32 == pid && entry[kCGWindowLayer as String] as? Int == 0 {
         guard let number = entry[kCGWindowNumber as String] as? Int, let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
-            let listed = CGRect(dictionaryRepresentation: bounds)
+            let listed = CGRect(dictionaryRepresentation: bounds).flatMap(usable)
         else {
             print("  macOS gave no position for a window.")
             isIncomplete = true

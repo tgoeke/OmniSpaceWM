@@ -18,6 +18,7 @@ check: build test apps window-positions live-check-build
 	./Scripts/check-parktest-options.sh
 	./Scripts/check-settings.sh
 	./Scripts/check-log.sh
+	./Scripts/check-window-positions.sh
 	./Scripts/check-folders.sh
 	./Scripts/check-skipped-list.sh
 	./Scripts/check-package.sh

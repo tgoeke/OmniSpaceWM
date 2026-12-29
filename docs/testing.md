@@ -227,13 +227,13 @@ Go on only if the run with 200 windows passed. The test windows close themselves
 
 2. In a second one, run `.build/window-positions "Ospark Test Windows"`. Expect `Difference:  671 points`.
 3. Run `.build/release/gather-windows --dry-run; echo "Exit status $?"`. Expect `Ospark Test Windows: 1`, the message with `MSG: 1105` and exit status `1`. The window must not move.
-4. Run `.build/release/gather-windows; echo "Exit status $?"`. Expect the window at the top left of the main display at its size, `may have been invisible` and exit status `0`. The first terminal window says that it was moved.
+4. Run `.build/release/gather-windows; echo "Exit status $?"`. Expect the window near the top left of the main display at its size: each other lost window that was moved can shift it by 30 points or more. Also expect `may have been invisible` and exit status `0`. The first terminal window says that it was moved.
 5. Run the command of step 2 again. Expect `Difference:  0 points`.
 6. Press Ctrl-C in the first terminal window.
 
 This shows that such a window is found and moved. It does not show that a window that has really become invisible can be seen again.
 
-`window-positions` takes the name or the bundle ID of any open application. For each of its windows, it prints the position from macOS and the one from the application. It moves nothing and prints no titles. The exit status is `0` if all positions agree, `1` if those of a window in view are more than 10 points apart, and otherwise `2` if something could not be read, or if the application does not report a window in view.
+`window-positions` takes the name or the bundle ID of any open application. For each of its windows, it prints the position from macOS and the one from the application. It moves nothing and prints no titles. The exit status is `0` if all positions agree, `1` if those of a window in view that is not fullscreen are more than 10 points apart, and otherwise `2` if something could not be read, or if the application does not report a window in view.
 
 ## Check Another Command
 
