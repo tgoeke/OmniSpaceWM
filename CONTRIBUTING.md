@@ -4,7 +4,7 @@ Bug fixes, documentation improvements, performance work, focused features, and t
 
 Documentation-only contributions do not require building the app. For website changes, follow the [website development guide](website/README.md).
 
-**This guide comes from OmniWM, the original project, and describes how to contribute there.** To build OmniSpaceWM, its unofficial remix, begin with [Build the App](README.md#build-the-app), which says which steps of this guide to follow. Steps 3 to 5, the separate settings and the signing certificate describe OmniSpaceWM.
+**This guide comes from OmniWM, the original project, and describes how to contribute there.** To build OmniSpaceWM, its unofficial remix, begin with [Build the App](README.md#build-the-app), which says which steps of this guide to follow. Steps 3 to 5, the separate settings and the signing certificate describe OmniSpaceWM, which needs Xcode 27.3 or later.
 
 ## Quick Start
 
@@ -67,7 +67,7 @@ make run
 
 This builds your checked-out code, packages and signs **OmniSpaceWM.app**, installs it at `~/Applications/OmniSpaceWM.app`, and opens it. It builds before quitting the running copy of OmniSpaceWM; if that copy cannot quit, installation stops with an error. If the new copy cannot be put in place, the previous one is restored, or the error says where it is. It never quits or replaces an official OmniWM: if one is running, it stops and asks you to quit it. An official OmniWM app remains installed. Only one of them runs at a time.
 
-On first launch, grant **Accessibility** and **Input Monitoring** to **OmniSpaceWM** in the permissions window. **Screen Recording** is optional for capture-derived visuals such as Overview thumbnails. OmniSpaceWM has its own permissions, separate from the official OmniWM. Follow any restart prompt after granting permissions, then return to the permissions window and click **Start OmniSpaceWM** or **Continue Without Screen Recording**.
+On first launch, grant **System & App Protection Override** and **Input Monitoring** to **OmniSpaceWM** in the permissions window. The first is called **Device Control and Data Access** before macOS 27.3 and **Accessibility** before macOS 27. **Screen & System Audio Recording** is optional for capture-derived visuals such as Overview thumbnails. OmniSpaceWM has its own permissions, separate from the official OmniWM. Follow any restart prompt after granting permissions, then return to the permissions window and click **Start OmniSpaceWM** or **Continue Without Screen Recording**.
 
 Edit code in your preferred editor, then run `make run` again to rebuild. You can also launch the installed app from Finder.
 

@@ -29,11 +29,11 @@ As of December 27, 2026:
 
 ## Build the App
 
-There is no download of the app. You need an Apple silicon Mac with macOS 27, where **Displays have separate Spaces** [is on](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/first-launch.md#before-you-start).
+The app has no download. You need an Apple silicon Mac with macOS 27, where **Displays have separate Spaces** [is on](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/first-launch.md#before-you-start).
 
 1. Run `git clone https://github.com/tgoeke/OmniSpaceWM.git && cd OmniSpaceWM`. Stay on `main`.
-2. [Install Xcode 27 and swiftly](CONTRIBUTING.md#1-install-xcode). In the `OmniSpaceWM` folder, run `swiftly install`, then check that `swift --version` reports Swift 6.6.
-3. [Set up the dependencies](CONTRIBUTING.md#3-set-up-dependencies). Save your work, quit OmniWM if you use it, and run `make run`. It opens OmniSpaceWM, which rearranges your windows once you [give the permissions](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/first-launch.md#grant-the-permissions).
+2. [Install Xcode 27.3+ and swiftly](CONTRIBUTING.md#1-install-xcode). In the `OmniSpaceWM` folder, run `swiftly install`, then check that `swift --version` reports Swift 6.6.
+3. [Set up the dependencies](CONTRIBUTING.md#3-set-up-dependencies). Save your work, quit OmniWM if you use it, and run `make run`. It opens OmniSpaceWM, which rearranges your windows once you [give the permissions](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/first-launch.md#grant-the-permissions). See [what they allow](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/permissions-and-data.md).
 
 Use display ranks 4 to 8 only in `~/.config/omnispacewm/settings.luau`. Official OmniWM releases reject a file with them.
 
