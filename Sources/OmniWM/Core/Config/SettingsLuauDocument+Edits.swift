@@ -104,6 +104,9 @@ extension SettingsLuauDocument {
             return try (.fields(of: previous), .fields(of: desired))
         }
         let saved = Set(export.hotkeyBindings.map(\.id))
+        var previous = previous
+        previous.hotkeyBindings.removeAll { HotkeyBindingRegistry.isWorkspaceTen($0.id) }
+        previous.hotkeyBindings += export.hotkeyBindings.filter { HotkeyBindingRegistry.isWorkspaceTen($0.id) }
         func fields(of model: SettingsExport) throws -> SettingsLuauValue {
             var persisted = model
             persisted.hotkeyBindings.removeAll { binding in

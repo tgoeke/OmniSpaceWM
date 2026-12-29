@@ -142,6 +142,23 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
         assertKeys(openSettings(), .unassigned, moveKey)
     }
 
+    func testASavedDefaultShortcutDoesNotPreventAddingWorkspaceTen() throws {
+        for changesOther in [true, false] {
+            var export = SettingsExport.defaults()
+            try export.hotkeyBindings.append(
+                XCTUnwrap(HotkeyBindingRegistry.makeBinding(id: switchID, trigger: switchKey))
+            )
+            try write(export)
+            let settings = openSettings()
+            if changesOther { settings.updateTrigger(for: "openCommandPalette", newTrigger: otherKey) }
+            settings.workspaces.configurations.append(ten)
+
+            XCTAssertNil(settings.configNotice)
+            assertKeys(settings, switchKey, moveKey)
+            assertKeys(openSettings(), switchKey, moveKey)
+        }
+    }
+
     func testAnotherShortcutCanChangeWhileTheNewOnesAreNotInTheFileYet() throws {
         var export = SettingsExport.defaults()
         export.workspaceConfigurations.append(ten)
@@ -314,6 +331,36 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
                 )
             }
             try FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    func testAShortcutThatWasLeftToAnotherActionStaysUnassignedAfterARestart() throws {
+        for kept in [nil, otherKey] {
+            for way in [Return.fileReload, .start] {
+                let used = kept ?? switchKey
+                let first = openSettings()
+                if let kept {
+                    first.workspaces.configurations.append(ten)
+                    first.updateTrigger(for: switchID, newTrigger: kept)
+                    first.workspaces.configurations.removeLast()
+                }
+                first.updateTrigger(for: "openCommandPalette", newTrigger: used)
+                let settings = try bringBackWorkspaceTen(first, way)
+                assertKeys(settings, .unassigned, moveKey)
+                settings.gaps.size += 1
+                assertKeys(openSettings(), .unassigned, moveKey)
+
+                settings.clearBinding(for: "openCommandPalette")
+
+                XCTAssertNil(settings.configNotice)
+                for settings in [settings, openSettings()] {
+                    XCTAssertEqual(key("openCommandPalette", settings), .unassigned)
+                    assertKeys(settings, .unassigned, moveKey)
+                }
+                settings.resetBindings(for: switchID)
+                assertKeys(openSettings(), switchKey, moveKey)
+                try FileManager.default.removeItem(at: directory)
+            }
         }
     }
 

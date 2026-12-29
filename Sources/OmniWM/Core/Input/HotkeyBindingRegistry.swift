@@ -72,7 +72,7 @@ enum HotkeyBindingRegistry {
         return result
     }
 
-    private static func isWorkspaceTen(_ id: String) -> Bool {
+    static func isWorkspaceTen(_ id: String) -> Bool {
         WorkspaceNumberActionKind.parse(id)?.index == ActionCatalog.digitCodes.count
     }
 
