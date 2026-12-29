@@ -45,7 +45,11 @@ enum HotkeyBindingRegistry {
             .sorted()
             .flatMap(ActionCatalog.workspaceNumberSpecs(forWorkspaceNumber:))
             .map { spec in
-                existing[spec.id] ?? HotkeyBinding(id: spec.id, command: spec.command, binding: spec.defaultBinding)
+                if let binding = existing[spec.id] { return binding }
+                let trigger = HotkeyTrigger.chord(spec.defaultBinding)
+                return HotkeyBinding(
+                    id: spec.id, command: spec.command, trigger: isTaken(trigger, in: bindings) ? .unassigned : trigger
+                )
             }
         var result = bindings.filter {
             bindingsByID[$0.id] != nil || ActionCatalog.shellToggleSpec(for: $0.id) != nil
@@ -60,6 +64,20 @@ enum HotkeyBindingRegistry {
             result.insert(contentsOf: insertion.rows, at: insertion.index)
         }
         return result
+    }
+
+    static func isTaken(_ trigger: HotkeyTrigger, in bindings: [HotkeyBinding]) -> Bool {
+        bindings.contains { !$0.command.isPresentationLocal && $0.binding.conflicts(with: trigger) }
+    }
+
+    static func changedWorkspaceTenBindings(
+        in bindings: [HotkeyBinding], missingFrom current: [HotkeyBinding]
+    ) -> [HotkeyBinding] {
+        bindings.filter { row in
+            guard let spec = ActionCatalog.workspaceNumberSpec(for: row.id), !spec.defaultBinding.isUnassigned
+            else { return false }
+            return row != defaultBinding(for: row.id) && !current.contains { $0.id == row.id }
+        }
     }
 
     static func reconcilingShellToggleBindings(_ bindings: [HotkeyBinding], names: [String]) -> [HotkeyBinding] {

@@ -65,6 +65,8 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
+    @ObservationIgnored var missingWorkspaceTenBindings: [HotkeyBinding] = []
+
     var systemHyperTrigger = SettingsStore.defaultExport.systemHyperTrigger {
         didSet { scheduleSave() }
     }
@@ -442,7 +444,11 @@ extension SettingsStore {
 
         hyperKeyModifiersStorage = export.hyperKeyModifiers
         KeySymbolMapper.setHyperKeyModifiers(export.hyperKeyModifiers)
-        hotkeyBindings = withDynamicHotkeys(export.hotkeyBindings)
+        let bindings = withDynamicHotkeys(export.hotkeyBindings)
+        missingWorkspaceTenBindings = HotkeyBindingRegistry.changedWorkspaceTenBindings(
+            in: export.hotkeyBindings, missingFrom: bindings
+        )
+        hotkeyBindings = bindings
         systemHyperTrigger = export.systemHyperTrigger
 
         workspaceBar.applyIdentity(export.workspaceBar)

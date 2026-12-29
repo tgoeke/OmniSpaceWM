@@ -12,7 +12,7 @@ final class WorkspaceNumberHotkeyTests: XCTestCase {
         XCTAssertEqual(switchSpec.command, .workspace(.switchTo(9)))
         XCTAssertEqual(switchSpec.title, "Switch to Workspace 10")
         XCTAssertEqual(switchSpec.category, .workspace)
-        XCTAssertEqual(switchSpec.defaultBinding, .unassigned)
+        XCTAssertEqual(switchSpec.defaultBinding, KeyBinding(keyCode: UInt32(kVK_ANSI_0), modifiers: UInt32(optionKey)))
 
         XCTAssertEqual(ActionCatalog.spec(for: .workspace(.moveTo(11)))?.id, "moveToWorkspace.11")
         XCTAssertEqual(ActionCatalog.spec(for: .column(.moveToWorkspace(9)))?.id, "moveColumnToWorkspace.9")
@@ -26,7 +26,7 @@ final class WorkspaceNumberHotkeyTests: XCTestCase {
         XCTAssertNil(ActionCatalog.spec(for: "switchWorkspace.\(Int.max)"))
     }
 
-    func testReconcileAddsUnassignedRowsForConfiguredWorkspacesAboveNine() {
+    func testReconcileAddsRowsForConfiguredWorkspacesAboveNine() {
         let bindings = HotkeyBindingRegistry.reconcilingWorkspaceNumberBindings(
             HotkeyBindingRegistry.defaults(),
             workspaceNames: ["1", "12", "10"]
@@ -41,7 +41,7 @@ final class WorkspaceNumberHotkeyTests: XCTestCase {
             "moveColumnToWorkspace.9", "moveColumnToWorkspace.11"
         ])
         let added = bindings.filter { HotkeyBindingRegistry.defaults().map(\.id).contains($0.id) == false }
-        XCTAssertTrue(added.allSatisfy(\.binding.isUnassigned))
+        XCTAssertEqual(added.filter { !$0.binding.isUnassigned }.map(\.id), ["switchWorkspace.9", "moveToWorkspace.9"])
     }
 
     func testReconcileKeepsAssignedRowsAndDropsRowsOfRemovedWorkspaces() throws {
@@ -84,8 +84,9 @@ final class WorkspaceNumberHotkeyTests: XCTestCase {
         settings.updateBinding(for: "switchWorkspace.9", newBinding: chord)
         XCTAssertEqual(settings.hotkeyBindings.first { $0.id == "switchWorkspace.9" }?.binding, .chord(chord))
 
+        settings.clearBinding(for: "switchWorkspace.9")
         settings.resetBindings(for: "switchWorkspace.9")
-        XCTAssertEqual(settings.hotkeyBindings.first { $0.id == "switchWorkspace.9" }?.binding, .unassigned)
+        XCTAssertEqual(settings.hotkeyBindings.first { $0.id == "switchWorkspace.9" }?.binding, .chord(chord))
 
         settings.workspaces.configurations = original
         XCTAssertNil(settings.hotkeyBindings.first { $0.id == "switchWorkspace.9" })

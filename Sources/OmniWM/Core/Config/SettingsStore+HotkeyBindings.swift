@@ -61,6 +61,7 @@ struct DynamicHotkeyInputs: Equatable {
 extension SettingsStore {
     func resetHotkeysToDefaults() {
         hyperKeyModifiers = SettingsStore.defaultExport.hyperKeyModifiers
+        missingWorkspaceTenBindings = []
         hotkeyBindings = withDynamicHotkeys(HotkeyBindingRegistry.defaults())
         systemHyperTrigger = SettingsStore.defaultExport.systemHyperTrigger
     }
@@ -93,7 +94,14 @@ extension SettingsStore {
     }
 
     func reconcileDynamicHotkeys() {
-        let reconciled = withDynamicHotkeys(hotkeyBindings)
+        let kept = missingWorkspaceTenBindings.map { row in
+            guard HotkeyBindingRegistry.isTaken(row.binding, in: hotkeyBindings) else { return row }
+            return HotkeyBinding(id: row.id, command: row.command, trigger: .unassigned, modeKey: row.modeKey)
+        }
+        let reconciled = withDynamicHotkeys(hotkeyBindings + kept)
+        missingWorkspaceTenBindings = HotkeyBindingRegistry.changedWorkspaceTenBindings(
+            in: hotkeyBindings + missingWorkspaceTenBindings, missingFrom: reconciled
+        )
         if reconciled != hotkeyBindings {
             hotkeyBindings = reconciled
             if !isApplyingExport {

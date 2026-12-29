@@ -66,11 +66,24 @@ extension ActionCatalog {
     private static func workspaceNumberSpec(kind: WorkspaceNumberActionKind, index: Int) -> ActionSpec? {
         guard index >= digitCodes.count, index < Int.max else { return nil }
         let id = "\(kind.rawValue).\(index)"
+        let isWorkspaceTen = index == digitCodes.count
+        let zero = UInt32(kVK_ANSI_0)
         return switch kind {
         case .switchWorkspace:
-            action(id: id, command: .workspace(.switchTo(index)), category: .workspace, binding: .unassigned)
+            action(
+                id: id,
+                command: .workspace(.switchTo(index)),
+                category: .workspace,
+                binding: isWorkspaceTen ? KeyBinding(keyCode: zero, modifiers: UInt32(optionKey)) : .unassigned
+            )
         case .moveToWorkspace:
-            action(id: id, command: .workspace(.moveTo(index)), category: .workspace, binding: .unassigned)
+            action(
+                id: id,
+                command: .workspace(.moveTo(index)),
+                category: .workspace,
+                binding: isWorkspaceTen
+                    ? KeyBinding(keyCode: zero, modifiers: UInt32(optionKey | shiftKey)) : .unassigned
+            )
         case .moveColumnToWorkspace:
             action(
                 id: id,
