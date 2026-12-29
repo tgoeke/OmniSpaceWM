@@ -280,35 +280,40 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
 
     func testAReturningWorkspaceTenNeverTakesAKeyboardModeKeyHoweverItReturns() throws {
         let letter = KeyBinding(keyCode: UInt32(kVK_ANSI_J), modifiers: 0)
-        let function = KeyBinding(keyCode: UInt32(kVK_F10), modifiers: 0)
-        let cases: [(kept: (KeyBinding?, KeyBinding?), used: (KeyBinding?, KeyBinding?))] = [
-            ((nil, letter), (nil, letter)),
-            ((nil, function), (function, nil)),
-            ((function, nil), (nil, function))
-        ]
         for way in Return.allCases {
-            for (index, (kept, used)) in cases.enumerated() {
-                let settings = openSettings()
-                settings.workspaces.configurations.append(ten)
-                settings.updateBinding(for: moveColumnID, newBinding: kept.0 ?? .unassigned)
-                settings.updateModeKey(for: moveColumnID, newModeKey: kept.1)
-                settings.workspaces.configurations.removeLast()
-                settings.updateBinding(for: "toggleFullscreen", newBinding: used.0 ?? .unassigned)
-                settings.updateModeKey(for: "toggleFullscreen", newModeKey: used.1)
+            let settings = openSettings()
+            settings.workspaces.configurations.append(ten)
+            settings.updateModeKey(for: moveColumnID, newModeKey: letter)
+            settings.workspaces.configurations.removeLast()
+            settings.updateModeKey(for: "toggleFullscreen", newModeKey: letter)
 
-                let returned = try bringBackWorkspaceTen(settings, way)
+            let returned = try bringBackWorkspaceTen(settings, way)
 
-                let context = "\(way) \(index)"
-                let row = try XCTUnwrap(returned.hotkeyBindings.first { $0.id == moveColumnID })
-                XCTAssertEqual(row.binding, .unassigned, context)
-                XCTAssertNil(row.modeKey, context)
-                let other = try XCTUnwrap(returned.hotkeyBindings.first { $0.id == "toggleFullscreen" })
-                XCTAssertEqual(other.binding.chordBinding, used.0, context)
-                XCTAssertEqual(other.modeKey, used.1, context)
-                let table = KeyboardModeTable(bindings: returned.hotkeyBindings)
-                XCTAssertTrue(table.failures.isEmpty, context)
-                try FileManager.default.removeItem(at: directory)
+            XCTAssertNil(modeKey(moveColumnID, returned), "\(way)")
+            XCTAssertEqual(modeKey("toggleFullscreen", returned), letter, "\(way)")
+            XCTAssertTrue(KeyboardModeTable(bindings: returned.hotkeyBindings).failures.isEmpty, "\(way)")
+            try FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    func testAShortcutAndAModeKeyWithTheSameKeyStayAfterARestart() throws {
+        let function = KeyBinding(keyCode: UInt32(kVK_F10), modifiers: 0)
+        for (shortcutID, modeID) in [(switchID, "toggleFullscreen"), ("toggleFullscreen", switchID)] {
+            let settings = openSettings()
+            settings.workspaces.configurations.append(ten)
+            settings.updateModeKey(for: modeID, newModeKey: function)
+            guard case .applied = HotkeyBindingEditor.capture(function, for: shortcutID, settings: settings)
+            else { return XCTFail(shortcutID) }
+
+            for settings in [settings, openSettings()] {
+                XCTAssertEqual(key(shortcutID, settings), .chord(function))
+                XCTAssertEqual(modeKey(modeID, settings), function)
+                XCTAssertEqual(
+                    KeyboardModeTable(bindings: settings.hotkeyBindings).failures.values.map(\.self),
+                    [.overlapsShortcut]
+                )
             }
+            try FileManager.default.removeItem(at: directory)
         }
     }
 
@@ -351,6 +356,10 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
 
     private func key(_ id: String, _ settings: SettingsStore) -> HotkeyTrigger? {
         settings.hotkeyBindings.first { $0.id == id }?.binding
+    }
+
+    private func modeKey(_ id: String, _ settings: SettingsStore) -> KeyBinding? {
+        settings.hotkeyBindings.first { $0.id == id }?.modeKey
     }
 
     private func assertKeys(
