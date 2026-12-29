@@ -72,6 +72,38 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
         }
     }
 
+    func testFinishKeepsOtherSettingsThatChangedInTheFile() throws {
+        let displays = makeDisplays(3)
+        let settings = try makeSettings(displays)
+        var draft = makeDraft(settings, displays)
+        let editor = openSettings(displays, folder: "config", deferSaves: false)
+        editor.gaps.size = 31
+        XCTAssertEqual(settings.gaps.size, 16)
+
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+
+        let saved = openSettings(displays, folder: "config", deferSaves: false)
+        XCTAssertEqual(saved.gaps.size, 31)
+        XCTAssertEqual(saved.monitors.routingMode, .custom)
+        XCTAssertEqual(saved.monitors.arrangements.count, 1)
+    }
+
+    func testFinishSavesTheWorkspaceThatWasAddedForADisplay() throws {
+        let displays = makeDisplays(4)
+        let settings = try makeSettings(displays, homes: displays.prefix(3).map(home))
+        var draft = makeDraft(settings, displays)
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .checkWorkspaces)
+        draft.addWorkspace(for: displays[3], in: displays)
+
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: true))
+
+        let saved = openSettings(displays, folder: "config", deferSaves: false)
+        XCTAssertEqual(
+            saved.workspaces.configurations.map(\.monitorAssignment),
+            displays.prefix(3).map(home) + [.rank(4)]
+        )
+    }
+
     func testFinishSavesNothingWhenDisplaysChanged() throws {
         let displays = makeDisplays(4)
         let before = Array(displays.prefix(3))
