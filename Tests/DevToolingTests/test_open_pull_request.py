@@ -330,6 +330,7 @@ class OpenPullRequestTests(unittest.TestCase):
     def test_allows_what_only_looks_private(self):
         self.text.write_text(
             "OmniWM 0.9.7, macOS 27.3.1, 10.5 s, IOS98.76 and 1.10.0.0.1\n"
+            f"SHA-256 {':'.join(['AB', '0C'] * 16)}\n"
             "~/.config/omnispacewm, ~/.local/bin, .env.local and settings.local.json\n"
             "actions/checkout@v7.0.1, @someone, 172.32.0.1, 8.8.8.8 and 12:30:15\n"
             "~~old/new~~, HEAD~2/file, ~10ms/frame, 2026-12-28-10-30-15, \"a name\" @someone and C:\\Windows\\file\n"

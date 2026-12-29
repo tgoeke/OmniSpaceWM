@@ -98,7 +98,7 @@ private_details() {
             10\.$octet | 192\.168 | 169\.254 | 172\.(?:1[6-9]|2\d|3[01]) | 100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])
           )\.$octet\.$octet(?!\.?\d)/x],
         ["a home network address", qr/(?<!\w)(?:fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}):[0-9a-f]{0,4}:/i],
-        ["a home network address", qr/(?<!\w)[0-9a-f]{2}([:-])(?:[0-9a-f]{2}\1){4}[0-9a-f]{2}(?![\w:])/i],
+        ["a home network address", qr/(?<!\w)(?<!\W[0-9a-f]{2}[:-])[0-9a-f]{2}([:-])(?:[0-9a-f]{2}\1){4}[0-9a-f]{2}(?![\w:])/i],
         ["a home network address", qr/(?<![\w.-])(?:[\w-]+\.)+(?:local|lan|home|home\.[\w-]+(?:\.[\w-]+)*)(?![\w-]|\.\w)/i],
       );
     }
