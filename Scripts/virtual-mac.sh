@@ -535,6 +535,8 @@ still_closed() {
 watch_network() {
     (
         exec 9>&-
+        # Nothing may end it before the virtual Mac is stopped, for example a reason that a full drive does not take.
+        set +e
         while kill -0 $$ 2> /dev/null; do
             if ! wrong="$(still_closed 2>&1)"; then
                 echo "${wrong#FAILED: }" > "$copies/$copy/opened"
@@ -543,6 +545,8 @@ watch_network() {
             nap "$pause"
         done
         limited $((stop_limit + answer_limit)) "$tart" stop "$copy" --timeout "$stop_limit" < /dev/null
+        # Tart can refuse, and this script can be gone. By now, another program could have the number.
+        [[ "$(/bin/ps -ww -o command= -p "$guest")" != *" run $copy "* ]] || kill -9 "$guest"
     ) > /dev/null 2>&1 &
     watcher=$!
 }

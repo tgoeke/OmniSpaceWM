@@ -460,15 +460,18 @@ echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
 if wait "$running"; then fail "it waits for the result with a route that is not blocked"; fi
 grep -q "so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped waiting for the result"
 nothing_left "a new route before the result"
-# Also while GitHub keeps it waiting for an answer.
-reset; touch "$FAKE/slow-result" "$FAKE/silent"
-start_until asking
-echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
-for ((i = 0; i < 100; i++)); do [[ ! -e "$vms/$(jq -r .name "$FAKE/asked")/stopped" ]] || break; sleep 0.1; done
-[[ -e "$vms/$(jq -r .name "$FAKE/asked")/stopped" && ! -e "$FAKE/answered" ]] || fail "it stops the virtual Mac only after GitHub answered"
-if wait "$running"; then fail "it counts as passed with a route that is not blocked"; fi
-grep -q "so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped while GitHub was silent"
-nothing_left "a new route while GitHub was silent"
+# Also while GitHub keeps it waiting for an answer, and if the reason cannot be written down, as on a full drive.
+for reason in "so it is stopped: utun7 (route)" "is not watched any more, so the virtual Mac is stopped"; do
+    reset; touch "$FAKE/slow-result" "$FAKE/silent"
+    start_until asking
+    [[ "$reason" == so* ]] || ln -s "$folder/none/opened" "$drive/copies/$(jq -r .name "$FAKE/asked")/opened"
+    echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
+    for ((i = 0; i < 100; i++)); do [[ ! -e "$vms/$(jq -r .name "$FAKE/asked")/stopped" ]] || break; sleep 0.1; done
+    [[ -e "$vms/$(jq -r .name "$FAKE/asked")/stopped" && ! -e "$FAKE/answered" ]] || fail "it stops the virtual Mac only after GitHub answered"
+    if wait "$running"; then fail "it counts as passed with a route that is not blocked"; fi
+    grep -qF "$reason" "$folder/output" || fail "it does not say why it stopped while GitHub was silent"
+    nothing_left "a new route while GitHub was silent"
+done
 # Also before the virtual Mac answers for the first time.
 reset; touch "$FAKE/mute"
 start_until started
@@ -666,6 +669,18 @@ grep -q "Not deleted, because no run wrote it down: ospark-check-7-01234567" "$f
 [[ -d "$other" ]] || fail "it deleted one that nobody wrote down"
 rmdir "${other:?}"
 nothing_left "killed"
+
+# Tart refuses to stop the one of a killed run.
+reset
+touch "$FAKE/hang" "$FAKE/stubborn"
+start_until working
+guest="$(cat "$vms/ospark-check-"*/running)"
+kill -9 "$running"
+wait "$running" 2> /dev/null || true
+for ((i = 0; i < 100; i++)); do kill -0 "$guest" 2> /dev/null || break; sleep 0.1; done
+! kill -0 "$guest" 2> /dev/null || fail "the virtual Mac of a killed run goes on because Tart did not stop it"
+"$script" clean > "$folder/output" 2>&1 || fail "the clean-up failed after Tart refused"
+nothing_left "killed, and Tart refused"
 
 # While it copies, nothing else may clean up, because the copy could appear later.
 reset
