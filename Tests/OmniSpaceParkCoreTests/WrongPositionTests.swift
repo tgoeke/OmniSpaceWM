@@ -179,6 +179,16 @@ import Testing
         #expect(report.text == "No windows out of reach on the visible Spaces. MSG: 1101" && report.status == 0, "\(report.text)")
     }
 
+    /// The same beside a helper window that the application does not report. Its size shows that it is another window.
+    @Test func aHelperWindowIsNotTakenForAWindowBehindATab() throws {
+        let mac = FakeMac(givesNumbers: false)
+        mac.add(notes, inView)
+        mac.add(notes, elsewhere, offScreen: .tab)
+        mac.add(notes, rect(1500, 900, 300, 200), reported: false)
+        let report = try gather(on: mac)
+        #expect(report.text == "No windows out of reach on the visible Spaces. MSG: 1101" && report.status == 0, "\(report.text)")
+    }
+
     /// It moved only for a moment, and its places are still apart at the end.
     @Test(arguments: [[], ["--dry-run"]]) func comparesAWindowThatMovedBetweenTheTwoLooks(arguments: [String]) throws {
         let mac = mac(aside: CGVector(dx: 100, dy: 0))
@@ -396,6 +406,13 @@ import Testing
         mac.afterSecondLook { $0.change(0) { ($0.isListed, $0.offScreen, $0.answersOnlyLooks) = (false, .otherSpace, .max) } }
         let report = try gather(arguments, on: mac)
         #expect(mac.requests.isEmpty && report.text.contains("ERR: 1009") && !report.text.contains("1104") && report.status == 1, "\(report.text)")
+        // The same if there was no time for the second look.
+        let later = self.mac(frame, aside)
+        later.afterSecondLook { $0.change(0) { ($0.isListed, $0.offScreen) = (false, .otherSpace) } }
+        var limits = Limits(Settings())
+        (limits.settle, limits.secondLook) = (.zero, .seconds(20))
+        let last = try gather(arguments, on: later, limits: limits)
+        #expect(later.requests.isEmpty && last.lines == [notChecked] && last.status == 1, "\(last.text)")
     }
 
     // MARK: Without an answer from macOS

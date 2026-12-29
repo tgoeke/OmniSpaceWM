@@ -317,15 +317,18 @@ public struct Gather: Sendable {
     }
 
     /// Whether the two places of a window can be apart without anyone noticing: its application does not give its number,
-    /// and macOS lists a window of the application that nothing else explains. One that is out of reach is found anyway.
+    /// and macOS lists a window of the application at the same size that nothing else explains. One of another size is
+    /// another window, such as a helper. One that is out of reach is found anyway.
     private func hasWindowWithoutNumber(_ reported: [Application: [AppWindow]], in list: WindowList, on mac: any MacReader) -> Bool {
         let matched = Set(list.reported.map(\.window.id))
         return reported.contains { application, windows in
             let listed = list.unreported.filter { $0.pid == application.pid && $0.looksReal && !mac.displays.lose($0.frame) }
             guard !application.isHidden, !listed.isEmpty else { return false }
             return windows.contains { window in
-                window.kind == .ordinary && window.number == nil && !matched.contains(window.id) && !mac.displays.lose(window.frame)
-                    && listed.allSatisfy { TwoPlaces(reported: window.frame, listed: $0.frame).areApart }
+                guard window.kind == .ordinary, window.number == nil, !matched.contains(window.id), !mac.displays.lose(window.frame)
+                else { return false }
+                let sameSize = listed.filter { $0.frame.hasSize(of: window.frame) }
+                return !sameSize.isEmpty && sameSize.allSatisfy { TwoPlaces(reported: window.frame, listed: $0.frame).areApart }
             }
         }
     }
@@ -363,7 +366,10 @@ public struct Gather: Sendable {
                     seen.suspects[suspect.id] = suspect
                 }
                 seen.isAnyNotCompared = true
-            case .notAsked: seen.isAnyNotCompared = true
+            case .notAsked:
+                // Then its move asks macOS whether it is still on this Space.
+                seen.suspects[suspect.id] = suspect
+                seen.isAnyNotCompared = true
             case .noAnswer(let isForbidden, let listing):
                 if listing == .notInView || listing == .notKnown && mayHaveLeft {
                     seen.remove(suspect)
