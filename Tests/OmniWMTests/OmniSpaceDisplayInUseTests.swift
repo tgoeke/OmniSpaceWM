@@ -205,6 +205,40 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
         }
     }
 
+    func testAWorkspaceWithoutAConnectedHomePrefersItsSavedPositionAndReportsItsMoveOnce() throws {
+        for isSaved in [false, true] {
+            let desk = try makeDesk(4)
+            defer { desk.controller.deadlineWheel.stop() }
+            let manager = desk.manager
+            let token = addWindow(100, to: desk.homeless, manager: manager)
+            if isSaved {
+                manager.updateWorkspace(desk.homeless) {
+                    $0.assignedMonitorPoint = desk.displays[1].workspaceAnchorPoint
+                }
+            }
+            _ = manager.setInteractionMonitor(desk.displays[2].id)
+            let target = desk.displays[isSaved ? 1 : 2]
+            var moves: [ConfigScriptEventPayload] = []
+            let observers = ConfigScriptEventObservers(
+                controller: desk.controller, kinds: [.workspaceMoveToMonitor]
+            ) { moves.append($1) }
+            defer { observers.stop() }
+
+            XCTAssertTrue(manager.confirmManagedFocus(
+                token, in: desk.homeless, activateWorkspaceOnMonitor: true
+            ))
+            XCTAssertEqual(manager.monitorIdShowingWorkspace(desk.homeless), target.id)
+            XCTAssertEqual(manager.interactionMonitorId, target.id)
+            let first = desk.displays[0]
+            XCTAssertEqual(moves, isSaved ? [] : [
+                .init(id: desk.homeless.uuidString, name: "9", edge: .monitor(
+                    id: target.id.scriptIdentifier, name: target.name,
+                    previousId: first.id.scriptIdentifier, previousName: first.name
+                ))
+            ])
+        }
+    }
+
     func testAFullscreenWindowInAWorkspaceWithoutAKnownDisplayKeepsTheDisplayInUse() throws {
         for start in 0 ..< 4 {
             let desk = try makeDesk(4)
