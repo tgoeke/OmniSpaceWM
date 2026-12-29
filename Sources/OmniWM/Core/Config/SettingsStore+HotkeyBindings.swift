@@ -35,9 +35,14 @@ extension SettingsStore {
     }
 
     func resetBindings(for commandId: String) {
-        guard let defaultBinding = HotkeyBindingRegistry.defaultBinding(for: commandId),
+        guard var defaultBinding = HotkeyBindingRegistry.defaultBinding(for: commandId),
               let index = hotkeyBindings.firstIndex(where: { $0.id == commandId })
         else { return }
+        if ActionCatalog.workspaceNumberSpec(for: commandId) != nil,
+           !findConflicts(for: defaultBinding.binding, excluding: commandId).isEmpty
+        {
+            defaultBinding.binding = .unassigned
+        }
         hotkeyBindings[index] = defaultBinding
     }
 
@@ -61,6 +66,7 @@ struct DynamicHotkeyInputs: Equatable {
 extension SettingsStore {
     func resetHotkeysToDefaults() {
         hyperKeyModifiers = SettingsStore.defaultExport.hyperKeyModifiers
+        missingWorkspaceTenBindings = []
         hotkeyBindings = withDynamicHotkeys(HotkeyBindingRegistry.defaults())
         systemHyperTrigger = SettingsStore.defaultExport.systemHyperTrigger
     }
@@ -92,8 +98,24 @@ extension SettingsStore {
         scheduleSave()
     }
 
+    var keptWorkspaceTenBindings: [HotkeyBinding] {
+        missingWorkspaceTenBindings.map { row in
+            var row = row
+            if (try? validateHotkeyTrigger(row.binding)) == nil { row.binding = .unassigned }
+            return row
+        }
+    }
+
     func reconcileDynamicHotkeys() {
-        let reconciled = withDynamicHotkeys(hotkeyBindings)
+        let kept = keptWorkspaceTenBindings.map { row in
+            var row = row
+            if HotkeyBindingRegistry.isTaken(row.binding, in: hotkeyBindings) { row.binding = .unassigned }
+            return row
+        }
+        let reconciled = withDynamicHotkeys(hotkeyBindings + kept)
+        missingWorkspaceTenBindings = HotkeyBindingRegistry.changedWorkspaceTenBindings(
+            in: hotkeyBindings + missingWorkspaceTenBindings, missingFrom: reconciled
+        )
         if reconciled != hotkeyBindings {
             hotkeyBindings = reconciled
             if !isApplyingExport {

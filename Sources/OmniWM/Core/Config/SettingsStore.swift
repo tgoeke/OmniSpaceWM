@@ -65,6 +65,8 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
+    @ObservationIgnored var missingWorkspaceTenBindings: [HotkeyBinding] = []
+
     var systemHyperTrigger = SettingsStore.defaultExport.systemHyperTrigger {
         didSet { scheduleSave() }
     }
@@ -78,9 +80,12 @@ final class SettingsStore {
 
     private func applyHyperKeyModifiers(_ newValue: HyperKeyModifiers) {
         guard newValue != hyperKeyModifiersStorage else { return }
-        let retargeted = HotkeyBindingRegistry.retargetingHyperChords(hotkeyBindings, to: newValue)
+        let retargeted = HotkeyBindingRegistry.retargetingHyperChords(
+            hotkeyBindings + missingWorkspaceTenBindings, to: newValue
+        )
         hyperKeyModifiersStorage = newValue
-        hotkeyBindings = retargeted
+        missingWorkspaceTenBindings = Array(retargeted.dropFirst(hotkeyBindings.count))
+        hotkeyBindings = Array(retargeted.prefix(hotkeyBindings.count))
         scheduleSave()
     }
 
@@ -454,7 +459,11 @@ extension SettingsStore {
 
         hyperKeyModifiersStorage = export.hyperKeyModifiers
         KeySymbolMapper.setHyperKeyModifiers(export.hyperKeyModifiers)
-        hotkeyBindings = withDynamicHotkeys(export.hotkeyBindings)
+        let bindings = withDynamicHotkeys(export.hotkeyBindings)
+        missingWorkspaceTenBindings = HotkeyBindingRegistry.changedWorkspaceTenBindings(
+            in: export.hotkeyBindings, missingFrom: bindings
+        )
+        hotkeyBindings = bindings
         systemHyperTrigger = export.systemHyperTrigger
 
         workspaceBar.applyIdentity(export.workspaceBar)

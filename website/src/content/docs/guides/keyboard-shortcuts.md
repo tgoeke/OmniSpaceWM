@@ -62,6 +62,8 @@ The explanation shows **App reported by macOS** or **unknown** when OmniWM canno
 |--------|------------------|--------|
 | Switch to Workspace 1-9 | `Option + 1-9` | `Shared` |
 | Move Focused Window to Workspace 1-9 | `Option + Shift + 1-9` | `Shared` |
+| Switch to Workspace 10, if it exists | `Option + 0` | `Shared` |
+| Move Focused Window to Workspace 10, if it exists | `Option + Shift + 0` | `Shared` |
 | Switch to Workspace Slot 1-9 (position on the current monitor) | `Unassigned` | `Shared` |
 | Move Focused Window to Workspace Slot 1-9 (position on the current monitor) | `Unassigned` | `Shared` |
 | Switch to Last Active Workspace (Back and Forth) | `Control + Option + Tab` | `Shared` |
@@ -73,7 +75,7 @@ The explanation shows **App reported by macOS** or **unknown** when OmniWM canno
 | Move Focused Column to Workspace Up | `Control + Option + Shift + Page Up` | `Niri` |
 | Move Focused Column to Workspace Down | `Control + Option + Shift + Page Down` | `Niri` |
 
-Creating workspace 10 or higher adds its Switch, Move, and Move Column actions to **Settings > Keyboard Shortcuts** as `Unassigned`. The rows disappear when the workspace is removed.
+Creating workspace 10 or higher adds its Switch, Move, and Move Column actions to **Settings > Keyboard Shortcuts**. For workspace 10, Switch starts with `Option + 0` and Move with `Option + Shift + 0`, unless another shortcut in Settings uses those keys. All others start as `Unassigned`. The rows disappear when the workspace is removed. If you changed or removed a shortcut of workspace 10, your choice returns with the workspace.
 
 Turn on **Settings > Workspaces > Go Back When Switching to the Current Workspace** ([`workspaceAutoBackAndForth`](/config/settings-reference/#general)) to make pressing the shortcut of the workspace you are on return to the previous one, as i3 and AeroSpace do.
 

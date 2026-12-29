@@ -42,6 +42,7 @@ Keep one macOS Space per display and navigate with OmniWM workspaces instead. Ex
 | Shortcut | What it does |
 |----------|--------------|
 | `Option + 1-9` | Switch to workspace 1-9 |
+| `Option + 0` | Switch to workspace 10, if it exists |
 | `Option + Arrow Keys` | Focus the window to the left / right / up / down |
 | `Option + Shift + Arrow Keys` | Move the focused window |
 | `` Option + ` `` | Toggle the [Quake Terminal](/features/quake-terminal/) |

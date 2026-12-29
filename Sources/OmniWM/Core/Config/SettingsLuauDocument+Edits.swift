@@ -108,7 +108,7 @@ extension SettingsLuauDocument {
             var persisted = model
             persisted.hotkeyBindings.removeAll { binding in
                 binding.binding.isUnassigned && binding.modeKey == nil && !saved.contains(binding.id) &&
-                    ActionCatalog.dynamicSpec(for: binding.id) != nil
+                    ActionCatalog.dynamicSpec(for: binding.id)?.defaultBinding.isUnassigned == true
             }
             return try .fields(of: persisted)
         }
