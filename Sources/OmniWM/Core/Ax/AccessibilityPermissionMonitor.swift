@@ -13,6 +13,7 @@ final class AccessibilityPermissionMonitor {
     static let pollInterval: Duration = .seconds(1)
     private var continuations: [UUID: AsyncStream<Bool>.Continuation] = [:]
     private(set) var isGranted: Bool
+    var onCheck: (() -> Void)?
 
     private init() {
         isGranted = AXIsProcessTrusted()
@@ -23,12 +24,14 @@ final class AccessibilityPermissionMonitor {
                 try? await Task.sleep(for: .milliseconds(250))
                 let status = AXIsProcessTrusted()
                 yield(status)
+                onCheck?()
             }
         }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.pollInterval, tolerance: Self.pollInterval)
                 self?.yield(AXIsProcessTrusted())
+                self?.onCheck?()
             }
         }
     }

@@ -68,6 +68,10 @@ final class ServiceLifecycleManager {
 
     private func startPermissionMonitoring() {
         permissionCheckerTask?.cancel()
+        AccessibilityPermissionMonitor.shared.onCheck = { [weak controller] in
+            guard let controller, controller.hasStartedServices else { return }
+            controller.releaseWindowsWithoutPermission()
+        }
         permissionCheckerTask = Task { @MainActor [weak self, weak controller] in
             guard let self else { return }
             for await granted in AccessibilityPermissionMonitor.shared.stream(initial: true) {

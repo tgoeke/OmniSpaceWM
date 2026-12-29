@@ -65,6 +65,40 @@ final class OmniSpacePermissionTests: XCTestCase {
         }
     }
 
+    func testAppsWithoutADockIconCountOnlyWithAWindow() {
+        XCTAssertTrue(OmniSpaceControlledApps.isEligible(.regular, hasWindow: false))
+        XCTAssertTrue(OmniSpaceControlledApps.isEligible(.accessory, hasWindow: true))
+        XCTAssertFalse(OmniSpaceControlledApps.isEligible(.accessory, hasWindow: false))
+        XCTAssertFalse(OmniSpaceControlledApps.isEligible(.prohibited, hasWindow: true))
+    }
+
+    func testWindowsOfAnAppThatLosesPermissionAreReleasedUnlessParked() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniSpacePermissionRelease")
+        defer { controller.layoutRefreshController.resetState() }
+        let manager = controller.workspaceManager
+        let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        let allowed = WindowToken(pid: 73_001, windowId: 73_002)
+        let visible = WindowToken(pid: 73_003, windowId: 73_004)
+        let parked = WindowToken(pid: 73_003, windowId: 73_005)
+        for token in [allowed, visible, parked] {
+            manager.addWindow(
+                WindowAdmissionTestSupport.axRef(for: token), pid: token.pid, windowId: token.windowId, to: workspace
+            )
+        }
+        manager.setHiddenState(
+            HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .workspaceInactive), for: parked
+        )
+        let bundleID: (pid_t) -> String? = { $0 == allowed.pid ? "a" : "b" }
+
+        controller.releaseWindowsWithoutPermission(controlledApps(allowed: ["a", "b"], running: []), bundleID: bundleID)
+        XCTAssertNotNil(manager.entry(for: visible))
+
+        controller.releaseWindowsWithoutPermission(controlledApps(allowed: ["a"], running: []), bundleID: bundleID)
+        XCTAssertNotNil(manager.entry(for: allowed))
+        XCTAssertNil(manager.entry(for: visible))
+        XCTAssertNotNil(manager.entry(for: parked))
+    }
+
     func testDiagnosticsSayHowToAddApps() throws {
         let running = [OmniSpaceControlledApps.App(name: "Alpha", bundleID: "a"), .init(name: "Beta", bundleID: "b")]
         let issue = try XCTUnwrap(limitedIssue(controlledApps(allowed: [], running: running)))

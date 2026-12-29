@@ -63,6 +63,7 @@ import QuartzCore
     var lastSubmittedClosingFramesByAnimationId: [UUID: CGRect] = [:]
     var nativeFullscreenRestoredFrameApplyTokens: Set<WindowToken> = []
     var steamBootstrapForPID = SteamUpdaterWindow.bootstrap(for:)
+    var controlledApps = OmniSpaceControlledApps.live
     var steamUpdaterWindow: SteamUpdaterWindow?
     var pendingSteamUpdaterRestoration: (updater: SteamUpdaterWindow, task: Task<Void, Never>?)?
 

@@ -242,7 +242,7 @@ extension LayoutRefreshController {
         }
 
         for pid in snapshot.failedPIDs {
-            guard let bootstrap = steamBootstrapForPID(pid),
+            guard let bootstrap = steamBootstrapForPID(pid), !controlledApps.excludes(SteamUpdaterWindow.bundleId),
                   !snapshot.windows.contains(where: { $0.pid == pid }), manager.entries(forPid: pid).isEmpty,
                   let (window, frame) = bootstrap.visibleUpdater(),
                   snapshot.exactWindowIds?.contains(window.token.windowId) != false,
@@ -262,6 +262,10 @@ extension LayoutRefreshController {
         guard let updater = steamUpdaterWindow,
               let workspace = controller?.workspaceManager.workspace(for: updater.token)
         else { return }
+        guard !controlledApps.excludes(SteamUpdaterWindow.bundleId) else {
+            retireSteamUpdaterWindow()
+            return
+        }
         updater.setWorkspaceVisible(activeWorkspaceIds.contains(workspace))
     }
 

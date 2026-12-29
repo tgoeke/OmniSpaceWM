@@ -57,8 +57,11 @@ struct OmniSpaceControlledApps {
                 return isAllowed(bundleID as CFString)
             },
             runningApps: {
-                NSWorkspace.shared.runningApplications.compactMap { app in
-                    guard app.activationPolicy == .regular,
+                let pidsWithWindows = Set(SkyLight.shared.queryAllVisibleWindows().map(\.pid))
+                return NSWorkspace.shared.runningApplications.compactMap { app in
+                    guard isEligible(
+                        app.activationPolicy, hasWindow: pidsWithWindows.contains(app.processIdentifier)
+                    ),
                           AXManager.shouldTrack(app, pid: app.processIdentifier),
                           let bundleID = app.bundleIdentifier
                     else { return nil }
@@ -73,6 +76,17 @@ struct OmniSpaceControlledApps {
         AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionTargetBundleIdentifier: target] as CFDictionary)
     }
 
+    static func isEligible(_ policy: NSApplication.ActivationPolicy, hasWindow: Bool) -> Bool {
+        AXWindowInspectionContext.fullRescanEnumerationRoute(
+            activationPolicy: policy, hasDiscoveryEvidence: hasWindow, hasContext: false, hasPreservedState: false
+        ) != nil
+    }
+
+    @MainActor
+    func excludes(_ bundleID: String) -> Bool {
+        isTrusted() && !mayControl(bundleID)
+    }
+
     @MainActor
     var isLimited: Bool {
         isTrusted() && !controlsAllApps()
@@ -83,5 +97,25 @@ struct OmniSpaceControlledApps {
         guard isLimited else { return [] }
         return Set(runningApps().filter { !mayControl($0.bundleID) }.map(\.name))
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+}
+
+extension WMController {
+    func releaseWindowsWithoutPermission(
+        _ apps: OmniSpaceControlledApps = .live, bundleID: ((pid_t) -> String?)? = nil
+    ) {
+        guard apps.isLimited else { return }
+        let bundleID = bundleID ?? appInfoCache.bundleId(for:)
+        let entries = workspaceManager.allEntries().filter { $0.target.hostedMetadata == nil }
+        for (pid, windows) in Dictionary(grouping: entries, by: \.pid) {
+            guard let id = bundleID(pid), apps.excludes(id) else { continue }
+            for window in windows {
+                if window.target == .steamUpdater {
+                    layoutRefreshController.retireSteamUpdaterWindow()
+                } else if window.hiddenState == nil {
+                    axEventHandler.retireManagedWindowAfterDecisionRejection(window)
+                }
+            }
+        }
     }
 }
