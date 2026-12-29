@@ -1,7 +1,7 @@
 # OmniSpaceWM Documents
 
 > [!WARNING]
-> **This is an experimental personal project.** It moves the windows of your other applications and uses private macOS features. Only its standalone tools have been tried live, on one Mac. **The OmniSpaceWM app has never been run live.** Only [`gather-windows`](https://github.com/tgoeke/OmniSpaceWM/releases/tag/tools-v0.1.2) can be downloaded. There is no support or warranty.
+> **This is an experimental personal project.** It moves the windows of your other applications and uses private macOS features. Only its standalone tools have been tried live, on one Mac. **The OmniSpaceWM app has never been run live.** Only [`gather-windows`](https://github.com/tgoeke/OmniSpaceWM/releases/tag/tools-v0.1.4) can be downloaded. There is no support or warranty.
 
 These documents are about OmniSpaceWM, an unofficial remix of [OmniWM](https://github.com/OmniNull/OmniWM), a window manager for Mac, with ideas from [Spaceman](https://github.com/anomalyco/spaceman) and [omacosy](https://github.com/paulsp94/omacosy).
 
