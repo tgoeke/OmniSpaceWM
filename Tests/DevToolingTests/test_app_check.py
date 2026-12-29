@@ -86,6 +86,19 @@ class ReportTests(unittest.TestCase):
                 self.assertEqual(code, 1, text)
                 self.assertIn(f"exit status {status or 'missing'}", text)
 
+    def test_a_known_failure_hides_no_failure_of_a_suite(self):
+        results = self.results(**{KNOWN[0].split("/")[1]: "failed"})
+        suite = "Test Suite '{}' {} at 2026-12-28 12:00:00.000.\n"
+        ended = suite.format("All tests", "started") + suite.format("All tests", "failed") + suite.format("FloatingCloseFocusTests", "failed")
+        code, text = self.report(results, "1", extra=ended)
+        self.assertEqual(code, 0, text)
+        code, text = self.report(results, "1", extra=suite.format("All tests", "started"))
+        self.assertEqual(code, 1, text)
+        self.assertIn("- Suite that never ended: `All tests`", text)
+        code, text = self.report(results, "1", extra=ended + suite.format("OneTests", "failed"))
+        self.assertEqual(code, 1, text)
+        self.assertIn("- Suite that failed outside its tests: `OneTests`", text)
+
     def test_without_tests_it_fails(self):
         for results in (None, [], self.results()):
             code, text = self.report(results, "0", listed=[])

@@ -13,6 +13,7 @@ from pathlib import Path
 
 TEST_ID = re.compile(r"\w+\.\w+/\w+")
 EVENT = re.compile(r"Test Case '-\[(\w+\.\w+) (\w+)\]' (started|passed|failed|skipped)")
+SUITE_EVENT = re.compile(r"Test Suite '([^']+)' (started|passed|failed)")
 WORST = ("failed", "skipped", "passed")
 
 
@@ -29,8 +30,22 @@ def results(log):
     return {test: next((status for status in WORST if status in events), "started") for test, events in found.items()}
 
 
+def suites(log, ran):
+    """The suites that never ended, and those that failed although none of their tests did."""
+    open_suites, failed = collections.Counter(), set()
+    for line in log:
+        for suite, event in SUITE_EVENT.findall(line):
+            open_suites[suite] += 1 if event == "started" else -1
+            if event == "failed":
+                failed.add(suite)
+    classes = {test.split(".")[1].split("/")[0] for test in ran}
+    explained = {test.split(".")[1].split("/")[0] for test, status in ran.items() if status == "failed"}
+    return sorted(suite for suite, count in open_suites.items() if count > 0), sorted((failed & classes) - explained)
+
+
 def report(listed, log, status, known):
     ran = results(log)
+    unfinished, unexplained = suites(log, ran)
     tests = {line for line in listed if TEST_ID.fullmatch(line)}
     names = collections.defaultdict(list)
     for test in sorted(tests | set(ran)):
@@ -41,6 +56,8 @@ def report(listed, log, status, known):
         ("Skipped", names["skipped"]),
         ("Started, but never ended", names["started"]),
         ("Did not run", names["missing"]),
+        ("Suite that never ended", unfinished),
+        ("Suite that failed outside its tests", unexplained),
         ("Ran, but is not in the list of tests", sorted(set(ran) - tests)),
         ("In the list of tests, but cannot be read", sorted(set(listed) - tests)),
         ("In the list of known failures, but there is no such test", sorted(known - tests) if tests else []),
