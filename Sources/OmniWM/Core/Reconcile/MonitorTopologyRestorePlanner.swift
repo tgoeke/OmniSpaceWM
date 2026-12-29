@@ -220,8 +220,8 @@ enum MonitorTopologyRestorePlanner {
         let formerlyVisibleWorkspaceId = input.interactionMonitorId.flatMap { input.visibleWorkspaceMap[$0] }
         let replacementMonitorId = monitorId(showing: focus.selectedWorkspaceId)
             ?? monitorId(showing: formerlyVisibleWorkspaceId)
-        let assignedMonitors = sortedMonitors.filter { visibleAssignments[$0.id] != nil }
-        let lastResortMonitorId = (assignedMonitors.first(where: \.isMain) ?? assignedMonitors.first
+        let lastResortMonitorId = (sortedMonitors.first(where: \.isMain)
+            ?? sortedMonitors.first(where: { visibleAssignments[$0.id] != nil })
             ?? sortedMonitors.first)?.id
         let knownMonitorId = focus.prioritizesInteractionMonitor
             ? connectedInteractionMonitorId ?? pendingFocusMonitorId

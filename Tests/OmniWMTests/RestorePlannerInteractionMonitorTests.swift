@@ -80,6 +80,31 @@ final class RestorePlannerInteractionMonitorTests: XCTestCase {
         XCTAssertNotEqual(unseen.interactionMonitorId, Monitor.sortedByPosition(displays).first?.id)
     }
 
+    func testALostDisplayInUseIsReplacedByTheMainDisplayBeforeTheLeftmost() {
+        let (primary, secondary) = monitors(secondaryOrigin: CGPoint(x: -3440, y: 0))
+        let lost = monitor(displayId: primary.displayId &+ 2, origin: CGPoint(x: 3440, y: 0))
+        let workspace = WorkspaceDescriptor.ID()
+        for visible in [[:], [secondary.id: workspace], [primary.id: workspace]] {
+            for owner in [NativeFocusOwner.none, .ownedSurface] {
+                let plan = MonitorTopologyRestorePlanner.plan(.init(
+                    snapshot: ReconcileSnapshot(
+                        topologyProfile: TopologyProfile(monitors: [primary, secondary, lost]),
+                        focusSession: FocusSessionSnapshot(nativeFocusOwner: owner, interactionMonitorId: lost.id),
+                        windows: []
+                    ),
+                    previousMonitors: [primary, secondary, lost], newMonitors: [secondary, primary],
+                    visibleWorkspaceMap: visible, disconnectedVisibleWorkspaceCache: [:],
+                    runtimeOverrideReconnectPreferences: [:],
+                    interactionMonitorId: lost.id, previousInteractionMonitorId: nil,
+                    workspaceExists: { $0 == workspace },
+                    homeMonitorId: { _, _ in visible.keys.first }, effectiveMonitorId: { _, _ in visible.keys.first }
+                ))
+                XCTAssertEqual(plan.visibleAssignments, visible)
+                XCTAssertEqual(plan.interactionMonitorId, primary.id)
+            }
+        }
+    }
+
     private func plan(
         monitors: [Monitor],
         interactionMonitorId: Monitor.ID? = nil,
