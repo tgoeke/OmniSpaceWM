@@ -113,9 +113,6 @@ final class ShellBuiltInPermissionTests: XCTestCase {
 
     func testMediaChangesWhileLyricsAreOffNeverDispatchAndReportAccess() {
         let permissions = ShellNetworkPermissions()
-        var decisions = ShellPermissionDecisions()
-        decisions.services.lyrics = false
-        permissions.update(decisions: decisions)
         let calls = Mutex(0)
         let lyrics = LyricsController(load: { _ in
             calls.withLock { $0 += 1 }
@@ -144,6 +141,59 @@ final class ShellBuiltInPermissionTests: XCTestCase {
         XCTAssertEqual(calls.withLock { $0 }, 0)
     }
 
+    func testDefaultSettingsSendNothingToTheLyricsServer() async throws {
+        let sent = Mutex(0)
+        ProtocolStub.plan.withLock { $0 = { _ in
+            sent.withLock { $0 += 1 }
+            return .init(body: Data(#"{"syncedLyrics":"[00:01.00]A line"}"#.utf8))
+        } }
+        defer { ProtocolStub.plan.withLock { $0 = nil } }
+        let permissions = ShellNetworkPermissions()
+        let song = ShellLyricsTrack(title: "Song", artist: "Artist")
+        do {
+            _ = try await ShellLyricsClient.lyrics(
+                song, permissions: permissions, protocolClasses: [ProtocolStub.self]
+            )
+            XCTFail("Lyrics must not load before they are turned on")
+        } catch {}
+        XCTAssertEqual(sent.withLock { $0 }, 0)
+
+        var decisions = ShellPermissionDecisions()
+        decisions.services.lyrics = true
+        permissions.update(decisions: decisions)
+        let lyrics = try await ShellLyricsClient.lyrics(
+            song, permissions: permissions, protocolClasses: [ProtocolStub.self]
+        )
+        XCTAssertEqual(lyrics.lines, [.init(time: 1, text: "A line")])
+        XCTAssertEqual(sent.withLock { $0 }, 1)
+    }
+
+    func testTurningLyricsOnLoadsThePlayingTrackWithoutARestart() async throws {
+        let value = ShellLyrics(lrc: "[00:01]A line")
+        let settings = ShellPermissionSettings()
+        let permissions = ShellNetworkPermissions(decisions: settings.decisions)
+        let lyrics = LyricsController(load: { _ in value })
+        let feed = ShellDataFeed(permissions: permissions, lyrics: lyrics, deliver: { _ in })
+        defer { feed.stop() }
+        settings.onDecisionsChange = {
+            permissions.update(decisions: settings.decisions)
+            feed.permissionsChanged()
+        }
+        feed.setDemand(ShellDataKey.lyrics.bit, cadence: .of([(ShellDataKey.lyrics.bit, nil)]))
+        var media = ShellMedia()
+        media.title = "Song"
+        media.artist = "Artist"
+        feed.data.media = media
+        feed.showLyrics(true)
+        XCTAssertNil(lyrics.task)
+        XCTAssertEqual(feed.current.lyrics?.access, .off)
+
+        settings.setServiceEnabled(true, service: .lyrics)
+        let task = try XCTUnwrap(lyrics.task)
+        await task.value
+        XCTAssertEqual(feed.current.lyrics, value)
+    }
+
     func testLyricsRevocationCancelsLateResultAndClearsCachedTracks() async throws {
         let first = expectation(description: "first lyrics request")
         let second = expectation(description: "lyrics request after reapproval")
@@ -157,7 +207,7 @@ final class ShellBuiltInPermissionTests: XCTestCase {
             else if count == 2 { second.fulfill() }
             else { third.fulfill() }
         }
-        let permissions = ShellNetworkPermissions()
+        let permissions = ShellNetworkPermissions.lyricsOn()
         let controller = LyricsController(load: { _ in await held.load() }, permissions: permissions)
         let song = ShellLyricsTrack(title: "Song", artist: "Artist")
         let value = ShellLyrics(lrc: "[00:01]A line")
@@ -197,7 +247,7 @@ final class ShellBuiltInPermissionTests: XCTestCase {
     }
 
     func testActualSendsAndCompletedResponsesUseCurrentServicePolicy() async throws {
-        let permissions = ShellNetworkPermissions()
+        let permissions = ShellNetworkPermissions.lyricsOn()
         let calls = Mutex(0)
         ProtocolStub.plan.withLock { $0 = { _ in
             calls.withLock { $0 += 1 }
@@ -248,7 +298,7 @@ final class ShellBuiltInPermissionTests: XCTestCase {
     }
 
     func testRedirectsRejectForeignHostsHTTPAndCurrentManagedBlocks() throws {
-        let permissions = ShellNetworkPermissions()
+        let permissions = ShellNetworkPermissions.lyricsOn()
         let delegate = ShellBuiltInHTTPClient(service: .lyrics, permissions: permissions)
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
@@ -305,7 +355,9 @@ final class ShellBuiltInPermissionTests: XCTestCase {
             widget.set("lyrics") { ShellLyrics(status: .missing, access: access).write(into: &$0) }
             _ = widget.renderPopout()
             let strings = widget.strings(OMNI_VIEW_POPOUT)
-            let expected = access == .off ? "Turned off in Settings" : "Blocked by your organization"
+            let expected = access == .off
+                ? "Lyrics are off. Turn them on in Settings > Network & Permissions."
+                : "Blocked by your organization"
             XCTAssertTrue(strings.contains(expected))
             XCTAssertFalse(strings.contains("No lyrics found"))
         }

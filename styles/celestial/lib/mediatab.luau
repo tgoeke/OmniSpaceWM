@@ -139,7 +139,8 @@ end
 local function state(icon: string, text: string, tint: string)
     return ui.column{ gap = tokens.spacing.small,
         surface.icon(icon, { size = tokens.icon.large * 2, color = tint }),
-        ui.text{ text = text, font = "Google Sans Flex", size = tokens.title.medium, color = tint } }
+        ui.text{ text = text, font = "Google Sans Flex", size = tokens.title.medium, color = tint, maxWidth = SECTION,
+            lines = 3 } }
 end
 
 local function lyrics(media)

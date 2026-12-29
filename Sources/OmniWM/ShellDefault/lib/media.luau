@@ -39,7 +39,8 @@ local function lyrics(ctx, position: number)
     end
     local result = { status = data.status, access = data.access, seek = seek }
     if data.access == "off" or data.access == "blocked" then
-        result.message = if data.access == "off" then "Turned off in Settings"
+        result.message = if data.access == "off"
+            then "Lyrics are off. Turn them on in Settings > Network & Permissions."
             else "Blocked by your organization"
         return result
     end
@@ -131,7 +132,8 @@ local function lyricRows(m, width: number, inner: number)
                     color = if line.current then "accent" else "secondaryForeground" } }
         end
     else
-        rows[#rows + 1] = look.text{ text = lyric.message, size = 13, color = "secondaryForeground" }
+        rows[#rows + 1] = look.text{ text = lyric.message, size = 13, color = "secondaryForeground",
+            maxWidth = inner, lines = 3 }
     end
     return look.group(rows)
 end

@@ -3400,6 +3400,19 @@ final class ShellStyleLayoutTests: XCTestCase {
                         context
                     )
                 }
+                mediaFixture(widget, lyrics: ShellLyrics(status: .missing, access: .off))
+                widget.layoutPopout()
+                let notice = try XCTUnwrap(widget.surface.layout.core.elements {
+                    widget.text.string($0.text) == "Lyrics are off. Turn them on in Settings > Network & Permissions."
+                }.first, context)
+                let noticeFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: notice))
+                XCTAssertGreaterThanOrEqual(noticeFrame.minX, 0, context)
+                XCTAssertLessThanOrEqual(noticeFrame.maxX, widget.surface.size.width, context)
+                XCTAssertLessThanOrEqual(noticeFrame.width, 300, context)
+                XCTAssertGreaterThan(noticeFrame.height, 20, "The notice must wrap in \(context)")
+                for command in ["media previous", "media toggle", "media next"] {
+                    try clickCommand(command, widget: widget, context: context)
+                }
                 widget.set("media") { $0.null() }
                 widget.set("lyrics") { $0.null() }
                 _ = widget.renderPopout()
