@@ -90,9 +90,12 @@ final class OmniSpacePermissionTests: XCTestCase {
             .appendingPathComponent("Sources")
         let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         let asking = try files.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-            .filter { try String(contentsOf: $0, encoding: .utf8).contains("axTrustedCheckOptionPrompt as NSString") }
+            .filter {
+                try String(contentsOf: $0, encoding: .utf8)
+                    .localizedCaseInsensitiveContains("axTrustedCheckOptionPrompt")
+            }
             .map(\.lastPathComponent)
-        XCTAssertEqual(asking, ["LaunchPermissionsWindowController.swift"])
+        XCTAssertEqual(asking.sorted(), ["AXTrustedPrompt.swift", "LaunchPermissionsWindowController.swift"])
     }
 
     func testTheDataTextNamesStylesAndIsNotStricterThanTheCheck() {
