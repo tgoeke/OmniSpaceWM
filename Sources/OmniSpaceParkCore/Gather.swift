@@ -90,6 +90,8 @@ public struct Gather: Sendable {
                 }
             }
             seen.update(landings)
+            let inMotion = mover.inMotion
+            seen.misplaced.removeAll { inMotion.contains($0.id) }
         }
         lookAgain(at: mac, changes, seen, &findings)
         findings.mayBeSaved = mayBeSaved
@@ -178,7 +180,6 @@ public struct Gather: Sendable {
             // The first list says nothing about these any more.
             let landed = Set(landings.keys.compactMap { numbers[$0] })
             listed.removeAll { landed.contains($0.number) }
-            misplaced.removeAll { landings[$0.id] == .inMotion }
             reported = reported.mapValues { windows in
                 windows.map { window in
                     var window = window

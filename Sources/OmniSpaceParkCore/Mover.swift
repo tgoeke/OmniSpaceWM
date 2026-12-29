@@ -42,6 +42,10 @@ final class Mover: Sendable {
     /// The windows that took a request, whatever became of them.
     var changed: Set<Int> { changedOnes.withLock { $0 } }
 
+    private let inMotionOnes = Mutex<Set<Int>>([])
+    /// The windows whose two places were apart only because something was moving them, whether they were moved or not.
+    var inMotion: Set<Int> { inMotionOnes.withLock { $0 } }
+
     init(
         mac: any Mac, changes: DisplayChanges, displays: [Display], target: Display, all: Bool, deadline: Instant,
         settle: Duration, list: @escaping @Sendable () -> Listed?
@@ -114,18 +118,21 @@ final class Mover: Sendable {
             return nil
         }
         var choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
-        if choice == .leave, let misplaced = move.misplaced {
-            // macOS can have caught up since the second look. Without its answer, the window stays where it is.
-            guard let list = list() else { return nil }
-            if let place = list.place(of: misplaced.number) {
-                let places = TwoPlaces(reported: now.frame, listed: place)
-                if places.areApart, !places.areSame(as: misplaced.places) {
+        if let misplaced = move.misplaced, choice.mayMove {
+            // macOS can have caught up since the second look.
+            let list = list()
+            let places = list?.place(of: misplaced.number).map { TwoPlaces(reported: now.frame, listed: $0) }
+            let isInMotion = places.map { $0.areApart && !$0.areSame(as: misplaced.places) } ?? false
+            if isInMotion { inMotionOnes.withLock { _ = $0.insert(move.window.id) } }
+            // Any other choice needs only the place that the application reports.
+            if choice == .leave {
+                if isInMotion {
                     note(.inMotion, for: move)
                     return nil
                 }
-                if places.areApart { choice = .move(isLost: true) }
-            } else if !list.isComplete {
-                return nil
+                // Without an answer from macOS, the window stays where it is.
+                if places == nil, list?.isComplete != true { return nil }
+                if places?.areApart == true { choice = .move(isLost: true) }
             }
         }
         guard case .move = choice else {

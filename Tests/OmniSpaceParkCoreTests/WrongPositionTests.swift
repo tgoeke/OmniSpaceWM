@@ -107,6 +107,15 @@ import Testing
         #expect(mac.requests.isEmpty)
     }
 
+    /// The same for one that is moved anyway: it is out of reach, or `--all` moves it.
+    @Test(arguments: [([], lost, CGVector(dx: -2000, dy: 0)), (["--all"], inView, CGVector(dx: 40, dy: 0))])
+    func aWindowThatStartsToMoveIsNotNamedIfItIsRescued(arguments: [String], frame: CGRect, aside: CGVector) throws {
+        let mac = mac(frame, aside)
+        mac.afterSecondLook { $0.change(0) { $0.movesOn = CGVector(dx: 1, dy: 0) } }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104"] && report.status == 0, "\(report.text)")
+    }
+
     /// Its application reported the old place at first.
     @Test(arguments: [[], ["--dry-run"]]) func aWindowThatTheSecondLookFindsInReachIsNotNamed(arguments: [String]) throws {
         for isMinimized in [false, true] {
