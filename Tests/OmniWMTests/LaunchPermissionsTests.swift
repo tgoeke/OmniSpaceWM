@@ -151,6 +151,22 @@ final class LaunchPermissionsTests: XCTestCase {
         XCTAssertEqual(state.opened, [])
     }
 
+    func testLosingThePermissionAsksOnlyWhenTheButtonIsClicked() {
+        let state = State()
+        state.accessibilityGranted = true
+        state.inputMonitoringGranted = true
+        let model = LaunchPermissionsModel(environment: environment(state), runtimeState: runtimeState())
+
+        state.accessibilityGranted = false
+        model.refresh()
+        XCTAssertFalse(model.confirmStart())
+        XCTAssertFalse(model.snapshot.accessibilityGranted)
+        XCTAssertEqual(state.requested, [])
+
+        model.request(.accessibility)
+        XCTAssertEqual(state.requested, [.accessibility])
+    }
+
     func testEveryStateFitsWithoutScrollingAtTheNormalSize() throws {
         for list in OmniSpaceControlList.allCases {
             for (name, granted, limited) in [
