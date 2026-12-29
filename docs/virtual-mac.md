@@ -39,6 +39,8 @@ Everything under [Run a Check](#run-a-check) holds here too, with two difference
 - A newer push to the same branch replaces an older one that still waits or runs.
 - Only one virtual Mac runs at a time, but a check of the tools and one of the app can wait at the same time.
 
+**A few kinds of characters in the name of a branch are refused,** such as `#` or a quotation mark. Letters, digits and `. _ / + = , @ -` can be used.
+
 **The result on GitHub names each test** that failed, was skipped or did not run. Two tests of the original OmniWM may fail. They are in `Scripts/known-test-failures.txt` of the app, and the result says each time whether they did. With any other failure, or a test that did not run, the check fails.
 
 **As of December 28, 2026, this was tried only with stand-ins,** not yet with a real virtual Mac.
@@ -264,6 +266,7 @@ The next push goes to GitHub's Macs again. The check fails there until they have
 | … has another checksum, so it is not used | Its makers replaced the file. If the app already uses a newer one, take the version and checksums from its folder `.github/actions`, and change them in `virtual-mac.sh` |
 | The image is not made, because it was not the owner … | Look at the last change of that branch. If you agree with it, push to the branch yourself |
 | The virtual Mac could now reach a network … | This Mac got a new network or route during the run, perhaps through a VPN. Disconnect it, and start again |
+| The name of its branch has unusual characters | Push the commit to a branch with another name |
 | Softnet … | Follow [Softnet](#2-softnet) again |
 | The network of the virtual Mac is not as it should be | It has no internet, something at home answered, or a try itself did not work. The line before says which. It got no job |
 | GitHub did not give the job to the virtual Mac in time | GitHub could want a newer runner program. See [Update It](#update-it) |

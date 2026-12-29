@@ -133,8 +133,6 @@ result_limit="$(seconds RESULT_LIMIT 2m)"
 stop_limit="$(seconds STOP_LIMIT 30s)"
 delete_limit="$(seconds DELETE_LIMIT 1m)"
 prepare_limit="$(seconds PREPARE_LIMIT 10m)"
-app_prepare_limit="$(seconds APP_PREPARE_LIMIT 1h)"
-sound_limit="$(seconds SOUND_LIMIT 30s)"
 pause="$(seconds PAUSE 5s)"
 remove_tries="$(number REMOVE_TRIES 20)"
 absent_tries="$(number ABSENT_TRIES 3)"
@@ -143,8 +141,6 @@ remove_pause="$(seconds REMOVE_PAUSE 15s)"
 free_space="$(number FREE_SPACE 200)"
 cpus="$(number CPUS 6)"
 memory="$(number MEMORY 16384)"
-display="${VIRTUAL_MAC_DISPLAY:-1920x1080}"
-[[ "$display" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || fail "VIRTUAL_MAC_DISPLAY must be like 1920x1080, not $display."
 part_size="$(($(number PART 10) * 1000000))"
 read -r -a ports <<< "${VIRTUAL_MAC_PORTS:-22 53 80 443 445 5900}"
 [[ ${#ports[@]} -gt 0 && "${ports[*]}" =~ ^[0-9\ ]+$ ]] || fail "VIRTUAL_MAC_PORTS must be numbers, not ${ports[*]:-empty}."
@@ -158,10 +154,8 @@ if [[ -n "${VIRTUAL_MAC_BLOCK:-}" ]]; then
 fi
 repository_form='^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
 [[ "$repository" =~ $repository_form ]] || fail "VIRTUAL_MAC_REPOSITORY must be like owner/name."
-# Without anything that a shell or an address on GitHub could read in another way.
-branch_form='^[A-Za-z0-9][A-Za-z0-9._/-]*$'
-app_branch="${VIRTUAL_MAC_APP_BRANCH:-dev}"
-[[ "$app_branch" =~ $branch_form && "$app_branch" != *..* ]] || fail "VIRTUAL_MAC_APP_BRANCH must be the name of a branch."
+# Without anything that a shell could read in another way. In an address, + must be %2B. virtual-mac-guest.sh asks the same.
+branch_form='^[A-Za-z0-9][A-Za-z0-9._/+=,@-]*$'
 # Capital letters would not match below, and a label of GitHub's own Macs must never lead here.
 [[ "$label" =~ ^[a-z0-9-]*virtual-mac$ ]] || fail "VIRTUAL_MAC_LABEL must be in small letters and end with virtual-mac."
 
@@ -568,10 +562,10 @@ choose_run() {
     attempt="$(jq -r .run_attempt <<< "$facts")"
     [[ "$attempt" =~ ^[0-9]+$ ]] || fail "Run $run does not say which attempt it is."
     branch="$(jq -r '.head_branch // ""' <<< "$facts")"
-    [[ "$branch" =~ $branch_form && "$branch" != *..* ]] || fail "Run $run is refused: the name of its branch has unusual characters."
+    [[ "$branch" =~ $branch_form && "$branch" != *..* ]] || fail "Run $run is refused: the name of its branch has unusual characters. Letters, digits and . _ / + = , @ - can be used."
     commit="$(jq -r .head_sha <<< "$facts")"
     [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "Run $run has no commit."
-    place="$(api "repos/$repository/compare/$branch...$commit" --jq .status)" || fail "GitHub did not confirm that commit ${commit:0:9} is on the branch $branch."
+    place="$(api "repos/$repository/compare/${branch//+/%2B}...$commit" --jq .status)" || fail "GitHub did not confirm that commit ${commit:0:9} is on the branch $branch."
     [[ "$place" == identical || "$place" == behind ]] || fail "Run $run is refused: commit ${commit:0:9} is not on the branch $branch."
 }
 
@@ -654,7 +648,12 @@ start_closed() {
 # From the image for the tools, which has the runner and the mark already. The rest comes from the internet, straight into the
 # virtual Mac, so this Mac never opens it.
 prepare_app() {
-    local router own commit text
+    local router own commit text display="${VIRTUAL_MAC_DISPLAY:-1920x1080}" app_branch="${VIRTUAL_MAC_APP_BRANCH:-dev}" app_prepare_limit sound_limit
+    # Only here, so that a mistake in them never keeps the other commands from cleaning up.
+    app_prepare_limit="$(seconds APP_PREPARE_LIMIT 1h)"
+    sound_limit="$(seconds SOUND_LIMIT 30s)"
+    [[ "$display" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || fail "VIRTUAL_MAC_DISPLAY must be like 1920x1080, not $display."
+    [[ "$app_branch" =~ $branch_form && "$app_branch" != *..* ]] || fail "VIRTUAL_MAC_APP_BRANCH must be the name of a branch."
     for text in "$lix_checksum" "$lix_installer_checksum" "$sound_checksum"; do
         [[ "$text" =~ ^[0-9a-f]{64}$ ]] || fail "The checksum of Lix, its installer or BlackHole is not one."
     done
