@@ -56,8 +56,9 @@ enum HotkeyBindingRegistry {
             )
         }
         let workspaceTen = specs.filter { isWorkspaceTen($0.id) }
+        let others = result + rows.values
         for row in workspaceTen.compactMap({ existing[$0.id] })
-            + workspaceTen.filter({ existing[$0.id] == nil }).compactMap({ defaultBinding(for: $0.id) })
+            + workspaceTen.filter({ existing[$0.id] == nil }).compactMap({ startingBinding(for: $0.id, among: others) })
         {
             rows[row.id] = leavingUsedKeys(row, to: result + rows.values)
         }
@@ -76,6 +77,22 @@ enum HotkeyBindingRegistry {
         WorkspaceNumberActionKind.parse(id)?.index == ActionCatalog.digitCodes.count
     }
 
+    private static func startingBinding(for id: String, among rows: [HotkeyBinding]) -> HotkeyBinding? {
+        var binding = defaultBinding(for: id)
+        if isWorkspaceTen(id), !rows.contains(where: { isShortcutOfAnotherWorkspace($0) }) {
+            binding?.binding = .unassigned
+        }
+        return binding
+    }
+
+    private static func isShortcutOfAnotherWorkspace(_ row: HotkeyBinding) -> Bool {
+        !row.binding.isUnassigned && WorkspaceNumberActionKind.parse(row.id) != nil && !isWorkspaceTen(row.id)
+    }
+
+    static func isDefaultWhenMissing(_ row: HotkeyBinding, among rows: [HotkeyBinding]) -> Bool {
+        row == defaultBinding(for: row.id) && row == startingBinding(for: row.id, among: rows)
+    }
+
     private static func leavingUsedKeys(_ row: HotkeyBinding, to others: [HotkeyBinding]) -> HotkeyBinding {
         var row = row
         if others.contains(where: { !$0.command.isPresentationLocal && $0.binding.conflicts(with: row.binding) }) {
@@ -89,7 +106,8 @@ enum HotkeyBindingRegistry {
         in bindings: [HotkeyBinding], missingFrom current: [HotkeyBinding]
     ) -> [HotkeyBinding] {
         bindings.filter { row in
-            isWorkspaceTen(row.id) && row != defaultBinding(for: row.id) && !current.contains { $0.id == row.id }
+            isWorkspaceTen(row.id) && !isDefaultWhenMissing(row, among: current)
+                && !current.contains { $0.id == row.id }
         }
     }
 

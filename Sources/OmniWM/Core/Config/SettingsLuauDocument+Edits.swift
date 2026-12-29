@@ -116,7 +116,7 @@ extension SettingsLuauDocument {
             var persisted = model
             persisted.hotkeyBindings.removeAll { binding in
                 !saved.contains(binding.id) && ActionCatalog.dynamicSpec(for: binding.id) != nil &&
-                    binding == HotkeyBindingRegistry.defaultBinding(for: binding.id)
+                    HotkeyBindingRegistry.isDefaultWhenMissing(binding, among: model.hotkeyBindings)
             }
             return try .fields(of: persisted)
         }

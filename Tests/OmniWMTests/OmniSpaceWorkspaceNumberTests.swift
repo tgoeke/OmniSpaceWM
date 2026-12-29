@@ -405,6 +405,115 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
         }
     }
 
+    func testWorkspaceTenStartsWithoutShortcutsAfterTheMouseFirstChoice() throws {
+        let settings = openSettings()
+        let setup = WelcomeSetup(settings: settings)
+        setup.select(.macOS)
+        setup.preset.replaceShortcuts = true
+        XCTAssertTrue(setup.apply(), setup.errorMessage ?? "")
+        XCTAssertFalse(try savedSource().contains(switchID))
+
+        settings.workspaces.configurations.append(ten)
+
+        assertKeys(settings, .unassigned, .unassigned)
+        assertKeys(openSettings(), .unassigned, .unassigned)
+        let source = try savedSource()
+        XCTAssertEqual(source.components(separatedBy: "\"\(switchID)\"").count, 2)
+        XCTAssertEqual(source.components(separatedBy: "\"\(moveID)\"").count, 2)
+        XCTAssertFalse(source.contains(moveColumnID))
+
+        let reopened = openSettings()
+        reopened.updateTrigger(for: "switchWorkspace.0", newTrigger: otherKey)
+        assertKeys(reopened, .unassigned, .unassigned)
+        assertKeys(openSettings(), .unassigned, .unassigned)
+
+        reopened.resetBindings(for: switchID)
+        assertKeys(openSettings(), switchKey, .unassigned)
+        reopened.resetHotkeysToDefaults()
+        assertKeys(openSettings(), switchKey, moveKey)
+    }
+
+    func testAnyShortcutOfAnotherWorkspaceGivesWorkspaceTenItsKeys() {
+        for id in ["switchWorkspace.0", "moveToWorkspace.4", "moveColumnToWorkspace.8", "switchWorkspace.10"] {
+            let settings = openSettings()
+            clearWorkspaceShortcuts(settings)
+            settings.workspaces.configurations.append(WorkspaceConfiguration(name: "11"))
+            settings.updateTrigger(for: id, newTrigger: otherKey)
+            settings.workspaces.configurations.append(ten)
+
+            assertKeys(settings, switchKey, moveKey)
+            assertKeys(openSettings(), switchKey, moveKey)
+            XCTAssertNoThrow(try FileManager.default.removeItem(at: directory))
+        }
+    }
+
+    func testOtherShortcutsDoNotGiveWorkspaceTenItsKeys() {
+        let settings = openSettings()
+        clearWorkspaceShortcuts(settings)
+        settings.updateTrigger(for: "switchWorkspace.next", newTrigger: otherKey)
+        settings.workspaces.configurations.append(ten)
+
+        assertKeys(settings, .unassigned, .unassigned)
+        assertKeys(openSettings(), .unassigned, .unassigned)
+    }
+
+    func testWorkspaceTenKeepsItsShortcutsWhenTheOthersAreCleared() {
+        let first = openSettings()
+        first.workspaces.configurations.append(ten)
+        clearWorkspaceShortcuts(first)
+
+        assertKeys(first, switchKey, moveKey)
+        assertKeys(openSettings(), switchKey, moveKey)
+
+        first.workspaces.configurations.removeLast()
+        for reopens in [false, true] {
+            let settings = reopens ? openSettings() : first
+            settings.workspaces.configurations.append(ten)
+            assertKeys(settings, switchKey, moveKey)
+            settings.workspaces.configurations.removeLast()
+        }
+    }
+
+    func testAWorkspaceTenWithoutSavedShortcutsStaysWithoutThem() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("""
+        return {
+            hotkeys = { { id = "openCommandPalette", binding = "Option+F1" } },
+            workspaces = { { id = "\(ten.id)", name = "10", layoutType = "niri", monitorAssignment = { type = "main" } } },
+        }
+        """.utf8).write(to: directory.appendingPathComponent(SettingsFilePersistence.fileName))
+        let settings = openSettings()
+        XCTAssertNil(settings.configNotice)
+        assertKeys(settings, .unassigned, .unassigned)
+
+        settings.gaps.size += 1
+        XCTAssertFalse(try savedSource().contains(switchID))
+        assertKeys(openSettings(), .unassigned, .unassigned)
+
+        settings.updateTrigger(for: "switchWorkspace.0", newTrigger: otherKey)
+        assertKeys(settings, .unassigned, .unassigned)
+        assertKeys(openSettings(), .unassigned, .unassigned)
+    }
+
+    func testTheNoteInSettingsDescribesNumbersNamesAndShortcuts() {
+        XCTAssertEqual(
+            WorkspaceConfigurationAddPolicy.footerText,
+            "Each workspace has a number, and you can give it a name. Workspace 10 uses Option + 0 and Option + Shift + 0 if those keys are free. From workspace 11 on, assign shortcuts in Keyboard Shortcuts."
+        )
+    }
+
+    private func clearWorkspaceShortcuts(_ settings: SettingsStore) {
+        for number in 0 ..< 9 {
+            for kind in WorkspaceNumberActionKind.allCases {
+                settings.clearBinding(for: "\(kind.rawValue).\(number)")
+            }
+        }
+    }
+
+    private func savedSource() throws -> String {
+        try String(contentsOf: directory.appendingPathComponent(SettingsFilePersistence.fileName), encoding: .utf8)
+    }
+
     private enum Return: CaseIterable {
         case settingsWindow, liveWorkspace, fileReload, start
     }
