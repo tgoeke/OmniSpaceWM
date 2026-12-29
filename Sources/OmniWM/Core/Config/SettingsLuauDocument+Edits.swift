@@ -107,6 +107,11 @@ extension SettingsLuauDocument {
         var previous = previous
         previous.hotkeyBindings.removeAll { HotkeyBindingRegistry.isWorkspaceTen($0.id) }
         previous.hotkeyBindings += export.hotkeyBindings.filter { HotkeyBindingRegistry.isWorkspaceTen($0.id) }
+        let order = Dictionary(
+            desired.hotkeyBindings.enumerated().map { ($0.element.id, $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        previous.hotkeyBindings.sort { order[$0.id] ?? .max < order[$1.id] ?? .max }
         func fields(of model: SettingsExport) throws -> SettingsLuauValue {
             var persisted = model
             persisted.hotkeyBindings.removeAll { binding in

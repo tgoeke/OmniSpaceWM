@@ -159,6 +159,32 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
         }
     }
 
+    func testChangingAShortcutKeepsTheOrderOfTheRowsInTheFile() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent(SettingsFilePersistence.fileName)
+        try Data("""
+        return { hotkeys = {
+            { id = "openCommandPalette", binding = "Option+F1" }, -- first
+            { id = "moveToWorkspace.9", binding = "Option+F2" }, -- second
+            { id = "toggleFullscreen", binding = "Option+F3" }, -- third
+            { id = "switchWorkspace.9", binding = "Option+F4" }, -- fourth
+        } }
+        """.utf8).write(to: file)
+        let settings = openSettings()
+        settings.workspaces.configurations.append(ten)
+        let source = try String(contentsOf: file, encoding: .utf8)
+
+        settings.updateTrigger(for: "openCommandPalette", newTrigger: otherKey)
+
+        XCTAssertNil(settings.configNotice)
+        XCTAssertEqual(
+            try String(contentsOf: file, encoding: .utf8),
+            source.replacingOccurrences(of: "Option+F1\"", with: "Option+F10\"")
+        )
+        let rows = ["-- first", "-- second", "-- third", "-- fourth"].map { source.range(of: $0)?.lowerBound }
+        XCTAssertEqual(rows, rows.compactMap(\.self).sorted())
+    }
+
     func testAnotherShortcutCanChangeWhileTheNewOnesAreNotInTheFileYet() throws {
         var export = SettingsExport.defaults()
         export.workspaceConfigurations.append(ten)
