@@ -88,6 +88,8 @@ The waits are in `OSPARK_SETTINGS` at the top of the workflow. [Settings](settin
 gh run view NUMBER --attempt 1 --log --repo tgoeke/OmniSpaceWM
 ```
 
+The step **Test the program** runs first, against a stand-in for the Mac. If it fails, no display is added.
+
 Look at the step **Try the displays**. It has a part for each question, and `Results` at the end. The summary of the run shows the results too.
 
 A difference that question 2 already names, such as a wrong scale, does not count again in question 3.

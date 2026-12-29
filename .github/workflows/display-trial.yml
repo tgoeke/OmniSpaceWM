@@ -47,6 +47,10 @@ jobs:
           xcrun swift build --product ospark-display-trial
           ./Scripts/make-test-apps.sh
 
+      # Against a stand-in for the Mac. With a mistake in the program, its answers would mean nothing.
+      - name: Test the program
+        run: xcrun swift test --filter OmniSpaceParkTrialTests
+
       # A display that does not work is a result. This step fails only if the program did not finish.
       - name: Try the displays
         run: |

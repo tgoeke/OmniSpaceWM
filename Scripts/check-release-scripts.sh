@@ -552,6 +552,7 @@ broken display-trial 's/^  contents: read/&\n  actions: read/' "the token of the
 broken display-trial 's/timeout-minutes: 15/timeout-minutes: 60/' "another time limit than 15 minutes"
 broken display-trial 's/(checkout@)[0-9a-f]+/\1v7/' "an action of the trial is not fixed to a commit"
 broken display-trial 's/== github-hosted/!= other/' "the trial does not start with the question about the machine"
+broken display-trial '/swift test --filter/s/$/ || true/' "the program of the trial is not tested before it runs"
 broken display-trial 's/runs-on: xcode-27/runs-on: macos-26-intel/' "the trial does not start with the question about the machine"
 rm -rf "${folder:?}/workflows"
 cp -R .github/workflows "$folder/workflows"
