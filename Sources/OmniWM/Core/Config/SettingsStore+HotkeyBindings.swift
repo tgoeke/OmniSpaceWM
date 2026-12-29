@@ -35,9 +35,14 @@ extension SettingsStore {
     }
 
     func resetBindings(for commandId: String) {
-        guard let defaultBinding = HotkeyBindingRegistry.defaultBinding(for: commandId),
+        guard var defaultBinding = HotkeyBindingRegistry.defaultBinding(for: commandId),
               let index = hotkeyBindings.firstIndex(where: { $0.id == commandId })
         else { return }
+        if ActionCatalog.workspaceNumberSpec(for: commandId) != nil,
+           !findConflicts(for: defaultBinding.binding, excluding: commandId).isEmpty
+        {
+            defaultBinding.binding = .unassigned
+        }
         hotkeyBindings[index] = defaultBinding
     }
 

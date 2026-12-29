@@ -196,6 +196,21 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
         }
     }
 
+    func testResettingAShortcutOfWorkspaceTenLeavesAUsedKeyAlone() {
+        let settings = openSettings()
+        settings.updateTrigger(for: "openCommandPalette", newTrigger: switchKey)
+        settings.workspaces.configurations.append(ten)
+        settings.updateTrigger(for: switchID, newTrigger: otherKey)
+        settings.clearBinding(for: moveID)
+
+        settings.resetBindings(for: switchID)
+        settings.resetBindings(for: moveID)
+
+        XCTAssertEqual(key("openCommandPalette", settings), switchKey)
+        assertKeys(settings, .unassigned, moveKey)
+        XCTAssertTrue(HotkeyCenter.registrationPlan(for: settings.hotkeyBindings).failures.isEmpty)
+    }
+
     func testAKeptHyperChoiceFollowsTheHyperModifiers() throws {
         defer { KeySymbolMapper.setHyperKeyModifiers(.default) }
         let settings = openSettings()
