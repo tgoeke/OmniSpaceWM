@@ -90,6 +90,8 @@ gh run view NUMBER --attempt 1 --log --repo tgoeke/OmniSpaceWM
 
 Look at the step **Try the displays**. It has a part for each question, and `Results` at the end. The summary of the run shows the results too.
 
+A difference that question 2 already names, such as a wrong scale, does not count again in question 3.
+
 | In the Log | Meaning |
 | --- | --- |
 | The run is green | The program finished. Some answers can still be `does not work` |
@@ -97,5 +99,7 @@ Look at the step **Try the displays**. It has a part for each question, and `Res
 | `macOS listed it after 0.8 s.` | The time from the request until macOS reported the display |
 | `PA32QCV: at (0, 0), 3360 x 1890 points, 2x, main` | What macOS reported: position, size, scale, and whether it is the main display |
 | `Differences:` | Everything that is not as wanted at that moment. After a removal, this is only information |
+| `Done after 0.8 s.` after a change of places | The time until every display was in its place. A wrong size or scale is under `Differences:` |
+| `The displays were still changing` | macOS kept changing something, so the trial went on without waiting longer |
 | `CGError` and a number | The error that macOS gave |
 | `Permission to control other applications: no` | GitHub's Mac did not allow the program to move windows |
