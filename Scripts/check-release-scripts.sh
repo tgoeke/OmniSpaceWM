@@ -254,7 +254,11 @@ id=01234567-89ab-cdef-0123-456789abcdef
 case "$command" in
     submit) [[ ! -e "$FAKE/slow" ]] || exec sleep 60; echo "{\"id\": \"$id\"}" ;;
     wait) [[ ! -e "$FAKE/hang" ]] || { touch "$FAKE/waiting"; exec sleep 60; }; exit 1 ;;
-    info) echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/status")\"}" ;;
+    info)
+        # A lost connection, as often as the file says.
+        lost="$(cat "$FAKE/lost" 2> /dev/null || echo 0)"
+        ((lost == 0)) || { echo $((lost - 1)) > "$FAKE/lost"; echo "The request timed out." >&2; exit 1; }
+        echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/status")\"}" ;;
     log) echo '{"issues": [{"severity": "error", "path": "a.pkg", "message": "reason of Apple"}]}' ;;
 esac
 NOTARY
@@ -265,7 +269,7 @@ echo try >> "$FAKE/staple-calls"
 [[ "$(($(wc -l < "$FAKE/staple-calls")))" -ge "$(cat "$FAKE/staple-needs")" ]]
 STAPLE
 chmod +x "$folder/bin/"*
-export NOTARYTOOL="$folder/bin/notary" STAPLER="$folder/bin/staple" STAPLE_TRIES=3 STAPLE_PAUSE=1s
+export NOTARYTOOL="$folder/bin/notary" STAPLER="$folder/bin/staple" STAPLE_TRIES=3 STAPLE_PAUSE=1s NOTARY_PAUSE=1s
 export SIGNING_FOLDER="$folder/signing-keys"
 export NOTARY_KEY_P8="secret line 1
 secret line 2" NOTARY_KEY_ID=ID NOTARY_ISSUER_ID=ISSUER
@@ -290,9 +294,22 @@ stops "reason of Apple" "${notarize[@]}"
 stops "did not accept the package: Invalid" "${notarize[@]}"
 no_key refused
 echo "In Progress" > "$FAKE/status"
-stops "no result after 5m" env NOTARY_WAIT=5m "${notarize[@]}"
+stops "no result after 2s" env NOTARY_WAIT=2s "${notarize[@]}"
 no_key "too short"
-for name in NOTARY_SUBMIT NOTARY_WAIT NOTARY_ANSWER STAPLE_PAUSE SIGNING_LIMIT; do
+# A short network fault does not end the wait. One that lasts does, at the end of it.
+echo Accepted > "$FAKE/status"
+echo 3 > "$FAKE/staple-needs"
+rm -f "${FAKE:?}/staple-calls"
+echo 2 > "$FAKE/lost"
+"${notarize[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "a lost connection ended the wait for Apple"; }
+[[ "$(< "$FAKE/lost")" == 0 && "$(grep -c "Asking again" "$folder/output")" == 2 ]] || fail "it did not ask Apple again"
+no_key "a lost connection"
+echo 99 > "$FAKE/lost"
+stops "did not say what became of" env NOTARY_WAIT=2s "${notarize[@]}"
+no_key "no connection"
+rm "$FAKE/lost"
+echo "In Progress" > "$FAKE/status"
+for name in NOTARY_SUBMIT NOTARY_WAIT NOTARY_ANSWER NOTARY_PAUSE STAPLE_PAUSE SIGNING_LIMIT; do
     stops "$name must be like 30m" env "$name=long" "${notarize[@]}"
     stops "$name must be like 30m" env "$name=0s" "${notarize[@]}"
 done
@@ -502,8 +519,8 @@ broken check "s/vars.CHECK_RUNNER \|\| 'xcode-27'/vars.CHECK_RUNNER/" "a job use
 broken tools-release 's/runs-on: macos-26-intel/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
 broken tools-release 's|^( +)SIGNING_FOLDER: .*|&\n\1DEVELOPER_DIR: /Applications/Xcode_27.3.app|' "the signing asks for an Xcode of its own"
 broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ${{ vars.CHECK_RUNNER }}/' "a job uses another machine"
-broken tools-release 's|/Applications/Xcode_27.3.app|/Applications/Xcode_27.4.app|' "another Xcode than the check"
-broken tools-release 's/!= "Xcode 27.3"/!= "Xcode 27.4"/' "another Xcode than the check"
+broken tools-release 's|/Applications/Xcode_[0-9.]+\.app|/Applications/Xcode_1.0.app|' "another Xcode than the check"
+broken tools-release 's/!= "Xcode [0-9.]+"/!= "Xcode 1.0"/' "another Xcode than the check"
 broken tools-release 's/runs-on: ubuntu-24.04/runs-on: ubuntu-latest/' "a job uses another machine"
 broken tools-release 's/STAPLE_TRIES: 5/&\n      OTHER: ${{ vars.CHECK_RUNNER }}/' "something else names the virtual Mac"
 broken check 's/id: source/id: other/' "not read right after the checkout"

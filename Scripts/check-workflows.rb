@@ -185,7 +185,7 @@ time = ->(name) { seconds(sign["env"][name]) }
 tries = sign["env"]["STAPLE_TRIES"].to_i
 # 14 commands, a second try for the two that sign, and two minutes for all the rest.
 signing = 16 * time.("SIGNING_LIMIT") + 2 * time.("SIGNING_PAUSE") + time.("TRUSTD_PAUSE") + 120
-apple = time.("NOTARY_SUBMIT") + time.("NOTARY_WAIT") + 3 * time.("NOTARY_ANSWER") + tries * time.("NOTARY_ANSWER") + (tries - 1) * time.("STAPLE_PAUSE")
+apple = time.("NOTARY_SUBMIT") + time.("NOTARY_WAIT") + time.("NOTARY_PAUSE") + 3 * time.("NOTARY_ANSWER") + tries * time.("NOTARY_ANSWER") + (tries - 1) * time.("STAPLE_PAUSE")
 limits = with.map { |step| step["timeout-minutes"].to_i }
 wrong("the signing step ends before its commands do") unless limits[0] * 60 >= signing
 wrong("the step for Apple ends before the waits do") unless tries.positive? && limits[1] * 60 > apple

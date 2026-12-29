@@ -126,10 +126,12 @@ jobs:
     outputs:
       checksum: ${{ steps.signed.outputs.checksum }}
     env:
-      # How long to wait for Apple: for taking the package, for its result, and for every other answer.
+      # How long to wait for Apple: for taking the package, for its result, and for every other answer, and the time before
+      # it asks for the result again.
       NOTARY_SUBMIT: 10m
       NOTARY_WAIT: 30m
       NOTARY_ANSWER: 1m
+      NOTARY_PAUSE: 15s
       # How often to ask for the answer to attach, and the time between.
       STAPLE_TRIES: 5
       STAPLE_PAUSE: 15s

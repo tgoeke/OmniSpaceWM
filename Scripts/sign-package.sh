@@ -17,6 +17,7 @@
 # For Apple:       NOTARY_KEY_P8, NOTARY_KEY_ID, NOTARY_ISSUER_ID
 # NOTARY_SUBMIT, NOTARY_WAIT, NOTARY_ANSWER   How long Apple has to take the package, for its result, and for every
 #                  other answer. Default: 10m, 30m, 1m
+# NOTARY_PAUSE     Before it asks for the result again, if the connection failed. Default: 15s
 # STAPLE_TRIES, STAPLE_PAUSE   How often to ask for the answer to attach, and the time between. Default: 5, 15s
 # Only for tests, and refused in the job that signs a release:
 #                  SIGN_WITHOUT_TIMESTAMP=yes, CODESIGN, PRODUCTSIGN, NOTARYTOOL, STAPLER
@@ -215,10 +216,11 @@ sign() {
 }
 
 notarize() {
-    local package="$1" key="$folder/notary.p8" id status try submit_limit wait_limit answer_limit pause
+    local package="$1" key="$folder/notary.p8" id status try submit_limit wait_limit answer_limit ask_pause pause end left
     submit_limit="$(seconds NOTARY_SUBMIT 10m)"
     wait_limit="$(seconds NOTARY_WAIT 30m)"
     answer_limit="$(seconds NOTARY_ANSWER 1m)"
+    ask_pause="$(seconds NOTARY_PAUSE 15s)"
     pause="$(seconds STAPLE_PAUSE 15s)"
     # Words, not one name.
     local notarytool=(${NOTARYTOOL:-xcrun notarytool}) stapler=(${STAPLER:-xcrun stapler})
@@ -234,13 +236,24 @@ notarize() {
     id="$(jq -r .id "$folder/answer")"
     [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || fail "Apple gave no number for the submission."
     echo "Sent to Apple as $id. Waiting up to ${NOTARY_WAIT:-30m}."
-    # Its exit status is not used, because it does not tell a refusal from a wait that was too short.
-    # It ends by itself after the wait. If it hangs, it gets the time of one more answer.
-    within $((wait_limit + answer_limit)) "${notarytool[@]}" wait "$id" "${login[@]}" --timeout "${wait_limit}s" \
-        --output-format json < /dev/null || true
-    within "$answer_limit" "${notarytool[@]}" info "$id" "${login[@]}" --output-format json < /dev/null > "$folder/answer" ||
-        fail "Apple did not say what became of $id."
-    status="$(jq -r .status "$folder/answer")"
+    # A lost connection ends notarytool's own wait early, so it starts again until the time is over.
+    end=$((SECONDS + wait_limit))
+    while true; do
+        left=$((end - SECONDS))
+        # Its exit status is not used, because it does not tell a refusal from a wait that was too short.
+        # It ends by itself after the wait. If it hangs, it gets the time of one more answer.
+        ((left <= 0)) || within $((left + answer_limit)) "${notarytool[@]}" wait "$id" "${login[@]}" --timeout "${left}s" \
+            --output-format json < /dev/null || true
+        status=""
+        if within "$answer_limit" "${notarytool[@]}" info "$id" "${login[@]}" --output-format json < /dev/null > "$folder/answer"; then
+            status="$(jq -r '.status // empty' "$folder/answer")" || status=""
+        fi
+        [[ -z "$status" || "$status" == "In Progress" ]] || break
+        ((SECONDS < end)) || break
+        echo "No result yet. Asking again."
+        background sleep "$ask_pause"
+    done
+    [[ -n "$status" ]] || fail "Apple did not say what became of $id."
     [[ "$status" != "In Progress" ]] || fail "Apple had no result after ${NOTARY_WAIT:-30m}. Run the job again later, or make NOTARY_WAIT longer."
     within "$answer_limit" "${notarytool[@]}" log "$id" "${login[@]}" < /dev/null > "$folder/log" || echo "Apple's log could not be read."
     rm "$key"
