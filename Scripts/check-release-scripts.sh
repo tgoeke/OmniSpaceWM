@@ -49,10 +49,13 @@ case "$method $url" in
         # The tag moves once the draft is there.
         [[ ! -e "$FAKE/moves" || "$(jq length "$all")" == 0 ]] || echo 1111111111 > "$FAKE/${url##*/}"
         jq -n --arg sha "$(cat "$FAKE/${url##*/}")" '{$sha}' ;;
-    "GET $base/compare/ospark..."*)
-        # The branch is rewritten once the draft is there.
+    "GET $base/git/ref/heads/ospark")
+        jq -n --arg sha "$(git -C "$FAKE/../origin" rev-parse --verify refs/heads/ospark)" '{object: {$sha}}' ;;
+    "GET $base/compare/"*"..."*)
+        # Git reads the first name as any branch or tag. The branch is rewritten once the draft is there.
+        place="${url#*/compare/}"
         if [[ ! -e "$FAKE/rewritten" || "$(jq length "$all")" == 0 ]] &&
-            git -C "$FAKE/../origin" merge-base --is-ancestor "${url##*...}" refs/heads/ospark 2> /dev/null; then
+            git -C "$FAKE/../origin" merge-base --is-ancestor "${place#*...}" "${place%%...*}" 2> /dev/null; then
             echo '{"status": "behind"}'
         else
             echo '{"status": "diverged"}'
@@ -119,9 +122,16 @@ echo '[{"id": 1, "tag_name": "tools-v1.2.30", "name": "old", "draft": false}]' >
 "${check[@]}" tools-v1.2.3 > /dev/null || fail "the release of another version counts"
 echo "GET repos/owner/tools/releases?per_page=100" > "$FAKE/broken"
 stops "could not be ruled out" "${check[@]}" tools-v1.2.3
-echo "GET repos/owner/tools/compare/ospark...$good" > "$FAKE/broken"
+tip="$(git -C "$folder/origin" rev-parse refs/heads/ospark)"
+echo "GET repos/owner/tools/compare/$tip...$good" > "$FAKE/broken"
 stops "did not confirm" "${check[@]}" tools-v1.2.3
 rm "$FAKE/broken"
+# The branch is gone, and a tag has its name.
+git -C "$folder/origin" update-ref refs/tags/ospark "$tip"
+git -C "$folder/origin" update-ref -d refs/heads/ospark
+stops "did not say where the branch ospark is" "${check[@]}" tools-v1.2.3
+git -C "$folder/origin" update-ref refs/heads/ospark "$tip"
+git -C "$folder/origin" update-ref -d refs/tags/ospark
 
 echo "- Only a commit whose newest check on the branch passed is released"
 tested=(Scripts/check-tested.sh "$good")
@@ -479,9 +489,12 @@ broken tools-release 's/(download-artifact@)[0-9a-f]+/\1v8/' "not fixed to a com
 broken tools-release 's/cancel-in-progress: false/cancel-in-progress: true/' "could overlap"
 broken tools-release 's/tools-v\*/*/' "something else than a tag"
 broken tools-release '/CHECKSUM  built/d' "the checksum of the built package is not checked before the signing"
-broken tools-release '/^  sign:/,$s/run: .*check-release.sh.*/run: true/' "the tag is not checked again"
+broken tools-release '/^  sign:/,$s/^( +).*check-release.sh.*/\1true/' "the tag is not checked again"
+broken tools-release '/^  sign:/,/^  draft:/s/^( +).*check-tested.sh.*/\1true/' "the check is not asked about again before the signing"
+broken tools-release '/^  sign:/,/^  draft:/s/COMMIT: .*/COMMIT: ${{ github.event.before }}/' "the check is not asked about again before the signing"
+broken tools-release '/^  draft:/,$s/run: .*check-tested.sh.*/run: true/' "the check is not asked about again before the draft"
 broken tools-release '/^  build:/,/^  sign:/s/run: .*check-release.sh.*/run: true/' "a step before the package is kept is missing"
-broken tools-release '/check-tested.sh/s/run: .*/run: true/' "a step before the package is kept is missing"
+broken tools-release '/^  build:/,/^  sign:/s/run: .*check-tested.sh.*/run: true/' "a step before the package is kept is missing"
 broken tools-release '/check-package-contents.sh/d' "a step before the package is kept is missing"
 broken tools-release 's/^( +)make package$/\1true/' "a step before the package is kept is missing"
 broken tools-release '/name: Did the check/s/$/\n        if: false/' "a step of a release can be left out"

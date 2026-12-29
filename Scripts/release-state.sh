@@ -15,8 +15,11 @@ fail() {
 
 there="$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$tag" --jq .sha)" || fail "GitHub did not say on which commit $tag is."
 [[ "$there" == "$commit" ]] || fail "The tag $tag is on commit ${there:0:9} now, but this run is for ${commit:0:9}. No release was changed."
-# How the commit relates to the branch. If they have nothing in common, GitHub gives an error.
-place="$(gh api "repos/$GITHUB_REPOSITORY/compare/$branch...$commit" --jq .status)" ||
+# Only a branch, never a tag with the same name.
+tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq .object.sha)" && [[ "$tip" =~ ^[0-9a-f]{40}$ ]] ||
+    fail "GitHub did not say where the branch $branch is. No release was changed."
+# How the commit relates to it. If they have nothing in common, GitHub gives an error.
+place="$(gh api "repos/$GITHUB_REPOSITORY/compare/$tip...$commit" --jq .status)" ||
     fail "GitHub did not confirm that commit ${commit:0:9} is on the branch $branch. No release was changed."
 [[ "$place" == identical || "$place" == behind ]] ||
     fail "Commit ${commit:0:9} is not on the branch $branch, so it is not released. Push it there first."

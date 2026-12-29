@@ -11,12 +11,14 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
 ## Steps
 
+Work in a checkout of the branch `ospark`. If you pushed from another folder, run `git pull --ff-only` in it first.
+
 1. Change the number in `VERSION`, and write what is new in [`Installer/release-notes.md`](../Installer/release-notes.md). Leave the words in `{{…}}` alone.
 2. Push that to `ospark`, run [`make virtual-mac-check`](virtual-mac.md#run-a-check), and wait until the check of that commit is green. Without it, the release stops at its start.
-3. Tag that commit, and push only the tag. In both commands, replace `0.1.0` with the number in `VERSION`:
+3. Tag that commit, and push only the tag. In both commands, replace `0.1.0` with the number in `VERSION`, and `COMMIT` with the commit whose check is green:
 
    ```sh
-   git tag tools-v0.1.0
+   git tag tools-v0.1.0 COMMIT
    git push origin tools-v0.1.0
    ```
 
@@ -40,7 +42,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
    **Is it still on `ospark`?** Paste this command, but do not press Return yet. Paste the commit directly behind it, without a space, and press Return:
 
    ```sh
-   gh api --jq .status repos/tgoeke/OmniSpaceWM/compare/ospark...
+   gh api --jq .status repos/tgoeke/OmniSpaceWM/compare/$(gh api --jq .object.sha repos/tgoeke/OmniSpaceWM/git/ref/heads/ospark)...
    ```
 
    The answer must be `identical` or `behind`.
@@ -66,14 +68,14 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 | Job | What It Does | What It Can Reach |
 | --- | --- | --- |
 | **build** | Compares the tag with `VERSION`, the `ospark` branch and the published releases. Stops unless the newest [check](testing.md#what-github-checks) of exactly this commit on `ospark` passed. Then it builds the package, looks at its contents and keeps it | Nothing secret |
-| **sign** | Waits for the approval. Signs that package, has Apple notarize it, deletes the keys, and checks the result | The keys, each only in the step that needs it |
-| **draft** | Makes the draft with the package, its checksum, the notes and the commit, and reads the file back | May write to the repository. No key |
+| **sign** | Waits for the approval. Stops if the newest check of the commit is not green any more. Signs that package, has Apple notarize it, deletes the keys, and checks the result | The keys, each only in the step that needs it |
+| **draft** | Asks about the check once more. Makes the draft with the package, its checksum, the notes and the commit, and reads the file back | May write to the repository. No key |
 
 **The first job runs on a Mac with Apple silicon and Xcode 27.3, and the signing on an Intel Mac with macOS 26.** GitHub has too few Macs with Apple silicon, and each time that none is free would cost another approval. The signing builds and starts nothing. It uses Apple's tools, which are on both.
 
 **Nothing starts the program before you do.** GitHub's Mac has macOS 27.0.1, and the tools need 27.3. The tests ran with a build of the same commit in the virtual Mac, not with this package. So steps 6 and 7 above are the first time that the released program runs.
 
-The commit is read before any of its code runs, and the checksum of the package is taken before it is opened. The package is kept for the signing only if its contents are as expected, and only with that checksum. The tag, the branch and the published releases are checked again after the approval, and the tag and the branch once more when the draft is finished.
+The commit is read before any of its code runs, and the checksum of the package is taken before it is opened. The package is kept for the signing only if its contents are as expected, and only with that checksum. The tag, the branch, the published releases and the check of the commit are looked at again after the approval, and the tag and the branch once more when the draft is finished.
 
 Every wait is a setting at the top of the job **sign** in `tools-release.yml`. The longest is `NOTARY_WAIT`, 30 minutes. If you make one longer, `make check` says which `timeout-minutes` must grow too.
 
