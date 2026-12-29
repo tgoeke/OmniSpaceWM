@@ -1,11 +1,13 @@
 # OmniSpaceWM
 
+<img src="assets/brand/app/omniwm-app-icon-1024.png" width="128" alt="OmniSpaceWM">
+
 > [!WARNING]
 > **This is an experimental personal project. Do not rely on it.** OmniSpaceWM is an unofficial remix of OmniWM, an app that arranges Mac windows in tiles.
 >
 > - It moves and resizes the windows of your other applications, and can lose track of them.
 > - It uses private macOS features, which can stop working with any macOS update.
-> - It has been tested on one Mac only, and the app has never been used live.
+> - It has been tested on one Mac only. The app has never been used live.
 > - It comes without support or warranty.
 
 **Lost a window?** If OmniSpaceWM is running, [look there first](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/missing-window.md). Otherwise, use the [rescue command](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/docs/gather-windows.md).
