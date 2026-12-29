@@ -83,7 +83,7 @@ struct OmniSpaceControlledApps {
 
     @MainActor
     func excludes(_ bundleID: String) -> Bool {
-        isTrusted() && !mayControl(bundleID)
+        !isTrusted() || !mayControl(bundleID)
     }
 
     @MainActor
@@ -100,21 +100,46 @@ struct OmniSpaceControlledApps {
 }
 
 extension WMController {
+    /// Moves windows through the window server, which needs no permission to control their app.
+    typealias WindowMover = ([SkyLightPositionTarget]) -> Void
+
+    static let moveWindowsWithoutPermission: WindowMover = {
+        SkyLight.shared.batchMoveWindows(AXManager.windowServerPositions($0))
+    }
+
     func releaseWindowsWithoutPermission(
-        _ apps: OmniSpaceControlledApps = .live, bundleID: ((pid_t) -> String?)? = nil
+        _ apps: OmniSpaceControlledApps = .live, bundleID: ((pid_t) -> String?)? = nil,
+        move: WindowMover = WMController.moveWindowsWithoutPermission
     ) {
         guard apps.isLimited else { return }
         let bundleID = bundleID ?? appInfoCache.bundleId(for:)
         let entries = workspaceManager.allEntries().filter { $0.target.hostedMetadata == nil }
-        for (pid, windows) in Dictionary(grouping: entries, by: \.pid) {
-            guard let id = bundleID(pid), apps.excludes(id) else { continue }
-            for window in windows {
-                if window.target == .steamUpdater {
-                    layoutRefreshController.retireSteamUpdaterWindow()
-                } else if window.hiddenState == nil {
-                    axEventHandler.retireManagedWindowAfterDecisionRejection(window)
-                }
+        let excluded = Dictionary(grouping: entries, by: \.pid).filter { pid, _ in
+            bundleID(pid).map(apps.excludes) ?? false
+        }
+        guard !excluded.isEmpty else { return }
+        returnParkedWindows(of: Set(excluded.keys), move: move)
+        for window in excluded.values.joined() {
+            if window.target == .steamUpdater {
+                layoutRefreshController.retireSteamUpdaterWindow()
+            } else {
+                axEventHandler.retireManagedWindowAfterDecisionRejection(window)
             }
         }
+    }
+
+    /// Without the permission a parked window could never come back, so it returns when the permission is lost.
+    func returnParkedWindows(
+        of pids: Set<pid_t>? = nil, move: WindowMover = WMController.moveWindowsWithoutPermission
+    ) {
+        var positions: [SkyLightPositionTarget] = []
+        for target in serviceLifecycleManager.stopWindowTargets() where pids?.contains(target.token.pid) ?? true {
+            guard let current = layoutRefreshController.fastFrame(for: target.token, axRef: target.window),
+                  let frame = target.destination(for: current)
+            else { continue }
+            positions.append(SkyLightPositionTarget(token: target.token, frame: frame))
+            serviceLifecycleManager.reconcileStopOutcome(StopWindowOutcome(target: target, frame: frame))
+        }
+        if !positions.isEmpty { move(positions) }
     }
 }

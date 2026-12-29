@@ -58,80 +58,70 @@ final class SteamUpdaterWindowTests: XCTestCase {
         XCTAssertNil(handler.admissionRetryStateByWindowId[windowId])
     }
 
-    func testOnlyAllowedAppsAreManagedWhenSteamHasNoPermission() throws {
+    func testSteamIsManagedOnlyWithItsPermission() throws {
         for steamAllowed in [true, false] {
             let controller = WindowAdmissionTestSupport.controller(prefix: "SteamUpdaterPermission")
             let manager = controller.workspaceManager
             let refresh = controller.layoutRefreshController
             defer { refresh.resetState() }
             let displayFrame = CGRect(x: 0, y: 0, width: 1200, height: 800)
-            let monitor = Monitor(
+            manager.applyMonitorConfigurationChange([Monitor(
                 id: .init(displayId: 72_000), displayId: 72_000, frame: displayFrame, visibleFrame: displayFrame,
                 hasNotch: false, name: "Test", isMain: true
-            )
-            manager.applyMonitorConfigurationChange([monitor])
-            let workspace = try XCTUnwrap(manager.activeWorkspaceOrFirst(on: monitor.id))
-            let allowed = WindowToken(pid: 1_900_003, windowId: 72_004)
-            manager.addWindow(
-                WindowAdmissionTestSupport.axRef(for: allowed), pid: allowed.pid, windowId: allowed.windowId,
-                to: workspace.id
-            )
+            )])
             let token = WindowToken(pid: 1_900_001, windowId: 72_002)
-            let updater = TestApplication().updater(for: token)
+            let application = TestApplication()
+            application.isAllowed = steamAllowed
+            let updater = application.updater(for: token)
             refresh.steamBootstrapForPID = { _ in
                 .init { (updater, CGRect(x: 150, y: 200, width: 400, height: 133)) }
             }
-            refresh.controlledApps = controlledApps(steamAllowed: steamAllowed)
 
             _ = refresh.reconcileSteamUpdaterWindow(snapshot: .init(
-                windows: [], successfullyEnumeratedPIDs: [allowed.pid], failedPIDs: [token.pid],
+                windows: [], successfullyEnumeratedPIDs: [], failedPIDs: [token.pid],
                 authoritativeTargetPIDs: [], exactWindowIds: nil, identityAliasesByWindowId: [:],
                 windowServerInfoByWindowId: [:]
             ))
 
-            XCTAssertNotNil(manager.entry(for: allowed))
             XCTAssertEqual(manager.entry(for: token) != nil, steamAllowed)
             XCTAssertEqual(refresh.steamUpdaterWindow != nil, steamAllowed)
         }
     }
 
-    func testSwitchingWorkspacesDoesNotHideSteamAfterItLosesPermission() async throws {
-        for steamAllowed in [true, false] {
+    func testSteamIsNeverHiddenWithoutPermission() async throws {
+        for (trusted, allowed) in [(true, true), (true, false), (false, true)] {
             let fixture = try restorationFixture()
+            let (updater, application) = (fixture.updater, fixture.application)
             let refresh = fixture.controller.layoutRefreshController
-            refresh.controlledApps = controlledApps(steamAllowed: steamAllowed)
+            let hides = trusted && allowed ? 1 : 0
 
             refresh.reconcileSteamUpdaterVisibility(activeWorkspaceIds: [])
-            for _ in 0 ..< 10 { await Task.yield() }
+            (application.isTrusted, application.isAllowed) = (trusted, allowed)
+            await updater.setWorkspaceVisible(false)?.value
+            XCTAssertEqual(application.hideRequests, hides, "queued before the permission was lost")
 
-            XCTAssertEqual(fixture.application.hideRequests, steamAllowed ? 1 : 0)
-            XCTAssertEqual(fixture.application.unhideRequests, 0)
-            let entry = fixture.controller.workspaceManager.entry(for: fixture.updater.token)
-            XCTAssertEqual(entry != nil, steamAllowed)
+            await updater.noteWindowOrderedIn(updater.token)?.value
+            XCTAssertEqual(application.hideRequests, hides, "ordered in")
         }
     }
 
-    func testSteamWindowThatAppearsIsNotHiddenAfterSteamLosesPermission() async throws {
-        for steamAllowed in [true, false] {
-            let fixture = try restorationFixture()
-            let refresh = fixture.controller.layoutRefreshController
-            fixture.application.isWindowOnScreen = false
-            await fixture.updater.setWorkspaceVisible(false)?.value
-            XCTAssertEqual(fixture.application.hideRequests, 0)
+    func testSteamHiddenByUsReturnsWhenItLosesPermission() async throws {
+        let fixture = try restorationFixture()
+        let (updater, application) = (fixture.updater, fixture.application)
+        let refresh = fixture.controller.layoutRefreshController
+        await updater.setWorkspaceVisible(false)?.value
+        XCTAssertTrue(application.isHidden)
 
-            fixture.application.isWindowOnScreen = true
-            refresh.controlledApps = controlledApps(steamAllowed: steamAllowed)
-            await refresh.noteSteamUpdaterOrderedIn(fixture.updater.token)?.value
-
-            XCTAssertEqual(fixture.application.hideRequests, steamAllowed ? 1 : 0)
-        }
-    }
-
-    private func controlledApps(steamAllowed: Bool) -> OmniSpaceControlledApps {
-        OmniSpaceControlledApps(
-            isTrusted: { true }, controlsAllApps: { false },
-            mayControl: { $0 != SteamUpdaterWindow.bundleId || steamAllowed }, runningApps: { [] }
+        application.isAllowed = false
+        fixture.controller.releaseWindowsWithoutPermission(
+            application.controlledApps, bundleID: { _ in SteamUpdaterWindow.bundleId },
+            move: { _ in XCTFail("Steam is hidden, not parked") }
         )
+        await refresh.pendingSteamUpdaterRestoration?.task?.value
+
+        XCTAssertFalse(application.isHidden)
+        XCTAssertEqual(application.hideRequests, 1)
+        XCTAssertNil(fixture.controller.workspaceManager.entry(for: updater.token))
     }
 
     func testUpdaterEntersWorkspaceAsFloatingAndKeepsItsWindowIdentity() throws {
@@ -364,6 +354,8 @@ final class SteamUpdaterWindowTests: XCTestCase {
 
     @MainActor
     private final class TestApplication {
+        var isTrusted = true
+        var isAllowed = true
         var isHidden = false
         var isWindowOnScreen = true
         var refusesHide = false
@@ -376,6 +368,13 @@ final class SteamUpdaterWindowTests: XCTestCase {
         var visibilityChanged: ((Bool) -> Void)?
         private var now = ContinuousClock.now
         private var expiry: (deadline: ContinuousClock.Instant, action: @MainActor () -> Void)?
+
+        var controlledApps: OmniSpaceControlledApps {
+            OmniSpaceControlledApps(
+                isTrusted: { self.isTrusted }, controlsAllApps: { false },
+                mayControl: { _ in self.isAllowed }, runningApps: { [] }
+            )
+        }
 
         func updater(for token: WindowToken) -> SteamUpdaterWindow {
             SteamUpdaterWindow(
@@ -394,7 +393,8 @@ final class SteamUpdaterWindowTests: XCTestCase {
                         return { self.expiry = nil }
                     },
                     now: { self.now }
-                )
+                ),
+                controlledApps: controlledApps
             )
         }
 

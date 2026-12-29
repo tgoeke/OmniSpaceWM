@@ -85,17 +85,25 @@ final class OmniSpacePermissionTests: XCTestCase {
     }
 
     func testOnlyTheExplainedButtonAsksForControl() throws {
+        let window = "LaunchPermissionsWindowController.swift"
+        for (text, files) in [
+            ("axTrustedCheckOptionPrompt", ["AXTrustedPrompt.swift", window]),
+            ("requestAccessibility", [window]),
+            (".request(kind)", ["OmniSpacePermissionViews.swift"]),
+            (".request(.accessibility)", [])
+        ] {
+            XCTAssertEqual(try sourceFiles(containing: text), files, text)
+        }
+    }
+
+    private func sourceFiles(containing text: String) throws -> [String] {
         let sources = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources")
         let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
-        let asking = try files.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-            .filter {
-                try String(contentsOf: $0, encoding: .utf8)
-                    .localizedCaseInsensitiveContains("axTrustedCheckOptionPrompt")
-            }
-            .map(\.lastPathComponent)
-        XCTAssertEqual(asking.sorted(), ["AXTrustedPrompt.swift", "LaunchPermissionsWindowController.swift"])
+        return try files.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+            .filter { try String(contentsOf: $0, encoding: .utf8).localizedCaseInsensitiveContains(text) }
+            .map(\.lastPathComponent).sorted()
     }
 
     func testTheDataTextNamesStylesAndIsNotStricterThanTheCheck() {
@@ -103,31 +111,85 @@ final class OmniSpacePermissionTests: XCTestCase {
         XCTAssertTrue(OmniSpacePermissionTexts.data.contains("usually at most once a day"))
     }
 
-    func testWindowsOfAnAppThatLosesPermissionAreReleasedUnlessParked() throws {
-        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniSpacePermissionRelease")
-        defer { controller.layoutRefreshController.resetState() }
-        let manager = controller.workspaceManager
-        let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+    func testNoAppMayBeControlledWithoutThePermission() {
+        let apps = OmniSpaceControlledApps(
+            isTrusted: { false }, controlsAllApps: { true }, mayControl: { _ in true }, runningApps: { [] }
+        )
+        XCTAssertTrue(apps.excludes("a"))
+    }
+
+    func testWindowsOfAnAppThatLosesPermissionReturnAndAreReleased() throws {
+        let fixture = try parkedFixture()
+        let manager = fixture.controller.workspaceManager
+        var moved: [WindowToken: CGRect] = [:]
+        func release(allowed: Set<String>) {
+            fixture.controller.releaseWindowsWithoutPermission(
+                controlledApps(allowed: allowed, running: []),
+                bundleID: { $0 == fixture.allowed.pid ? "a" : "b" },
+                move: { for position in $0 { moved[position.token] = position.frame } }
+            )
+        }
+
+        release(allowed: ["a", "b"])
+        XCTAssertEqual(moved, [:])
+        XCTAssertEqual(manager.allEntries().count, 4)
+
+        release(allowed: ["a"])
+        XCTAssertEqual(Set(moved.keys), [fixture.parked, fixture.stranded])
+        for frame in moved.values { XCTAssertTrue(fixture.monitor.visibleFrame.contains(frame)) }
+        XCTAssertEqual(manager.allEntries().map(\.token), [fixture.allowed])
+        XCTAssertNotNil(manager.hiddenState(for: fixture.allowed))
+    }
+
+    func testParkedWindowsReturnAndKeepTheirWorkspaceWhenThePermissionIsTakenAway() throws {
+        let fixture = try parkedFixture()
+        let manager = fixture.controller.workspaceManager
+        var moved: [WindowToken] = []
+
+        fixture.controller.returnParkedWindows { moved += $0.map(\.token) }
+
+        XCTAssertEqual(Set(moved), [fixture.allowed, fixture.parked, fixture.stranded])
+        XCTAssertEqual(manager.allEntries().count, 4)
+        XCTAssertTrue(manager.allEntries().allSatisfy { $0.hiddenState == nil })
+    }
+
+    private struct ParkedFixture {
+        let controller: WMController
+        let monitor: Monitor
         let allowed = WindowToken(pid: 73_001, windowId: 73_002)
         let visible = WindowToken(pid: 73_003, windowId: 73_004)
         let parked = WindowToken(pid: 73_003, windowId: 73_005)
-        for token in [allowed, visible, parked] {
+        /// Offscreen, but its hidden state is gone because its return was refused.
+        let stranded = WindowToken(pid: 73_003, windowId: 73_006)
+    }
+
+    private func parkedFixture() throws -> ParkedFixture {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniSpacePermissionRelease")
+        addTeardownBlock { @MainActor in controller.layoutRefreshController.resetState() }
+        let manager = controller.workspaceManager
+        let frame = CGRect(x: 0, y: 0, width: 1200, height: 800)
+        let monitor = Monitor(
+            id: .init(displayId: 73_000), displayId: 73_000, frame: frame, visibleFrame: frame,
+            hasNotch: false, name: "Test", isMain: true
+        )
+        manager.applyMonitorConfigurationChange([monitor])
+        let workspace = try XCTUnwrap(manager.activeWorkspaceOrFirst(on: monitor.id)).id
+        let fixture = ParkedFixture(controller: controller, monitor: monitor)
+        for token in [fixture.allowed, fixture.visible, fixture.parked, fixture.stranded] {
             manager.addWindow(
                 WindowAdmissionTestSupport.axRef(for: token), pid: token.pid, windowId: token.windowId, to: workspace
             )
         }
-        manager.setHiddenState(
-            HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .workspaceInactive), for: parked
-        )
-        let bundleID: (pid_t) -> String? = { $0 == allowed.pid ? "a" : "b" }
-
-        controller.releaseWindowsWithoutPermission(controlledApps(allowed: ["a", "b"], running: []), bundleID: bundleID)
-        XCTAssertNotNil(manager.entry(for: visible))
-
-        controller.releaseWindowsWithoutPermission(controlledApps(allowed: ["a"], running: []), bundleID: bundleID)
-        XCTAssertNotNil(manager.entry(for: allowed))
-        XCTAssertNil(manager.entry(for: visible))
-        XCTAssertNotNil(manager.entry(for: parked))
+        for token in [fixture.allowed, fixture.parked] {
+            manager.setHiddenState(
+                HiddenState(proportionalPosition: .zero, referenceMonitorId: monitor.id, reason: .workspaceInactive),
+                for: token
+            )
+        }
+        controller.layoutRefreshController.fastFrameProvider = { token, _ in
+            CGRect(x: token == fixture.visible ? 100 : 1199, y: 100, width: 400, height: 300)
+        }
+        return fixture
     }
 
     func testDiagnosticsSayHowToAddApps() throws {

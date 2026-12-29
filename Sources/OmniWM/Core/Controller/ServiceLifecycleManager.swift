@@ -83,6 +83,7 @@ final class ServiceLifecycleManager {
                 } else {
                     controller.updateAccessibilityPermissionGranted(false)
                     if controller.hasStartedServices {
+                        controller.returnParkedWindows()
                         self.stopServices(retainingAXWorkers: false)
                         self.startPermissionMonitoring()
                         return
