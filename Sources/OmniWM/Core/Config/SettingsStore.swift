@@ -342,6 +342,11 @@ extension SettingsStore {
         persistence.handlePossibleSettingsFileChange()
     }
 
+    func savePendingChanges() -> Bool {
+        persistence.flushNow()
+        return configNotice == nil && formulaConfirmation.question == nil
+    }
+
     func commitSettingsDraft(_ draft: SettingsExport, verifyUnchanged: Bool = false) throws {
         let changesSettings = draft != toExport()
         guard changesSettings || verifyUnchanged else { return }

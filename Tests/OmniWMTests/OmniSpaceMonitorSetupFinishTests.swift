@@ -88,6 +88,75 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
         XCTAssertEqual(saved.monitors.arrangements.count, 1)
     }
 
+    func testFinishIsRefusedWhenTheSettingsCannotBeSaved() throws {
+        let displays = makeDisplays(3)
+        let damages: [(URL) throws -> Void] = [
+            { try FileManager.default.removeItem(at: $0) },
+            { try Data("return {".utf8).write(to: $0) },
+            { try FileManager.default.setAttributes(
+                [.posixPermissions: 0o500], ofItemAtPath: $0.deletingLastPathComponent().path
+            ) }
+        ]
+        for (index, damage) in damages.enumerated() {
+            for deferSaves in [true, false] {
+                let settings = try makeSettings(
+                    displays, folder: "damage-\(index)-\(deferSaves)", deferSaves: deferSaves
+                )
+                let file = settings.settingsFileURL
+                defer {
+                    try? FileManager.default.setAttributes(
+                        [.posixPermissions: 0o700], ofItemAtPath: file.deletingLastPathComponent().path
+                    )
+                }
+                var draft = makeDraft(settings, displays)
+                draft.mouseWarpEnabled.toggle()
+                let before = settings.toExport()
+                try damage(file)
+                let damaged = try? Data(contentsOf: file)
+
+                for _ in 1 ... 2 {
+                    XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .notSaved)
+                    XCTAssertEqual(settings.toExport(), before)
+                    XCTAssertNotNil(settings.configNotice)
+                    XCTAssertEqual(try? Data(contentsOf: file), damaged)
+                }
+            }
+        }
+    }
+
+    func testFinishAgainWithoutChangesCountsAsSavedUnlessTheFileIsMissing() throws {
+        let displays = makeDisplays(3)
+        let first = try makeSettings(displays)
+        var draft = makeDraft(first, displays)
+        XCTAssertEqual(first.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+
+        let settings = openSettings(displays, folder: "config", deferSaves: true)
+        draft = makeDraft(settings, displays)
+        for _ in 1 ... 2 {
+            XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+        }
+
+        try FileManager.default.removeItem(at: settings.settingsFileURL)
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .notSaved)
+    }
+
+    func testFinishSavesOnceTheFileIsRepaired() throws {
+        let displays = makeDisplays(3)
+        let settings = try makeSettings(displays, deferSaves: true)
+        var draft = makeDraft(settings, displays)
+        let contents = try Data(contentsOf: settings.settingsFileURL)
+        try Data("return {".utf8).write(to: settings.settingsFileURL)
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .notSaved)
+
+        try contents.write(to: settings.settingsFileURL)
+
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+        XCTAssertNil(settings.configNotice)
+        let saved = openSettings(displays, folder: "config", deferSaves: false)
+        XCTAssertEqual(saved.monitors.routingMode, .custom)
+        XCTAssertEqual(saved.monitors.arrangements.count, 1)
+    }
+
     func testFinishSavesTheWorkspaceThatWasAddedForADisplay() throws {
         let displays = makeDisplays(4)
         let settings = try makeSettings(displays, homes: displays.prefix(3).map(home))

@@ -71,6 +71,7 @@ enum OmniSpaceMonitorSetupFinish: Equatable {
     case saved(workspacesChanged: Bool)
     case checkWorkspaces
     case displaysChanged
+    case notSaved
 }
 
 extension SettingsStore {
@@ -89,7 +90,23 @@ extension SettingsStore {
             mouseWarpEnabled: draft.mouseWarpEnabled,
             workspaceConfigurations: draft.workspaceConfigurations
         )
+        guard savePendingChanges(),
+              hasMonitorSetup(draft, routingSettings: routingSettings, monitors: monitors)
+        else { return .notSaved }
         return .saved(workspacesChanged: workspacesChanged)
+    }
+
+    private func hasMonitorSetup(
+        _ draft: MonitorSetupDraft,
+        routingSettings: [MonitorRoutingSettings],
+        monitors: [Monitor]
+    ) -> Bool {
+        let arrangements = self.monitors.arrangements
+        guard let index = MonitorRouting.exactArrangementIndex(for: monitors, in: arrangements) else { return false }
+        return arrangements[index].monitors == routingSettings
+            && self.monitors.routingMode == .custom
+            && pointer.enabled == draft.mouseWarpEnabled
+            && workspaces.configurations == draft.workspaceConfigurations
     }
 
     func applyMonitorSetup(

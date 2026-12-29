@@ -41,6 +41,7 @@ struct MonitorSetupGuide: View {
     @State private var liveMonitors: [Monitor]
     @State private var selectedMonitor: Monitor.ID?
     @State private var confirmedMacOSArrangement = false
+    @State private var saveFailed = false
     @State private var identificationOverlayController: MonitorIdentificationOverlayController
     @AccessibilityFocusState private var headingFocused: Bool
 
@@ -212,6 +213,12 @@ struct MonitorSetupGuide: View {
 
             Spacer()
 
+            if step == .mouseWarp, saveFailed {
+                Label("The settings could not be saved.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            }
+
             if step != .macOSArrangement {
                 Button("Back") {
                     step = Step(rawValue: step.rawValue - 1) ?? .macOSArrangement
@@ -276,11 +283,15 @@ struct MonitorSetupGuide: View {
 
     private func finish() {
         let monitors = refreshLiveMonitors()
+        saveFailed = false
         switch settings.finishMonitorSetup(&draft, monitors: monitors) {
         case .displaysChanged:
             return
         case .checkWorkspaces:
             step = .workspaceHomes
+            return
+        case .notSaved:
+            saveFailed = true
             return
         case let .saved(workspacesChanged):
             if workspacesChanged {
