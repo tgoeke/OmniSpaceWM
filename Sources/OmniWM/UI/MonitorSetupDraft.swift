@@ -29,17 +29,24 @@ struct MonitorSetupDraft {
         case monitorConfigurationChanged
     }
 
-    let arrangementID: MonitorArrangement.ID?
+    private(set) var arrangementID: MonitorArrangement.ID?
     private(set) var monitorIDs: Set<Monitor.ID>
     private(set) var cells: [Monitor.ID: Cell]
-    var mouseWarpEnabled: Bool
+    private(set) var mouseWarpChoice: Bool?
+    var mouseWarpEnabled: Bool {
+        get { mouseWarpChoice ?? savedMouseWarpEnabled }
+        set { mouseWarpChoice = newValue }
+    }
+
     private(set) var workspaceConfigurations: [WorkspaceConfiguration]
     private let monitorIdentities: Set<OutputId>
     private(set) var monitorRanking: [OutputId]
     private var savedWorkspaceConfigurations: [WorkspaceConfiguration]
     private var draftCreatedWorkspaceIDs: Set<WorkspaceConfiguration.ID>
     private var savedMouseWarpEnabled: Bool
-    private var savedCells: [Monitor.ID: Cell]
+    private var savedLayout: [MonitorRoutingSettings]?
+    private var hasSeenSavedLayout: Bool
+    private var hasEditedGrid = false
 
     init(
         monitors: [Monitor],
@@ -52,26 +59,28 @@ struct MonitorSetupDraft {
         monitorIDs = Set(monitors.map(\.id))
         monitorIdentities = Set(monitors.map(OutputId.init(from:)))
         self.monitorRanking = monitorRanking
-        self.mouseWarpEnabled = mouseWarpEnabled
         savedMouseWarpEnabled = mouseWarpEnabled
         savedWorkspaceConfigurations = workspaceConfigurations
         self.workspaceConfigurations = Self.sorted(workspaceConfigurations)
         draftCreatedWorkspaceIDs = []
 
-        let initialLayout: [MonitorRoutingSettings]
-        if routingMode == .custom,
-           let index = MonitorRouting.arrangementIndex(for: monitors, in: arrangements),
-           let customLayout = MonitorRouting.completeLayout(arrangements[index].monitors, for: monitors)
-        {
-            initialLayout = customLayout
-            arrangementID = arrangements[index].id
-        } else {
-            initialLayout = MonitorRouting.seedLayout(from: monitors)
-            arrangementID = nil
-        }
+        let saved = Self.savedArrangement(for: monitors, mode: routingMode, in: arrangements)
+        arrangementID = saved?.id
+        savedLayout = saved?.monitors
+        hasSeenSavedLayout = saved != nil
+        cells = Self.cells(for: monitors, in: saved?.monitors ?? MonitorRouting.seedLayout(from: monitors))
+    }
 
-        cells = Self.cells(for: monitors, in: initialLayout)
-        savedCells = cells
+    private static func savedArrangement(
+        for monitors: [Monitor],
+        mode: MonitorRoutingMode,
+        in arrangements: [MonitorArrangement]
+    ) -> (id: MonitorArrangement.ID, monitors: [MonitorRoutingSettings])? {
+        guard mode == .custom,
+              let index = MonitorRouting.arrangementIndex(for: monitors, in: arrangements),
+              let layout = MonitorRouting.completeLayout(arrangements[index].monitors, for: monitors)
+        else { return nil }
+        return (arrangements[index].id, layout)
     }
 
     private static func cells(
@@ -126,7 +135,9 @@ struct MonitorSetupDraft {
     }
 
     mutating func place(_ monitorID: Monitor.ID, at destination: Cell) {
+        let previous = cells
         MonitorRoutingGridEditor.place(monitorID, at: destination, cells: &cells)
+        if cells != previous { hasEditedGrid = true }
     }
 
     mutating func move(_ monitorID: Monitor.ID, direction: Direction) {
@@ -154,6 +165,10 @@ struct MonitorSetupDraft {
         )
     }
 
+    func routingSettingsToSave(monitors: [Monitor]) -> [MonitorRoutingSettings]? {
+        hasEditedGrid || !hasSeenSavedLayout ? routingSettings(monitors: monitors) : nil
+    }
+
     mutating func adoptSaved(ranking: [OutputId], workspaceConfigurations saved: [WorkspaceConfiguration]) -> Bool {
         var changed = false
         if ranking != monitorRanking {
@@ -177,18 +192,16 @@ struct MonitorSetupDraft {
         routing: SettingsExport.Routing,
         monitors: [Monitor]
     ) {
-        if mouseWarpEnabled == savedMouseWarpEnabled {
-            mouseWarpEnabled = saved
-        }
         savedMouseWarpEnabled = saved
-        guard routing.mode == .custom, Set(monitors.map(\.id)) == monitorIDs,
-              let index = MonitorRouting.arrangementIndex(for: monitors, in: routing.arrangements),
-              let layout = MonitorRouting.completeLayout(routing.arrangements[index].monitors, for: monitors)
-        else { return }
-        let latest = Self.cells(for: monitors, in: layout)
-        guard Self.isCardinallyConnected(latest) else { return }
-        if cells == savedCells { cells = latest }
-        savedCells = latest
+        guard Set(monitors.map(\.id)) == monitorIDs else { return }
+        let arrangement = Self.savedArrangement(for: monitors, mode: routing.mode, in: routing.arrangements)
+        arrangementID = arrangement?.id
+        guard arrangement?.monitors != savedLayout else { return }
+        savedLayout = arrangement?.monitors
+        if savedLayout != nil { hasSeenSavedLayout = true }
+        guard !hasEditedGrid else { return }
+        let latest = Self.cells(for: monitors, in: savedLayout ?? MonitorRouting.seedLayout(from: monitors))
+        if Self.isCardinallyConnected(latest) { cells = latest }
     }
 
     private static func isSame(_ first: [WorkspaceConfiguration], _ second: [WorkspaceConfiguration]) -> Bool {
@@ -292,8 +305,8 @@ enum MonitorRoutingGridEditor {
     }
 }
 
-private extension WorkspaceConfiguration {
-    var homeDisplayName: String? {
+extension WorkspaceConfiguration {
+    fileprivate var homeDisplayName: String? {
         guard case let .specificDisplay(output) = monitorAssignment else { return nil }
         return output.name
     }
