@@ -41,20 +41,21 @@ enum HotkeyBindingRegistry {
         workspaceNames: [String]
     ) -> [HotkeyBinding] {
         let existing = Dictionary(bindings.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let workspaceBindings = Set(workspaceNames.compactMap(WorkspaceIDPolicy.workspaceNumber(from:)))
-            .sorted()
-            .flatMap(ActionCatalog.workspaceNumberSpecs(forWorkspaceNumber:))
-            .map { spec in
-                if let binding = existing[spec.id] { return binding }
-                let trigger = HotkeyTrigger.chord(spec.defaultBinding)
-                return HotkeyBinding(
-                    id: spec.id, command: spec.command, trigger: isTaken(trigger, in: bindings) ? .unassigned : trigger
-                )
-            }
         var result = bindings.filter {
             bindingsByID[$0.id] != nil || ActionCatalog.shellToggleSpec(for: $0.id) != nil
                 || ActionCatalog.openAppBundleID(for: $0.id) != nil
                 || ActionCatalog.shellAppSpec(for: $0.id) != nil
+        }
+        let specs = Set(workspaceNames.compactMap(WorkspaceIDPolicy.workspaceNumber(from:)))
+            .sorted()
+            .flatMap(ActionCatalog.workspaceNumberSpecs(forWorkspaceNumber:))
+        let current = result + specs.compactMap { existing[$0.id] }
+        let workspaceBindings = specs.map { spec in
+            if let binding = existing[spec.id] { return binding }
+            let trigger = HotkeyTrigger.chord(spec.defaultBinding)
+            return HotkeyBinding(
+                id: spec.id, command: spec.command, trigger: isTaken(trigger, in: current) ? .unassigned : trigger
+            )
         }
         let groups = Dictionary(grouping: workspaceBindings) { rowGroup(of: $0.id) }
         let insertions = groups.map { group, rows in

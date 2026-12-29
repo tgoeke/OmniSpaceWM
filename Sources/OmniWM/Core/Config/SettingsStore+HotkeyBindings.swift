@@ -93,10 +93,19 @@ extension SettingsStore {
         scheduleSave()
     }
 
+    var keptWorkspaceTenBindings: [HotkeyBinding] {
+        missingWorkspaceTenBindings.map { row in
+            var row = row
+            if (try? validateHotkeyTrigger(row.binding)) == nil { row.binding = .unassigned }
+            return row
+        }
+    }
+
     func reconcileDynamicHotkeys() {
-        let kept = missingWorkspaceTenBindings.map { row in
-            guard HotkeyBindingRegistry.isTaken(row.binding, in: hotkeyBindings) else { return row }
-            return HotkeyBinding(id: row.id, command: row.command, trigger: .unassigned, modeKey: row.modeKey)
+        let kept = keptWorkspaceTenBindings.map { row in
+            var row = row
+            if HotkeyBindingRegistry.isTaken(row.binding, in: hotkeyBindings) { row.binding = .unassigned }
+            return row
         }
         let reconciled = withDynamicHotkeys(hotkeyBindings + kept)
         missingWorkspaceTenBindings = HotkeyBindingRegistry.changedWorkspaceTenBindings(

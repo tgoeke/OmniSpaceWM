@@ -179,6 +179,52 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
         assertKeys(settings, switchKey, moveKey)
     }
 
+    func testAKeptHyperChoiceFollowsTheHyperModifiers() throws {
+        defer { KeySymbolMapper.setHyperKeyModifiers(.default) }
+        let settings = openSettings()
+        settings.workspaces.configurations.append(ten)
+        try settings.updateTrigger(for: switchID, newTrigger: XCTUnwrap(.fromHumanReadable("Hyper+F10")))
+        settings.workspaces.configurations.removeLast()
+        settings.hyperKeyModifiers = try XCTUnwrap(HyperKeyModifiers(carbonMask: UInt32(controlKey | cmdKey)))
+        settings.workspaces.configurations.append(ten)
+
+        XCTAssertEqual(key(switchID, settings)?.humanReadableString, "Hyper+F10")
+        XCTAssertEqual(key(switchID, openSettings())?.humanReadableString, "Hyper+F10")
+    }
+
+    func testAKeptMouseButtonDoesNotBlockItsUseForOverviewOrHyper() throws {
+        let button = try XCTUnwrap(HotkeyTrigger.fromHumanReadable("Option+MouseButton4"))
+        for useButton: (SettingsStore) throws -> Void in [
+            { try $0.setOverviewMouseButton(4) }, { try $0.setSystemHyperTrigger(.mouseButton(4)) }
+        ] {
+            let settings = openSettings()
+            settings.workspaces.configurations.removeAll { $0.name == "10" }
+            settings.workspaces.configurations.append(ten)
+            settings.updateTrigger(for: switchID, newTrigger: button)
+            settings.workspaces.configurations.removeLast()
+            try useButton(settings)
+            let changed = settings.toExport()
+
+            XCTAssertNil(settings.configNotice)
+            XCTAssertEqual(openSettings().toExport(), changed)
+            settings.workspaces.configurations.append(ten)
+            assertKeys(settings, .unassigned, moveKey)
+            assertKeys(openSettings(), .unassigned, moveKey)
+            try FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    func testAKeyOfAMissingWorkspaceIsFree() throws {
+        var export = SettingsExport.defaults()
+        export.workspaceConfigurations.append(ten)
+        try export.hotkeyBindings.append(
+            XCTUnwrap(HotkeyBindingRegistry.makeBinding(id: "switchWorkspace.10", trigger: switchKey))
+        )
+        try write(export)
+
+        assertKeys(openSettings(), switchKey, moveKey)
+    }
+
     private func key(_ id: String, _ settings: SettingsStore) -> HotkeyTrigger? {
         settings.hotkeyBindings.first { $0.id == id }?.binding
     }

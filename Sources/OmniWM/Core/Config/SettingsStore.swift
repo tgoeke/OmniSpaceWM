@@ -80,9 +80,12 @@ final class SettingsStore {
 
     private func applyHyperKeyModifiers(_ newValue: HyperKeyModifiers) {
         guard newValue != hyperKeyModifiersStorage else { return }
-        let retargeted = HotkeyBindingRegistry.retargetingHyperChords(hotkeyBindings, to: newValue)
+        let retargeted = HotkeyBindingRegistry.retargetingHyperChords(
+            hotkeyBindings + missingWorkspaceTenBindings, to: newValue
+        )
         hyperKeyModifiersStorage = newValue
-        hotkeyBindings = retargeted
+        missingWorkspaceTenBindings = Array(retargeted.dropFirst(hotkeyBindings.count))
+        hotkeyBindings = Array(retargeted.prefix(hotkeyBindings.count))
         scheduleSave()
     }
 

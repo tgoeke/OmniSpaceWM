@@ -17,7 +17,7 @@ extension SettingsStore {
             overview: overview.export(),
             windowSwitcher: windowSwitcher.export(),
             keyboardModes: keyboardModes.export(),
-            hotkeyBindings: hotkeyBindings + missingWorkspaceTenBindings,
+            hotkeyBindings: hotkeyBindings + keptWorkspaceTenBindings,
             systemHyperTrigger: systemHyperTrigger,
             hyperKeyModifiers: hyperKeyModifiers,
             workspaceBar: workspaceBar.export(),
