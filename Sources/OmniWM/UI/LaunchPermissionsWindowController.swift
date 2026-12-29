@@ -21,10 +21,14 @@ enum LaunchPermissionKind: CaseIterable, Identifiable {
     }
 
     var title: String {
+        title(in: .current)
+    }
+
+    func title(in list: OmniSpaceControlList) -> String {
         switch self {
-        case .accessibility: "Accessibility"
+        case .accessibility: list.name
         case .inputMonitoring: "Input Monitoring"
-        case .screenRecording: "Screen Recording"
+        case .screenRecording: "Screen & System Audio Recording"
         }
     }
 
@@ -39,26 +43,27 @@ enum LaunchPermissionKind: CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .accessibility:
-            "Lets OmniSpaceWM inspect, focus, move, and resize windows. Window management cannot start without it."
+            "An app with this permission can fully control your Mac and your apps, and gain access to all of your data. OmniSpaceWM uses it to find, focus, move, resize and close windows, and to read their titles and menus."
         case .inputMonitoring:
-            "Lets OmniSpaceWM receive global keyboard, mouse, and trackpad input. Window management cannot start without it."
+            "An app with this permission can see everything you type, in all apps. OmniSpaceWM uses it for keyboard shortcuts, the mouse and the trackpad."
         case .screenRecording:
-            "Enables Overview thumbnails, drag previews, and captured Hidden Bar glyphs. These visuals are unavailable without it; a restart may be required after granting access."
+            "An app with this permission can record your screen and the sound of your Mac. OmniSpaceWM uses it for pictures of windows, the desktop and menu bar icons. You may have to restart OmniSpaceWM afterward."
         }
     }
 
     var settingsURL: URL? {
-        let pane = switch self {
-        case .accessibility: "Privacy_Accessibility"
-        case .inputMonitoring: "Privacy_ListenEvent"
-        case .screenRecording: "Privacy_ScreenCapture"
+        let address = switch self {
+        case .accessibility: "com.apple.preference.security?Privacy_Accessibility"
+        case .inputMonitoring: "com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent"
+        case .screenRecording: "com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture"
         }
-        return URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(pane)")
+        return URL(string: "x-apple.systempreferences:\(address)")
     }
 }
 
 struct LaunchPermissionSnapshot: Equatable {
     var accessibilityGranted: Bool
+    var accessibilityLimited = false
     var inputMonitoringGranted: Bool
     var screenRecordingGranted: Bool
 
@@ -84,17 +89,21 @@ struct LaunchPermissionSnapshot: Equatable {
 }
 
 struct LaunchPermissionEnvironment {
+    var controlList = OmniSpaceControlList.current
     let accessibilityGranted: @MainActor () -> Bool
+    let accessibilityLimited: @MainActor () -> Bool
     let requestAccessibility: @MainActor () -> Void
     let inputMonitoringGranted: @MainActor () -> Bool
     let requestInputMonitoring: @MainActor () -> Void
     let screenRecordingGranted: @MainActor () -> Bool
     let requestScreenRecording: @MainActor () -> Void
+    let openURL: @MainActor (URL) -> Void
 
     @MainActor
     static var live: Self {
         Self(
             accessibilityGranted: AXIsProcessTrusted,
+            accessibilityLimited: { OmniSpaceControlledApps.live.isLimited },
             requestAccessibility: {
                 let options: NSDictionary = [axTrustedCheckOptionPrompt as NSString: true]
                 _ = AXIsProcessTrustedWithOptions(options)
@@ -102,7 +111,8 @@ struct LaunchPermissionEnvironment {
             inputMonitoringGranted: HotkeyCenter.inputMonitoringAccessGranted,
             requestInputMonitoring: { _ = HotkeyCenter.requestInputMonitoringAccess() },
             screenRecordingGranted: { ScreenCapturePermissionMonitor.shared.refresh() },
-            requestScreenRecording: { _ = CGRequestScreenCaptureAccess() }
+            requestScreenRecording: { _ = CGRequestScreenCaptureAccess() },
+            openURL: { NSWorkspace.shared.open($0) }
         )
     }
 
@@ -110,6 +120,7 @@ struct LaunchPermissionEnvironment {
     func snapshot() -> LaunchPermissionSnapshot {
         LaunchPermissionSnapshot(
             accessibilityGranted: accessibilityGranted(),
+            accessibilityLimited: accessibilityLimited(),
             inputMonitoringGranted: inputMonitoringGranted(),
             screenRecordingGranted: screenRecordingGranted()
         )
@@ -153,6 +164,19 @@ final class LaunchPermissionsModel {
         refresh()
     }
 
+    var controlList: OmniSpaceControlList {
+        environment.controlList
+    }
+
+    func openSettings(for kind: LaunchPermissionKind) {
+        guard let url = kind.settingsURL else { return }
+        environment.openURL(url)
+    }
+
+    func openDataPage() {
+        environment.openURL(OmniSpacePermissionTexts.dataPage)
+    }
+
     func confirmStart() -> Bool {
         refresh()
         guard snapshot.requiredGranted else { return false }
@@ -191,8 +215,8 @@ final class LaunchPermissionsWindowController {
         presenter.present(
             title: "OmniSpaceWM Permissions",
             styleMask: [.titled, .resizable],
-            contentSize: NSSize(width: 640, height: 500),
-            minSize: NSSize(width: 640, height: 500),
+            contentSize: LaunchPermissionsView.normalSize,
+            minSize: LaunchPermissionsView.normalSize,
             configure: { window in
                 window.collectionBehavior = [.moveToActiveSpace]
             },
@@ -230,6 +254,8 @@ final class LaunchPermissionsWindowController {
 }
 
 struct LaunchPermissionsView: View {
+    static let normalSize = NSSize(width: 720, height: 700)
+
     @Bindable var model: LaunchPermissionsModel
     let onStart: @MainActor () -> Void
     let onQuit: @MainActor () -> Void
@@ -240,29 +266,17 @@ struct LaunchPermissionsView: View {
                 Label("OmniSpaceWM Permissions", systemImage: "checkmark.shield")
                     .font(.title2.bold())
                     .accessibilityHeading(.h1)
-                Text("Grant the required permissions to start OmniSpaceWM. Screen Recording is optional.")
+                Text(OmniSpacePermissionTexts.introduction)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(24)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
 
             Divider()
 
             ScrollView {
-                VStack(spacing: 12) {
-                    ForEach(LaunchPermissionKind.allCases) { kind in
-                        LaunchPermissionRow(
-                            kind: kind,
-                            granted: model.snapshot.isGranted(kind),
-                            onRequest: { model.request(kind) }
-                        )
-                    }
-                    if !model.snapshot.screenRecordingGranted {
-                        Toggle("Don't ask about Screen Recording again", isOn: $model.screenRecordingDeclined)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .padding(24)
+                LaunchPermissionsContent(model: model)
             }
 
             Divider()
@@ -276,72 +290,14 @@ struct LaunchPermissionsView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.snapshot.requiredGranted)
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
         }
-        .frame(minWidth: 640, minHeight: 500)
+        .frame(minWidth: Self.normalSize.width, minHeight: Self.normalSize.height)
         .background(.background)
         .onAppear(perform: model.refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refresh()
         }
-    }
-}
-
-private struct LaunchPermissionRow: View {
-    let kind: LaunchPermissionKind
-    let granted: Bool
-    let onRequest: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: kind.systemImage)
-                .font(.title2)
-                .foregroundStyle(.tint)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 7) {
-                    Text(kind.title).font(.headline)
-                    Text(kind.isRequired ? "Required" : "Optional")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(kind.isRequired ? Color.orange : Color.secondary)
-                }
-                Text(kind.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 12)
-
-            VStack(alignment: .trailing, spacing: 8) {
-                Label(
-                    granted ? "Granted" : "Not Granted",
-                    systemImage: granted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-                )
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(granted ? Color.green : Color.orange)
-
-                if !granted {
-                    HStack(spacing: 6) {
-                        Button("Grant Access", action: onRequest)
-                            .accessibilityLabel("Grant \(kind.title) access")
-                        if let settingsURL = kind.settingsURL {
-                            Button("Open Settings") {
-                                NSWorkspace.shared.open(settingsURL)
-                            }
-                            .accessibilityLabel("Open \(kind.title) settings")
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-        .accessibilityElement(children: .contain)
     }
 }
