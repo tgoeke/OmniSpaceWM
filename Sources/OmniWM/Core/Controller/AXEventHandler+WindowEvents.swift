@@ -91,7 +91,7 @@ extension AXEventHandler {
                     || isBorderSuppressedByOrderOut(for: $0.token, admission: $0.admission)
             } ?? false
             if let steamToken {
-                controller.layoutRefreshController.steamUpdaterWindow?.noteWindowOrderedIn(steamToken)
+                controller.layoutRefreshController.noteSteamUpdaterOrderedIn(steamToken)
             }
             guard previouslyOrderedOut || hasVisibilityQuery(windowId: windowId) else { return }
             cause = .orderedIn(entry?.admission)

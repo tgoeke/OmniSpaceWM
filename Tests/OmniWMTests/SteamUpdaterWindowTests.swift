@@ -111,6 +111,22 @@ final class SteamUpdaterWindowTests: XCTestCase {
         }
     }
 
+    func testSteamWindowThatAppearsIsNotHiddenAfterSteamLosesPermission() async throws {
+        for steamAllowed in [true, false] {
+            let fixture = try restorationFixture()
+            let refresh = fixture.controller.layoutRefreshController
+            fixture.application.isWindowOnScreen = false
+            await fixture.updater.setWorkspaceVisible(false)?.value
+            XCTAssertEqual(fixture.application.hideRequests, 0)
+
+            fixture.application.isWindowOnScreen = true
+            refresh.controlledApps = controlledApps(steamAllowed: steamAllowed)
+            await refresh.noteSteamUpdaterOrderedIn(fixture.updater.token)?.value
+
+            XCTAssertEqual(fixture.application.hideRequests, steamAllowed ? 1 : 0)
+        }
+    }
+
     private func controlledApps(steamAllowed: Bool) -> OmniSpaceControlledApps {
         OmniSpaceControlledApps(
             isTrusted: { true }, controlsAllApps: { false },

@@ -270,6 +270,12 @@ extension LayoutRefreshController {
     }
 
     @discardableResult
+    func noteSteamUpdaterOrderedIn(_ token: WindowToken) -> Task<Void, Never>? {
+        guard !controlledApps.excludes(SteamUpdaterWindow.bundleId) else { return nil }
+        return steamUpdaterWindow?.noteWindowOrderedIn(token)
+    }
+
+    @discardableResult
     func retireSteamUpdaterWindow() -> Task<Void, Never>? {
         if let updater = steamUpdaterWindow {
             steamUpdaterWindow = nil
