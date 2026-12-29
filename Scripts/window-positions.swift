@@ -1,8 +1,8 @@
 // Prints where the windows of one application are, as macOS lists them and as the application reports them. The two are
 // normally the same. It only reads, and prints no titles.
 // Usage: window-positions NAME-OR-BUNDLE-ID   `make window-positions` builds it in .build.
-// Exit status: 0 all agree, 1 a window has two places, 2 it could not run, could not read everything, or the
-// application does not report a window in view.
+// Exit status: 0 all agree, 1 a window has two places, 2 none was found, but it could not run, could not read
+// everything, or the application does not report a window in view.
 import AppKit
 import ApplicationServices
 
@@ -111,4 +111,5 @@ for application in found {
         print("  Window \(number)\(own.state), not listed by macOS\n    Application: \(text(own.frame))")
     }
 }
-exit(isIncomplete ? 2 : areAnyApart ? 1 : 0)
+// A helper window that is not reported must not hide a difference that was found.
+exit(areAnyApart ? 1 : isIncomplete ? 2 : 0)
