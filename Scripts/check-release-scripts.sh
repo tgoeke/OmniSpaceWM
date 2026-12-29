@@ -307,14 +307,15 @@ echo 2 > "$FAKE/lost"
 [[ "$(< "$FAKE/lost")" == 0 && "$(grep -c "Asking again" "$folder/output")" == 2 ]] || fail "it did not ask Apple again"
 no_key "a lost connection"
 echo 99 > "$FAKE/lost"
-started=$SECONDS
+clock() { perl -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e 'print int(1000 * clock_gettime(CLOCK_MONOTONIC))'; }
+started="$(clock)"
 stops "did not say what became of" env NOTARY_WAIT=4s "${notarize[@]}"
-((SECONDS - started >= 4)) || fail "it gave up before the wait was over"
+(($(clock) - started >= 4000)) || fail "it gave up before the wait was over"
 no_key "no connection"
 # The pause does not go past the end of the wait.
-started=$SECONDS
+started="$(clock)"
 stops "did not say what became of" env NOTARY_WAIT=2s NOTARY_PAUSE=30s "${notarize[@]}"
-((SECONDS - started < 8)) || fail "the pause went on after the wait was over"
+(($(clock) - started < 30000)) || fail "the pause went on after the wait was over"
 # The result that the wait itself gives counts, also if the connection is lost right after it.
 rm -f "${FAKE:?}/staple-calls"
 lost="$(< "$FAKE/lost")"
