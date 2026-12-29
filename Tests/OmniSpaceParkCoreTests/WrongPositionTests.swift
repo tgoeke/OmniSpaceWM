@@ -8,7 +8,8 @@ import Testing
 /// A window that macOS lists as in view, while its application reports another place.
 @Suite struct WrongPositionTests {
     private static let aside = CGVector(dx: 716, dy: -1190)
-    private let again = "Choose Window > Center in the menu bar of the application. ERR: 1021"
+    private let stillInvisible = "One application window (Notes) may still be invisible. "
+        + "Click Notes in the Dock, then choose Window > Center in the menu bar. ERR: 1021"
 
     /// Both places are in reach, so nothing else would find it.
     private func mac(
@@ -185,7 +186,7 @@ import Testing
             let mac = mac(behavior)
             mac.change(0) { $0.staysAside = true }
             let report = try gather(on: mac)
-            #expect(report.lines == ["One application window (Notes) still reports a wrong position and may be invisible. " + again], "\(behavior)")
+            #expect(report.lines == [stillInvisible], "\(behavior)")
             #expect(report.status == 1)
         }
     }
@@ -248,7 +249,7 @@ import Testing
             #expect(mac.requests.isEmpty && report.status == (agrees ? 0 : 1))
             #expect(report.lines == [
                 agrees ? "One application window (Notes) may have been invisible. MSG: 1105"
-                    : "One application window (Notes) still reports a wrong position and may be invisible. " + again,
+                    : stillInvisible,
             ])
         }
     }
@@ -276,7 +277,7 @@ import Testing
         mac.afterFirstMove { $0.change(0) { $0.listedAside = CGVector(dx: 40, dy: 0) } }
         let report = try gather(arguments, on: mac)
         #expect(!mac.requests.isEmpty)
-        #expect(report.lines == ["One application window (Notes) still reports a wrong position and may be invisible. " + again] && report.status == 1)
+        #expect(report.lines == [stillInvisible] && report.status == 1)
     }
 
     /// The same for one that was left alone because of the movement.
@@ -453,7 +454,7 @@ import Testing
         let report = try gather(on: mac)
         #expect(report.lines == [
             "Moved one window to the main display:", "  Notes: 1", "MSG: 1104", "One application window (Notes) may have been invisible. MSG: 1105",
-            "One application window (Notes) still reports a wrong position and may be invisible. " + again,
+            stillInvisible,
         ])
         #expect(report.status == 1)
     }

@@ -109,10 +109,13 @@ public enum Messages {
     static func mayHaveMoved(_ count: Int, of name: String) -> String {
         coded(.mayHaveMoved, "\(number(count, "One")) application \(plural("window", count)) (\(name)) may have moved.")
     }
-    static func wrongPosition(_ count: Int, of name: String) -> String {
-        coded(.wrongPosition, "\(number(count, "One")) application \(plural("window", count)) (\(name)) still "
-            + "\(count == 1 ? "reports" : "report") a wrong position and may be invisible. "
-            + "Choose Window > Center in the menu bar of the application.")
+    /// One line for all of them. The menu bar belongs to the application in front, so the Dock comes first.
+    static func wrongPosition(of applications: [Application]) -> String {
+        let count = applications.count
+        let names = list(applications)
+        let toClick = Set(applications.map(\.name)).count == 1 ? names : "each application"
+        return coded(.wrongPosition, "\(number(count, "One")) application \(plural("window", count)) (\(names)) may still be invisible. "
+            + "Click \(toClick) in the Dock, then choose Window > Center in the menu bar.")
     }
 
     // MARK: Beside the result

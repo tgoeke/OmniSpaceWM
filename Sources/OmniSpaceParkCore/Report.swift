@@ -105,10 +105,10 @@ public struct Report: Equatable, Sendable {
             if findings.toAllow.isEmpty { lines += message } else { unprinted = (message, lines.count) }
         }
         let mayBeSaved = findings.mayBeSaved
+        lines += counts(findings.wereMisplaced).map { Messages.mayBeInvisible($0.count, of: $0.name, isPast: true) }
+        lines += counts(findings.misplaced).map { Messages.mayBeInvisible($0.count, of: $0.name, isPast: false) }
+        if !findings[.wrongPosition].isEmpty { lines.append(Messages.wrongPosition(of: findings[.wrongPosition])) }
         let left: [([Application], (Int, String) -> String)] = [
-            (findings.wereMisplaced, { Messages.mayBeInvisible($0, of: $1, isPast: true) }),
-            (findings.misplaced, { Messages.mayBeInvisible($0, of: $1, isPast: false) }),
-            (findings[.wrongPosition], Messages.wrongPosition),
             (findings[.mayHaveMoved], Messages.mayHaveMoved),
             (findings[.notReported], { Messages.notReported($0, of: $1, mayBeSaved: mayBeSaved) }),
             (findings[.maybeSheet], { Messages.stillOutOfReach($0, of: $1, mayBeSaved: mayBeSaved) }),
