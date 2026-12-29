@@ -251,7 +251,7 @@ public final class DisplayTrial {
     private func moveWindow() -> [Problem] {
         guard let listed = read() else { return [problem(Self.unlisted, isMeasured: false)] }
         let places = listed.filter { added.values.contains($0.id) }
-        guard let main = places.first(where: \.isMain) ?? places.first else { return [problem("macOS lists no display")] }
+        guard let main = places.first(where: \.isMain) ?? places.first else { return [problem("macOS lists no display", isMeasured: false)] }
         let size = CGSize(width: 480, height: 320), offset = 100.0
         guard mac.openTestWindow(at: CGRect(origin: main.frame.origin, size: size).offsetBy(dx: offset, dy: offset)) else {
             return [problem("The test application could not be started")]
@@ -274,7 +274,7 @@ public final class DisplayTrial {
     private func move(_ window: Int, to name: String) -> Problem? {
         let offset = 200.0
         guard let listed = read() else { return problem("\(name): \(Self.unlisted)", isMeasured: false) }
-        guard let wanted = listed.first(where: { $0.id == added[name] })?.frame else { return problem("macOS does not list \(name)") }
+        guard let wanted = listed.first(where: { $0.id == added[name] })?.frame else { return problem("macOS does not list \(name)", isMeasured: false) }
         guard let before = mac.frame(of: window) else { return problem("\(name): macOS does not list the window any more") }
         guard !wanted.contains(before) else {
             return problem("\(name): the window was already there, at \(before.origin.text), so no move was measured", isMeasured: false)
@@ -287,7 +287,7 @@ public final class DisplayTrial {
         guard let frame = mac.frame(of: window) else { return problem("\(name): macOS does not list the window any more") }
         guard frame.origin != before.origin else { return problem("\(name): the window did not move. It is at \(frame.origin.text)") }
         guard let now = read() else { return problem("\(name): \(Self.unlisted)", isMeasured: false) }
-        guard let place = now.first(where: { $0.id == added[name] })?.frame else { return problem("macOS does not list \(name)") }
+        guard let place = now.first(where: { $0.id == added[name] })?.frame else { return problem("macOS does not list \(name)", isMeasured: false) }
         guard place.contains(frame) else { return problem("\(name): the window is not there, but at \(frame.origin.text)") }
         guard !now.contains(where: { $0.id != added[name] && $0.frame.intersects(frame) }) else {
             return problem("\(name): the window is at \(frame.origin.text), but another display is there too", isMeasured: false)

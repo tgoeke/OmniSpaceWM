@@ -299,6 +299,18 @@ import Testing
         #expect(mac.lines.contains("4. A real window: not measured"))
     }
 
+    /// It says nothing about moving a window. A display that does not come back is an answer to the question before.
+    @Test func aDisplayThatIsMissingIsNoAnswerAboutTheWindow() {
+        let before = FakeTrialMac(), meanwhile = FakeTrialMac(), refusing = FakeTrialMac()
+        before.comesOnlyOnce = ["LG Ultra HD"]
+        #expect(run(before)[3] == .notMeasured(["macOS does not list LG Ultra HD"]))
+        meanwhile.at["TYPE-C: the window is there, at (200, -1690)."] = { $0.lose("U32J59x") }
+        #expect(run(meanwhile)[3] == .notMeasured(["macOS does not list U32J59x"]))
+        refusing.comesOnlyOnce = ["LG Ultra HD"]
+        refusing.keepsWindowOnce = true
+        #expect(run(refusing)[3] == .doesNotWork(["TYPE-C: the window did not move. It is at (100, 100)", "macOS does not list LG Ultra HD"]))
+    }
+
     @Test func theWindowIsLookedForWhereTheDisplayIsNow() {
         let mac = FakeTrialMac()
         mac.at["The test window opened at (100, 100)."] = { $0.put("TYPE-C", at: CGPoint(x: 0, y: -3000)) }
