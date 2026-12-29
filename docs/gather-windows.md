@@ -66,7 +66,7 @@ MSG: 1103
 One application window (Notes) may be invisible. MSG: 1105
 ```
 
-After the move, both positions are compared again. If they still differ, the message ends with `ERR: 1021`. Click the application in the Dock, then choose **Window > Center** in the menu bar. For several windows, repeat this for each one that you cannot see.
+After the move, both positions are compared again. If they still differ, the message ends with `ERR: 1021`. Click the application in the Dock, then choose **Window > Center** in the menu bar. For several windows, repeat this for each one that you cannot see. If that does not help, or the application has no **Window > Center** or no Dock icon, [quit it and open it again](message-codes.md#before-you-quit-an-application).
 
 The following windows are not moved:
 
