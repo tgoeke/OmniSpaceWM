@@ -18,13 +18,14 @@ Run it in the folder of the repository or worktree that has the change.
   --repo NAME       optional, and only tgoeke/OmniSpaceWM is accepted
 
 It stops if the text has only headings and comments, if there are uncommitted
-changes, if GitHub does not have the newest commit of the branch, or if the
-title, the text or the name of the branch has private details: home folder
-paths, planning numbers, e-mail addresses or home network addresses.
+changes or an unfinished rebase, if GitHub does not have the newest commit of
+the branch, or if the title, the text or the name of the branch has private
+details: home folder paths, planning numbers, e-mail addresses or home network
+addresses.
 
 Exit status:
   0  the pull request is open
-  1  it was refused, or GitHub did not open it
+  1  it was refused, or gh failed
   2  wrong arguments
 USAGE
 }
@@ -129,14 +130,34 @@ belongs="$(git -C "$top" for-each-ref --format='%(upstream)' refs/heads)"
 grep -Fxq "refs/remotes/origin/$base" <<< "$belongs" ||
   refuse "no local branch here follows $base on GitHub. Run it in the repository that belongs to $base."
 
-branch="refs/heads/$head"
-if ! git -C "$top" show-ref --verify --quiet "$branch"; then
-  branch="$(git -C "$top" for-each-ref --format='%(upstream) %(refname)' refs/heads |
-    awk -v upstream="refs/remotes/origin/$head" '$1 == upstream { print $2 }')"
-  [ -n "$branch" ] || refuse "there is no local branch for $head here."
-  [[ "$branch" != *$'\n'* ]] || refuse "more than one local branch follows $head."
-fi
-commit="$(git -C "$top" rev-parse --verify "$branch^{commit}")"
+branch="$(git -C "$top" for-each-ref --format='%(upstream) %(refname)' refs/heads |
+  awk -v name="refs/heads/$head" -v upstream="refs/remotes/origin/$head" '$NF == name || $1 == upstream { print $NF }')"
+# A branch for a change can follow dev, so a local dev is the only one that counts.
+if [ "$head" = dev ] && grep -Fxq refs/heads/dev <<< "$branch"; then branch=refs/heads/dev; fi
+[ -n "$branch" ] || refuse "there is no local branch for $head here."
+[[ "$branch" != *$'\n'* ]] || refuse "more than one local branch belongs to $head:
+${branch//refs\/heads\//  }"
+
+# GH_REPO and GH_HOST could name another target.
+unset GH_REPO
+export GH_HOST=github.com GH_PROMPT_DISABLED=1
+# Git can send a question for origin to another address, so gh asks the repository by name.
+answer="$(gh api graphql -f base="refs/heads/$base" -f head="refs/heads/$head" -f query='
+  query($base: String!, $head: String!) {
+    repository(owner: "tgoeke", name: "OmniSpaceWM") {
+      base: ref(qualifiedName: $base) { target { oid } }
+      head: ref(qualifiedName: $head) { target { oid } }
+    }
+  }' --jq '.data.repository | "\(.base.target.oid // "none") \(.head.target.oid // "none")"')" ||
+  refuse "GitHub did not name the commits of the branches."
+read -r base_commit pushed <<< "$answer"
+[ "$base_commit" != none ] || refuse "GitHub has no branch $base."
+[ "$pushed" != none ] || refuse "$head is not on GitHub. Push it first."
+
+# During a rebase, Git does not name the branch in its list of worktrees.
+folder="$(git -C "$top" rev-parse --path-format=absolute --git-common-dir)"
+! grep -Fxqs "$branch" "$folder"/{,worktrees/*/}rebase-{merge,apply}/head-name ||
+  refuse "a rebase of $head is not finished."
 
 clean() {
   local changes
@@ -148,18 +169,13 @@ other="$(git -C "$top" worktree list --porcelain |
   awk -v branch="branch $branch" '/^worktree / { folder = substr($0, 10) } $0 == branch { print folder }')"
 [ -z "$other" ] || [ "$other" = "$top" ] || clean "$other" " in the worktree of $head"
 
-answer="$(GIT_TERMINAL_PROMPT=0 git -C "$top" ls-remote origin "refs/heads/$base" "refs/heads/$head")" ||
-  refuse "GitHub did not name the commits of the branches."
-on_github() { awk -v name="refs/heads/$1" '$2 == name { print $1 }' <<< "$answer"; }
-[ -n "$(on_github "$base")" ] || refuse "GitHub has no branch $base."
-pushed="$(on_github "$head")"
-[ -n "$pushed" ] || refuse "$head is not on GitHub. Push it first."
+# Read last, so that a commit made during the checks counts.
+commit="$(git -C "$top" rev-parse --verify "$branch^{commit}")"
 [ "$pushed" = "$commit" ] ||
   refuse "$head is at ${commit:0:9} here and at ${pushed:0:9} on GitHub. Push or pull first."
 
-# GH_REPO and GH_HOST could name another target.
-unset GH_REPO
-export GH_HOST=github.com GH_PROMPT_DISABLED=1
 printf '%s\n' "$body" |
-  gh pr create --repo "$repository" --base "$base" --head "$head" --title "$title" --body-file - ||
-  refuse "gh failed. Its message is above."
+  gh pr create --repo "$repository" --base "$base" --head "$head" --title "$title" --body-file - || {
+  echo "gh failed. Its message is above. The pull request may be open anyway: look on GitHub before you try again." >&2
+  exit 1
+}
