@@ -58,6 +58,6 @@ enum OmniSpacePermissionTexts {
     }
 
     static var limitedRemediation: String {
-        "To add an app, open System Settings → Privacy & Security → \(OmniSpaceControlList.current.name) and click “ⓘ” beside OmniSpaceWM. Add the app, set it to “Always”, then quit the app and open it again."
+        "To add an app, open System Settings → Privacy & Security → \(OmniSpaceControlList.current.name) and click “ⓘ” beside OmniSpaceWM. Add the app and set it to “Always”, then quit and reopen that app."
     }
 }

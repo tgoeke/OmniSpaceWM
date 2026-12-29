@@ -170,17 +170,22 @@ final class LaunchPermissionsTests: XCTestCase {
         }
     }
 
-    private func checkFit(_ model: LaunchPermissionsModel, name: String, dark: Bool) throws {
-        let host = NSHostingView(rootView: LaunchPermissionsView(model: model, onStart: {}, onQuit: {}))
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: LaunchPermissionsView.normalSize),
-            styleMask: [.titled], backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        window.contentView = host
+    func testButtonsStayInTheWindowOnALowDisplay() throws {
+        let model = LaunchPermissionsModel(environment: environment(State()), runtimeState: runtimeState())
+        let (window, host) = hostedView(model, size: LaunchPermissionsView.minimumSize)
         defer { window.close() }
-        host.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(host.frame.size, LaunchPermissionsView.minimumSize)
+        let scrollView = try XCTUnwrap(scrollView(in: host))
+        let visible = scrollView.convert(scrollView.bounds, to: host)
+        XCTAssertTrue(host.bounds.contains(visible))
+        XCTAssertLessThan(visible.height, LaunchPermissionsView.minimumSize.height - 100)
+        XCTAssertGreaterThan(try XCTUnwrap(scrollView.documentView).frame.height, visible.height)
+    }
+
+    private func checkFit(_ model: LaunchPermissionsModel, name: String, dark: Bool) throws {
+        let (window, host) = hostedView(model, size: LaunchPermissionsView.normalSize, dark: dark)
+        defer { window.close() }
 
         XCTAssertEqual(host.frame.size, LaunchPermissionsView.normalSize, name)
         let scrollView = try XCTUnwrap(scrollView(in: host), name)
@@ -195,6 +200,21 @@ final class LaunchPermissionsTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             .write(to: folder.appendingPathComponent(name + ".png"))
+    }
+
+    private func hostedView(
+        _ model: LaunchPermissionsModel, size: NSSize, dark: Bool = false
+    ) -> (NSWindow, NSHostingView<LaunchPermissionsView>) {
+        let host = NSHostingView(rootView: LaunchPermissionsView(model: model, onStart: {}, onQuit: {}))
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        return (window, host)
     }
 
     private func scrollView(in view: NSView) -> NSScrollView? {

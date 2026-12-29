@@ -43,7 +43,7 @@ enum LaunchPermissionKind: CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .accessibility:
-            "An app with this permission can fully control your Mac and your apps, and gain access to all of your data. OmniSpaceWM uses it to find, focus, move, resize and close windows, and to read their titles and menus."
+            "An app with this permission can fully control your Mac and your apps, and gain access to all of your data. OmniSpaceWM uses it to read window titles, to focus, arrange and close windows, and to operate menus and notifications."
         case .inputMonitoring:
             "An app with this permission can see everything you type, in all apps. OmniSpaceWM uses it for keyboard shortcuts, the mouse and the trackpad."
         case .screenRecording:
@@ -216,7 +216,7 @@ final class LaunchPermissionsWindowController {
             title: "OmniSpaceWM Permissions",
             styleMask: [.titled, .resizable],
             contentSize: LaunchPermissionsView.normalSize,
-            minSize: LaunchPermissionsView.normalSize,
+            minSize: LaunchPermissionsView.minimumSize,
             configure: { window in
                 window.collectionBehavior = [.moveToActiveSpace]
             },
@@ -255,6 +255,7 @@ final class LaunchPermissionsWindowController {
 
 struct LaunchPermissionsView: View {
     static let normalSize = NSSize(width: 720, height: 700)
+    static let minimumSize = NSSize(width: 720, height: 500)
 
     @Bindable var model: LaunchPermissionsModel
     let onStart: @MainActor () -> Void
@@ -293,7 +294,7 @@ struct LaunchPermissionsView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
         }
-        .frame(minWidth: Self.normalSize.width, minHeight: Self.normalSize.height)
+        .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .background(.background)
         .onAppear(perform: model.refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
