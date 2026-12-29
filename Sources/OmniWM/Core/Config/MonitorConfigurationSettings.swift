@@ -77,6 +77,11 @@ enum OmniSpaceMonitorSetupFinish: Equatable {
 extension SettingsStore {
     func finishMonitorSetup(_ draft: inout MonitorSetupDraft, monitors: [Monitor]) -> OmniSpaceMonitorSetupFinish {
         readChangedSettingsFile()
+        draft.adoptUntouched(
+            mouseWarpEnabled: pointer.enabled,
+            routing: self.monitors.export(),
+            monitors: monitors
+        )
         guard !draft.adoptSaved(
             ranking: self.monitors.ranking,
             workspaceConfigurations: workspaces.configurations

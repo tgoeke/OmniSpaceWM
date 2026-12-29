@@ -38,6 +38,8 @@ struct MonitorSetupDraft {
     private(set) var monitorRanking: [OutputId]
     private var savedWorkspaceConfigurations: [WorkspaceConfiguration]
     private var draftCreatedWorkspaceIDs: Set<WorkspaceConfiguration.ID>
+    private var savedMouseWarpEnabled: Bool
+    private var savedCells: [Monitor.ID: Cell]
 
     init(
         monitors: [Monitor],
@@ -51,6 +53,7 @@ struct MonitorSetupDraft {
         monitorIdentities = Set(monitors.map(OutputId.init(from:)))
         self.monitorRanking = monitorRanking
         self.mouseWarpEnabled = mouseWarpEnabled
+        savedMouseWarpEnabled = mouseWarpEnabled
         savedWorkspaceConfigurations = workspaceConfigurations
         self.workspaceConfigurations = Self.sorted(workspaceConfigurations)
         draftCreatedWorkspaceIDs = []
@@ -67,12 +70,20 @@ struct MonitorSetupDraft {
             arrangementID = nil
         }
 
+        cells = Self.cells(for: monitors, in: initialLayout)
+        savedCells = cells
+    }
+
+    private static func cells(
+        for monitors: [Monitor],
+        in layout: [MonitorRoutingSettings]
+    ) -> [Monitor.ID: Cell] {
         var initialCells: [Monitor.ID: Cell] = [:]
         initialCells.reserveCapacity(monitors.count)
         var occupiedCells = Set<Cell>()
         occupiedCells.reserveCapacity(monitors.count)
 
-        for (monitor, settings) in zip(monitors, initialLayout) {
+        for (monitor, settings) in zip(monitors, layout) {
             var cell = Cell(column: settings.gridColumn, row: settings.gridRow)
             while occupiedCells.contains(cell) {
                 cell.column += 1
@@ -81,11 +92,15 @@ struct MonitorSetupDraft {
             initialCells[monitor.id] = cell
         }
 
-        cells = initialCells
-        normalizeAndCompact()
+        MonitorRoutingGridEditor.normalizeAndCompact(&initialCells)
+        return initialCells
     }
 
     var isCardinallyConnected: Bool {
+        Self.isCardinallyConnected(cells)
+    }
+
+    private static func isCardinallyConnected(_ cells: [Monitor.ID: Cell]) -> Bool {
         guard !cells.isEmpty else { return false }
         guard Set(cells.values).count == cells.count else { return false }
 
@@ -157,6 +172,25 @@ struct MonitorSetupDraft {
         return changed
     }
 
+    mutating func adoptUntouched(
+        mouseWarpEnabled saved: Bool,
+        routing: SettingsExport.Routing,
+        monitors: [Monitor]
+    ) {
+        if mouseWarpEnabled == savedMouseWarpEnabled {
+            mouseWarpEnabled = saved
+            savedMouseWarpEnabled = saved
+        }
+        guard cells == savedCells, routing.mode == .custom, Set(monitors.map(\.id)) == monitorIDs,
+              let index = MonitorRouting.arrangementIndex(for: monitors, in: routing.arrangements),
+              let layout = MonitorRouting.completeLayout(routing.arrangements[index].monitors, for: monitors)
+        else { return }
+        let latest = Self.cells(for: monitors, in: layout)
+        guard Self.isCardinallyConnected(latest) else { return }
+        cells = latest
+        savedCells = latest
+    }
+
     private static func isSame(_ first: [WorkspaceConfiguration], _ second: [WorkspaceConfiguration]) -> Bool {
         first == second && first.map(\.homeDisplayName) == second.map(\.homeDisplayName)
     }
@@ -224,10 +258,6 @@ struct MonitorSetupDraft {
             return
         }
         workspaceConfigurations[index].monitorAssignment = assignment
-    }
-
-    private mutating func normalizeAndCompact() {
-        MonitorRoutingGridEditor.normalizeAndCompact(&cells)
     }
 }
 

@@ -119,6 +119,12 @@ struct MonitorSetupGuide: View {
         .onChange(of: settings.workspaces.configurations) { _, _ in
             adoptSavedSettings()
         }
+        .onChange(of: settings.pointer.enabled) { _, _ in
+            adoptUntouchedSettings()
+        }
+        .onChange(of: settings.monitors.export()) { _, _ in
+            adoptUntouchedSettings()
+        }
         .onReceive(
             NotificationCenter.default
                 .publisher(for: NSApplication.didChangeScreenParametersNotification)
@@ -254,17 +260,27 @@ struct MonitorSetupGuide: View {
         return monitors
     }
 
+    private func adoptUntouchedSettings() {
+        draft.adoptUntouched(
+            mouseWarpEnabled: settings.pointer.enabled,
+            routing: settings.monitors.export(),
+            monitors: draftMonitors
+        )
+    }
+
     private func restartWithCurrentDisplays() {
         let monitors = liveMonitors
+        let mouseWarpEnabled = draft.mouseWarpEnabled
         draftMonitors = monitors
         draft = MonitorSetupDraft(
             monitors: monitors,
             routingMode: settings.monitors.routingMode,
             arrangements: settings.monitors.arrangements,
-            mouseWarpEnabled: draft.mouseWarpEnabled,
+            mouseWarpEnabled: settings.pointer.enabled,
             workspaceConfigurations: settings.workspaces.configurations,
             monitorRanking: settings.monitors.ranking
         )
+        draft.mouseWarpEnabled = mouseWarpEnabled
         selectedMonitor = monitors.first?.id
         confirmedMacOSArrangement = false
         step = .macOSArrangement

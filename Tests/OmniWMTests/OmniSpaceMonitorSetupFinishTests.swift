@@ -157,6 +157,45 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
         XCTAssertEqual(saved.monitors.arrangements.count, 1)
     }
 
+    func testFinishKeepsMouseWarpAndGridEditsInTheFileThatTheUserDidNotTouch() throws {
+        let displays = makeDisplays(3)
+        let settings = try makeSettings(displays)
+        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: displays), for: displays)
+        settings.monitors.routingMode = .custom
+        var draft = makeDraft(settings, displays)
+        let editor = openSettings(displays, folder: "config", deferSaves: false)
+        editor.pointer.enabled.toggle()
+        let grid = verticalGrid(displays)
+        editor.monitors.storeRoutingLayout(grid, for: displays)
+
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+
+        let saved = openSettings(displays, folder: "config", deferSaves: false)
+        XCTAssertEqual(saved.pointer.enabled, editor.pointer.enabled)
+        XCTAssertEqual(cells(saved), grid.map(cell))
+    }
+
+    func testFinishSavesWhatTheUserChangedOverEditsInTheFile() throws {
+        let displays = makeDisplays(3)
+        let settings = try makeSettings(displays)
+        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: displays), for: displays)
+        settings.monitors.routingMode = .custom
+        var draft = makeDraft(settings, displays)
+        draft.mouseWarpEnabled.toggle()
+        try draft.place(displays[2].id, at: XCTUnwrap(draft.cell(for: displays[1].id)))
+        let chosen = try XCTUnwrap(draft.routingSettings(monitors: displays))
+        let editor = openSettings(displays, folder: "config", deferSaves: false)
+        editor.gaps.size = 31
+        editor.monitors.storeRoutingLayout(verticalGrid(displays), for: displays)
+
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+
+        let saved = openSettings(displays, folder: "config", deferSaves: false)
+        XCTAssertNotEqual(saved.pointer.enabled, editor.pointer.enabled)
+        XCTAssertEqual(cells(saved), chosen.map(cell))
+        XCTAssertEqual(saved.gaps.size, 31)
+    }
+
     func testFinishSavesTheWorkspaceThatWasAddedForADisplay() throws {
         let displays = makeDisplays(4)
         let settings = try makeSettings(displays, homes: displays.prefix(3).map(home))
@@ -210,6 +249,23 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
         let saved = settings.toExport()
         XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .checkWorkspaces, line: line)
         XCTAssertEqual(settings.toExport(), saved, line: line)
+    }
+
+    private func cells(_ settings: SettingsStore) -> [MonitorSetupDraft.Cell] {
+        settings.monitors.arrangements.flatMap(\.monitors).map(cell)
+    }
+
+    private func cell(_ settings: MonitorRoutingSettings) -> MonitorSetupDraft.Cell {
+        MonitorSetupDraft.Cell(column: settings.gridColumn, row: settings.gridRow)
+    }
+
+    private func verticalGrid(_ displays: [Monitor]) -> [MonitorRoutingSettings] {
+        MonitorRouting.seedLayout(from: displays).enumerated().map { index, settings in
+            var settings = settings
+            settings.gridColumn = 0
+            settings.gridRow = index
+            return settings
+        }
     }
 
     private func home(_ display: Monitor) -> MonitorAssignment {
