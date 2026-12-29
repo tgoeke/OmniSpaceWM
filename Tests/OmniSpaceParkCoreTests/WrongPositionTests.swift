@@ -230,7 +230,112 @@ import Testing
         mac.afterSecondLook { $0.loseLists() }
         let report = try gather(on: mac)
         #expect(mac.requests.isEmpty)
-        #expect(report.text.contains("may be invisible. MSG: 1105") && report.text.contains("ERR: 1015") && report.status == 1, "\(report.text)")
+        #expect(report.lines == [
+            "One application window (Notes) may be invisible. MSG: 1105", "Some windows could not be checked. Run the command again. ERR: 1015",
+        ])
+        #expect(report.status == 1)
+    }
+
+    /// It was not moved, so nothing can have moved late. The last look compares its places after all.
+    @Test func saysWhatTheLastLookFoundIfMacOSGaveNoListBeforeTheMove() throws {
+        for agrees in [false, true] {
+            let mac = mac()
+            mac.afterSecondLook { mac in
+                mac.loseNextList()
+                if agrees { mac.change(0) { $0.listedAside = .zero } }
+            }
+            let report = try gather(on: mac)
+            #expect(mac.requests.isEmpty && report.status == (agrees ? 0 : 1))
+            #expect(report.lines == [
+                agrees ? "One application window (Notes) may have been invisible. MSG: 1105"
+                    : "One application window (Notes) still reports a wrong position and may be invisible. " + again,
+            ])
+        }
+    }
+
+    /// macOS catches up while it is asked for the windows that are not on the screen. Its list of those on the screen would be
+    /// old by then, so the move must not wait for the other one.
+    @Test func neverMovesItBecauseOfAnOldList() throws {
+        let mac = mac()
+        mac.afterSecondLook {
+            $0.duringOffScreenList { mac in
+                guard mac.requests.isEmpty else { return }
+                mac.change(0) { $0.listedAside = .zero }
+                mac.afterFirstMove { _ in Issue.record("A window whose places agreed was moved") }
+            }
+        }
+        #expect(try gather(on: mac).status == 0)
+    }
+
+    /// It stood still again after a short movement just before it was moved.
+    @Test(arguments: [([], lost, CGVector(dx: -2000, dy: 0)), (["--all"], inView, CGVector(dx: 40, dy: 0))])
+    func comparesAWindowThatStartedToMoveAfterItsRescueToo(arguments: [String], frame: CGRect, aside: CGVector) throws {
+        let mac = mac(frame, aside)
+        mac.change(0) { $0.staysAside = true }
+        mac.afterSecondLook { $0.change(0) { $0.frame.origin.x += 1 } }
+        mac.afterFirstMove { $0.change(0) { $0.listedAside = CGVector(dx: 40, dy: 0) } }
+        let report = try gather(arguments, on: mac)
+        #expect(!mac.requests.isEmpty)
+        #expect(report.lines == ["One application window (Notes) still reports a wrong position and may be invisible. " + again] && report.status == 1)
+    }
+
+    /// The same for one that was left alone because of the movement.
+    @Test func comparesAWindowThatWasLeftAloneInMotionToo() throws {
+        for agrees in [false, true] {
+            let mac = mac()
+            mac.afterSecondLook { mac in
+                mac.change(0) { $0.frame.origin.x += 1 }
+                if agrees { mac.duringOffScreenList { $0.change(0) { $0.listedAside = .zero } } }
+            }
+            let report = try gather(on: mac)
+            #expect(mac.requests.isEmpty)
+            #expect(report.text.contains("ERR: 1021") == !agrees && report.status == (agrees ? 0 : 1), "\(report.text)")
+        }
+    }
+
+    // MARK: Another Space
+
+    /// Its application reports a place out of reach then.
+    @Test(arguments: [[], ["--all"], ["--dry-run"], ["--dry-run", "--all"]])
+    func leavesAWindowAloneThatWentToAnotherSpace(arguments: [String]) throws {
+        let leave: @Sendable (FakeMac) -> Void = {
+            $0.change(0) { ($0.frame, $0.listedAside, $0.isListed, $0.offScreen) = (lost, .zero, false, .otherSpace) }
+        }
+        // During the pause, after the first list.
+        let mac = mac()
+        mac.beforeMoving(leave)
+        let report = try gather(arguments, on: mac)
+        #expect(mac.requests.isEmpty && report.status == 0 && !report.text.contains("invisible") && !report.text.contains("MSG: 1103"), "\(report.text)")
+        // Just before the move.
+        let later = self.mac()
+        later.afterSecondLook(leave)
+        let last = try gather(arguments, on: later)
+        #expect(later.requests.isEmpty && last.status == (arguments.contains("--dry-run") ? 1 : 0), "\(last.text)")
+    }
+
+    // MARK: Without an answer from macOS
+
+    /// The application finds it in reach, but macOS does not say where it is.
+    @Test(arguments: [[], ["--dry-run"]]) func usesTheNewPlaceEvenIfItCannotBeCompared(arguments: [String]) throws {
+        let mac = mac(lost, CGVector(dx: -2000, dy: 0))
+        mac.beforeMoving {
+            $0.change(0) { ($0.frame, $0.listedAside, $0.isListed, $0.offScreen) = (elsewhere, .zero, false, .refused) }
+        }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == ["Some windows could not be checked. Run the command again. ERR: 1015"] && report.status == 1)
+        #expect(mac.requests.isEmpty)
+    }
+
+    /// The place is in reach, but macOS does not say whether the window is open here, or says that it is not.
+    @Test(arguments: [FakeMac.OffScreen.refused, .otherSpace]) func aWindowThatIsNotSeenAfterTheMoveIsNoSuccess(offScreen: FakeMac.OffScreen) throws {
+        let mac = mac()
+        mac.afterFirstMove { $0.change(0) { ($0.isListed, $0.offScreen) = (false, offScreen) } }
+        let report = try gather(on: mac)
+        #expect(report.lines == [
+            "Moved one window to the main display:", "  Notes: 1", "MSG: 1104", "One application window (Notes) may be invisible. MSG: 1105",
+            "Some windows could not be checked. Run the command again. ERR: 1015",
+        ])
+        #expect(report.status == 1)
     }
 
     /// The application goes back to the wrong place after the last request, while macOS still lists the new one.
@@ -368,13 +473,13 @@ import Testing
     /// Then no places were compared at the start, and nobody did it later.
     @Test(arguments: [[], ["--dry-run"]]) func withoutTheFirstListItIsNoSuccess(arguments: [String]) throws {
         let mac = mac()
-        mac.loseFirstList()
+        mac.loseNextList()
         let report = try gather(arguments, on: mac)
         #expect(report.lines == ["Some windows could not be checked. Run the command again. ERR: 1015"] && report.status == 1, "\(report.text)")
         // Nothing was to compare.
         let empty = FakeMac()
         empty.add(notes, inView, kind: .minimized)
-        empty.loseFirstList()
+        empty.loseNextList()
         #expect(try gather(arguments, on: empty).status == 0)
     }
 
@@ -428,6 +533,27 @@ import Testing
         #expect(report.status == 1)
     }
 
+    /// Each answer fits into the limit of one request, but not both one after the other.
+    @Test func waitsForBothPlacesAtTheSameTime() throws {
+        let mac = FakeMac(displays: [center, right, above], listTakes: 0.6, lookTakes: 0.6)
+        mac.change(mac.add(notes, elsewhere)) { $0.listedAside = Self.aside }
+        let report = try gather(on: mac)
+        #expect(report.status == 0 && report.text.contains("may have been invisible"), "\(report.text)")
+    }
+
+    /// The application stops answering at its second window.
+    @Test func keepsTheAnswerForAWindowBesideOneWithoutAnAnswer() throws {
+        let mac = mac()
+        mac.change(mac.add(notes, elsewhere)) { $0.listedAside = Self.aside }
+        // Each was read again after the pause and before its move.
+        mac.change(1) { $0.answersOnlyLooks = 2 }
+        let report = try gather(on: mac)
+        #expect(report.lines.suffix(3) == [
+            "One application window (Notes) may have been invisible. MSG: 1105", "One application window (Notes) may be invisible. MSG: 1105",
+            "Some windows could not be checked. Run the command again. ERR: 1015",
+        ], "\(report.text)")
+    }
+
     @Test func theDefaultsLeaveTimeToMove() {
         let limits = Limits(Settings())
         #expect(limits.secondLook == .milliseconds(500))
@@ -438,7 +564,8 @@ import Testing
     /// somebody adds later would be one text more.
     @Test func theLogHasTheApplicationAndNothingElseAboutTheWindow() throws {
         let log = MemoryLog()
-        let runLog = RunLog("gather-windows", pid: 1, to: log, start: Date())
+        let start = Date()
+        let runLog = RunLog("gather-windows", pid: 1, to: log, start: start)
         let logged = LoggedMac(mac(), log: runLog, start: .now)
         var limits = Limits(Settings())
         (limits.settle, limits.secondLook) = (.zero, .zero)
@@ -446,13 +573,13 @@ import Testing
         _ = runLog.finish(report.logText, status: report.status)
         let result = ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104", "One application window (Notes) may have been invisible. MSG: 1105"]
         #expect(report.lines == result)
-        // Without the start, and without the times.
+        #expect(log.lines.first == RunLog.marker + "gather-windows, process 1, started " + start.formatted(date: .long, time: .standard))
+        // Without the times.
         #expect(log.lines.dropFirst().map { $0.replacing(#/^[0-9:.]+ +/#, with: "").replacing(/[0-9.]+ seconds/, with: "N seconds") } == [
             "Notes, window 1000: asked to move to (0, 30). It was last seen at (500, 300), 900 x 700 points",
             "Notes, window 1000: the request took N seconds", "Notes, window 1000: it is at (0, 30), 900 x 700 points",
             "Result, with exit status 0:",
         ] + result + ["End of the log"])
-        #expect(log.lines.first?.contains("gather-windows, process 1, started ") == true)
     }
 }
 

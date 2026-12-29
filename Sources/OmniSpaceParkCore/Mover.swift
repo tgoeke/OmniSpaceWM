@@ -19,6 +19,8 @@ enum Landing: Equatable, Sendable {
     case skipped(Choice)
     /// Not moved either: its two places were apart, but somebody or something is moving it now.
     case inMotion
+    /// The same, but macOS did not say where the window is.
+    case notCompared
 }
 
 /// Moves windows and records where they really are.
@@ -33,7 +35,7 @@ final class Mover: Sendable {
     private let all: Bool
     private let deadline: Instant
     private let settle: Duration
-    private let list: @Sendable () -> Listed?
+    private let listing: @Sendable (Int) -> Listing
     private let landings = Mutex<[Int: Landing]>([:])
     private let forbiddenOnes = Mutex<Set<Application>>([])
     /// Those that the terminal may not control any more.
@@ -48,7 +50,7 @@ final class Mover: Sendable {
 
     init(
         mac: any Mac, changes: DisplayChanges, displays: [Display], target: Display, all: Bool, deadline: Instant,
-        settle: Duration, list: @escaping @Sendable () -> Listed?
+        settle: Duration, listing: @escaping @Sendable (Int) -> Listing
     ) {
         self.mac = mac
         self.changes = changes
@@ -57,7 +59,7 @@ final class Mover: Sendable {
         self.all = all
         self.deadline = deadline
         self.settle = settle
-        self.list = list
+        self.listing = listing
     }
 
     /// A window without a landing could not be checked after its move.
@@ -119,20 +121,25 @@ final class Mover: Sendable {
         }
         var choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
         if let misplaced = move.misplaced, choice.mayMove {
-            // macOS can have caught up since the second look.
-            let list = list()
-            let places = list?.place(of: misplaced.number).map { TwoPlaces(reported: now.frame, listed: $0) }
-            let isInMotion = places.map { $0.areApart && !$0.areSame(as: misplaced.places) } ?? false
+            // macOS can have caught up since the second look, or the window can have gone to another Space.
+            let look = Look(now, listing(misplaced.number))
+            let isInMotion = if case .apart(_, let places) = look { !places.areSame(as: misplaced.places) } else { false }
             if isInMotion { inMotionOnes.withLock { _ = $0.insert(move.window.id) } }
+            switch look {
+            case .notInView: choice = .leave
             // Any other choice needs only the place that the application reports.
-            if choice == .leave {
+            case _ where choice != .leave: break
+            case .apart:
                 if isInMotion {
                     note(.inMotion, for: move)
                     return nil
                 }
-                // Without an answer from macOS, the window stays where it is.
-                if places == nil, list?.isComplete != true { return nil }
-                if places?.areApart == true { choice = .move(isLost: true) }
+                choice = .move(isLost: true)
+            // Without an answer from macOS, the window stays where it is.
+            case .notCompared:
+                note(.notCompared, for: move)
+                return nil
+            default: break
             }
         }
         guard case .move = choice else {

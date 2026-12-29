@@ -18,6 +18,36 @@ struct TwoPlaces: Equatable, Sendable {
     }
 }
 
+/// What one look at a window says, from what its application and macOS answered. Every step that compares two places
+/// decides from this.
+enum Look: Sendable {
+    /// Its two places agree. The second one is that of macOS.
+    case agrees(AppWindow, listed: CGRect)
+    case apart(AppWindow, TwoPlaces)
+    /// Minimized, fullscreen or no ordinary window any more.
+    case notOrdinary(AppWindow)
+    /// On another Space, or behind another tab. The place that its application reports means nothing then.
+    case notInView
+    /// Also if its application has quit.
+    case closed
+    /// Only its application said where it is.
+    case notCompared(AppWindow)
+    /// There was no time to ask.
+    case notAsked
+    case noAnswer(isForbidden: Bool)
+
+    init(_ window: AppWindow, _ listing: Listing) {
+        self = switch listing {
+        case _ where window.kind != .ordinary: .notOrdinary(window)
+        case .notInView: .notInView
+        case .notKnown: .notCompared(window)
+        case .at(let place):
+            TwoPlaces(reported: window.frame, listed: place).areApart
+                ? .apart(window, TwoPlaces(reported: window.frame, listed: place)) : .agrees(window, listed: place)
+        }
+    }
+}
+
 /// A window whose two places are apart.
 struct MisplacedWindow: Sendable {
     var application: Application

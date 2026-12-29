@@ -97,6 +97,8 @@ final class FakeMac: Mac {
         var movedAt: ContinuousClock.Instant?
         var resizedAt: ContinuousClock.Instant?
         var isClosed = false
+        /// How often it can still be read again before its application gives no answer.
+        var answersOnlyLooks = Int.max
         /// How far from `frame`, which its application reports, macOS lists it.
         var listedAside = CGVector.zero
         /// Otherwise both agree after a move.
@@ -124,7 +126,8 @@ final class FakeMac: Mac {
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
         var beforeLastList: (@Sendable (FakeMac) -> Void)?
         var afterSecondLook: (@Sendable (FakeMac) -> Void)?
-        var losesFirstList = false
+        var duringOffScreenList: (@Sendable (FakeMac) -> Void)?
+        var losesNextList = false
         var losesLists = false
         var silent: Set<Int32> = []
         var haveQuit: Set<Int32> = []
@@ -166,6 +169,8 @@ final class FakeMac: Mac {
     let ended: Set<Int32>
     let listTakes: Double
     let offScreenListTakes: Double
+    /// To read one window again.
+    let lookTakes: Double
     let opensList: Bool
     let openingTakes: Double
     private let behaviors: [Int32: Behavior]
@@ -178,7 +183,7 @@ final class FakeMac: Mac {
         givesNumbers: Bool = true, numberTakes: Double = 0, givesList: Bool = true,
         givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0,
         offScreenListTakes: Double = 0, canNameApplications: Bool = true, opensList: Bool = true, openingTakes: Double = 0,
-        namesInSettings: [Int32: String] = [:], terminalNameTakes: Double = 0, mayControlTakes: Double = 0
+        namesInSettings: [Int32: String] = [:], terminalNameTakes: Double = 0, mayControlTakes: Double = 0, lookTakes: Double = 0
     ) {
         self.displays = displays
         self.applications = applications
@@ -195,6 +200,7 @@ final class FakeMac: Mac {
         self.ended = ended
         self.listTakes = listTakes
         self.offScreenListTakes = offScreenListTakes
+        self.lookTakes = lookTakes
         self.opensList = opensList
         self.namesInSettings = namesInSettings
         self.openingTakes = openingTakes
@@ -229,6 +235,8 @@ final class FakeMac: Mac {
     func beforeLastList(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.beforeLastList = change } }
     /// Runs once, after the second look at windows whose places were apart, and before the look that each move starts with.
     func afterSecondLook(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterSecondLook = change } }
+    /// Runs each time that macOS is asked for the windows that are not on the screen.
+    func duringOffScreenList(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.duringOffScreenList = change } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
     func hide(_ application: Application) { set(application, hidden: true) }
     func show(_ application: Application) { set(application, hidden: false) }
@@ -239,8 +247,8 @@ final class FakeMac: Mac {
             }
         }
     }
-    /// macOS gives no list at the first request.
-    func loseFirstList() { state.withLock { $0.losesFirstList = true } }
+    /// macOS gives no list at the next request.
+    func loseNextList() { state.withLock { $0.losesNextList = true } }
     /// macOS gives no list any more.
     func loseLists() { state.withLock { $0.losesLists = true } }
     /// Gives no answer when a window is read again, until `thaw()`.
@@ -295,8 +303,8 @@ final class FakeMac: Mac {
     func listedWindows() -> [ListedWindow]? {
         guard givesList, state.withLock({ !$0.losesLists && (!$0.givesOnlyOneList || $0.listReads == 0) }) else { return nil }
         let isLost = state.withLock { state in
-            defer { state.losesFirstList = false }
-            return state.losesFirstList
+            defer { state.losesNextList = false }
+            return state.losesNextList
         }
         if isLost { return nil }
         if listTakes > 0 { Thread.sleep(forTimeInterval: listTakes) }
@@ -320,6 +328,7 @@ final class FakeMac: Mac {
 
     func offScreenWindows() -> [OffScreenWindow]? {
         guard givesOffScreenList else { return nil }
+        state.withLock { $0.duringOffScreenList }?(self)
         if offScreenListTakes > 0 { Thread.sleep(forTimeInterval: offScreenListTakes) }
         return state.withLock { state in
             state.offScreenReads += 1
@@ -367,7 +376,13 @@ final class FakeMac: Mac {
     }
 
     func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? {
+        if lookTakes > 0 { Thread.sleep(forTimeInterval: lookTakes) }
         if state.withLock({ $0.haveQuit.contains($0.windows[window].pid) }) { throw NoAnswer() }
+        let isAnswered = state.withLock { state in
+            state.windows[window].answersOnlyLooks -= 1
+            return state.windows[window].answersOnlyLooks >= 0
+        }
+        guard isAnswered else { throw NoAnswer() }
         if state.withLock({ $0.silent.contains($0.windows[window].pid) }) { ice.wait() }
         switch state.withLock({ behavior(of: $0.windows[window]) }) {
         case .givesNoAnswerWhenReadAgain: throw NoAnswer()
