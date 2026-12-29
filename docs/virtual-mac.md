@@ -43,7 +43,7 @@ Everything under [Run a Check](#run-a-check) holds here too, with two difference
 
 **The result on GitHub names each test** that failed, was skipped or did not run. With any of them, the check fails. Only a test named in `Scripts/known-test-failures.txt` of the app may fail. At present, that list is empty. The live tests of the app are left out, because they depend on the permissions, programs, displays or speed of a real Mac. The result says how many they are, and its log names them.
 
-**As of December 28, 2026, this was tried only with stand-ins,** not yet with a real virtual Mac.
+**As of December 29, 2026,** three complete checks ran on trial branches of the app with a real virtual Mac: two passed, and one failed because of a real fault. Another one was stopped halfway and left nothing behind. A check took about 13 minutes on an M4 Max with 128 GB.
 
 ### Set It Up for the App
 
