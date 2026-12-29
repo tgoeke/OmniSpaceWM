@@ -445,7 +445,9 @@ for way in "interface: utun7" $'gateway: 10.1.1.1\ninterface: utun7'; do
 done
 # The virtual Mac still runs while GitHub has no result.
 reset; touch "$FAKE/slow-result"
-start_until ended; echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
+start_until ended
+for ((i = 0; i < 200; i++)); do ! grep -q "at the end of the job" "$folder/output" || break; sleep 0.1; done
+echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
 if wait "$running"; then fail "it waits for the result with a route that is not blocked"; fi
 grep -q "so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped waiting for the result"
 nothing_left "a new route before the result"
