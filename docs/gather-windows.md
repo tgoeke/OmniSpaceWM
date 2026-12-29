@@ -109,7 +109,7 @@ A run usually takes a few seconds. Changes that you make during this time have t
 
 `gather-windows` relies on what macOS and each application report about their windows. If this information is wrong or missing, a lost window may not be found.
 
-An invisible window with two different positions was seen once. Moving such a window has been tested only with simulated windows, so it is not known whether that makes a real one visible again.
+An invisible window with two different positions was seen once. Moving such a window has been tested only with simulated windows, so it is not known whether that makes a real one visible again. The comparison of the two positions has not been tested with Stage Manager.
 
 Some applications keep a window out of view on purpose. `gather-windows` cannot detect this and may move such a window.
 
