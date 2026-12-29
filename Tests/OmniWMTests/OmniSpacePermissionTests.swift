@@ -72,6 +72,18 @@ final class OmniSpacePermissionTests: XCTestCase {
         XCTAssertFalse(OmniSpaceControlledApps.isEligible(.prohibited, hasWindow: true))
     }
 
+    func testWelcomeSaysHowToAddAppsWhenOnlySomeAreAllowed() {
+        for kind in [LaunchPermissionKind.accessibility, .inputMonitoring] {
+            XCTAssertEqual(WelcomeSystemChecks.detail(kind, limited: false), kind.detail)
+        }
+        XCTAssertTrue(
+            WelcomeSystemChecks.detail(.accessibility, limited: true).hasSuffix(OmniSpacePermissionTexts.limitedHelp)
+        )
+        XCTAssertEqual(
+            WelcomeSystemChecks.detail(.inputMonitoring, limited: true), LaunchPermissionKind.inputMonitoring.detail
+        )
+    }
+
     func testOnlyTheExplainedButtonAsksForControl() throws {
         let sources = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -81,6 +93,11 @@ final class OmniSpacePermissionTests: XCTestCase {
             .filter { try String(contentsOf: $0, encoding: .utf8).contains("axTrustedCheckOptionPrompt as NSString") }
             .map(\.lastPathComponent)
         XCTAssertEqual(asking, ["LaunchPermissionsWindowController.swift"])
+    }
+
+    func testTheDataTextNamesStylesAndIsNotStricterThanTheCheck() {
+        XCTAssertTrue(OmniSpacePermissionTexts.data.contains("styles that you installed"))
+        XCTAssertTrue(OmniSpacePermissionTexts.data.contains("usually at most once a day"))
     }
 
     func testWindowsOfAnAppThatLosesPermissionAreReleasedUnlessParked() throws {

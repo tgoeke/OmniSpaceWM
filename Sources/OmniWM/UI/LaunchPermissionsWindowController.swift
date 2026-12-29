@@ -45,7 +45,7 @@ enum LaunchPermissionKind: CaseIterable, Identifiable {
         case .accessibility:
             "An app with this permission can fully control your Mac and your apps, and gain access to all of your data. OmniSpaceWM uses it to read window titles, to focus, arrange and close windows, and to operate menus and notifications."
         case .inputMonitoring:
-            "An app with this permission can see everything you type, in all apps. OmniSpaceWM uses it for keyboard shortcuts, the mouse and the trackpad."
+            "An app with this permission can see what you type in all apps. macOS hides only typing that an app protects, such as in most password fields. OmniSpaceWM uses it for keyboard shortcuts, the mouse and the trackpad."
         case .screenRecording:
             "An app with this permission can record your screen and the sound of your Mac. OmniSpaceWM uses it for pictures of windows, the desktop and menu bar icons. You may have to restart OmniSpaceWM afterward."
         }

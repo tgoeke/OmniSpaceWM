@@ -30,7 +30,7 @@ enum OmniSpacePermissionTexts {
     static let limitedHelp = "OmniSpaceWM controls only the apps that you chose. To add more, click “Open Settings”, then “ⓘ” beside OmniSpaceWM. Add each app and set it to “Always”."
 
     static let dataTitle = "Data"
-    static let data = "When it starts, at most once a day, OmniSpaceWM asks GitHub for updates to the app and to OmniWM's community catalog. GitHub receives your IP address, your language, and the versions of OmniSpaceWM and macOS."
+    static let data = "When it starts, usually at most once a day, OmniSpaceWM asks GitHub for updates to the app, OmniWM's community catalog and the styles that you installed. GitHub receives your IP address, your language, the versions of OmniSpaceWM and macOS, and the names of the GitHub projects that your styles come from."
     static let dataLink = "What Leaves Your Mac"
     static let dataPage =
         URL(string: "https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/permissions-and-data.md")!

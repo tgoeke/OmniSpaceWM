@@ -50,6 +50,7 @@ final class VisibleNameTests: XCTestCase {
         "OmniWM/UI/OmniSpaceAboutWindowController.swift": [
             OmniSpaceAbout.statement, OmniSpaceAbout.license, "OmniWM, the original project"
         ],
+        "OmniWM/UI/OmniSpacePermissionTexts.swift": [OmniSpacePermissionTexts.data],
         "OmniWM/UI/SponsorsView.swift": [
             "OmniWM Sponsors", "Become an OmniWM Sponsor", "Become an OmniWM sponsor on GitHub",
             "These people and companies support OmniWM, the project that OmniSpaceWM is based on."

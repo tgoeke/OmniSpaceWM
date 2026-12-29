@@ -13,7 +13,7 @@ struct WelcomeSystemChecks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach([LaunchPermissionKind.accessibility, .inputMonitoring]) { kind in
-                row(kind.title, detail: kind.detail, status: permissionStatus(kind), destination: kind.settingsURL)
+                row(kind.title, detail: detail(kind), status: permissionStatus(kind), destination: kind.settingsURL)
             }
             row(
                 "Displays have separate Spaces",
@@ -37,6 +37,15 @@ struct WelcomeSystemChecks: View {
 
     private var desktopSettingsURL: URL? {
         URL(string: WindowTilingSettingsProbe.desktopAndDockSettingsURLString)
+    }
+
+    private func detail(_ kind: LaunchPermissionKind) -> String {
+        Self.detail(kind, limited: permissions[kind] == true && controlsOnlySomeApps)
+    }
+
+    static func detail(_ kind: LaunchPermissionKind, limited: Bool) -> String {
+        kind == .accessibility && limited
+            ? "\(kind.detail)\n\n\(OmniSpacePermissionTexts.limitedHelp)" : kind.detail
     }
 
     private func permissionStatus(_ kind: LaunchPermissionKind) -> String {
