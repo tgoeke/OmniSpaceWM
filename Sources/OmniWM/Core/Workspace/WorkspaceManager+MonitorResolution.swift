@@ -112,6 +112,26 @@ extension WorkspaceManager {
         }
     }
 
+    func hasKnownMonitor(for workspaceId: WorkspaceDescriptor.ID) -> Bool {
+        guard let workspace = descriptor(for: workspaceId) else { return false }
+        let context = monitorResolutionContext()
+        return workspace.assignedMonitorPoint != nil
+            || monitorIdShowingWorkspace(workspaceId) != nil
+            || workspace.runtimeMonitorOverride?.resolveMonitor(in: context.sortedMonitors) != nil
+            || homeMonitor(for: workspaceId, context: context) != nil
+    }
+
+    func placeOnInteractionMonitorIfUnknown(_ workspaceId: WorkspaceDescriptor.ID) {
+        guard let target = interactionMonitorId.flatMap(monitor(byId:)), !hasKnownMonitor(for: workspaceId) else {
+            return
+        }
+        let previous = scriptWorkspaceMoveObserver == nil ? nil : monitor(for: workspaceId)
+        updateWorkspace(workspaceId) { $0.assignedMonitorPoint = target.workspaceAnchorPoint }
+        publishCatalogMoves(
+            (workspaceId, previous), to: target, displacing: nil, context: monitorResolutionContext()
+        )
+    }
+
     func isValidAssignment(workspaceId: WorkspaceDescriptor.ID, monitorId: Monitor.ID) -> Bool {
         isValidAssignment(workspaceId: workspaceId, monitorId: monitorId, context: monitorResolutionContext())
     }

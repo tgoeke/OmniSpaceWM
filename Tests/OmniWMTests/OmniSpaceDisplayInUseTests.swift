@@ -13,6 +13,7 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
         let shown: [WorkspaceDescriptor.ID]
         let hidden: [WorkspaceDescriptor.ID]
         let windows: [WindowToken]
+        let homeless: WorkspaceDescriptor.ID
 
         @MainActor var manager: WorkspaceManager {
             controller.workspaceManager
@@ -76,13 +77,7 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
         }
         let manager = desk.manager
         let token = addWindow(100, to: desk.hidden[1], manager: manager)
-        let fact = FocusedWindowFact(
-            axRef: WindowAdmissionTestSupport.axRef(for: token), isFullscreen: false, isSystemModalSurface: false
-        )
-        controller.axEventHandler.windowInfoProvider = { _ in nil }
-        controller.factResolver.factProvider = { $0 == token.pid ? fact : nil }
-        controller.hasStartedServices = true
-        controller.eventIntake.open(sink: controller.eventInterpreter)
+        openIntake(of: controller, focusing: token)
         XCTAssertTrue(manager.setInteractionMonitor(desk.displays[2].id))
 
         controller.isTransferringWindow = true
@@ -178,6 +173,100 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
         }
     }
 
+    func testFocusInAWorkspaceWithoutAKnownDisplayOpensItOnTheDisplayInUse() throws {
+        for start in 0 ..< 4 {
+            let desk = try makeDesk(4)
+            let controller = desk.controller
+            defer {
+                controller.eventIntake.close()
+                controller.deadlineWheel.stop()
+            }
+            let manager = desk.manager
+            let token = addWindow(100, to: desk.homeless, pid: 990_300, manager: manager)
+            XCTAssertNil(manager.homeMonitorId(for: desk.homeless))
+            XCTAssertNil(manager.descriptor(for: desk.homeless)?.assignedMonitorPoint)
+            openIntake(of: controller, focusing: token)
+            controller.mouseWarpHandler.notePointerEdgeCrossing(to: desk.displays[start].id)
+            let before = manager.activeVisibleWorkspaceMap()
+
+            XCTAssertTrue(EventIntake.post(.axWindow(.focusedWindowChanged(
+                pid: token.pid,
+                callbackGeneration: nil
+            ))))
+            controller.eventIntake.drainNow()
+            controller.eventIntake.drainNow()
+
+            XCTAssertEqual(manager.selectedManagedToken, token)
+            XCTAssertEqual(manager.interactionMonitorId, desk.displays[start].id)
+            var expected = before
+            expected[desk.displays[start].id] = desk.homeless
+            XCTAssertEqual(manager.activeVisibleWorkspaceMap(), expected)
+            assertNextCommandActs(on: start, of: desk, context: "start \(start)")
+        }
+    }
+
+    func testAFullscreenWindowInAWorkspaceWithoutAKnownDisplayKeepsTheDisplayInUse() throws {
+        for start in 0 ..< 4 {
+            let desk = try makeDesk(4)
+            defer { desk.controller.deadlineWheel.stop() }
+            let manager = desk.manager
+            let token = addWindow(100, to: desk.homeless, manager: manager)
+            _ = manager.setInteractionMonitor(desk.displays[start].id)
+            XCTAssertTrue(manager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+            let entry = try XCTUnwrap(manager.entry(for: token))
+            XCTAssertTrue(desk.controller.selectNativeFullscreenPlaceholder(entry))
+            XCTAssertEqual(manager.selectedManagedToken, token)
+            XCTAssertEqual(manager.interactionMonitorId, desk.displays[start].id)
+        }
+    }
+
+    func testCloseAndFocusNotificationsKeepTheDisplayInUse() async throws {
+        for index in 0 ..< 4 {
+            for other in [0, 3] where other != index {
+                for focusFirst in [false, true] {
+                    let desk = try makeDesk(4, opensWindows: false)
+                    let controller = desk.controller
+                    let handler = controller.axEventHandler
+                    defer {
+                        handler.resetManagedReplacementState()
+                        controller.eventIntake.close()
+                        controller.deadlineWheel.stop()
+                    }
+                    let manager = desk.manager
+                    controller.niriLayoutHandler.enableNiriLayout()
+                    await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+                    let engine = try XCTUnwrap(controller.niriEngine)
+                    let shown = desk.shown[index]
+                    let prior = addWindow(400, to: shown, pid: 990_400, manager: manager)
+                    let sibling = addWindow(401, to: desk.shown[other], pid: 990_401, manager: manager)
+                    let popup = addWindow(402, to: shown, mode: .floating, pid: sibling.pid, manager: manager)
+                    let priorNode = engine.addWindow(token: prior, to: shown, afterSelection: nil)
+                    _ = engine.addWindow(token: sibling, to: desk.shown[other], afterSelection: nil)
+                    manager.commitWorkspaceSelection(nodeId: priorNode.id, focusedToken: prior, in: shown)
+                    XCTAssertTrue(manager.setManagedFocus(prior, in: shown))
+                    XCTAssertTrue(manager.setManagedFocus(popup, in: shown))
+                    openIntake(of: controller, focusing: sibling)
+
+                    let close = { EventIntake.post(.cgs(.closed(windowId: UInt32(popup.windowId)))) }
+                    let focus = {
+                        EventIntake.post(.axWindow(.focusedWindowChanged(pid: sibling.pid, callbackGeneration: nil)))
+                    }
+                    for post in focusFirst ? [focus, close] : [close, focus] { XCTAssertTrue(post()) }
+                    controller.eventIntake.drainNow()
+                    controller.eventIntake.drainNow()
+                    await handler.lifecycleQueries.task?.value
+                    await handler.awaitPendingManagedReplacementBursts(for: [popup.pid])
+                    await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+                    let context = "display \(index), sibling on \(other), focus first \(focusFirst)"
+                    XCTAssertNil(manager.entry(for: popup), context)
+                    XCTAssertEqual(manager.interactionMonitorId, desk.displays[index].id, context)
+                    assertNextCommandActs(on: index, of: desk, context: context)
+                }
+            }
+        }
+    }
+
     func testANewFocusedWindowUsesOnlyADisplayThatShowsItsWorkspace() throws {
         for start in 0 ..< 4 {
             for target in 0 ..< 4 {
@@ -224,6 +313,29 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
         XCTAssertEqual(plan.focusSession?.previousInteractionMonitorId, previous)
     }
 
+    private func openIntake(of controller: WMController, focusing token: WindowToken) {
+        let fact = FocusedWindowFact(
+            axRef: WindowAdmissionTestSupport.axRef(for: token), isFullscreen: false, isSystemModalSurface: false
+        )
+        controller.axEventHandler.windowInfoProvider = { _ in nil }
+        controller.factResolver.factProvider = { $0 == token.pid ? fact : nil }
+        controller.hasStartedServices = true
+        controller.eventIntake.open(sink: controller.eventInterpreter)
+    }
+
+    private func assertNextCommandActs(on index: Int, of desk: Desk, context: String) {
+        let before = desk.manager.activeVisibleWorkspaceMap()
+        desk.controller.workspaceNavigationHandler.switchWorkspaceRelative(isNext: true)
+        let after = desk.manager.activeVisibleWorkspaceMap()
+        for (position, display) in desk.displays.enumerated() {
+            if position == index {
+                XCTAssertNotEqual(after[display.id], before[display.id], context)
+            } else {
+                XCTAssertEqual(after[display.id], before[display.id], context)
+            }
+        }
+    }
+
     private func focus(
         _ token: WindowToken, in workspace: WorkspaceDescriptor.ID, on manager: WorkspaceManager, confirms: Bool
     ) -> Bool {
@@ -232,7 +344,7 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
             : manager.setManagedFocus(token, in: workspace)
     }
 
-    private func makeDesk(_ count: Int) throws -> Desk {
+    private func makeDesk(_ count: Int, opensWindows: Bool = true) throws -> Desk {
         let displays = (0 ..< count).map { index in
             let frame = CGRect(x: index * 1000, y: 0, width: 1000, height: 800)
             return Monitor(
@@ -250,7 +362,11 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
                     layoutType: .niri
                 )
             }
-        }
+        } + [WorkspaceConfiguration(
+            name: "9",
+            monitorAssignment: .specificDisplay(OutputId(displayId: 980_099, name: "Disconnected")),
+            layoutType: .niri
+        )]
         let manager = controller.workspaceManager
         manager.applyMonitorConfigurationChange(displays)
         manager.applySettings()
@@ -259,14 +375,19 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
         for index in displays.indices {
             XCTAssertTrue(manager.setActiveWorkspace(shown[index], on: displays[index].id))
         }
-        let windows = displays.indices.map { addWindow($0 + 1, to: shown[$0], manager: manager) }
-        return Desk(controller: controller, displays: displays, shown: shown, hidden: hidden, windows: windows)
+        let windows = opensWindows
+            ? displays.indices.map { addWindow($0 + 1, to: shown[$0], manager: manager) } : []
+        return try Desk(
+            controller: controller, displays: displays, shown: shown, hidden: hidden, windows: windows,
+            homeless: XCTUnwrap(manager.workspaceId(named: "9"))
+        )
     }
 
     private func addWindow(
-        _ id: Int, to workspace: WorkspaceDescriptor.ID, mode: TrackedWindowMode = .tiling, manager: WorkspaceManager
+        _ id: Int, to workspace: WorkspaceDescriptor.ID, mode: TrackedWindowMode = .tiling, pid: pid_t = 990_100,
+        manager: WorkspaceManager
     ) -> WindowToken {
-        let token = WindowToken(pid: 990_100, windowId: 990_200 + id)
+        let token = WindowToken(pid: pid, windowId: 990_200 + id)
         return manager.addWindow(
             WindowAdmissionTestSupport.axRef(for: token), pid: token.pid, windowId: token.windowId,
             to: workspace, mode: mode

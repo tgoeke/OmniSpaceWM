@@ -53,6 +53,9 @@ extension WorkspaceManager {
         }
         var changed = false
 
+        if activateWorkspaceOnMonitor, givenMonitorId == nil {
+            placeOnInteractionMonitorIfUnknown(workspaceId)
+        }
         if activateWorkspaceOnMonitor,
            let monitor = givenMonitorId.flatMap(monitor(byId:)) ?? monitor(for: workspaceId)
         {
