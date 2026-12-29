@@ -176,9 +176,18 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(triggers.strip("\n"), "  push:\n    branches: ['**']")
         self.assertNotIn("pull_request", self.code)
 
-    def test_it_runs_only_in_the_virtual_mac_and_only_when_turned_on(self):
-        self.assertEqual(re.findall(r"runs-on: (.+)", self.code), ["omnispacewm-virtual-mac"])
-        self.assertIn("    if: vars.APP_CHECK_RUNNER == 'omnispacewm-virtual-mac'\n", self.code)
+    def test_it_runs_only_in_the_virtual_mac_and_fails_when_turned_off(self):
+        self.assertEqual(re.findall(r"runs-on: (.+)", self.code),
+                         ["${{ vars.APP_CHECK_RUNNER == 'omnispacewm-virtual-mac' && 'omnispacewm-virtual-mac' || 'ubuntu-latest' }}"])
+        # GitHub counts a skipped job as passed.
+        self.assertNotRegex(self.code, r"(?m)^    if:")
+        step = self.code.split("- name: Is this a machine", 1)[1].split("run: |\n", 1)[1].split("\n      - name:", 1)[0]
+        for machine, message in (("github-hosted", "Set the repository variable APP_CHECK_RUNNER"),
+                                 ("", "This is not our virtual Mac"), ("other", "This is not our virtual Mac")):
+            result = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", step], capture_output=True, text=True,
+                                    env={"PATH": os.environ["PATH"], "MACHINE": machine})
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"::error::{'Nothing was checked. ' if 'Set' in message else ''}{message}", result.stdout)
         for path in (ROOT / ".github/workflows").iterdir():
             if path.name != "app-check.yml":
                 self.assertNotRegex(path.read_text(), "virtual-mac|APP_CHECK_RUNNER|self-hosted", path.name)
@@ -207,7 +216,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("        shell: bash\n", self.code)
         self.assertNotIn("continue-on-error", self.code)
         self.assertEqual(self.code.count("if: always()"), 2)
-        self.assertEqual(re.findall(r"\|\| (?!\{|status=\$\?|virtual=.no answer.)(.+)", self.code), [])
+
+    def test_nothing_runs_from_a_folder_that_was_not_checked(self):
+        checked = self.code.split("- name: Is this the commit that was pushed?\n", 1)[1]
+        self.assertTrue(checked.startswith("        id: commit\n"))
+        self.assertEqual(re.findall(r" if: (.+)", self.code), ["always() && steps.commit.outcome == 'success'"] * 2)
+
+    def test_no_command_hides_its_failure(self):
+        self.assertEqual(re.findall(r"\|\| (?!\{|status=\$\?|virtual=.no answer.|'ubuntu-latest' )(.+)", self.code), [])
 
 
 if __name__ == "__main__":

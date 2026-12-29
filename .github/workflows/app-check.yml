@@ -11,15 +11,16 @@ permissions:
   contents: read
 
 # A newer push to a branch takes the place of an older one, which would otherwise wait for a day.
+# Only a commit whose own run passed can be merged, so this lets none through.
 concurrency:
   group: app-check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
-    # Without this repository variable, nothing waits for the virtual Mac.
-    if: vars.APP_CHECK_RUNNER == 'omnispacewm-virtual-mac'
-    runs-on: omnispacewm-virtual-mac
+    # Without this repository variable, nothing waits for the virtual Mac: the first step fails on a machine of GitHub. The job
+    # must not have a condition instead, because GitHub counts a skipped check as passed.
+    runs-on: ${{ vars.APP_CHECK_RUNNER == 'omnispacewm-virtual-mac' && 'omnispacewm-virtual-mac' || 'ubuntu-latest' }}
     # For everything, in minutes. GitHub stops the run after it.
     timeout-minutes: 90
     env:
@@ -41,6 +42,8 @@ jobs:
         env:
           MACHINE: ${{ runner.environment }}
         run: |
+          [[ "$MACHINE" != github-hosted ]] ||
+            { echo "::error::Nothing was checked. Set the repository variable APP_CHECK_RUNNER to omnispacewm-virtual-mac, and push again."; exit 1; }
           mark="/Library/Application Support/works.summitcode.omnispacewm/throwaway-virtual-mac"
           virtual="$(/usr/sbin/sysctl -n kern.hv_vmm_present)" || virtual="no answer"
           [[ "$virtual" == 1 && "$MACHINE" == self-hosted && -f "$mark" ]] ||
@@ -64,6 +67,7 @@ jobs:
 
       # Before any code of this commit runs, which could change the folder.
       - name: Is this the commit that was pushed?
+        id: commit
         run: |
           commit="$(git rev-parse HEAD)"
           [[ "$commit" == "$GITHUB_SHA" ]] || { echo "::error::This run is for commit ${GITHUB_SHA:0:9}, but ${commit:0:9} was checked out."; exit 1; }
@@ -109,8 +113,9 @@ jobs:
           "$HOME/.swiftly/bin/swift" test --skip-build --arch arm64 2>&1 | tee "$RUNNER_TEMP/tests.log" || status=$?
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
+      # The last two also run after a failure, but never from a folder that was not checked.
       - name: Name every test that failed or did not run
-        if: always()
+        if: always() && steps.commit.outcome == 'success'
         env:
           STATUS: ${{ steps.tests.outputs.status }}
         run: |
@@ -118,5 +123,5 @@ jobs:
             --status "$STATUS" --known Scripts/known-test-failures.txt
 
       - name: Say how much memory and storage it needed
-        if: always()
+        if: always() && steps.commit.outcome == 'success'
         run: ./Scripts/watch-resources.sh report "$RUNNER_TEMP/resources" | tee -a "$GITHUB_STEP_SUMMARY"
