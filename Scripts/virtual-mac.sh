@@ -507,7 +507,10 @@ read_network() {
 
 # While the virtual Mac works, because Softnet keeps the list with which it started. Without any network, nothing is open.
 still_closed() {
-    local wrong
+    local wrong way
+    # A VPN that takes all traffic only changes the way to the internet. It may have no gateway, but an interface.
+    way="$(/sbin/route -n get default 2> /dev/null | awk '$1 == "gateway:" { way = $2 } $1 == "interface:" && way == "" { way = $2 } END { print way }')" || way=""
+    [[ -z "$way" || "$way" == "$router" ]] || fail "The way of this Mac to the internet changed while the virtual Mac worked, perhaps through a VPN, so it is stopped. Start again."
     wrong="$(outside)" || fail "The networks of this Mac could not be read."
     wrong="$(grep -vx unknown <<< "$wrong" | sort -u | xargs)" || true
     [[ -z "$wrong" ]] || fail "The virtual Mac could now reach a network of this Mac that is not blocked, so it is stopped: $wrong. Leave that network, or add it to VIRTUAL_MAC_BLOCK."
@@ -763,6 +766,7 @@ check() {
         [[ "$result" != "completed "* ]] || break
         ((SECONDS - started < result_limit)) || fail "GitHub shows no result. $problem$url"
         nap "$pause"
+        still_closed
     done
     [[ "$result" == *" $copy" ]] || fail "Another machine did this check, not the virtual Mac. $problem$url"
     [[ "$result" == "completed success $copy" ]] || fail "The check did not pass: $(cut -d ' ' -f 2 <<< "$result"). $problem$url"

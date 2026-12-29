@@ -178,6 +178,7 @@ case "$command" in
                     for ((i = 0; i < 600; i++)); do goes_on || exit 1; sleep 0.1; done
                     exit 1
                 fi
+                [[ ! -e "$FAKE/slow-result" ]] || { touch "$FAKE/ended"; exit 0; }
                 # GitHub removes the runner after its job.
                 change --arg end "$(cat "$FAKE/conclusion")" --argjson run "$7" '(.jobs[] | select(.run_id == $run)) |= (.status = "completed" | .conclusion = $end) | .runners = []'
                 exit "$(cat "$FAKE/runner-ends" 2> /dev/null || echo 0)" ;;
@@ -199,7 +200,7 @@ TART
 # Everything belongs to root here, except for the path in this file. The rights of Softnet itself are asked in another way.
 printf '#!/bin/bash\n[[ "$2" != *g* ]] || { cat "$FAKE/softnet-rights"; exit; }\n[[ "$3" != "$(cat "$FAKE/loose" 2> /dev/null)" ]] || { cat "$FAKE/loose-rights"; exit; }\necho "0 755"\n' > "$folder/bin/stat"
 # This Mac is .7, and its router .1. Inside, it is the gateway, 192.168.64.1, and 192.0.2.9 is on the internet.
-printf '#!/bin/bash\nprintf "gateway: %%s\\ninterface: en0\\n" "$(cat "$FAKE/gateway" 2> /dev/null || echo 192.168.77.1)"\n' > "$folder/bin/route"
+printf '#!/bin/bash\n[[ ! -e "$FAKE/way" ]] || exec cat "$FAKE/way"\nprintf "gateway: %%s\\ninterface: en0\\n" "$(cat "$FAKE/gateway" 2> /dev/null || echo 192.168.77.1)"\n' > "$folder/bin/route"
 printf '#!/bin/bash\ncat "$FAKE/own" 2> /dev/null || echo 192.168.77.7\n' > "$folder/bin/ipconfig"
 printf '#!/bin/bash\ncat "$FAKE/networks"\n' > "$folder/bin/ifconfig"
 printf '#!/bin/bash\ncat "$FAKE/stealth"\n' > "$folder/bin/socketfilterfw"
@@ -428,12 +429,26 @@ fails "in the list of blocked ones: utun7 (route)"
 
 # Or while the job runs. Without any network for a moment, nothing is open.
 reset; touch "$FAKE/hang"; grep -v default "$FAKE/routes" > "$FAKE/no-routes"
-start_until working; cp "$FAKE/no-routes" "$FAKE/routes"; sleep 3
+start_until working; : > "$FAKE/way"; cp "$FAKE/no-routes" "$FAKE/routes"; sleep 3
 kill -0 "$running" 2> /dev/null || fail "it stops when the network is gone for a moment"
 echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
 if wait "$running"; then fail "a job goes on with a route that is not blocked"; fi
 grep -q "could now reach a network of this Mac that is not blocked, so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped the job"
 nothing_left "a new route during the job"
+# A VPN that takes all traffic has no other route than the one to the internet.
+for way in "interface: utun7" $'gateway: 10.1.1.1\ninterface: utun7'; do
+    reset; touch "$FAKE/hang"
+    start_until working; echo "$way" > "$FAKE/way"
+    if wait "$running"; then fail "a job goes on with another way to the internet"; fi
+    grep -q "The way of this Mac to the internet changed while the virtual Mac worked" "$folder/output" || fail "it does not say that the way to the internet changed"
+    nothing_left "another way to the internet"
+done
+# The virtual Mac still runs while GitHub has no result.
+reset; touch "$FAKE/slow-result"
+start_until ended; echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
+if wait "$running"; then fail "it waits for the result with a route that is not blocked"; fi
+grep -q "so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped waiting for the result"
+nothing_left "a new route before the result"
 
 echo "- Only a push of the owner to ospark gets in"
 # Usage: refused CHANGE TEXT

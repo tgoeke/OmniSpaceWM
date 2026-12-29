@@ -241,7 +241,7 @@ The two Macs talk through a channel of Tart, not through the network.
 - **No step of another job runs.** GitHub gives the runner any job with its label, so another one could still arrive in the seconds before the pickup. Then the runner fetches it and the actions that it names. But before the first step, a script compares it with the expected one, down to the attempt. If they differ, it ends the part of the runner that does the steps, turns the virtual Mac off, and never lets the job go on. The job then fails on GitHub, because its runner is gone.
 - **One job.** The registration is made on your Mac and works for one job. Your GitHub login stays outside. The registration goes through a pipe, so no command line or log has it.
 - **Nothing is shared.** The virtual Mac gets no folder, key, login or clipboard of yours.
-- **The network is closed.** Softnet lets it reach the internet, but no private address and not your Mac, and passes no IPv6 at all. Those rules are the protection. If this Mac is in a network that they do not cover, or has a route to one, no check starts. If that changes later, for example through a VPN, the virtual Mac is stopped within seconds.
+- **The network is closed.** Softnet lets it reach the internet, but no private address and not your Mac, and passes no IPv6 at all. Those rules are the protection. If this Mac is in a network that they do not cover, or has a route to one, no check starts. If that or the way of this Mac to the internet changes later, for example through a VPN, the virtual Mac is stopped within seconds.
 - **The network is tried** before each registration, as a basic test. Your Mac and your router must answer your own Mac, and must be silent for the virtual one: to a ping, and on a few usual ports. With IPv6, nothing at all may answer. This does not try every port, or your other devices.
 - **It is deleted** after every run, also after a failure or Ctrl-C. If your Mac crashes, the next start names what was left and removes it. Only copies that the command wrote down itself, with its own kind of name, are ever deleted.
 - **Your real Mac still refuses** to install packages or to change trust, whatever files or variables it has.
@@ -265,7 +265,7 @@ The next push goes to GitHub's Macs again. The check fails there until they have
 | Run … is refused | Do not run it here. It is not your own push, and the message says what is wrong |
 | … has another checksum, so it is not used | Its makers replaced the file. If the app already uses a newer one, take the version and checksums from its folder `.github/actions`, and change them in `virtual-mac.sh` |
 | The image is not made, because it was not the owner … | Look at the last change of that branch. If you agree with it, push to the branch yourself |
-| The virtual Mac could now reach a network … | This Mac got a new network or route during the run, perhaps through a VPN. Disconnect it, and start again |
+| The virtual Mac could now reach a network …, or the way of this Mac to the internet changed | This Mac got a new network or route during the run, perhaps through a VPN. Disconnect it, and start again |
 | The name of its branch has unusual characters | Push the commit to a branch with another name |
 | Softnet … | Follow [Softnet](#2-softnet) again |
 | The network of the virtual Mac is not as it should be | It has no internet, something at home answered, or a try itself did not work. The line before says which. It got no job |
