@@ -556,6 +556,17 @@ broken display-trial '/swift test --filter/s/$/ || true/' "the program of the tr
 broken display-trial 's/runs-on: xcode-27/runs-on: macos-26-intel/' "the trial does not start with the question about the machine"
 rm -rf "${folder:?}/workflows"
 cp -R .github/workflows "$folder/workflows"
+# The same step, with its two lines in the other order.
+/usr/bin/ruby -ryaml - "$folder/workflows/display-trial.yml" <<'TURN'
+file = YAML.load_file(ARGV[0])
+steps = file["jobs"]["trial"]["steps"]
+place = steps.index { |step| step["name"] == "Test the program" } or abort("the step is not there")
+steps[place] = steps[place].to_a.reverse.to_h
+File.write(ARGV[0], YAML.dump(file))
+TURN
+workflows "$folder/workflows" || fail "the order of the lines in a step counts"
+rm -rf "${folder:?}/workflows"
+cp -R .github/workflows "$folder/workflows"
 # The two whole steps change places, and nothing else.
 /usr/bin/ruby -ryaml - "$folder/workflows/tools-release.yml" <<'SWAP'
 file = YAML.load_file(ARGV[0])

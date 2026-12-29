@@ -89,7 +89,7 @@ if trial
     job["steps"][0]["run"].start_with?('[[ "$RUNNER_ENVIRONMENT" == github-hosted ]] || { echo ') && job["steps"][0]["run"].end_with?("; exit 1; }")
   tested, tried = ["swift test --filter OmniSpaceParkTrialTests", '"$program" '].map { |text| job["steps"].index { |step| step["run"].to_s.include?(text) } }
   wrong("the program of the trial is not tested before it runs") unless tested && tried && tested < tried &&
-    job["steps"][tested].keys == %w[name run] && job["steps"][tested]["run"] == "xcrun swift test --filter OmniSpaceParkTrialTests"
+    job["steps"][tested].keys.sort == %w[name run] && job["steps"][tested]["run"] == "xcrun swift test --filter OmniSpaceParkTrialTests"
 end
 
 # The commit is fixed before any code of the repository runs, and every job uses that one.
