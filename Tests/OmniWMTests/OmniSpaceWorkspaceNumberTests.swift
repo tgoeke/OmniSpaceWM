@@ -10,6 +10,7 @@ import XCTest
 final class OmniSpaceWorkspaceNumberTests: XCTestCase {
     private let switchID = "switchWorkspace.9"
     private let moveID = "moveToWorkspace.9"
+    private let moveColumnID = "moveColumnToWorkspace.9"
     private let switchKey = HotkeyTrigger.chord(
         KeyBinding(keyCode: UInt32(kVK_ANSI_0), modifiers: UInt32(optionKey))
     )
@@ -51,7 +52,7 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
         settings.workspaces.configurations.append(ten)
 
         assertKeys(settings, switchKey, moveKey)
-        XCTAssertEqual(key("moveColumnToWorkspace.9", settings), .unassigned)
+        XCTAssertEqual(key(moveColumnID, settings), .unassigned)
         assertKeys(openSettings(), switchKey, moveKey)
     }
 
@@ -177,6 +178,22 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
         settings.resetHotkeysToDefaults()
         settings.workspaces.configurations.append(ten)
         assertKeys(settings, switchKey, moveKey)
+    }
+
+    func testAMoveColumnShortcutReturnsWithWorkspaceTen() {
+        let first = openSettings()
+        first.workspaces.configurations.append(ten)
+        first.updateTrigger(for: moveColumnID, newTrigger: otherKey)
+        first.workspaces.configurations.removeLast()
+
+        for reopens in [false, true] {
+            let settings = reopens ? openSettings() : first
+            XCTAssertNil(key(moveColumnID, settings))
+            settings.workspaces.configurations.append(ten)
+            XCTAssertEqual(key(moveColumnID, settings), otherKey)
+            assertKeys(settings, switchKey, moveKey)
+            settings.workspaces.configurations.removeLast()
+        }
     }
 
     func testAKeptHyperChoiceFollowsTheHyperModifiers() throws {

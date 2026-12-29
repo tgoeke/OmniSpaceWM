@@ -75,7 +75,7 @@ enum HotkeyBindingRegistry {
         in bindings: [HotkeyBinding], missingFrom current: [HotkeyBinding]
     ) -> [HotkeyBinding] {
         bindings.filter { row in
-            guard let spec = ActionCatalog.workspaceNumberSpec(for: row.id), !spec.defaultBinding.isUnassigned
+            guard WorkspaceNumberActionKind.parse(row.id)?.index == ActionCatalog.digitCodes.count
             else { return false }
             return row != defaultBinding(for: row.id) && !current.contains { $0.id == row.id }
         }
