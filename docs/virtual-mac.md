@@ -1,6 +1,6 @@
 # Check in a Virtual Mac
 
-GitHub's own Macs have an older macOS than the tools need, and often none is free. This page is for the owner, who lets the check after a push to `ospark` run in a virtual Mac on their own Mac instead: a complete macOS in a file, without a window, that is deleted after one check. The result appears on GitHub as usual.
+GitHub's own Macs have an older macOS than the tools need, and often none is free. This page is for the owner, who lets the check after a push run in a virtual Mac on their own Mac instead: a complete macOS in a file, without a window, that is deleted after one check. The result appears on GitHub as usual.
 
 - [Run a Check](#run-a-check)
 - [Check the App](#check-the-app)
@@ -12,11 +12,11 @@ GitHub's own Macs have an older macOS than the tools need, and often none is fre
 - [Update It](#update-it)
 - [Remove Everything](#remove-everything)
 
-**Releases are built and signed only on GitHub's Macs,** because another company prepared the image of the virtual Mac. A release needs only the result from here: the check of its commit must have passed.
+**Releases are built and signed only on GitHub's Macs,** because another company prepared the image of the virtual Mac. A release needs only the result from here: the check of its commit on `ospark` must have passed. A check on another branch does not count, even for the same commit.
 
 ## Run a Check
 
-After a push to `ospark`, in the main folder of this repository:
+After a push to `ospark`, or to another branch with these tools, in the main folder of this repository:
 
 ```sh
 make virtual-mac-check
@@ -24,7 +24,14 @@ make virtual-mac-check
 
 It ends when the check has ended, and says whether it passed. **To stop it,** press Ctrl-C once and wait until the virtual Mac is deleted. If it already had the job, the command also asks GitHub to cancel the run. See there whether it did. Before that, the run keeps waiting there: start the command again, or cancel the run on GitHub.
 
-A push without this command waits on GitHub for up to 24 hours and then fails. Only one check at a time can wait: after two quick pushes, cancel the older run on GitHub first.
+A push without this command waits on GitHub for up to 24 hours and then fails.
+
+**After several pushes:**
+
+- **To the same branch:** the newer push cancels the older check, even if it already runs.
+- **To different branches:** no check cancels another. A push to another branch leaves the check on `ospark` as it is. But the command starts only if a single check of the tools waits, whatever its branch. Cancel the others on GitHub. When the first has ended, choose **Re-run all jobs** in the next one, and start the command again.
+
+**A few kinds of characters in the name of a branch are refused,** such as `#` or a quotation mark. Letters, digits and `. _ / + = , @ -` can be used.
 
 ## Check the App
 
@@ -34,12 +41,7 @@ The tests of OmniSpaceWM run in the same kind of virtual Mac, from an image of t
 make virtual-mac-app-check
 ```
 
-Everything under [Run a Check](#run-a-check) holds here too, with two differences:
-
-- A newer push to the same branch replaces an older one that still waits or runs.
-- Only one virtual Mac runs at a time, but a check of the tools and one of the app can wait at the same time.
-
-**A few kinds of characters in the name of a branch are refused,** such as `#` or a quotation mark. Letters, digits and `. _ / + = , @ -` can be used.
+Everything under [Run a Check](#run-a-check) holds here too. A check of the tools and one of the app can wait at the same time, but only one virtual Mac runs at a time.
 
 **The result on GitHub names each test** that failed, was skipped or did not run. With any of them, the check fails. Only a test named in `Scripts/known-test-failures.txt` of the app may fail. At present, that list is empty. The live tests of the app are left out, because they depend on the permissions, programs, displays or speed of a real Mac. The result says how many they are, and its log names them.
 
@@ -203,7 +205,7 @@ In the settings of the repository, under **Actions > General**, runs of all outs
 
 ```mermaid
 flowchart LR
-    push[Push to ospark] --> job[Check waits on GitHub]
+    push[Push to a branch] --> job[Check waits on GitHub]
     cmd[make virtual-mac-check] --> ours{The owner's own push,<br>and the only one waiting?}
     ours -- no --> stop[Stop and say why]
     ours -- yes --> copy[Copy the image, start it,<br>try the closed network]
@@ -237,7 +239,7 @@ The two Macs talk through a channel of Tart, not through the network.
 
 ## What Keeps the Mac Safe
 
-- **Only your own push gets in.** The command refuses every run that is not a push by the owner to `ospark`, or for the app to a branch of this repository, or whose commit is not on that branch. It also stops if another waiting job could take the runner.
+- **Only your own push gets in.** The command refuses every run that is not a push by the owner to a branch of this repository, or whose commit is not on that branch. It also stops if another waiting job could take the runner.
 - **No step of another job runs.** GitHub gives the runner any job with its label, so another one could still arrive in the seconds before the pickup. Then the runner fetches it and the actions that it names. But before the first step, a script compares it with the expected one, down to the attempt. If they differ, it ends the part of the runner that does the steps, turns the virtual Mac off, and never lets the job go on. The job then fails on GitHub, because its runner is gone.
 - **One job.** The registration is made on your Mac and works for one job. Your GitHub login stays outside. The registration goes through a pipe, so no command line or log has it.
 - **Nothing is shared.** The virtual Mac gets no folder, key, login or clipboard of yours.
@@ -261,7 +263,7 @@ The next push goes to GitHub's Macs again. The check fails there until they have
 | It Says | What to Do |
 | --- | --- |
 | No check waits for this virtual Mac | Push first. If you did, look whether `CHECK_RUNNER`, or `APP_CHECK_RUNNER` for the app, was set before the push |
-| More than one job could take this runner | Cancel all but one of the named runs on GitHub |
+| More than one job could take this runner | Cancel all but one of the named runs on GitHub, and run them again later. See [Run a Check](#run-a-check) |
 | Run … is refused | Do not run it here. It is not your own push, and the message says what is wrong |
 | … has another checksum, so it is not used | Its makers replaced the file. If the app already uses a newer one, take the version and checksums from its folder `.github/actions`, and change them in `virtual-mac.sh` |
 | The image is not made, because it was not the owner … | Look at the last change of that branch. If you agree with it, push to the branch yourself |

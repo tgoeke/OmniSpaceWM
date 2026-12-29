@@ -28,7 +28,7 @@ This builds everything, treats warnings as errors and runs every test that needs
 
 ## What GitHub Checks
 
-After every push to the `ospark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red. A run that reaches the time limit is stopped and does not count as passed. In our trial, GitHub showed it as "cancelled". [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is older than 27.3, the run fails.
+After every push to `ospark`, or to another branch with these tools, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red. A run that reaches the time limit is stopped and does not count as passed. In our trial, GitHub showed it as "cancelled". [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is older than 27.3, the run fails.
 
 **As of December 28, 2026, GitHub's own Macs with Xcode 27.3 run macOS 27.0.1,** where the tools do not start. So the check needs the [virtual Mac](virtual-mac.md) on the owner's Mac, which does the same steps and counts as GitHub below. GitHub gives [no date for a newer macOS](https://github.com/actions/runner-images/issues/15597).
 
