@@ -2,6 +2,7 @@
 
 LISTED is the output of `swift test list`, and LOG that of `swift test`. STATUS is the exit status of `swift test`, empty if it
 was stopped. KNOWN names the tests that may fail. Exit status 0 only if every listed test ran and no other one failed.
+SOURCES is the folder of the tests. Its live tests, which were not built, are counted and named too.
 """
 
 import argparse
@@ -14,6 +15,10 @@ from pathlib import Path
 TEST_ID = re.compile(r"\w+\.\w+/\w+")
 EVENT = re.compile(r"Test Case '-\[(\w+\.\w+) (\w+)\]' (started|passed|failed|skipped)")
 SUITE_EVENT = re.compile(r"Test Suite '([^']+)' (started|passed|failed)")
+# XCTest names the test in its errors, or only the suite if the fault was outside a test: "error: -[Module.Class test] : ...".
+SUITE_ERROR = re.compile(r": error: ([^\s:\[\]]+(?: tests)?) : ")
+PROCESS_ERROR = re.compile(r"error: (?:Process '.*' e|E)xited with .*")
+CONDITION = re.compile(r"\s*#(if|elseif|else|endif)\b\s*(.*)")
 WORST = ("failed", "skipped", "passed")
 
 
@@ -30,17 +35,36 @@ def results(log):
     return {test: next((status for status in WORST if status in events), "started") for test, events in found.items()}
 
 
+def live_tests(directory):
+    """The tests that are only built with OMNIWM_LIVE_CHECKS."""
+    found = []
+    for path in sorted(directory.rglob("*.swift")):
+        live = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if match := CONDITION.match(line):
+                word, condition = match.groups()
+                if word != "if" and live:
+                    live.pop()
+                if word != "endif":
+                    live.append("||" not in condition and re.search(r"(?<!!)\bOMNIWM_LIVE_CHECKS\b", condition) is not None)
+            elif any(live) and (match := re.match(r"\s*func (test\w+)\(", line)):
+                found.append(f"{path.name}: {match[1]}")
+    return found
+
+
 def suites(log, ran):
-    """The suites that never ended, and those that failed although none of their tests did."""
-    open_suites, failed = collections.Counter(), set()
+    """The suites that never ended, and those that failed outside their tests."""
+    open_suites, failed, named = collections.Counter(), set(), set()
     for line in log:
+        named.update(SUITE_ERROR.findall(line))
         for suite, event in SUITE_EVENT.findall(line):
             open_suites[suite] += 1 if event == "started" else -1
             if event == "failed":
                 failed.add(suite)
     classes = {test.split(".")[1].split("/")[0] for test in ran}
     explained = {test.split(".")[1].split("/")[0] for test, status in ran.items() if status == "failed"}
-    return sorted(suite for suite, count in open_suites.items() if count > 0), sorted((failed & classes) - explained)
+    outside = ((failed & classes) - explained) | (named & set(open_suites))
+    return sorted(suite for suite, count in open_suites.items() if count > 0), sorted(outside)
 
 
 def report(listed, log, status, known):
@@ -58,6 +82,7 @@ def report(listed, log, status, known):
         ("Did not run", names["missing"]),
         ("Suite that never ended", unfinished),
         ("Suite that failed outside its tests", unexplained),
+        ("The test program crashed", [match[0] for line in log if (match := PROCESS_ERROR.search(line))]),
         ("Ran, but is not in the list of tests", sorted(set(ran) - tests)),
         ("In the list of tests, but cannot be read", sorted(set(listed) - tests)),
         ("In the list of known failures, but there is no such test", sorted(known - tests) if tests else []),
@@ -76,7 +101,7 @@ def report(listed, log, status, known):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("listed", "log", "known"):
+    for name in ("listed", "log", "known", "sources"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--status", required=True)
     parser.add_argument("--annotations", type=int, default=10, help="how many names GitHub shows at the top of the run")
@@ -85,9 +110,11 @@ def main():
 
     known = {line for line in lines(args.known) if not line.startswith("#")}
     total, problems, notes = report(lines(args.listed), lines(args.log), args.status, known)
-    text = [f"**{'Failed' if problems else 'Passed'}.** {total}", ""]
+    live = live_tests(args.sources)
+    text = [f"**{'Failed' if problems else 'Passed'}.** {total}. Left out: {len(live)} live tests, which depend on the permissions, "
+            "programs, displays or speed of a real Mac. The log of this step names them", ""]
     text += [f"- {label}: `{name}`" for label, names in problems + notes for name in names]
-    print("\n".join(text))
+    print("\n".join(text + [f"- Left out: `{name}`" for name in live]))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as file:
             file.write("\n".join(text[:args.names + 2]) + "\n")

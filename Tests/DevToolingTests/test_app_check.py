@@ -19,6 +19,22 @@ def case(test, result, before=""):
     return start if result is None else f"{start}{before}Test Case '-[{suite} {name}]' {result} (0.001 seconds).\n"
 
 
+# Two live tests, and three that are always built.
+SOURCE = """#if DEBUG || OMNIWM_LIVE_CHECKS
+    func testDebug() {}
+#endif
+#if OMNIWM_LIVE_CHECKS && OTHER
+    #if DEBUG
+    func testLive() async throws {}
+    #endif
+    func testToo() {}
+#else
+    func testElse() {}
+#endif
+    func testAlways() {}
+"""
+
+
 class ReportTests(unittest.TestCase):
     def report(self, results, status, listed=None, extra="", known=None, environment=None):
         with tempfile.TemporaryDirectory() as tmp:
@@ -28,16 +44,20 @@ class ReportTests(unittest.TestCase):
                 (directory / "log").write_text("Build complete!\n" + "".join(case(*result) for result in results) + extra)
             names = directory / "known"
             names.write_text("# A comment\n" + "\n".join(KNOWN if known is None else known) + "\n")
+            (directory / "sources").mkdir()
+            (directory / "sources/SomeTests.swift").write_text(SOURCE)
             summary = directory / "summary"
             result = subprocess.run(
                 [sys.executable, ROOT / "Scripts/test_report.py", "--listed", directory / "listed", "--log", directory / "log",
-                 "--status", status, "--known", names],
+                 "--status", status, "--known", names, "--sources", directory / "sources"],
                 capture_output=True, text=True,
                 env={**{key: value for key, value in os.environ.items() if not key.startswith("GITHUB_")},
                      "GITHUB_STEP_SUMMARY": str(summary), **(environment or {})},
             )
             self.assertEqual(result.stderr, "")
             self.summary = summary.read_text()
+            self.assertIn("Left out: 2 live tests, which depend on", self.summary)
+            self.assertNotIn("- Left out: ", self.summary)
             return result.returncode, result.stdout
 
     def results(self, **changes):
@@ -47,7 +67,7 @@ class ReportTests(unittest.TestCase):
         code, text = self.report(self.results(), "0")
         self.assertEqual(code, 0, text)
         self.assertIn("**Passed.** 5 of 5 tests ran: 5 passed, 0 skipped, 0 failed", text)
-        self.assertEqual(self.summary, text)
+        self.assertEqual(text, self.summary + "- Left out: `SomeTests.swift: testLive`\n- Left out: `SomeTests.swift: testToo`\n")
         for test in KNOWN:
             self.assertIn(f"- Known failure that passed this time: `{test}`", text)
 
@@ -99,6 +119,25 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(code, 1, text)
         self.assertIn("- Suite that failed outside its tests: `OneTests`", text)
 
+    def test_a_known_failure_hides_no_failure_outside_a_test_of_the_same_suite(self):
+        results = self.results(**{KNOWN[0].split("/")[1]: "failed"})
+        suite = "Test Suite '{0}' started at 2026-12-28 12:00:00.000.\nTest Suite '{0}' failed at 2026-12-28 12:00:00.000.\n"
+        ended = suite.format("All tests") + suite.format("FloatingCloseFocusTests")
+        inside = f"/a/b.swift:3: error: -[{KNOWN[0].replace('/', ' ')}] : failed - in a test\n"
+        self.assertEqual(self.report(results, "1", extra=ended + inside)[0], 0)
+        for name in ("FloatingCloseFocusTests", "All tests"):
+            code, text = self.report(results, "1", extra=f"{ended}{inside}/a/b.swift:3: error: {name} : failed - in the teardown\n")
+            self.assertEqual(code, 1, text)
+            self.assertIn(f"- Suite that failed outside its tests: `{name}`", text)
+
+    def test_a_known_failure_hides_no_crash_after_the_last_test(self):
+        results = self.results(**{KNOWN[0].split("/")[1]: "failed"})
+        for crash in ("error: Process '/a/xctest /b/OmniWMTests.xctest' exited with unexpected signal code 6",
+                      "error: Exited with unexpected signal code 11"):
+            code, text = self.report(results, "1", extra=crash + "\n")
+            self.assertEqual(code, 1, text)
+            self.assertIn(f"- The test program crashed: `{crash}`", text)
+
     def test_without_tests_it_fails(self):
         for results in (None, [], self.results()):
             code, text = self.report(results, "0", listed=[])
@@ -143,6 +182,42 @@ class ReportTests(unittest.TestCase):
         source = (ROOT / "Tests/OmniWMTests/FloatingCloseFocusTests.swift").read_text()
         for test in KNOWN:
             self.assertIn(f"func {test.split('/')[1]}(", source)
+
+
+class PythonReportTests(unittest.TestCase):
+    def report(self, *folders):
+        with tempfile.TemporaryDirectory() as tmp:
+            for number, body in enumerate(folders):
+                folder = Path(tmp) / f"folder{number}"
+                folder.mkdir()
+                if body is not None:
+                    (folder / f"test_{number}.py").write_text(f"import unittest\nclass Tests(unittest.TestCase):\n    {body}\n")
+            summary = Path(tmp) / "summary"
+            result = subprocess.run(
+                [sys.executable, ROOT / "Scripts/python_test_report.py", *(f"folder{number}" for number in range(len(folders)))],
+                capture_output=True, text=True, cwd=tmp, env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)},
+            )
+            self.assertEqual(result.stdout, summary.read_text())
+            return result.returncode, result.stdout
+
+    def test_only_a_run_of_every_test_passes(self):
+        good = "def test_good(self): pass"
+        self.assertEqual(self.report(good, good)[0], 0)
+        cases = [
+            ("def test_bad(self): self.fail()", "- Failed: `test_1.Tests.test_bad`"),
+            ("def test_bad(self): raise OSError", "- Failed: `test_1.Tests.test_bad`"),
+            ("def test_bad(self): self.skipTest('no reason')", "- Skipped: `test_1.Tests.test_bad`: no reason"),
+            ("test_bad = unittest.expectedFailure(lambda self: self.fail())", "- Failed, as was expected: `test_1.Tests"),
+            ("test_bad = unittest.expectedFailure(lambda self: None)", "- Passed, but was expected to fail: `test_1.Tests"),
+            ("def test_bad(self) pass", "- Failed: `unittest.loader._FailedTest.test_1`"),
+            (None, "- No tests: `folder1`"),
+        ]
+        for body, expected in cases:
+            with self.subTest(expected=expected):
+                code, text = self.report(good, body)
+                self.assertEqual(code, 1, text)
+                self.assertIn(expected, text)
+                self.assertIn("**Passed.** 1 Python tests ran in `folder0`", text)
 
 
 class ResourceTests(unittest.TestCase):
@@ -206,8 +281,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_the_machine_is_asked_first_and_the_commit_before_any_code_runs(self):
         order = ["Is this a machine that is thrown away?", "actions/checkout@", "Is this the commit that was pushed?", "./Scripts/",
-                 "make setup", "make format-check lint", "make build", "--build-tests", "test list", " test --skip-build",
-                 "test_report.py"]
+                 "make setup", "make format-check lint", "python_test_report.py Tests/DevToolingTests Tests/KittyControlTests",
+                 "make build", "--build-tests", "test list", " test --skip-build", "Scripts/test_report.py"]
         places = [self.code.index(text) for text in order]
         self.assertEqual(places, sorted(places))
         self.assertIn('[[ "$virtual" == 1 && "$MACHINE" == self-hosted && -f "$mark" ]] ||', self.code)

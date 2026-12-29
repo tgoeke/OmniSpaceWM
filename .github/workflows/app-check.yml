@@ -1,5 +1,6 @@
-# Checks every push of OmniSpaceWM to a branch of this repository: format, lint, build and all Swift tests. It runs only in the
-# throwaway virtual Mac of the owner, which docs/virtual-mac.md on the branch ospark describes, and never for a pull request.
+# Checks every push of OmniSpaceWM to a branch of this repository: format, lint, build, the Python tests and all Swift
+# tests except for the live ones. It runs only in the throwaway virtual Mac of the owner, which docs/virtual-mac.md on the branch
+# ospark describes, and never for a pull request.
 # The workflows of the original project, such as ci.yml, are turned off here.
 name: App Check
 
@@ -92,6 +93,9 @@ jobs:
       - name: Check format and lint
         run: make format-check lint
 
+      - name: Run the Python tests
+        run: python3 Scripts/python_test_report.py Tests/DevToolingTests Tests/KittyControlTests
+
       - name: Build the app
         run: make build
 
@@ -120,7 +124,7 @@ jobs:
           STATUS: ${{ steps.tests.outputs.status }}
         run: |
           python3 Scripts/test_report.py --listed "$RUNNER_TEMP/listed.txt" --log "$RUNNER_TEMP/tests.log" \
-            --status "$STATUS" --known Scripts/known-test-failures.txt
+            --status "$STATUS" --known Scripts/known-test-failures.txt --sources Tests
 
       - name: Say how much memory and storage it needed
         if: always() && steps.commit.outcome == 'success'
