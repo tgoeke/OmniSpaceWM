@@ -55,6 +55,8 @@ seconds() {
     esac
 }
 limit="$(seconds SIGNING_LIMIT 45s)"
+# Unlike SECONDS, this does not change when the clock is set.
+now() { perl -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e 'print int(clock_gettime(CLOCK_MONOTONIC))'; }
 
 # Every path here is inside the one folder. The keychain goes first, because macOS also has it in a list.
 clean() {
@@ -237,9 +239,10 @@ notarize() {
     [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || fail "Apple gave no number for the submission."
     echo "Sent to Apple as $id. Waiting up to ${NOTARY_WAIT:-30m}."
     # A lost connection ends notarytool's own wait early, so it starts again until the time is over.
-    end=$((SECONDS + wait_limit))
+    # One more, because these are whole seconds.
+    end=$(($(now) + wait_limit + 1))
     while true; do
-        left=$((end - SECONDS))
+        left=$((end - $(now)))
         status=""
         if ((left > 0)); then
             # Its exit status is not used, because it does not tell a refusal from a wait that was too short.
@@ -255,7 +258,7 @@ notarize() {
             status="$(jq -r '.status // empty' "$folder/answer")" || status=""
         fi
         [[ -z "$status" || "$status" == "In Progress" ]] || break
-        left=$((end - SECONDS))
+        left=$((end - $(now)))
         ((left > 0)) || break
         echo "No result yet. Asking again."
         background sleep $((left < ask_pause ? left : ask_pause))

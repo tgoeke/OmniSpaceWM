@@ -286,7 +286,7 @@ grep -q "Apple accepted it, but says: error: a.pkg: reason of Apple" "$folder/ou
 [[ "$(< "$FAKE/key")" == "$NOTARY_KEY_P8" && "$(wc -l < "$FAKE/key")" -eq 2 ]] || fail "the key was not written as it is"
 ! grep -q "secret line" "$FAKE/notary-calls" "$folder/output" && [[ ! -e "$FAKE/key-in-environment" ]] ||
     fail "the key was in a command, its environment or the log"
-grep -qE -- "--timeout (1800|179[0-9])s" "$FAKE/notary-calls" || fail "it does not wait 30 minutes by default"
+grep -qE -- "--timeout (180[01]|179[0-9])s" "$FAKE/notary-calls" || fail "it does not wait 30 minutes by default"
 rm "$FAKE/staple-calls"
 echo 4 > "$FAKE/staple-needs"
 stops "could not be attached" "${notarize[@]}"
@@ -309,16 +309,18 @@ no_key "a lost connection"
 echo 99 > "$FAKE/lost"
 started=$SECONDS
 stops "did not say what became of" env NOTARY_WAIT=4s "${notarize[@]}"
-((SECONDS - started >= 3)) || fail "it gave up before the wait was over"
+((SECONDS - started >= 4)) || fail "it gave up before the wait was over"
 no_key "no connection"
 # The pause does not go past the end of the wait.
 started=$SECONDS
 stops "did not say what became of" env NOTARY_WAIT=2s NOTARY_PAUSE=30s "${notarize[@]}"
-((SECONDS - started < 15)) || fail "the pause went on after the wait was over"
+((SECONDS - started < 8)) || fail "the pause went on after the wait was over"
 # The result that the wait itself gives counts, also if the connection is lost right after it.
 rm -f "${FAKE:?}/staple-calls"
+lost="$(< "$FAKE/lost")"
 echo Accepted > "$FAKE/final"
 "${notarize[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "the result of the wait was not used"; }
+[[ "$(< "$FAKE/lost")" == "$lost" ]] || fail "it asked again, although the wait gave the result"
 echo Invalid > "$FAKE/final"
 stops "did not accept the package: Invalid" "${notarize[@]}"
 no_key "a result of the wait"
@@ -461,6 +463,7 @@ broken() {
     ! cmp -s "$folder/workflows/$1.yml" ".github/workflows/$1.yml" || fail "nothing was broken: $3"
     stops "$3" workflows "$folder/workflows"
 }
+broken tools-release 's/NOTARY_PAUSE: 15s/NOTARY_PAUSE: 15sec/' "time"
 broken tools-release 's/NOTARY_WAIT: 30m/NOTARY_WAIT: 40m/' "the step for Apple ends before the waits do"
 broken tools-release 's/SIGNING_LIMIT: 45s/SIGNING_LIMIT: 50s/' "the signing step ends before its commands do"
 broken tools-release 's/timeout-minutes: 101/timeout-minutes: 100/' "the job ends before its steps do"
