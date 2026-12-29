@@ -7,8 +7,8 @@ struct Move: Sendable {
     var application: Application
     var window: AppWindow
     var target: CGRect
-    /// Its application and macOS report different places, so it is moved even if one of them is in reach.
-    var isMisplaced = false
+    /// If its application and macOS report different places, it is moved even if one of them is in reach.
+    var misplaced: MisplacedWindow?
 }
 
 enum Landing: Equatable, Sendable {
@@ -17,6 +17,8 @@ enum Landing: Equatable, Sendable {
     case closed
     /// Not moved, because it no longer needed that just before the move.
     case skipped(Choice)
+    /// Not moved either: its two places were apart, but somebody or something is moving it now.
+    case inMotion
 }
 
 /// Moves windows and records where they really are.
@@ -31,6 +33,7 @@ final class Mover: Sendable {
     private let all: Bool
     private let deadline: Instant
     private let settle: Duration
+    private let list: @Sendable () -> Listed?
     private let landings = Mutex<[Int: Landing]>([:])
     private let forbiddenOnes = Mutex<Set<Application>>([])
     /// Those that the terminal may not control any more.
@@ -41,7 +44,7 @@ final class Mover: Sendable {
 
     init(
         mac: any Mac, changes: DisplayChanges, displays: [Display], target: Display, all: Bool, deadline: Instant,
-        settle: Duration
+        settle: Duration, list: @escaping @Sendable () -> Listed?
     ) {
         self.mac = mac
         self.changes = changes
@@ -50,6 +53,7 @@ final class Mover: Sendable {
         self.all = all
         self.deadline = deadline
         self.settle = settle
+        self.list = list
     }
 
     /// A window without a landing could not be checked after its move.
@@ -109,10 +113,21 @@ final class Mover: Sendable {
             note(.closed, for: move)
             return nil
         }
-        // One that has moved since then is judged like any other.
-        let isStillMisplaced = move.isMisplaced && !isHidden && now.kind == .ordinary && now.frame.hasOrigin(of: move.window.frame)
-        let choice = isStillMisplaced
-            ? .move(isLost: true) : Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
+        var choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
+        if choice == .leave, let misplaced = move.misplaced {
+            // macOS can have caught up since the second look. Without its answer, the window stays where it is.
+            guard let list = list() else { return nil }
+            if let place = list.place(of: misplaced.number) {
+                let places = TwoPlaces(reported: now.frame, listed: place)
+                if places.areApart, !places.areSame(as: misplaced.places) {
+                    note(.inMotion, for: move)
+                    return nil
+                }
+                if places.areApart { choice = .move(isLost: true) }
+            } else if !list.isComplete {
+                return nil
+            }
+        }
         guard case .move = choice else {
             note(.skipped(choice), for: move)
             return nil

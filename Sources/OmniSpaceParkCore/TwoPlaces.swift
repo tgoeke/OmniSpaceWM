@@ -11,9 +11,10 @@ struct TwoPlaces: Equatable, Sendable {
 
     var areApart: Bool { hypot(reported.minX - listed.minX, reported.minY - listed.minY) > Self.largestOffset }
 
-    /// False while the window is being moved, because one place can then be newer than the other.
+    /// False while the window is being moved, because one place can then be newer than the other. Each source gives the
+    /// same numbers for a window that stands still, so even a fraction of a point is a move.
     func areSame(as earlier: TwoPlaces) -> Bool {
-        reported.hasOrigin(of: earlier.reported) && listed.hasOrigin(of: earlier.listed)
+        reported.origin == earlier.reported.origin && listed.origin == earlier.listed.origin
     }
 }
 

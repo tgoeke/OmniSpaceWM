@@ -69,7 +69,8 @@ public struct Gather: Sendable {
         if !options.dryRun {
             let mover = Mover(
                 mac: mac, changes: changes, displays: mac.displays, target: target, all: options.all,
-                deadline: start + limits.moving, settle: limits.settle)
+                deadline: start + limits.moving, settle: limits.settle,
+                list: { listedWindows(on: mac, until: min(start + limits.moving, .now + limits.request)) })
             let landings = mover.run(moves)
             // Read once, because a slow application can still add to it.
             let forbidden = mover.forbidden
@@ -150,9 +151,8 @@ public struct Gather: Sendable {
         /// The number of each reported window that is in `listed`, by its `id`.
         var numbers: [Int: Int]
         var outcomes: [Int: Outcome] = [:]
-        /// With the place that the application reported last.
         var misplaced: [MisplacedWindow] = []
-        /// Whether two places were apart, but there was no time or no window list for the second look.
+        /// Whether the two places of a window could not be compared, or not for a second time.
         var isAnyNotCompared = false
 
         /// Whether nobody knows if the window was moved.
@@ -163,13 +163,22 @@ public struct Gather: Sendable {
             }
         }
 
+        mutating func update(_ window: AppWindow, of application: Application) {
+            guard let index = reported[application]?.firstIndex(where: { $0.id == window.id }) else { return }
+            reported[application]?[index].kind = window.kind
+            reported[application]?[index].frame = window.frame
+        }
+
+        mutating func remove(_ closed: MisplacedWindow) {
+            reported[closed.application]?.removeAll { $0.id == closed.id }
+            listed.removeAll { $0.number == closed.number }
+        }
+
         mutating func update(_ landings: [Int: Landing]) {
             // The first list says nothing about these any more.
             let landed = Set(landings.keys.compactMap { numbers[$0] })
             listed.removeAll { landed.contains($0.number) }
-            for index in misplaced.indices {
-                if case .at(let frame, _) = landings[misplaced[index].id] { misplaced[index].places.reported = frame }
-            }
+            misplaced.removeAll { landings[$0.id] == .inMotion }
             reported = reported.mapValues { windows in
                 windows.map { window in
                     var window = window
@@ -178,18 +187,12 @@ public struct Gather: Sendable {
                     case .skipped(.other), nil: break
                     // It is in view, hidden or closed now, and its place is not known. So only its number can
                     // tell it from another window, as for a minimized one.
-                    case .closed, .skipped: window.kind = .minimized
+                    case .closed, .skipped, .inMotion: window.kind = .minimized
                     }
                     return window
                 }
             }
         }
-    }
-
-    private struct Listed {
-        var windows: [ListedWindow]
-        /// False if macOS did not say of every window whether it is open.
-        var isComplete: Bool
     }
 
     private func look(at mac: any MacReader, target: Display) -> (Findings, [Move], Seen) {
@@ -232,13 +235,19 @@ public struct Gather: Sendable {
         }
         var seen = Seen(reported: reported, listed: listed ?? [], known: Set((listed ?? []).map(\.number)), numbers: numbers)
 
-        seen.misplaced = findMisplaced(in: list, on: mac, &findings, isAnyNotCompared: &seen.isAnyNotCompared)
-        let misplaced = Set(seen.misplaced.map(\.id))
+        // The last list can be complete, but it is too late to compare the places then.
+        if answer?.isComplete != true {
+            seen.isAnyNotCompared = reported.contains { application, windows in
+                !application.isHidden && windows.contains { $0.kind == .ordinary && numbers[$0.id] == nil }
+            }
+        }
+        findMisplaced(in: list, on: mac, &findings, &seen)
+        let misplaced = Dictionary(seen.misplaced.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         var chosen: [(application: Application, window: AppWindow)] = []
         for application in applications {
-            for window in reported[application] ?? [] {
-                let choice = misplaced.contains(window.id) ? .move(isLost: true) : Choice(
+            for window in seen.reported[application] ?? [] {
+                let choice = misplaced[window.id] != nil ? .move(isLost: true) : Choice(
                     window, inHiddenApplication: application.isHidden, displays: mac.displays, target: target,
                     all: options.all)
                 if case .move(let isLost) = choice {
@@ -258,15 +267,14 @@ public struct Gather: Sendable {
         let moves = chosen.map {
             Move(
                 application: $0.application, window: $0.window, target: placement.place($0.window.frame.size),
-                isMisplaced: misplaced.contains($0.window.id))
+                misplaced: misplaced[$0.window.id])
         }
         return (findings, moves, seen)
     }
 
-    /// Those whose two places are apart, and that did not move until a second look.
-    private func findMisplaced(
-        in list: WindowList, on mac: any MacReader, _ findings: inout Findings, isAnyNotCompared: inout Bool
-    ) -> [MisplacedWindow] {
+    /// Notes those whose two places are apart, and that did not move until a second look. For the others, that look is
+    /// newer than the first one.
+    private func findMisplaced(in list: WindowList, on mac: any MacReader, _ findings: inout Findings, _ seen: inout Seen) {
         let applications = Dictionary(mac.applications.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
         let suspects = list.reported.compactMap { listed, window -> MisplacedWindow? in
             let places = TwoPlaces(reported: window.frame, listed: listed.frame)
@@ -276,35 +284,44 @@ public struct Gather: Sendable {
         }
         // There must be time left to move the windows.
         let looks = lookOnceMore(at: suspects, on: mac, until: start + limits.moving - limits.request - limits.settle)
-        return zip(suspects, looks).compactMap { suspect, look in
+        for (suspect, look) in zip(suspects, looks) {
             switch look {
-            case .at(let places) where places.areApart && places.areSame(as: suspect.places): return suspect
-            case .at, .gone: break
-            case .notKnown: isAnyNotCompared = true
+            case .at(_, let places) where places.areApart && places.areSame(as: suspect.places): seen.misplaced.append(suspect)
+            case .at(let window, _), .notInView(let window): seen.update(window, of: suspect.application)
+            case .closed: seen.remove(suspect)
+            case .notKnown: seen.isAnyNotCompared = true
             case .noAnswer(let isForbidden):
-                // It can have quit during the pause.
-                guard mac.isRunning(suspect.application) else { break }
                 findings.unchecked.append(suspect.application)
                 if isForbidden { findings.forbidden.insert(suspect.application) }
             }
-            return nil
         }
     }
 
-    private enum SecondLook {
-        case at(TwoPlaces)
-        /// Closed, or not in view any more.
-        case gone
+    private enum Look {
+        case at(AppWindow, TwoPlaces)
+        /// Also one that is minimized or fullscreen now.
+        case notInView(AppWindow)
+        /// Also if its application has quit.
+        case closed
         /// There was no time, or macOS gave no complete list.
         case notKnown
         case noAnswer(isForbidden: Bool)
     }
 
-    /// Reads both places of each window again, after a pause. Gives one answer for each, in the same order.
-    private func lookOnceMore(at windows: [MisplacedWindow], on mac: any MacReader, until deadline: Instant) -> [SecondLook] {
+    /// The same as `look`, after a pause.
+    private func lookOnceMore(at windows: [MisplacedWindow], on mac: any MacReader, until deadline: Instant) -> [Look] {
         guard !windows.isEmpty else { return [] }
         guard .now + limits.secondLook < deadline else { return windows.map { _ in .notKnown } }
         Thread.sleep(forTimeInterval: limits.secondLook.inSeconds)
+        return look(at: windows, on: mac, until: deadline)
+    }
+
+    /// Reads both places of each window again. Gives one answer for each, in the same order.
+    private func look(at windows: [MisplacedWindow], on mac: any MacReader, until deadline: Instant) -> [Look] {
+        guard !windows.isEmpty else { return [] }
+        // Before the applications are asked, because a frozen one can use up the time.
+        let list = listedWindows(on: mac, until: min(deadline, .now + limits.request))
+        guard let list, .now < deadline else { return windows.map { _ in .notKnown } }
         let groups = Dictionary(grouping: windows, by: \.application)
         let answers = runTogether(Array(groups.keys), until: deadline) { application -> Result<[Int: AppWindow], NoAnswer> in
             do throws(NoAnswer) {
@@ -316,39 +333,52 @@ public struct Gather: Sendable {
                 return .success(found)
             } catch { return .failure(error) }
         }
-        let list = listedWindows(on: mac, until: deadline)
-        let listed = Dictionary((list?.windows ?? []).map { ($0.number, $0.frame) }, uniquingKeysWith: { first, _ in first })
         return windows.map { window in
             switch answers[window.application] {
-            case nil: return .noAnswer(isForbidden: false)
-            case .failure(let error): return .noAnswer(isForbidden: error.isForbidden)
             case .success(let found):
-                guard let now = found[window.id], now.kind == .ordinary else { return .gone }
-                guard let place = listed[window.number] else { return list?.isComplete == true ? .gone : .notKnown }
-                return .at(TwoPlaces(reported: now.frame, listed: place))
+                guard let now = found[window.id] else { return .closed }
+                guard now.kind == .ordinary else { return .notInView(now) }
+                guard let place = list.place(of: window.number) else { return list.isComplete ? .notInView(now) : .notKnown }
+                return .at(now, TwoPlaces(reported: now.frame, listed: place))
+            case _ where !mac.isRunning(window.application): return .closed
+            case .failure(let error): return .noAnswer(isForbidden: error.isForbidden)
+            case nil: return .noAnswer(isForbidden: false)
             }
         }
     }
 
-    /// Those whose places are still apart after the moves, or for which nobody can say. `windows` gets the newer places.
-    private func stillMisplaced(in seen: Seen, _ windows: inout [ListedWindow], on mac: any MacReader) -> Set<Int> {
-        let places = Dictionary(windows.map { ($0.number, $0.frame) }, uniquingKeysWith: { first, _ in first })
-        let suspects = seen.misplaced.filter { window in
-            // Nobody knows where these are, and the report says so.
-            guard !seen.isUnsettled(window) else { return false }
-            return places[window.number].map { TwoPlaces(reported: window.places.reported, listed: $0).areApart } ?? false
-        }
-        var still: Set<Int> = []
-        for (suspect, look) in zip(suspects, lookOnceMore(at: suspects, on: mac, until: start + limits.whole)) {
-            switch look {
-            case .at(let places):
-                if places.areApart { still.insert(suspect.id) }
-                for index in windows.indices where windows[index].number == suspect.number { windows[index].frame = places.listed }
-            case .gone: break
-            case .notKnown, .noAnswer: still.insert(suspect.id)
+    private enum LastLook {
+        case stillApart, inMotion, notKnown
+    }
+
+    /// Looks at both places of each window after the moves. Nothing for one whose places agree, or that is gone. `windows`
+    /// gets the newer places.
+    private func compareAgain(
+        _ suspects: [MisplacedWindow], _ windows: inout [ListedWindow], on mac: any MacReader, until deadline: Instant
+    ) -> [Int: LastLook] {
+        var results: [Int: LastLook] = [:]
+        var apart: [MisplacedWindow] = []
+        func note(_ looks: [Look], of suspects: [MisplacedWindow], ifApart: (MisplacedWindow, TwoPlaces) -> Void) {
+            for (suspect, look) in zip(suspects, looks) {
+                switch look {
+                case .at(_, let places):
+                    if places.areApart { ifApart(suspect, places) }
+                    for index in windows.indices where windows[index].number == suspect.number { windows[index].frame = places.listed }
+                case .notInView, .closed: break
+                case .notKnown, .noAnswer: results[suspect.id] = .notKnown
+                }
             }
         }
-        return still
+        // An application that does not answer must leave time for the second look at the windows of the others.
+        note(look(at: suspects, on: mac, until: min(deadline, .now + limits.request)), of: suspects) { suspect, places in
+            var suspect = suspect
+            suspect.places = places
+            apart.append(suspect)
+        }
+        note(lookOnceMore(at: apart, on: mac, until: deadline), of: apart) { suspect, places in
+            results[suspect.id] = places.areSame(as: suspect.places) ? .stillApart : .inMotion
+        }
+        return results
     }
 
     /// A window can be on its way somewhere during the first look, and a sheet follows the
@@ -365,12 +395,18 @@ public struct Gather: Sendable {
             let now = Set(windows.map(\.number))
             windows += seen.listed.filter { !now.contains($0.number) }
         }
-        let misplaced = options.dryRun ? [] : stillMisplaced(in: seen, &windows, on: mac)
         func hasLostWindow(_ application: Application) -> Bool { windows.contains { wouldMove($0, of: application, on: mac) == true } }
         // A silent helper had no window before.
         findings.unchecked += mac.applications.filter {
             seen.reported[$0] == nil && !findings.unchecked.contains($0) && hasLostWindow($0)
         }
+
+        // The questions about an application that did not answer need some of the time.
+        let isAnyoneLeft = !findings.unchecked.isEmpty || !findings.forbidden.isEmpty
+        // Nobody knows where the unsettled ones are, and the report says so.
+        let places = compareAgain(
+            options.dryRun ? [] : seen.misplaced.filter { !seen.isUnsettled($0) }, &windows, on: mac,
+            until: start + limits.whole - (isAnyoneLeft ? limits.lastLook : .zero))
 
         // A missing permission can look like silence, also of one that has not answered yet. Asked only now, because a
         // rescue must not wait for it, and because only the request for the windows makes macOS show its dialog for
@@ -385,15 +421,16 @@ public struct Gather: Sendable {
         for (application, window, outcome) in judge(windows, seen, findings, on: mac) {
             if let window { outcomes[window.id] = outcome } else { findings[outcome].append(application) }
         }
-        for id in misplaced { outcomes[id] = .wrongPosition }
-        for window in seen.misplaced where !misplaced.contains(window.id) {
-            if options.dryRun || seen.isUnsettled(window) {
-                findings.misplaced.append(window.application)
-            } else {
-                findings.wereMisplaced.append(window.application)
+        for window in seen.misplaced {
+            switch places[window.id] {
+            case .stillApart: outcomes[window.id] = .wrongPosition
+            case nil where !options.dryRun && !seen.isUnsettled(window): findings.wereMisplaced.append(window.application)
+            case nil, .notKnown: findings.misplaced.append(window.application)
+            // Somebody is dragging it, so it can be seen.
+            case .inMotion: break
             }
         }
-        if seen.isAnyNotCompared { findings.hasWindowList = false }
+        if seen.isAnyNotCompared || places.values.contains(where: { $0 != .stillApart }) { findings.hasWindowList = false }
         for (application, reported) in seen.reported {
             for window in reported { if let outcome = outcomes[window.id] { findings[outcome].append(application) } }
         }
@@ -475,6 +512,15 @@ public struct Gather: Sendable {
     }
 }
 
+/// The windows that macOS lists.
+struct Listed: Sendable {
+    var windows: [ListedWindow]
+    /// False if macOS did not say of every window whether it is open.
+    var isComplete: Bool
+
+    func place(of number: Int) -> CGRect? { windows.first { $0.number == number }?.frame }
+}
+
 extension Findings {
     mutating func count(_ choice: Choice) {
         switch choice {
@@ -490,7 +536,7 @@ extension Landing {
     fileprivate func outcome(of move: Move, on target: Display) -> Outcome? {
         switch self {
         case .skipped(.other): .stuck
-        case .closed, .skipped: nil
+        case .closed, .skipped, .inMotion: nil
         case .at(let frame, let asked) where target.reaches(frame) && frame.fits(asked, in: target.usable): .moved
         case .at(let frame, _) where target.reaches(frame) && !frame.isClose(to: move.window.frame): .misfit
         case .at: .stuck
