@@ -84,9 +84,11 @@ export TART_HOME="$folder/tart"
 export TART_NO_AUTO_PRUNE=1
 # With these, gh would show the registration.
 unset GH_DEBUG DEBUG
-copy="" guest="" job="" part="" before=()
+copy="" guest="" watcher="" job="" part="" before=()
 
 fail() {
+    # What stopped the virtual Mac is the reason of every failure after it.
+    [[ -z "$copy" || ! -s "$copies/$copy/opened" ]] || set -- "$(< "$copies/$copy/opened")"
     echo "FAILED: $1" >&2
     exit 1
 }
@@ -211,7 +213,7 @@ open_folder() {
 }
 
 # Prints it in GiB, or nothing.
-read_space() { /bin/df -g "$folder" | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print $4 }'; }
+read_space() { limited "$answer_limit" /bin/df -g "$folder" | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print $4 }'; }
 enough_space() {
     local free
     free="$(read_space)" || free=""
@@ -253,6 +255,8 @@ end_guest() {
     done
     [[ -z "$guest" ]] || wait "$guest" 2> /dev/null || true
     guest=""
+    if alive "$watcher"; then kill "$watcher"; wait "$watcher"; fi 2> /dev/null || true
+    watcher=""
 }
 
 delete_copy() {
@@ -345,7 +349,7 @@ remove() {
     delete_copy "$name" || status=1
     [[ ! -e "$copies/$name/registered" ]] || remove_runner "$name" || status=1
     [[ $status == 0 ]] || return 1
-    rm -f "${copies:?}/${name:?}/registered" "${copies:?}/${name:?}/registered.new" "${copies:?}/${name:?}/tart.log"
+    rm -f "${copies:?}/${name:?}/registered" "${copies:?}/${name:?}/registered.new" "${copies:?}/${name:?}/opened" "${copies:?}/${name:?}/tart.log"
     rmdir "${copies:?}/${name:?}"
 }
 
@@ -407,9 +411,12 @@ start_copy() {
     "${before[@]}" "$tart" run "$copy" --no-graphics --no-audio --no-clipboard --no-usb-accessories "$@" \
         < /dev/null > "$copies/$copy/tart.log" 2>&1 9>&- &
     guest=$!
+    # Without options, there is no network.
+    [[ $# == 0 ]] || watch_network
     local started=$SECONDS
     # Through a channel of Tart that needs no network.
     until limited "$answer_limit" "$tart" exec "$copy" /usr/bin/true < /dev/null > /dev/null 2>&1; do
+        still_watched
         alive "$guest" || { cat "$copies/$copy/tart.log" >&2; fail "The virtual Mac did not start."; }
         ((SECONDS - started < start_limit)) || fail "The virtual Mac did not answer in time."
         nap "$pause"
@@ -495,25 +502,54 @@ answers() {
     return 1
 }
 
-# Sets router and own, which are never printed, and stops if the virtual Mac could reach a network that is not blocked.
+# Prints how this Mac reaches the internet: router, interface and its own address there. Nothing without a network.
+way_out() {
+    local router interface
+    read -r router interface < <(/sbin/route -n get default 2> /dev/null |
+        awk '$1 == "gateway:" { router = $2 } $1 == "interface:" { print (router == "" ? "none" : router), $2 }') || return 0
+    echo "$router $interface $(/usr/sbin/ipconfig getifaddr "$interface")"
+}
+
+# Sets way, router and own, which are never printed, and stops if the virtual Mac could reach a network that is not blocked.
 read_network() {
     local wrong
-    router="$(/sbin/route -n get default | awk '$1 == "gateway:" { print $2 }')"
-    own="$(/usr/sbin/ipconfig getifaddr "$(/sbin/route -n get default | awk '$1 == "interface:" { print $2 }')")" || own=""
+    way="$(way_out)"
+    read -r router _ own <<< "$way" || true
     [[ "$router" =~ ^[0-9.]+$ && "$own" =~ ^[0-9.]+$ ]] || fail "The addresses of this Mac and its router could not be read, so the closed network could not be tried."
     wrong="$(outside)" || fail "The networks of this Mac could not be read."
     [[ -z "$wrong" ]] || fail "The virtual Mac could reach a network of this Mac that is not in the list of blocked ones: $(sort -u <<< "$wrong" | xargs). Add it to VIRTUAL_MAC_BLOCK, or leave that network."
 }
 
-# While the virtual Mac works, because Softnet keeps the list with which it started. Without any network, nothing is open.
+# Since read_network, because Softnet keeps the list with which it started. Without any network, nothing is open.
 still_closed() {
-    local wrong way
-    # A VPN that takes all traffic only changes the way to the internet. It may have no gateway, but an interface.
-    way="$(/sbin/route -n get default 2> /dev/null | awk '$1 == "gateway:" { way = $2 } $1 == "interface:" && way == "" { way = $2 } END { print way }')" || way=""
-    [[ -z "$way" || "$way" == "$router" ]] || fail "The way of this Mac to the internet changed while the virtual Mac worked, perhaps through a VPN, so it is stopped. Start again."
+    local wrong now
+    now="$(way_out)" || now=""
+    [[ -z "$now" || "$now" == "$way" ]] || fail "The way of this Mac to the internet changed while the virtual Mac worked, perhaps through a VPN, so it is stopped. Start again."
     wrong="$(outside)" || fail "The networks of this Mac could not be read."
     wrong="$(grep -vx unknown <<< "$wrong" | sort -u | xargs)" || true
     [[ -z "$wrong" ]] || fail "The virtual Mac could now reach a network of this Mac that is not blocked, so it is stopped: $wrong. Leave that network, or add it to VIRTUAL_MAC_BLOCK."
+}
+
+# From the start of the virtual Mac to its end, whatever else this script waits for. It stops the virtual Mac itself, also if
+# this script is gone.
+watch_network() {
+    (
+        exec 9>&-
+        while kill -0 $$ 2> /dev/null; do
+            if ! wrong="$(still_closed 2>&1)"; then
+                echo "${wrong#FAILED: }" > "$copies/$copy/opened"
+                break
+            fi
+            nap "$pause"
+        done
+        limited $((stop_limit + answer_limit)) "$tart" stop "$copy" --timeout "$stop_limit" < /dev/null
+    ) > /dev/null 2>&1 &
+    watcher=$!
+}
+still_watched() {
+    # Without a network, there is nothing to watch.
+    [[ -n "$watcher" ]] || return 0
+    [[ ! -s "$copies/$copy/opened" ]] && alive "$watcher" || fail "The network of this Mac is not watched any more, so the virtual Mac is stopped."
 }
 
 # The virtual Mac must get no answer from these two, and that only means something if they do answer.
@@ -629,6 +665,7 @@ become_image() {
     done
     # One that crashed while it shut down must not become the image.
     wait "$guest" || fail "The virtual Mac did not end as it should: $?. The image was not made."
+    still_watched
     limited "$answer_limit" "$tart" rename "$copy" "$base" < /dev/null || fail "The prepared image could not get its name."
     # Nothing has the name of the copy any more. This removes its note.
     remove "$copy"
@@ -651,7 +688,7 @@ start_closed() {
 # From the image for the tools, which has the runner and the mark already. The rest comes from the internet, straight into the
 # virtual Mac, so this Mac never opens it.
 prepare_app() {
-    local router own commit text display="${VIRTUAL_MAC_DISPLAY:-1920x1080}" app_branch="${VIRTUAL_MAC_APP_BRANCH:-dev}" app_prepare_limit sound_limit
+    local way router own commit text display="${VIRTUAL_MAC_DISPLAY:-1920x1080}" app_branch="${VIRTUAL_MAC_APP_BRANCH:-dev}" app_prepare_limit sound_limit
     # Only here, so that a mistake in them never keeps the other commands from cleaning up.
     app_prepare_limit="$(seconds APP_PREPARE_LIMIT 1h)"
     sound_limit="$(seconds SOUND_LIMIT 30s)"
@@ -685,7 +722,7 @@ prepare_app() {
     job=$!
     while alive "$job"; do
         nap "$pause"
-        still_closed
+        still_watched
     done
     wait "$job" || fail "The image for the app could not be prepared."
     job=""
@@ -693,7 +730,7 @@ prepare_app() {
 }
 
 check() {
-    local router own network free branch expected config response number started picked=no state status=0 result url problem=""
+    local way router own branch expected config response number started picked=no state status=0 result url problem=""
     [[ -d "$TART_HOME/vms/$base" ]] || fail "There is no prepared image. See docs/virtual-mac.md."
     choose_run
     url="https://github.com/$repository/actions/runs/$run"
@@ -709,9 +746,7 @@ check() {
     choose_run
     [[ "$run $attempt $waiting_job $branch $commit" == "$expected" ]] || fail "Another run waits now. Start again."
     # And because this Mac could be in another network by now, or in a VPN.
-    network="$router $own"
-    read_network
-    [[ "$router $own" == "$network" ]] || fail "The network of this Mac changed since it was tried from inside. Start again."
+    still_closed
     say "Registering a runner for one job"
     # Before the question, so that also a registration without an answer is found again.
     note "$repository"
@@ -735,8 +770,8 @@ check() {
     started=$SECONDS
     while alive "$job"; do
         nap "$pause"
+        still_watched
         if ! alive "$guest" && alive "$job"; then fail "The virtual Mac stopped before the check ended."; fi
-        still_closed
         if [[ $picked == yes ]]; then
             ((SECONDS - started < job_limit)) || fail "The job took longer than VIRTUAL_MAC_JOB_LIMIT, so it was stopped."
             continue
@@ -753,9 +788,12 @@ check() {
     done
     wait "$job" || status=$?
     job=""
-    # Before the copy is deleted, with everything that the job wrote.
-    free="$(read_space)" || free=""
-    if [[ -n "$free" ]]; then say "The drive has $free GiB free at the end of the job"; else say "The free space at the end of the job is unknown"; fi
+    # Before the copy is deleted, with everything that the job wrote. Nothing waits for it, because the drive could hang.
+    {
+        exec 9>&-
+        free="$(read_space)" || free=""
+        if [[ -n "$free" ]]; then say "The drive has $free GiB free at the end of the job"; else say "The free space at the end of the job is unknown"; fi
+    } &
     [[ $status != 3 ]] || fail "GitHub gave the virtual Mac another job, which it refused. Look at the runs on GitHub, and cancel what should not be there."
     [[ $status == 0 ]] || problem="The runner here ended with status $status. "
     alive "$guest" || problem+="The virtual Mac stopped by itself. "
@@ -766,8 +804,9 @@ check() {
         [[ "$result" != "completed "* ]] || break
         ((SECONDS - started < result_limit)) || fail "GitHub shows no result. $problem$url"
         nap "$pause"
-        still_closed
+        still_watched
     done
+    still_watched
     [[ "$result" == *" $copy" ]] || fail "Another machine did this check, not the virtual Mac. $problem$url"
     [[ "$result" == "completed success $copy" ]] || fail "The check did not pass: $(cut -d ' ' -f 2 <<< "$result"). $problem$url"
     [[ -z "$problem" ]] || fail "GitHub says that the check passed, but something went wrong here. $problem$url"

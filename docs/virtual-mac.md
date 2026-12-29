@@ -61,7 +61,7 @@ First do everything under [Set It Up](#set-it-up).
    - the Swift version in `.swift-version` of the app
    - [BlackHole](https://existential.audio/blackhole/), a silent sound output, which one test needs
 
-   Lix and BlackHole are compared with the checksums in `virtual-mac.sh`. Nothing is installed on your own Mac. The source comes from the branch `dev`, and only if the owner made its last change.
+   Lix and BlackHole are compared with the checksums in `virtual-mac.sh`. Nothing is installed on your own Mac. The source is the last commit of the branch `dev`, and only if the owner brought the branch there.
 
 2. Before the push, set the variable `APP_CHECK_RUNNER` of the repository. Without it, the check of the app fails at once on a machine of GitHub, because GitHub would count a skipped check as passed:
 
@@ -241,7 +241,7 @@ The two Macs talk through a channel of Tart, not through the network.
 - **No step of another job runs.** GitHub gives the runner any job with its label, so another one could still arrive in the seconds before the pickup. Then the runner fetches it and the actions that it names. But before the first step, a script compares it with the expected one, down to the attempt. If they differ, it ends the part of the runner that does the steps, turns the virtual Mac off, and never lets the job go on. The job then fails on GitHub, because its runner is gone.
 - **One job.** The registration is made on your Mac and works for one job. Your GitHub login stays outside. The registration goes through a pipe, so no command line or log has it.
 - **Nothing is shared.** The virtual Mac gets no folder, key, login or clipboard of yours.
-- **The network is closed.** Softnet lets it reach the internet, but no private address and not your Mac, and passes no IPv6 at all. Those rules are the protection. If this Mac is in a network that they do not cover, or has a route to one, no check starts. If that or the way of this Mac to the internet changes later, for example through a VPN, the virtual Mac is stopped within seconds.
+- **The network is closed.** Softnet lets it reach the internet, but no private address and not your Mac, and passes no IPv6 at all. Those rules are the protection. If this Mac is in a network that they do not cover, or has a route to one, no check starts. A separate program watches this from the start of the virtual Mac to its end. If that or the way of this Mac to the internet changes, for example through a VPN, it stops the virtual Mac within seconds, also while the command waits for GitHub.
 - **The network is tried** before each registration, as a basic test. Your Mac and your router must answer your own Mac, and must be silent for the virtual one: to a ping, and on a few usual ports. With IPv6, nothing at all may answer. This does not try every port, or your other devices.
 - **It is deleted** after every run, also after a failure or Ctrl-C. If your Mac crashes, the next start names what was left and removes it. Only copies that the command wrote down itself, with its own kind of name, are ever deleted.
 - **Your real Mac still refuses** to install packages or to change trust, whatever files or variables it has.

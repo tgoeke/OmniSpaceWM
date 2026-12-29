@@ -150,7 +150,7 @@ case "$command" in
     exec)
         shift
         runs
-        [[ "$1" != /usr/bin/true ]] || exit 0
+        [[ "$1" != /usr/bin/true ]] || { [[ ! -e "$FAKE/mute" ]]; exit; }
         if [[ "$3" == cat* ]]; then cat > "$vms/$name/script"; exit; fi
         [[ "$4" == guest ]]
         case "$5" in
@@ -227,7 +227,7 @@ while [[ $# -gt 0 ]]; do [[ "$1" != -o ]] || to="$2"; shift; done
 [[ ! -e "$FAKE/no-internet" ]] || exit 1
 [[ "$to" == /dev/null ]] || cat "$FAKE/download" > "$to"
 CURL
-printf '#!/bin/bash\n[[ ! -e "$FAKE/no-df" || ! -e "$FAKE/working" ]] || exit 1\nexec /bin/df "$@"\n' > "$folder/bin/df"
+printf '#!/bin/bash\n[[ ! -e "$FAKE/no-df" || ! -e "$FAKE/working" ]] || exit 1\n[[ ! -e "$FAKE/slow-df" || ! -e "$FAKE/working" ]] || exec sleep 60\nexec /bin/df "$@"\n' > "$folder/bin/df"
 chmod +x "$folder/bin/"* "$drive/tools/tart.app/Contents/MacOS/tart"
 echo "stand-in" > "$VIRTUAL_MAC_SOFTNET"
 chmod 4755 "$VIRTUAL_MAC_SOFTNET"
@@ -350,6 +350,10 @@ grep -q "^+* *choose_run" "$folder/output" || fail "nothing was traced"
 reset; touch "$FAKE/no-df"
 "$script" check > "$folder/output" 2>&1 || fail "a good run failed because the drive did not answer"
 grep -q "The free space at the end of the job is unknown" "$folder/output" || fail "it does not say that the drive did not answer"
+reset; touch "$FAKE/slow-df"; started=$SECONDS
+"$script" check > "$folder/output" 2>&1 || fail "a good run failed because the drive hangs"
+((SECONDS - started < 15)) || fail "it waits for a drive that hangs"
+nothing_left "a drive that hangs"
 reset
 VIRTUAL_MAC_BLOCK=203.0.113.7/32 "$script" check > "$folder/output" 2>&1 || fail "a good run failed with one more blocked address"
 grep "^tart run" "$FAKE/calls" | grep -q -- "--net-softnet-block=@host,$home,203.0.113.7/32$" || fail "the additional address is not blocked"
@@ -424,11 +428,11 @@ reset; jq '.runs[0].run_attempt = 3' "$FAKE/github" > "$FAKE/later"; fails "Anot
 # This Mac gets into another network, or into a VPN, after the network was tried.
 for change in "gateway 192.168.78.1" "own 192.168.77.8"; do
     reset; mkdir "$FAKE/change"; echo "${change#* }" > "$FAKE/change/${change% *}"
-    fails "The network of this Mac changed since it was tried from inside"
+    fails "The way of this Mac to the internet changed"
     ! grep -q generate-jitconfig "$FAKE/calls" || fail "it registered in another network"
 done
 reset; mkdir "$FAKE/change"; { cat "$FAKE/routes"; echo "203.0.113 10.1.1.1 UGSc utun7"; } > "$FAKE/change/routes"
-fails "in the list of blocked ones: utun7 (route)"
+fails "that is not blocked, so it is stopped: utun7 (route)"
 ! grep -q generate-jitconfig "$FAKE/calls" || fail "it registered with a route that is not blocked"
 
 # Or while the job runs. Without any network for a moment, nothing is open.
@@ -440,7 +444,8 @@ if wait "$running"; then fail "a job goes on with a route that is not blocked"; 
 grep -q "could now reach a network of this Mac that is not blocked, so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped the job"
 nothing_left "a new route during the job"
 # A VPN that takes all traffic has no other route than the one to the internet.
-for way in "interface: utun7" $'gateway: 10.1.1.1\ninterface: utun7'; do
+# The router of another network can have the same address.
+for way in "interface: utun7" $'gateway: 10.1.1.1\ninterface: utun7' $'gateway: 192.168.77.1\ninterface: en7'; do
     reset; touch "$FAKE/hang"
     start_until working; echo "$way" > "$FAKE/way"
     if wait "$running"; then fail "a job goes on with another way to the internet"; fi
@@ -455,6 +460,29 @@ echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
 if wait "$running"; then fail "it waits for the result with a route that is not blocked"; fi
 grep -q "so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped waiting for the result"
 nothing_left "a new route before the result"
+# Also while GitHub keeps it waiting for an answer.
+reset; touch "$FAKE/slow-result" "$FAKE/silent"
+start_until asking
+echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
+for ((i = 0; i < 100; i++)); do [[ ! -e "$vms/$(jq -r .name "$FAKE/asked")/stopped" ]] || break; sleep 0.1; done
+[[ -e "$vms/$(jq -r .name "$FAKE/asked")/stopped" && ! -e "$FAKE/answered" ]] || fail "it stops the virtual Mac only after GitHub answered"
+if wait "$running"; then fail "it counts as passed with a route that is not blocked"; fi
+grep -q "so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped while GitHub was silent"
+nothing_left "a new route while GitHub was silent"
+# Also before the virtual Mac answers for the first time.
+reset; touch "$FAKE/mute"
+start_until started
+echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
+if wait "$running"; then fail "it counts as passed with a route that came at the start"; fi
+grep -q "so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped at the start"
+nothing_left "a new route at the start"
+# Nobody watches the network.
+reset; touch "$FAKE/hang"
+start_until working
+pkill -KILL -P "$running" -f "virtual-mac.sh check$" || fail "nothing watches the network"
+if wait "$running"; then fail "a job goes on although nobody watches the network"; fi
+grep -q "is not watched any more, so the virtual Mac is stopped" "$folder/output" || fail "it does not say that nobody watches the network"
+nothing_left "without the watch"
 
 echo "- Only a push of the owner to ospark gets in"
 # Usage: refused CHANGE TEXT
@@ -621,6 +649,8 @@ kill -9 "$running"
 wait "$running" 2> /dev/null || true
 left="$(ls "$drive/copies")"
 [[ "$left" =~ ^ospark-check-100-[0-9a-f]{8}$ && -e "$vms/$left" ]] || fail "nothing was left of the killed run: $left"
+for ((i = 0; i < 100; i++)); do [[ ! -e "$vms/$left/stopped" ]] || break; sleep 0.1; done
+[[ -e "$vms/$left/stopped" ]] || fail "the virtual Mac of a killed run goes on"
 [[ "$(< "$drive/copies/$left/registered")" == "owner/tools 23" ]] || fail "the note does not say which runner it is"
 [[ "$(ls "$drive/copies/$left" | xargs)" == "registered tart.log" ]] || fail "half of a note is left"
 # With the pattern, but nobody wrote it down.
