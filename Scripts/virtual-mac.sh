@@ -655,8 +655,14 @@ prepare_app() {
     [[ "$lix_version/$sound_version" =~ ^[0-9.]+/[0-9.]+$ ]] || fail "The version of Lix or BlackHole is not one."
     [[ ! -e "$TART_HOME/vms/$base" ]] || fail "There is a prepared image for the app already. docs/virtual-mac.md says how to replace it."
     [[ -d "$TART_HOME/vms/$tools_base" ]] || fail "There is no prepared image to start from. Run \`virtual-mac.sh prepare\` first."
-    commit="$(api "repos/$repository/commits/$app_branch" --jq .sha)" || fail "GitHub did not name the newest commit of $app_branch."
-    [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "The branch $app_branch has no commit."
+    # Its code runs in the image that every later check trusts, so the owner must have brought the branch to this commit. The full
+    # name leaves out a tag with the same name.
+    text="$(api "repos/$repository/activity?ref=refs/heads/${app_branch//+/%2B}&per_page=1" \
+        --jq ".[] | select(.activity_type != \"branch_deletion\")
+            | \"\(.after) \((.actor.login // \"\" | ascii_downcase) == (\"${repository%%/*}\" | ascii_downcase))\"")" || fail "GitHub did not say who changed $app_branch last."
+    commit="${text%% *}"
+    [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "There is no branch $app_branch."
+    [[ "${text#* }" == true ]] || fail "The image is not made, because it was not the owner who brought $app_branch to commit ${commit:0:9}."
     look_at_network
 
     say "Copying the prepared image, and starting it without a window"

@@ -65,7 +65,7 @@ case "$method ${url%%\?*}" in
     "GET $base/actions/runs/"*/jobs) run="${url%/jobs*}"; jq --argjson run "${run##*/}" '{jobs: [.jobs[] | select(.run_id == $run)]}' "$FAKE/github" ;;
     "GET $base/actions/runs/"*) jq --argjson run "${url##*/}" '.runs[] | select(.id == $run)' "$FAKE/github" ;;
     "GET $base/actions/jobs/"*) jq --argjson job "${url##*/}" '.jobs[] | select(.id == $job)' "$FAKE/github" ;;
-    "GET $base/commits/"*) jq -n --arg sha "$(cat "$FAKE/newest")" '{sha: $sha}' ;;
+    "GET $base/activity") ref="${url#*ref=}"; jq --arg ref "${ref%%&*}" '[.[] | select(.ref == $ref)]' "$FAKE/activity" ;;
     "GET $base/compare/ospark..."* | "GET $base/compare/topic/1.2-check..."*) jq -n --arg place "$(cat "$FAKE/place")" '{status: $place}' ;;
     "GET $base/actions/runners")
         # GitHub can still be making one that nobody got an answer for.
@@ -234,6 +234,11 @@ export PATH="$folder/bin:$PATH"
 script="$folder/scripts/virtual-mac.sh"
 commit=0123456789012345678901234567890123456789
 
+# Usage: moved HOW WHO COMMIT [REF]   The last change of a branch, dev if no other one is named.
+moved() {
+    jq -n --arg how "$1" --arg who "$2" --arg commit "$3" --arg ref "${4:-refs/heads/dev}" \
+        '[{ref: $ref, activity_type: $how, after: $commit, actor: {login: $who}}]' > "$FAKE/activity"
+}
 # A push by the owner that waits, and a release that waits for a Mac of GitHub.
 reset() {
     rm -rf "${FAKE:?}"
@@ -271,7 +276,7 @@ ROUTES
     echo "0:80 4750" > "$FAKE/softnet-rights"
     echo behind > "$FAKE/place"
     echo success > "$FAKE/conclusion"
-    echo "$commit" > "$FAKE/newest"
+    moved push owner "$commit"
     : > "$FAKE/calls"
 }
 # Usage: change FILTER   Changes what GitHub knows.
@@ -742,7 +747,11 @@ for size in 1920 1920x1080px 0x1080 "1920x1080 --disk=x"; do VIRTUAL_MAC_DISPLAY
 for name in "" a..b -x 'a$b' "a b"; do [[ -z "$name" ]] || VIRTUAL_MAC_APP_BRANCH="$name" refuses "VIRTUAL_MAC_APP_BRANCH must be" prepare-app; done
 VIRTUAL_MAC_LIX_CHECKSUM=x refuses "is not one" prepare-app
 VIRTUAL_MAC_SOUND=../x refuses "is not one" prepare-app
-echo none > "$FAKE/newest"; refuses "The branch dev has no commit" prepare-app
+moved push stranger "$commit"; refuses "it was not the owner who brought dev to commit ${commit:0:9}" prepare-app
+moved branch_deletion owner 0000000000000000000000000000000000000000; refuses "There is no branch dev" prepare-app
+moved push owner "$commit" refs/tags/dev; refuses "There is no branch dev" prepare-app
+moved push owner short; refuses "There is no branch dev" prepare-app
+reset
 mv "$vms/ospark-base" "$folder/base"
 if prepare_app; then fail "it makes the image for the app out of nothing"; fi
 grep -q "There is no prepared image to start from" "$folder/output" || fail "it does not say what is missing"

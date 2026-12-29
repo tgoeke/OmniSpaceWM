@@ -59,7 +59,7 @@ First do everything under [Set It Up](#set-it-up).
    - the Swift version in `.swift-version` of the app
    - [BlackHole](https://existential.audio/blackhole/), a silent sound output, which one test needs
 
-   Lix and BlackHole are compared with the checksums in `virtual-mac.sh`. Nothing is installed on your own Mac.
+   Lix and BlackHole are compared with the checksums in `virtual-mac.sh`. Nothing is installed on your own Mac. The source comes from the branch `dev`, and only if the owner made its last change.
 
 2. Before the push, set the variable `APP_CHECK_RUNNER` of the repository. Without it, GitHub skips the check of the app:
 
@@ -262,6 +262,7 @@ The next push goes to GitHub's Macs again. The check fails there until they have
 | More than one job could take this runner | Cancel all but one of the named runs on GitHub |
 | Run … is refused | Do not run it here. It is not your own push, and the message says what is wrong |
 | … has another checksum, so it is not used | Its makers replaced the file. If the app already uses a newer one, take the version and checksums from its folder `.github/actions`, and change them in `virtual-mac.sh` |
+| The image is not made, because it was not the owner … | Look at the last change of that branch. If you agree with it, push to the branch yourself |
 | Softnet … | Follow [Softnet](#2-softnet) again |
 | The network of the virtual Mac is not as it should be | It has no internet, something at home answered, or a try itself did not work. The line before says which. It got no job |
 | GitHub did not give the job to the virtual Mac in time | GitHub could want a newer runner program. See [Update It](#update-it) |
