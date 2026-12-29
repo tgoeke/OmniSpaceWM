@@ -50,7 +50,11 @@ final class FakeTrialMac: TrialMac {
     var keepsWindow = false
     /// macOS ignores the first move only.
     var keepsWindowOnce = false
-    private(set) var window: CGRect?
+    /// The display where macOS opens the window, if it is not the one that was asked for.
+    var opensOn: String?
+    /// What happens when the trial has asked for a move.
+    var onMove: (FakeTrialMac) -> Void = { _ in }
+    var window: CGRect?
     private(set) var testApp: TestAppStatus?
 
     static func state(_ id: UInt32, _ frame: CGRect, scale: Double = 1) -> ConnectedDisplay {
@@ -79,11 +83,11 @@ final class FakeTrialMac: TrialMac {
         }
     }
 
-    private func after(_ change: @escaping () -> Void) { later.append((awake + delay, change)) }
+    func after(_ delay: Duration? = nil, _ change: @escaping () -> Void) { later.append((awake + (delay ?? self.delay), change)) }
 
     // MARK: Displays
 
-    private var names: [UInt32: String] = [1: "GitHub's display"]
+    private var names: [UInt32: String] = [1: "GitHub's display", 2: "GitHub's second display"]
 
     func readings() -> [DisplayReading] {
         if neverSettles { displays[0].state.refreshRate = displays[0].state.refreshRate == 60 ? 50 : 60 }
@@ -143,6 +147,7 @@ final class FakeTrialMac: TrialMac {
         testApp = TestAppStatus(pid: 42, end: testAppEnds ? .other : nil)
         if windowOpens, !testAppEnds {
             window = frame
+            if let place = displays.first(where: { names[$0.id] == opensOn })?.frame { window?.origin = place.origin }
             testApp?.output = "opened pid=42 window=7 frame=0,0,480,320 state=normal\n"
         }
         return true
@@ -159,8 +164,9 @@ final class FakeTrialMac: TrialMac {
     func moveTestWindow(_ window: Int, to origin: CGPoint) throws(Refusal) {
         let name = displays.first { $0.frame.contains(origin) }.flatMap { names[$0.id] } ?? "nowhere"
         requests.append("move to \(name)")
+        defer { onMove(self) }
         guard !refusesToMove.contains(name) else { throw Refusal("the application did not answer") }
-        defer { keepsWindowOnce = false }
         if !keepsWindow, !keepsWindowOnce { self.window?.origin = origin }
+        keepsWindowOnce = false
     }
 }

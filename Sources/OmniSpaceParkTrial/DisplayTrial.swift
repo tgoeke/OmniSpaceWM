@@ -37,6 +37,7 @@ public final class DisplayTrial {
     static let questions = ["One virtual display", "The four displays of the desk", "Displays that come and go", "A real window"]
     static let refused = "This program runs only on GitHub's own Macs. Nothing was changed."
     private static let unlisted = "macOS could not list the displays"
+    private static let unclear = "macOS could not list the displays, or they kept changing"
     private static let gitHubs = "GitHub's display"
 
     /// Without a proof, nothing is made that could change a Mac. Gives the exit status: 0 if every question has an answer,
@@ -109,6 +110,9 @@ public final class DisplayTrial {
         let missing = desk.map(\.name).filter { name in !listed.contains { $0.id == added[name] } }
         guard missing.isEmpty else { return [.works, four] + Self.notTried(2, "\(missing.joined(separator: ", ")) is missing") }
 
+        // The answer to the second question names one that is missing. From here on, every missing display counts.
+        own.removeAll { id, _ in !listed.contains { $0.id == id } }
+
         mac.say("\n3. Displays that come and go")
         // Another scale, for example, is an answer to the second question only.
         problems = comeAndGo(desk, known: differences(listed, wanted: desk))
@@ -132,51 +136,58 @@ public final class DisplayTrial {
     private func add(_ display: TrialDisplay) -> [Problem] {
         mac.say("Adding \(display.name).")
         var id: UInt32?
-        var refusal: Refusal?
-        let change = change(within: limits.appearing) {
-            do throws(Refusal) { id = try mac.add(display) } catch { refusal = error }
-        } until: { displays in refusal != nil || displays.contains { $0.id == id } }
-        if let refusal { return [problem("\(display.name) was not added: \(refusal.text)")] }
-        guard let id, let took = change.took else {
+        let change = change(within: limits.appearing) { _ throws(Refusal) in
+            id = try mac.add(display)
+        } until: { displays in displays.contains { $0.id == id } }
+        if let refusal = change?.refusal { return [problem("\(display.name) was not added: \(refusal.text)")] }
+        guard let change, let id, let took = change.took else {
             if let id { mac.remove(id) }
-            guard change.isRead else { return [problem(Self.unlisted, isMeasured: false)] }
+            guard change != nil else { return [problem(Self.unlisted, isMeasured: false)] }
             return [problem("macOS did not list \(display.name) within \(limits.appearing.plainText)")]
         }
         added[display.name] = id
         mac.say("macOS listed it after \(took.text).")
-        list(change.displays, wanted: [])
+        list(change.after, wanted: [])
 
-        guard let state = change.displays.first(where: { $0.id == id })?.state, !display.hasSize(of: state) else { return [] }
+        guard let state = change.after.first(where: { $0.id == id })?.state, !display.hasSize(of: state) else { return [] }
         mac.say("Choosing \(display.frame.size.text) points at \(scaleText(display.scale)) for \(display.name).")
-        do throws(Refusal) {
-            var refusal: Refusal?
-            let change = self.change(within: limits.appearing) {
-                do throws(Refusal) { try mac.chooseResolution(of: display, for: id) } catch { refusal = error }
-            } until: { displays in refusal != nil || displays.contains { $0.id == id && display.hasSize(of: $0.state) } }
-            if let refusal { throw refusal }
-            guard let took = change.took else { throw Refusal("nothing changed within \(limits.appearing.plainText)") }
+        let choice = self.change(within: limits.appearing) { _ throws(Refusal) in
+            try mac.chooseResolution(of: display, for: id)
+        } until: { displays in displays.contains { $0.id == id && display.hasSize(of: $0.state) } }
+        if let choice, choice.refusal == nil, let took = choice.took {
             mac.say("Done after \(took.text).")
-        } catch {
-            mac.say("macOS did not change the resolution: \(error.text)")
+        } else {
+            let reason = choice.map { $0.refusal?.text ?? "nothing changed within \(limits.appearing.plainText)" } ?? Self.unlisted
+            mac.say("macOS did not change the resolution: \(reason)")
         }
         return []
     }
 
-    /// Puts every display in its place. Gives every difference that is left. The time is that until all are in their places,
-    /// because another resolution does not change any more.
-    private func arrange(_ wanted: [TrialDisplay]) -> [Problem] {
+    /// Puts every display in its place. Gives every difference that is left, without those that are `known` from before.
+    private func arrange(_ wanted: [TrialDisplay], known: [String] = []) -> [Problem] {
+        guard let change = place(wanted) else { return [problem(Self.unlisted, isMeasured: false)] }
+        return problems(after: change, wanted: wanted, known: known)
+    }
+
+    private func problems(after change: Change, wanted: [TrialDisplay], known: [String]) -> [Problem] {
+        let refusal = change.refusal.map { [Problem(text: "macOS did not change the positions: \($0.text)")] } ?? []
+        let present = wanted.filter { added[$0.name] != nil }
+        return refusal + differences(change.after, wanted: present).filter { !known.contains($0) }.map { Problem(text: $0) }
+    }
+
+    /// The time is that until all are in their places, because another resolution does not change any more.
+    private func place(_ wanted: [TrialDisplay]) -> Change? {
         let present = wanted.filter { added[$0.name] != nil }
         var origins: [UInt32: CGPoint] = [:]
         for display in present { origins[added[display.name]!] = display.frame.origin }
-        guard let listed = read() else { return [problem(Self.unlisted, isMeasured: false)] }
-        for display in own where listed.contains(where: { $0.id == display.id }) { origins[display.id] = display.origin }
-        var refusal: Refusal?
-        let change = change(within: limits.appearing) {
-            do throws(Refusal) { try mac.setOrigins(origins) } catch { refusal = error }
+        let change = change(within: limits.appearing) { before throws(Refusal) in
+            for display in own where before.contains(where: { $0.id == display.id }) { origins[display.id] = display.origin }
+            try mac.setOrigins(origins)
         } until: { displays in
-            refusal != nil || origins.allSatisfy { id, origin in displays.contains { $0.id == id && $0.frame.origin == origin } }
+            origins.allSatisfy { id, origin in displays.contains { $0.id == id && $0.frame.origin == origin } }
         }
-        if let refusal {
+        guard let change else { return nil }
+        if let refusal = change.refusal {
             mac.say("macOS did not change the positions: \(refusal.text)")
         } else if let took = change.took {
             mac.say("Done after \(took.text).")
@@ -184,10 +195,8 @@ public final class DisplayTrial {
             let last = change.last.map { "The last change came after \($0.text)." } ?? "Nothing changed."
             mac.say("Not every display is in its place after \(limits.appearing.plainText). \(last)")
         }
-        let problems = refusal.map { [Problem(text: "macOS did not change the positions: \($0.text)")] } ?? []
-        guard change.isRead else { return problems + [problem(Self.unlisted, isMeasured: false)] }
-        list(change.displays, wanted: present)
-        return problems + differences(change.displays, wanted: present).map { Problem(text: $0) }
+        list(change.after, wanted: present)
+        return change
     }
 
     /// `known` are the differences from before, which are not counted again.
@@ -198,38 +207,57 @@ public final class DisplayTrial {
 
         mac.say("Removing \(leaving.name).")
         let id = added[leaving.name]!
-        let change = change(within: limits.disappearing) { mac.remove(id) } until: { displays in !displays.contains { $0.id == id } }
+        let change = change(within: limits.disappearing) { _ in mac.remove(id) } until: { displays in !displays.contains { $0.id == id } }
+        guard let change else { return [problem(Self.unlisted, isMeasured: false), notMoved()] }
+        let wasThere = change.before.contains { $0.id == id }
+        if !wasThere { problems.append(problem("\(leaving.name) was already missing, so the removal was not measured", isMeasured: false)) }
         guard let took = change.took else {
-            guard change.isRead else { return [problem(Self.unlisted, isMeasured: false), notMoved()] }
-            return [problem("macOS still listed \(leaving.name) after \(limits.disappearing.plainText)"), notMoved()]
+            if wasThere { problems.append(problem("macOS still listed \(leaving.name) after \(limits.disappearing.plainText)")) }
+            return problems + [notMoved()]
         }
         added[leaving.name] = nil
-        if let before = change.before, before.contains(where: { $0.id == id }) {
-            mac.say("It was gone after \(took.text).")
-        } else {
-            let reason = change.before == nil ? Self.unlisted : "\(leaving.name) was already missing"
-            problems.append(problem("\(reason), so the removal was not measured", isMeasured: false))
-        }
-        list(change.displays, wanted: desk.filter { $0 != leaving })
+        if wasThere { mac.say("It was gone after \(took.text).") }
+        list(change.after, wanted: desk.filter { $0 != leaving })
 
         problems += add(leaving)
         guard added[leaving.name] != nil else { return problems + [notMoved()] }
         guard let listed = read() else { return problems + [problem(Self.unlisted, isMeasured: false), notMoved()] }
         let moved = differences(listed, wanted: desk).filter { !known.contains($0) }
         mac.say(moved.isEmpty ? "Everything is as it was before." : "Not everything is as it was before. Arranging the displays again.")
-        if !moved.isEmpty { problems += arrange(desk).filter { !known.contains($0.text) } }
+        if !moved.isEmpty { problems += arrange(desk, known: known) }
+        return problems + changePlaces(desk, known: known)
+    }
 
-        mac.say("\(TrialDisplay.left) and \(TrialDisplay.right) change places.")
+    /// Each portrait display must be on its own side right before, and on the other one afterward.
+    private func changePlaces(_ desk: [TrialDisplay], known: [String]) -> [Problem] {
+        let (left, right) = (TrialDisplay.left, TrialDisplay.right)
+        mac.say("\(left) and \(right) change places.")
         let changed = TrialDisplay.changingPlaces(desk)
-        guard let before = read() else { return problems + [problem(Self.unlisted, isMeasured: false), notMoved()] }
-        for display in changed where [TrialDisplay.left, TrialDisplay.right].contains(display.name) {
-            let origin = before.first { $0.id == added[display.name] }?.frame.origin
-            if origin == nil || origin == display.frame.origin {
-                let state = origin == nil ? "missing" : "in its new place"
-                problems.append(problem("\(display.name) was already \(state), so its change of place was not measured", isMeasured: false))
+        guard let change = place(changed) else { return [problem(Self.unlisted, isMeasured: false)] }
+        let found = problems(after: change, wanted: changed, known: known)
+        // What macOS said is an answer, wherever the displays were.
+        guard change.refusal == nil else { return found }
+        let unclear = [(left, Side.left), (right, .right)].filter { side(of: $0.0, in: change.before) != $0.1 }
+        guard unclear.isEmpty else {
+            return unclear.map { name, _ in
+                problem("\(name) was not on its side of \(desk[0].name) before, so its change of place was not measured", isMeasured: false)
             }
         }
-        return problems + arrange(changed).filter { !known.contains($0.text) }
+        guard found.isEmpty else { return found }
+        return [(left, Side.right), (right, .left)].filter { side(of: $0.0, in: change.after) != $0.1 }.map { name, _ in
+            problem("\(name) is not on the other side of \(desk[0].name)")
+        }
+    }
+
+    private enum Side { case left, right }
+
+    /// Beside the display in the middle, which must be in its own place. Nil if it is on neither side, or missing.
+    private func side(of name: String, in displays: [ConnectedDisplay]) -> Side? {
+        let middle = TrialDisplay.desk[0]
+        guard let center = displays.first(where: { $0.id == added[middle.name] })?.frame, center.origin == middle.frame.origin,
+            let frame = displays.first(where: { $0.id == added[name] })?.frame
+        else { return nil }
+        return frame.maxX <= center.minX ? .left : frame.minX >= center.maxX ? .right : nil
     }
 
     private func cleanUp() {
@@ -237,13 +265,16 @@ public final class DisplayTrial {
         guard !added.isEmpty else { return }
         mac.say("\nRemoving every display that was added.")
         let ids = Array(added.values)
-        let change = change(within: limits.disappearing) { ids.forEach(mac.remove) } until: { displays in
+        let change = change(within: limits.disappearing) { _ in ids.forEach(mac.remove) } until: { displays in
             !displays.contains { ids.contains($0.id) }
         }
         added = [:]
-        guard change.isRead else { return mac.say(Self.unlisted + ".") }
+        guard let change else {
+            ids.forEach(mac.remove)
+            return mac.say(Self.unlisted + ".")
+        }
         mac.say(change.took.map { "They were gone after \($0.text)." } ?? "macOS still listed one after \(limits.disappearing.plainText).")
-        list(change.displays, wanted: [])
+        list(change.after, wanted: [])
     }
 
     // MARK: The window
@@ -265,31 +296,49 @@ public final class DisplayTrial {
             return [problem("The permission to control other applications (Accessibility) is missing, so the window was not moved")]
         }
 
-        // The display where it opens comes last. Otherwise, a window that never moves would count as moved there.
-        let names = TrialDisplay.desk.map(\.name)
-        return (names.filter { added[$0] != main.id } + names.filter { added[$0] == main.id }).compactMap { move(window, to: $0) }
+        var problems: [Problem] = []
+        var names = TrialDisplay.desk.map(\.name)
+        while !names.isEmpty {
+            var before: Look?
+            _ = wait(within: limits.listing) {
+                before = look(at: window)
+                return before != nil
+            }
+            guard let before else { return problems + [problem(Self.unclear, isMeasured: false)] }
+            // One where the window is not yet. Otherwise, a window that never moves would count as moved there.
+            let next = names.firstIndex { !before.shows(on: added[$0]) } ?? 0
+            if let problem = move(window, to: names.remove(at: next), from: before) { problems.append(problem) }
+        }
+        return problems
     }
 
-    /// Gives what went wrong. The displays are read before and after, because they can change meanwhile.
-    private func move(_ window: Int, to name: String) -> Problem? {
+    /// Gives what went wrong. It counts only if no display changed meanwhile, because macOS then moves windows too.
+    private func move(_ window: Int, to name: String, from before: Look) -> Problem? {
         let offset = 200.0
-        guard let listed = read() else { return problem("\(name): \(Self.unlisted)", isMeasured: false) }
-        guard let wanted = listed.first(where: { $0.id == added[name] })?.frame else { return problem("macOS does not list \(name)", isMeasured: false) }
-        guard let before = mac.frame(of: window) else { return problem("\(name): macOS does not list the window any more") }
-        guard !wanted.contains(before) else {
-            return problem("\(name): the window was already there, at \(before.origin.text), so no move was measured", isMeasured: false)
+        guard let id = added[name], let wanted = before.places[id] else { return problem("macOS does not list \(name)", isMeasured: false) }
+        guard let old = before.window else { return problem("\(name): macOS does not list the window any more", isMeasured: false) }
+        guard !before.shows(on: id) else {
+            return problem("\(name): the window was already there, at \(old.origin.text), so no move was measured", isMeasured: false)
         }
         let target = CGPoint(x: wanted.minX + offset, y: wanted.minY + offset)
-        do throws(Refusal) { try mac.moveTestWindow(window, to: target) } catch {
-            return problem("\(name): macOS did not move the window: \(error.text)\(whereabouts(of: window))")
+        var refusal: Refusal?
+        do throws(Refusal) { try mac.moveTestWindow(window, to: target) } catch { refusal = error }
+        var after: Look?
+        _ = wait(within: limits.arriving) {
+            after = look(at: window)
+            guard let after else { return false }
+            return refusal != nil || after.places != before.places || after.window?.origin == target
         }
-        _ = wait(within: limits.arriving) { mac.frame(of: window)?.origin == target }
-        guard let frame = mac.frame(of: window) else { return problem("\(name): macOS does not list the window any more") }
-        guard frame.origin != before.origin else { return problem("\(name): the window did not move. It is at \(frame.origin.text)") }
-        guard let now = read() else { return problem("\(name): \(Self.unlisted)", isMeasured: false) }
-        guard let place = now.first(where: { $0.id == added[name] })?.frame else { return problem("macOS does not list \(name)", isMeasured: false) }
-        guard place.contains(frame) else { return problem("\(name): the window is not there, but at \(frame.origin.text)") }
-        guard !now.contains(where: { $0.id != added[name] && $0.frame.intersects(frame) }) else {
+        guard let after else { return problem("\(name): \(Self.unclear)", isMeasured: false) }
+        guard after.places[id] != nil else { return problem("macOS does not list \(name)", isMeasured: false) }
+        guard after.places == before.places else {
+            return problem("\(name): the displays changed during the move, so it was not measured", isMeasured: false)
+        }
+        guard let frame = after.window else { return problem("\(name): macOS does not list the window any more", isMeasured: false) }
+        if let refusal { return problem("\(name): macOS did not move the window: \(refusal.text). It is at \(frame.origin.text)") }
+        guard frame.origin != old.origin else { return problem("\(name): the window did not move. It is at \(frame.origin.text)") }
+        guard after.shows(on: id) else { return problem("\(name): the window is not there, but at \(frame.origin.text)") }
+        guard !after.places.contains(where: { $0.key != id && $0.value.intersects(frame) }) else {
             return problem("\(name): the window is at \(frame.origin.text), but another display is there too", isMeasured: false)
         }
         let exactly = frame.origin == target ? "" : ", and not at \(target.text)"
@@ -297,8 +346,25 @@ public final class DisplayTrial {
         return nil
     }
 
-    private func whereabouts(of window: Int) -> String {
-        mac.frame(of: window).map { ". It is at \($0.origin.text)" } ?? ". macOS does not list it"
+    /// The displays and the window at one moment.
+    private struct Look {
+        let places: [UInt32: CGRect]
+        /// Nil if macOS does not list it.
+        let window: CGRect?
+
+        func shows(on display: UInt32?) -> Bool {
+            guard let place = display.flatMap({ places[$0] }), let window else { return false }
+            return place.contains(window)
+        }
+    }
+
+    /// Nil if macOS could not list the displays, or if they changed while the window was read.
+    private func look(at window: Int) -> Look? {
+        func places() -> [UInt32: CGRect]? { mac.readings().last?.displays?.states.mapValues(\.frame) }
+        let before = places()
+        let frame = mac.frame(of: window)
+        guard let after = places(), after == before else { return nil }
+        return Look(places: after, window: frame)
     }
 
     // MARK: Looking
@@ -314,31 +380,36 @@ public final class DisplayTrial {
     }
 
     private struct Change {
-        /// Right before the change. Nil if macOS could not list them.
-        let before: [ConnectedDisplay]?
-        /// The last ones that macOS listed.
-        let displays: [ConnectedDisplay]
-        /// False if macOS could not list the displays at the end.
-        let isRead: Bool
+        /// Right before the change.
+        let before: [ConnectedDisplay]
+        /// At the end.
+        let after: [ConnectedDisplay]
+        /// If macOS did not take the request.
+        let refusal: Refusal?
         /// Until the displays were as wanted. Nil if they were not in time.
         let took: Duration?
         /// Until macOS changed something for the last time. Nil if it changed nothing.
         let last: Duration?
     }
 
-    /// Starts a change, and waits until the displays are as wanted and nothing changes any more.
-    private func change(within limit: Duration, by action: () -> Void, until isDone: ([ConnectedDisplay]) -> Bool) -> Change {
+    /// Starts a change, and waits until the displays are as wanted and nothing changes any more. Nil if macOS could not list
+    /// the displays before or at the end, so that nobody can take it for an answer. Without the list before, nothing is changed.
+    private func change(
+        within limit: Duration, by action: ([ConnectedDisplay]) throws(Refusal) -> Void, until isDone: ([ConnectedDisplay]) -> Bool
+    ) -> Change? {
         // Also takes the announcements from before the change.
-        let before = read()
-        var latest = before ?? []
+        guard let before = read() else { return nil }
+        var latest = before
         var isRead = true
         let start = mac.awake
-        action()
+        var refusal: Refusal?
+        do throws(Refusal) { try action(before) } catch { refusal = error }
         var since: Duration?
         var last: Duration?
-        func result() -> Change {
-            Change(
-                before: before, displays: latest, isRead: isRead, took: since.map { max($0 - start, .zero) },
+        func result() -> Change? {
+            guard isRead else { return nil }
+            return Change(
+                before: before, after: latest, refusal: refusal, took: since.map { max($0 - start, .zero) },
                 last: last.map { max($0 - start, .zero) })
         }
         while true {
@@ -350,7 +421,7 @@ public final class DisplayTrial {
                 }
                 if displays.states != latest.states { last = reading.awake }
                 latest = displays
-                if isDone(displays) { since = since ?? reading.awake } else { since = nil }
+                if refusal != nil || isDone(displays) { since = since ?? reading.awake } else { since = nil }
             }
             let passed = mac.awake - start
             if let since {

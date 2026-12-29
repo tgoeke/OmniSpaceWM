@@ -108,7 +108,7 @@ import Testing
         #expect(run(mac) == [.works, .works, .works, .works])
         #expect(mac.requests == [
             "add PA32QCV", "add TYPE-C", "add U32J59x", "add LG Ultra HD", "positions", "remove LG Ultra HD", "add LG Ultra HD", "positions",
-            "positions", "open the window", "move to TYPE-C", "move to U32J59x", "move to LG Ultra HD", "move to PA32QCV",
+            "positions", "open the window", "move to TYPE-C", "move to PA32QCV", "move to U32J59x", "move to LG Ultra HD",
             "close the test application",
         ] + mac.requests.suffix(4))
         #expect(Set(mac.requests.suffix(4)) == Set(TrialDisplay.desk.map { "remove \($0.name)" }))
@@ -203,17 +203,21 @@ import Testing
     }
 
     private static let changePlaces = "U32J59x and LG Ultra HD change places."
+    private static func notOnItsSide(_ name: String) -> String {
+        "\(name) was not on its side of PA32QCV before, so its change of place was not measured"
+    }
 
     @Test func aPortraitDisplayThatDisappearsBeforeTheChangeIsNamed() {
         let mac = FakeTrialMac()
         mac.at[Self.changePlaces] = { $0.lose("U32J59x") }
-        #expect(run(mac)[2] == .doesNotWork(["U32J59x was already missing, so its change of place was not measured", "U32J59x: missing"]))
+        #expect(run(mac)[2] == .notMeasured([Self.notOnItsSide("U32J59x")]))
+        #expect(mac.lines.contains("  - U32J59x: missing"))
     }
 
     @Test func aPortraitDisplayThatIsAlreadyInItsNewPlaceIsNotMeasured() {
         let mac = FakeTrialMac()
         mac.at[Self.changePlaces] = { $0.put("U32J59x", at: CGPoint(x: 3360, y: -1890)) }
-        #expect(run(mac)[2] == .notMeasured(["U32J59x was already in its new place, so its change of place was not measured"]))
+        #expect(run(mac)[2] == .notMeasured([Self.notOnItsSide("U32J59x")]))
     }
 
     @Test func aDisplayThatIsGoneBeforeItsRemovalIsNotMeasured() {
@@ -221,6 +225,43 @@ import Testing
         mac.at["Removing LG Ultra HD."] = { $0.lose("LG Ultra HD") }
         #expect(run(mac)[2] == .notMeasured(["LG Ultra HD was already missing, so the removal was not measured"]))
         #expect(!mac.lines.contains { $0.hasPrefix("It was gone after") })
+    }
+
+    @Test func aDisplayThatMovesOnlyUpOrDownDidNotChangePlaces() {
+        let mac = FakeTrialMac()
+        mac.at[Self.changePlaces] = { $0.put("U32J59x", at: CGPoint(x: 3360, y: -1800)) }
+        #expect(run(mac)[2] == .notMeasured([Self.notOnItsSide("U32J59x")]))
+    }
+
+    @Test func aRemovalWithoutAReadingBeforeIsNotMeasured() {
+        let mac = FakeTrialMac()
+        mac.staysListed = true
+        mac.at["Removing LG Ultra HD."] = { mac in
+            mac.cannotList = true
+            mac.failsUntil = mac.awake + .seconds(12)
+        }
+        guard case .notMeasured = run(mac)[2] else { Issue.record("It counts as a failed removal"); return }
+    }
+
+    @Test func aDisplayThatComesBackDuringItsRemovalIsNotMeasured() {
+        let mac = FakeTrialMac()
+        mac.staysListed = true
+        mac.at["Removing LG Ultra HD."] = { mac in
+            let displays = mac.displays
+            mac.lose("LG Ultra HD")
+            mac.after { mac.displays = displays }
+        }
+        #expect(run(mac)[2] == .notMeasured([
+            "LG Ultra HD was already missing, so the removal was not measured", "It was not tried whether the portrait displays can change places",
+        ]))
+    }
+
+    @Test func aSecondDisplayThatDisappearsIsNotHiddenByTheFirst() {
+        let mac = FakeTrialMac()
+        mac.displays.append(FakeTrialMac.state(2, CGRect(x: 1024, y: 0, width: 1024, height: 768)))
+        mac.at["Arranging the displays as on the desk."] = { $0.lose("GitHub's display") }
+        mac.at[Self.changePlaces] = { mac in mac.after { mac.lose("GitHub's second display") } }
+        #expect(run(mac)[1...2] == [.doesNotWork(["GitHub's display: missing"]), .doesNotWork(["GitHub's display: missing"])])
     }
 
     @Test func theDisplayThatWasThereBeforeCountsToo() {
@@ -316,6 +357,69 @@ import Testing
         mac.at["The test window opened at (100, 100)."] = { $0.put("TYPE-C", at: CGPoint(x: 0, y: -3000)) }
         #expect(run(mac)[3] == .works)
         #expect(mac.lines.contains("TYPE-C: the window is there, at (200, -2800)."))
+    }
+
+    /// The window never gets to the display. The display gets to the window.
+    @Test func displaysThatChangeDuringAMoveAreNotTakenForAMove() {
+        let changed = "TYPE-C: the displays changed during the move, so it was not measured"
+        let relocated = FakeTrialMac(), unread = FakeTrialMac(), back = FakeTrialMac()
+        relocated.keepsWindowOnce = true
+        relocated.onMove = { mac in
+            mac.onMove = { _ in }
+            mac.after {
+                mac.put("TYPE-C", at: CGPoint(x: 0, y: -3000))
+                mac.window?.origin = CGPoint(x: 100, y: -2900)
+            }
+        }
+        #expect(run(relocated)[3] == .notMeasured([changed]))
+
+        // As above, but macOS cannot list the displays meanwhile.
+        unread.keepsWindowOnce = true
+        unread.onMove = { mac in
+            mac.onMove = { _ in }
+            mac.window?.origin = CGPoint(x: 100, y: -2900)
+            mac.cannotList = true
+            mac.failsUntil = mac.awake + .seconds(1)
+            mac.after { mac.put("TYPE-C", at: CGPoint(x: 0, y: -3000)) }
+        }
+        #expect(run(unread)[3] == .notMeasured([changed]))
+
+        back.keepsWindowOnce = true
+        back.onMove = { mac in
+            mac.onMove = { _ in }
+            mac.after { mac.put("TYPE-C", at: CGPoint(x: 0, y: -3000)) }
+            mac.after(.seconds(1)) {
+                mac.put("TYPE-C", at: CGPoint(x: 0, y: -1890))
+                mac.window?.origin = CGPoint(x: 100, y: -1790)
+            }
+        }
+        #expect(run(back)[3] == .notMeasured([changed]))
+    }
+
+    @Test(arguments: [true, false])
+    func aDisplayThatDisappearsDuringAMoveIsNoAnswerAboutTheWindow(isRefused: Bool) {
+        let mac = FakeTrialMac()
+        if isRefused { mac.at["The test window opened at (100, 100)."] = { $0.refusesToMove = ["TYPE-C"] } } else { mac.keepsWindowOnce = true }
+        mac.onMove = { mac in
+            mac.onMove = { _ in }
+            mac.lose("TYPE-C")
+        }
+        #expect(run(mac)[3] == .notMeasured(["macOS does not list TYPE-C"]))
+    }
+
+    @Test func aWindowThatDisappearsDuringAMoveIsNotMeasured() {
+        let mac = FakeTrialMac()
+        mac.onMove = { $0.window = nil }
+        let answers = run(mac)
+        #expect(answers[3] == .notMeasured(["TYPE-C", "PA32QCV", "U32J59x", "LG Ultra HD"].map { "\($0): macOS does not list the window any more" }))
+    }
+
+    @Test(arguments: ["TYPE-C", "U32J59x", "LG Ultra HD"])
+    func aWindowThatOpensSomewhereElseIsStillMovedToEachDisplay(name: String) {
+        let mac = FakeTrialMac()
+        mac.opensOn = name
+        #expect(run(mac)[3] == .works)
+        #expect(mac.requests.count { $0.hasPrefix("move to") } == 4)
     }
 
     @Test func aTestApplicationThatDoesNotOpenIsNamed() {
