@@ -152,7 +152,10 @@ case "$command" in
         [[ "$4" == guest ]]
         case "$5" in
             take) cat >> "$FAKE/received-runner" ;;
-            prepare | prepare-app) echo "changed" >> "$vms/$name/disk"; exit "$(cat "$FAKE/prepares" 2> /dev/null || echo 0)" ;;
+            prepare | prepare-app)
+                touch "$FAKE/preparing"
+                [[ ! -e "$FAKE/slow-prepare" ]] || while goes_on; do sleep 0.1; done
+                echo "changed" >> "$vms/$name/disk"; exit "$(cat "$FAKE/prepares" 2> /dev/null || echo 0)" ;;
             shutdown) touch "$vms/$name/stopped" ;;
             closed)
                 touch "$FAKE/trying"
@@ -299,6 +302,14 @@ refuses() {
     kept "$1"
 }
 
+# Usage: start_until FILE [COMMAND]   In the background, until the stand-in made the file. perl turns Ctrl-C on again.
+start_until() {
+    perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' "$script" "${2:-check}" > "$folder/output" 2>&1 < /dev/null &
+    running=$!
+    for ((i = 0; i < 200; i++)); do [[ ! -e "$FAKE/$1" ]] || return 0; sleep 0.1; done
+    fail "it did not get as far as: $1"
+}
+
 echo "- One waiting push of the owner gets one virtual Mac, which is deleted"
 reset
 "$script" check > "$folder/output" 2>&1 || fail "a good run failed"
@@ -399,6 +410,15 @@ done
 reset; mkdir "$FAKE/change"; { cat "$FAKE/routes"; echo "203.0.113 10.1.1.1 UGSc utun7"; } > "$FAKE/change/routes"
 fails "in the list of blocked ones: utun7 (route)"
 ! grep -q generate-jitconfig "$FAKE/calls" || fail "it registered with a route that is not blocked"
+
+# Or while the job runs. Without any network for a moment, nothing is open.
+reset; touch "$FAKE/hang"; grep -v default "$FAKE/routes" > "$FAKE/no-routes"
+start_until working; cp "$FAKE/no-routes" "$FAKE/routes"; sleep 3
+kill -0 "$running" 2> /dev/null || fail "it stops when the network is gone for a moment"
+echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
+if wait "$running"; then fail "a job goes on with a route that is not blocked"; fi
+grep -q "could now reach a network of this Mac that is not blocked, so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped the job"
+nothing_left "a new route during the job"
 
 echo "- Only a push of the owner to ospark gets in"
 # Usage: refused CHANGE TEXT
@@ -503,13 +523,6 @@ grep -q "There is no prepared image" "$folder/output" || fail "it does not say t
 mv "$folder/base" "$vms/ospark-base"
 
 echo "- A run that is stopped halfway leaves nothing, and one that is killed is cleaned up by the next start"
-# Usage: start_until FILE   In the background, until the stand-in made the file. perl turns Ctrl-C on again.
-start_until() {
-    perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' "$script" check > "$folder/output" 2>&1 < /dev/null &
-    running=$!
-    for ((i = 0; i < 200; i++)); do [[ ! -e "$FAKE/$1" ]] || return 0; sleep 0.1; done
-    fail "it did not get as far as: $1"
-}
 # Usage: stopped SIGNAL FILE
 stopped() {
     start_until "$2"
@@ -763,6 +776,11 @@ nothing_left "an open network"
 reset; echo 1 > "$FAKE/prepares"
 if prepare_app; then fail "an image for the app that is not ready counts"; fi
 nothing_left "an image for the app that is not ready"
+reset; touch "$FAKE/slow-prepare"
+VIRTUAL_MAC_APP_PREPARE_LIMIT=20s start_until preparing prepare-app; echo "203.0.113 10.1.1.1 UGSc utun7" >> "$FAKE/routes"
+if wait "$running"; then fail "it prepares with a route that is not blocked"; fi
+grep -q "so it is stopped: utun7 (route)" "$folder/output" || fail "it does not say why it stopped preparing"
+nothing_left "a new route while it prepares"
 reset
 prepare_app || fail "the image for the app was not prepared"
 [[ "$(ls "$vms" | xargs)" == "of-the-owner omnispacewm-base ospark-base" && "$(< "$vms/omnispacewm-base/disk")" == $'copy\nchanged' ]] || fail "there is no image for the app"

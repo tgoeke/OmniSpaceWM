@@ -513,6 +513,14 @@ read_network() {
     [[ -z "$wrong" ]] || fail "The virtual Mac could reach a network of this Mac that is not in the list of blocked ones: $(sort -u <<< "$wrong" | xargs). Add it to VIRTUAL_MAC_BLOCK, or leave that network."
 }
 
+# While the virtual Mac works, because Softnet keeps the list with which it started. Without any network, nothing is open.
+still_closed() {
+    local wrong
+    wrong="$(outside)" || fail "The networks of this Mac could not be read."
+    wrong="$(grep -vx unknown <<< "$wrong" | sort -u | xargs)" || true
+    [[ -z "$wrong" ]] || fail "The virtual Mac could now reach a network of this Mac that is not blocked, so it is stopped: $wrong. Leave that network, or add it to VIRTUAL_MAC_BLOCK."
+}
+
 # The virtual Mac must get no answer from these two, and that only means something if they do answer.
 look_at_network() {
     local stealth
@@ -672,8 +680,15 @@ prepare_app() {
         fail "Processors, memory and display could not be set."
     start_closed
     say "Installing what commit ${commit:0:9} of the app needs. This downloads several GB"
-    inside "$app_prepare_limit" prepare-app "$repository" "$commit" "$lix_version" "$lix_checksum" "$lix_installer_checksum" \
-        "$sound_version" "$sound_checksum" "$sound_limit" "$retry" < /dev/null || fail "The image for the app could not be prepared."
+    { wrap=exec inside "$app_prepare_limit" prepare-app "$repository" "$commit" "$lix_version" "$lix_checksum" "$lix_installer_checksum" \
+        "$sound_version" "$sound_checksum" "$sound_limit" "$retry"; } < /dev/null 9>&- &
+    job=$!
+    while alive "$job"; do
+        nap "$pause"
+        still_closed
+    done
+    wait "$job" || fail "The image for the app could not be prepared."
+    job=""
     become_image
 }
 
@@ -721,6 +736,7 @@ check() {
     while alive "$job"; do
         nap "$pause"
         if ! alive "$guest" && alive "$job"; then fail "The virtual Mac stopped before the check ended."; fi
+        still_closed
         if [[ $picked == yes ]]; then
             ((SECONDS - started < job_limit)) || fail "The job took longer than VIRTUAL_MAC_JOB_LIMIT, so it was stopped."
             continue
