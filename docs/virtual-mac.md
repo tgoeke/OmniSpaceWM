@@ -41,7 +41,7 @@ Everything under [Run a Check](#run-a-check) holds here too, with two difference
 
 **A few kinds of characters in the name of a branch are refused,** such as `#` or a quotation mark. Letters, digits and `. _ / + = , @ -` can be used.
 
-**The result on GitHub names each test** that failed, was skipped or did not run. Two tests of the original OmniWM may fail. They are in `Scripts/known-test-failures.txt` of the app, and the result says each time whether they did. With any other failure, or a test that did not run, the check fails. The live tests of the app are left out, because they depend on the permissions, programs, displays or speed of a real Mac. The result says how many they are, and its log names them.
+**The result on GitHub names each test** that failed, was skipped or did not run. With any of them, the check fails. Only a test named in `Scripts/known-test-failures.txt` of the app may fail. At present, that list is empty. The live tests of the app are left out, because they depend on the permissions, programs, displays or speed of a real Mac. The result says how many they are, and its log names them.
 
 **As of December 28, 2026, this was tried only with stand-ins,** not yet with a real virtual Mac.
 
