@@ -72,20 +72,16 @@ enum HotkeyBindingRegistry {
         return result
     }
 
-    private static func isWorkspaceTen(_ id: String) -> Bool {
+    static func isWorkspaceTen(_ id: String) -> Bool {
         WorkspaceNumberActionKind.parse(id)?.index == ActionCatalog.digitCodes.count
     }
 
     private static func leavingUsedKeys(_ row: HotkeyBinding, to others: [HotkeyBinding]) -> HotkeyBinding {
-        let shortcuts = others.filter { !$0.command.isPresentationLocal }.map(\.binding)
-        let modeKeys = others.compactMap(\.modeKey).map(HotkeyTrigger.chord)
         var row = row
-        if (shortcuts + modeKeys).contains(where: { $0.conflicts(with: row.binding) }) { row.binding = .unassigned }
-        if let modeKey = row.modeKey.map(HotkeyTrigger.chord),
-           (shortcuts + modeKeys).contains(where: { $0.conflicts(with: modeKey) })
-        {
-            row.modeKey = nil
+        if others.contains(where: { !$0.command.isPresentationLocal && $0.binding.conflicts(with: row.binding) }) {
+            row.binding = .unassigned
         }
+        if others.contains(where: { $0.modeKey == row.modeKey }) { row.modeKey = nil }
         return row
     }
 

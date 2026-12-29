@@ -142,6 +142,49 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
         assertKeys(openSettings(), .unassigned, moveKey)
     }
 
+    func testASavedDefaultShortcutDoesNotPreventAddingWorkspaceTen() throws {
+        for changesOther in [true, false] {
+            var export = SettingsExport.defaults()
+            try export.hotkeyBindings.append(
+                XCTUnwrap(HotkeyBindingRegistry.makeBinding(id: switchID, trigger: switchKey))
+            )
+            try write(export)
+            let settings = openSettings()
+            if changesOther { settings.updateTrigger(for: "openCommandPalette", newTrigger: otherKey) }
+            settings.workspaces.configurations.append(ten)
+
+            XCTAssertNil(settings.configNotice)
+            assertKeys(settings, switchKey, moveKey)
+            assertKeys(openSettings(), switchKey, moveKey)
+        }
+    }
+
+    func testChangingAShortcutKeepsTheOrderOfTheRowsInTheFile() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent(SettingsFilePersistence.fileName)
+        try Data("""
+        return { hotkeys = {
+            { id = "openCommandPalette", binding = "Option+F1" }, -- first
+            { id = "moveToWorkspace.9", binding = "Option+F2" }, -- second
+            { id = "toggleFullscreen", binding = "Option+F3" }, -- third
+            { id = "switchWorkspace.9", binding = "Option+F4" }, -- fourth
+        } }
+        """.utf8).write(to: file)
+        let settings = openSettings()
+        settings.workspaces.configurations.append(ten)
+        let source = try String(contentsOf: file, encoding: .utf8)
+
+        settings.updateTrigger(for: "openCommandPalette", newTrigger: otherKey)
+
+        XCTAssertNil(settings.configNotice)
+        XCTAssertEqual(
+            try String(contentsOf: file, encoding: .utf8),
+            source.replacingOccurrences(of: "Option+F1\"", with: "Option+F10\"")
+        )
+        let rows = ["-- first", "-- second", "-- third", "-- fourth"].map { source.range(of: $0)?.lowerBound }
+        XCTAssertEqual(rows, rows.compactMap(\.self).sorted())
+    }
+
     func testAnotherShortcutCanChangeWhileTheNewOnesAreNotInTheFileYet() throws {
         var export = SettingsExport.defaults()
         export.workspaceConfigurations.append(ten)
@@ -280,33 +323,68 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
 
     func testAReturningWorkspaceTenNeverTakesAKeyboardModeKeyHoweverItReturns() throws {
         let letter = KeyBinding(keyCode: UInt32(kVK_ANSI_J), modifiers: 0)
-        let function = KeyBinding(keyCode: UInt32(kVK_F10), modifiers: 0)
-        let cases: [(kept: (KeyBinding?, KeyBinding?), used: (KeyBinding?, KeyBinding?))] = [
-            ((nil, letter), (nil, letter)),
-            ((nil, function), (function, nil)),
-            ((function, nil), (nil, function))
-        ]
         for way in Return.allCases {
-            for (index, (kept, used)) in cases.enumerated() {
-                let settings = openSettings()
-                settings.workspaces.configurations.append(ten)
-                settings.updateBinding(for: moveColumnID, newBinding: kept.0 ?? .unassigned)
-                settings.updateModeKey(for: moveColumnID, newModeKey: kept.1)
-                settings.workspaces.configurations.removeLast()
-                settings.updateBinding(for: "toggleFullscreen", newBinding: used.0 ?? .unassigned)
-                settings.updateModeKey(for: "toggleFullscreen", newModeKey: used.1)
+            let settings = openSettings()
+            settings.workspaces.configurations.append(ten)
+            settings.updateModeKey(for: moveColumnID, newModeKey: letter)
+            settings.workspaces.configurations.removeLast()
+            settings.updateModeKey(for: "toggleFullscreen", newModeKey: letter)
 
-                let returned = try bringBackWorkspaceTen(settings, way)
+            let returned = try bringBackWorkspaceTen(settings, way)
 
-                let context = "\(way) \(index)"
-                let row = try XCTUnwrap(returned.hotkeyBindings.first { $0.id == moveColumnID })
-                XCTAssertEqual(row.binding, .unassigned, context)
-                XCTAssertNil(row.modeKey, context)
-                let other = try XCTUnwrap(returned.hotkeyBindings.first { $0.id == "toggleFullscreen" })
-                XCTAssertEqual(other.binding.chordBinding, used.0, context)
-                XCTAssertEqual(other.modeKey, used.1, context)
-                let table = KeyboardModeTable(bindings: returned.hotkeyBindings)
-                XCTAssertTrue(table.failures.isEmpty, context)
+            XCTAssertNil(modeKey(moveColumnID, returned), "\(way)")
+            XCTAssertEqual(modeKey("toggleFullscreen", returned), letter, "\(way)")
+            XCTAssertTrue(KeyboardModeTable(bindings: returned.hotkeyBindings).failures.isEmpty, "\(way)")
+            try FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    func testAShortcutAndAModeKeyWithTheSameKeyStayAfterARestart() throws {
+        let function = KeyBinding(keyCode: UInt32(kVK_F10), modifiers: 0)
+        for (shortcutID, modeID) in [(switchID, "toggleFullscreen"), ("toggleFullscreen", switchID)] {
+            let settings = openSettings()
+            settings.workspaces.configurations.append(ten)
+            settings.updateModeKey(for: modeID, newModeKey: function)
+            guard case .applied = HotkeyBindingEditor.capture(function, for: shortcutID, settings: settings)
+            else { return XCTFail(shortcutID) }
+
+            for settings in [settings, openSettings()] {
+                XCTAssertEqual(key(shortcutID, settings), .chord(function))
+                XCTAssertEqual(modeKey(modeID, settings), function)
+                XCTAssertEqual(
+                    KeyboardModeTable(bindings: settings.hotkeyBindings).failures.values.map(\.self),
+                    [.overlapsShortcut]
+                )
+            }
+            try FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    func testAShortcutThatWasLeftToAnotherActionStaysUnassignedAfterARestart() throws {
+        for kept in [nil, otherKey] {
+            for way in [Return.fileReload, .start] {
+                let used = kept ?? switchKey
+                let first = openSettings()
+                if let kept {
+                    first.workspaces.configurations.append(ten)
+                    first.updateTrigger(for: switchID, newTrigger: kept)
+                    first.workspaces.configurations.removeLast()
+                }
+                first.updateTrigger(for: "openCommandPalette", newTrigger: used)
+                let settings = try bringBackWorkspaceTen(first, way)
+                assertKeys(settings, .unassigned, moveKey)
+                settings.gaps.size += 1
+                assertKeys(openSettings(), .unassigned, moveKey)
+
+                settings.clearBinding(for: "openCommandPalette")
+
+                XCTAssertNil(settings.configNotice)
+                for settings in [settings, openSettings()] {
+                    XCTAssertEqual(key("openCommandPalette", settings), .unassigned)
+                    assertKeys(settings, .unassigned, moveKey)
+                }
+                settings.resetBindings(for: switchID)
+                assertKeys(openSettings(), switchKey, moveKey)
                 try FileManager.default.removeItem(at: directory)
             }
         }
@@ -351,6 +429,10 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
 
     private func key(_ id: String, _ settings: SettingsStore) -> HotkeyTrigger? {
         settings.hotkeyBindings.first { $0.id == id }?.binding
+    }
+
+    private func modeKey(_ id: String, _ settings: SettingsStore) -> KeyBinding? {
+        settings.hotkeyBindings.first { $0.id == id }?.modeKey
     }
 
     private func assertKeys(
