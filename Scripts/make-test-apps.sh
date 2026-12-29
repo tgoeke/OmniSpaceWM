@@ -27,7 +27,7 @@ for word in Windows Frozen Fighter Reopener; do
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
-    <key>LSMinimumSystemVersion</key><string>27.3</string>
+    <key>LSMinimumSystemVersion</key><string>${OSPARK_OLDEST_MACOS:-27.3}</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>

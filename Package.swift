@@ -3,9 +3,12 @@ import PackageDescription
 
 let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
+// The tools need macOS 27.3. Only display-trial.yml sets this, because GitHub's Mac has an older one.
+let oldestMacOS = Context.environment["OSPARK_OLDEST_MACOS"] ?? "27.3"
+
 let package = Package(
     name: "ospark",
-    platforms: [.macOS("27.3")],
+    platforms: [.macOS(oldestMacOS)],
     targets: [
         // Every wait and timeout, the folders, and the window managers that the tools refuse to run beside. Nothing else,
         // because the check command uses it too.
@@ -48,6 +51,17 @@ let package = Package(
         .testTarget(
             name: "OmniSpaceParkCheckTests", dependencies: ["CheckCore", "OmniSpaceParkMac", "OmniSpaceParkSettings", "ospark-check"],
             swiftSettings: strict),
+        // A trial of several virtual displays, only for GitHub's Macs. It refuses to run anywhere else.
+        .target(
+            name: "OmniSpaceParkTrial", dependencies: ["GitHubRunner", "OmniSpaceParkCore", "OmniSpaceParkSettings"],
+            swiftSettings: strict),
+        .executableTarget(
+            name: "ospark-display-trial",
+            dependencies: ["CVirtualDisplay", "OmniSpaceParkTrial", "OmniSpaceParkCore", "OmniSpaceParkMac", "OmniSpaceParkSettings"],
+            swiftSettings: strict),
+        .testTarget(
+            name: "OmniSpaceParkTrialTests",
+            dependencies: ["OmniSpaceParkTrial", "OmniSpaceParkCore", "OmniSpaceParkSettings"], swiftSettings: strict),
         // Says whether tests that need more than a GitHub Mac has must be skipped.
         .target(name: "GitHubRunner", path: "Tests/GitHubRunner", swiftSettings: strict),
         .testTarget(name: "GitHubRunnerTests", dependencies: ["GitHubRunner"], swiftSettings: strict),

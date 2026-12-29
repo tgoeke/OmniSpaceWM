@@ -1,0 +1,132 @@
+import CoreGraphics
+import OmniSpaceParkCore
+import OmniSpaceParkTrial
+
+/// Stands in for GitHub's Mac. It has a display of its own and follows every request, unless a test says otherwise.
+@MainActor
+final class FakeTrialMac: TrialMac {
+    let system = "Version 27.0.1"
+    var isTrusted = true
+    private(set) var awake = Duration.zero
+    private(set) var lines: [String] = []
+    /// Everything that was asked for.
+    private(set) var requests: [String] = []
+
+    var displays = [state(1, CGRect(x: 0, y: 0, width: 1024, height: 768))]
+    private var nextID: UInt32 = 10
+    private var later: [(time: Duration, change: () -> Void)] = []
+
+    /// How long macOS takes for each change of the displays.
+    var delay = Duration.milliseconds(300)
+    /// The names of displays that macOS refuses, or takes but never lists.
+    var refused: Set<String> = []
+    var neverListed: Set<String> = []
+    /// Displays that cannot be removed.
+    var staysListed = false
+    /// macOS adds every display without a doubled resolution first.
+    var startsWithoutDoubling = false
+    var offersNoDoubling = false
+    var refusesPositions = false
+    /// macOS puts a display somewhere else than asked.
+    var movesElsewhere: Set<String> = []
+
+    var hasTestApp = true
+    var windowOpens = true
+    var refusesToMove: Set<String> = []
+    var keepsWindow = false
+    private(set) var window: CGRect?
+    private(set) var testApp: TestAppStatus?
+
+    static func state(_ id: UInt32, _ frame: CGRect, scale: Double = 1) -> ConnectedDisplay {
+        ConnectedDisplay(
+            id: id, key: "\(id)", name: "Display \(id)", vendor: 0, product: 0, serial: 0, isMain: frame.origin == .zero,
+            state: ConnectedDisplay.State(
+                frame: frame, pixels: CGSize(width: frame.width * scale, height: frame.height * scale), refreshRate: 60, isMirror: false))
+    }
+
+    func wait(_ duration: Duration) {
+        awake += duration
+        while let index = later.firstIndex(where: { $0.time <= awake }) { later.remove(at: index).change() }
+    }
+
+    func say(_ text: String) { lines += text.split(separator: "\n").map(String.init) }
+
+    private func after(_ change: @escaping () -> Void) { later.append((awake + delay, change)) }
+
+    // MARK: Displays
+
+    private var names: [UInt32: String] = [:]
+
+    func readings() -> [DisplayReading] { [DisplayReading(time: awake, awake: awake, displays: displays)] }
+
+    func add(_ display: TrialDisplay) throws(Refusal) -> UInt32 {
+        requests.append("add \(display.name)")
+        guard !refused.contains(display.name) else { throw Refusal("macOS refused the resolution") }
+        nextID += 1
+        let id = nextID
+        names[id] = display.name
+        guard !neverListed.contains(display.name) else { return id }
+        after { [self] in
+            // To the right of all others, as macOS does it.
+            let edge = displays.map(\.frame.maxX).max() ?? 0
+            let place = CGRect(origin: CGPoint(x: edge, y: 0), size: display.frame.size)
+            displays.append(Self.state(id, place, scale: startsWithoutDoubling ? 1 : display.scale))
+        }
+        return id
+    }
+
+    func remove(_ display: UInt32) {
+        requests.append("remove \(names[display] ?? "a display that was not added")")
+        guard !staysListed else { return }
+        after { [self] in displays.removeAll { $0.id == display } }
+    }
+
+    func chooseResolution(of wanted: TrialDisplay, for display: UInt32) throws(Refusal) {
+        requests.append("resolution of \(wanted.name)")
+        guard !offersNoDoubling else { throw Refusal("it offers only 3360 x 1890 at 1x") }
+        after { [self] in
+            guard let index = displays.firstIndex(where: { $0.id == display }) else { return }
+            displays[index] = Self.state(display, displays[index].frame, scale: wanted.scale)
+        }
+    }
+
+    func setOrigins(_ origins: [UInt32: CGPoint]) throws(Refusal) {
+        requests.append("positions")
+        guard !refusesPositions else { throw Refusal("CGError 1001") }
+        after { [self] in
+            displays = displays.map { display in
+                guard var origin = origins[display.id] else { return display }
+                if let name = names[display.id], movesElsewhere.contains(name) { origin.y += 40 }
+                return Self.state(display.id, CGRect(origin: origin, size: display.frame.size), scale: display.state.scale)
+            }
+        }
+    }
+
+    // MARK: The window
+
+    func openTestWindow(at frame: CGRect) -> Bool {
+        requests.append("open the window")
+        guard hasTestApp else { return false }
+        testApp = TestAppStatus(pid: 42)
+        if windowOpens {
+            window = frame
+            testApp?.output = "opened pid=42 window=7 frame=0,0,480,320 state=normal\n"
+        }
+        return true
+    }
+
+    func closeTestApp() {
+        requests.append("close the test application")
+        window = nil
+        testApp?.end = .other
+    }
+
+    func frame(of window: Int) -> CGRect? { window == 7 ? self.window : nil }
+
+    func moveTestWindow(_ window: Int, to origin: CGPoint) throws(Refusal) {
+        let name = displays.first { $0.frame.contains(origin) }.flatMap { names[$0.id] } ?? "nowhere"
+        requests.append("move to \(name)")
+        guard !refusesToMove.contains(name) else { throw Refusal("the application did not answer") }
+        if !keepsWindow { self.window?.origin = origin }
+    }
+}

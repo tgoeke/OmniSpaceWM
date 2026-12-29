@@ -20,7 +20,7 @@ public struct TestAppStatus: Equatable, Sendable {
     private var lines: [Substring] { output.split(separator: "\n", omittingEmptySubsequences: false).dropLast() }
 
     /// Nil until the window is ready.
-    var window: Int? {
+    public var window: Int? {
         lines.first { $0.hasPrefix("opened ") }?.split(separator: " ")
             .first { $0.hasPrefix("window=") }.flatMap { Int($0.dropFirst(7)) }
     }

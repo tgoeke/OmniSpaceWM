@@ -1,0 +1,223 @@
+import CoreGraphics
+import Foundation
+import OmniSpaceParkCore
+import Testing
+
+@testable import OmniSpaceParkSettings
+@testable import OmniSpaceParkTrial
+
+/// No test here starts the program or adds a display. `FakeTrialMac` stands in for GitHub's Mac.
+@MainActor @Suite struct TrialTests {
+    private static let hosted = ["GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"]
+    private static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    private func run(_ mac: FakeTrialMac) -> [DisplayTrial.Answer] { DisplayTrial(on: mac, limits: .init(Settings())).run() }
+    private func text(_ path: String) throws -> String { try String(contentsOf: Self.root.appending(path: path), encoding: .utf8) }
+
+    // MARK: Only on GitHub's Macs
+
+    private struct Machine {
+        let environment: [String: String]
+        let isVirtual: Bool
+    }
+
+    /// The last one is what our own virtual Mac says.
+    private static let otherMachines = [
+        Machine(environment: [:], isVirtual: false), Machine(environment: hosted, isVirtual: false),
+        Machine(environment: [:], isVirtual: true), Machine(environment: ["CI": "true"], isVirtual: true),
+        Machine(environment: ["GITHUB_ACTIONS": "true"], isVirtual: true),
+        Machine(environment: ["RUNNER_ENVIRONMENT": "github-hosted"], isVirtual: true),
+        Machine(environment: ["GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "GitHub-hosted"], isVirtual: true),
+        Machine(environment: ["GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"], isVirtual: true),
+    ]
+
+    @Test func everyOtherMacIsRefusedBeforeAnythingIsMade() {
+        for machine in Self.otherMachines {
+            var said: [String] = []
+            let status = DisplayTrial.start(
+                on: GitHubsMac(machine.environment, virtualMachine: machine.isVirtual),
+                settings: {
+                    Issue.record("It read the settings: \(machine)")
+                    return Settings()
+                },
+                say: { said.append($0) },
+                mac: { _, _ in
+                    Issue.record("It went on: \(machine)")
+                    return FakeTrialMac()
+                })
+            #expect(status == 2 && said == [DisplayTrial.refused], "\(machine)")
+        }
+    }
+
+    @Test func gitHubsMacIsAccepted() {
+        let mac = FakeTrialMac()
+        let status = DisplayTrial.start(
+            on: GitHubsMac(Self.hosted, virtualMachine: true), settings: { Settings() }, say: { _ in Issue.record("It refused") },
+            mac: { _, _ in mac })
+        #expect(status == 0 && mac.requests.first == "add PA32QCV")
+    }
+
+    /// The program itself is never started by a test, so this reads how it begins.
+    @Test func theProgramAsksFirstAndNobodyElseAddsDisplays() throws {
+        let main = try text("Sources/ospark-display-trial/main.swift")
+        let code = main.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.hasPrefix("//") && !$0.hasPrefix("import ") }
+        #expect(Array(code.prefix(3)) == ["exit(", "DisplayTrial.start(", "on: GitHubsMac(), settings: { SettingsFile.fromStarter().settings }, say: { sayLast($0, to: STDOUT_FILENO) },"])
+        let real = try text("Sources/ospark-display-trial/RunningTrialMac.swift")
+        #expect(real.matches(of: /\binit\(/).count == 1 && real.contains("init(_: GitHubsMac, _ settings: Settings)"))
+
+        let sources = Self.root.appending(path: "Sources")
+        var users: [String] = []
+        for path in try FileManager.default.subpathsOfDirectory(atPath: sources.path) where path.hasSuffix(".swift") {
+            if try String(contentsOf: sources.appending(path: path), encoding: .utf8).contains("CVirtualDisplay(") { users.append(path) }
+        }
+        #expect(users.sorted() == ["OmniSpaceParkMac/RunningParkingMac.swift", "ospark-display-trial/RunningTrialMac.swift"])
+    }
+
+    // MARK: The desk
+
+    @Test func theDeskIsAsInTheTestedConfigurations() {
+        let desk = TrialDisplay.desk
+        #expect(desk.map { "\($0.name) \($0.frame.size.text) \(scaleText($0.scale))" } == [
+            "PA32QCV 3360 x 1890 2x", "TYPE-C 3360 x 1890 2x", "U32J59x 2160 x 3840 1x", "LG Ultra HD 1692 x 3008 2x",
+        ])
+        for displays in [desk, TrialDisplay.changingPlaces(desk)] {
+            for (index, display) in displays.enumerated() {
+                for other in displays[(index + 1)...] { #expect(display.frame.intersection(other.frame).isEmpty, "\(display.name), \(other.name)") }
+            }
+        }
+        let changed = TrialDisplay.changingPlaces(desk).map(\.frame)
+        #expect(changed[2].minX == desk[0].frame.maxX && changed[3].maxX == desk[0].frame.minX)
+        #expect(changed[..<2] == desk.map(\.frame)[..<2])
+    }
+
+    @Test func everyDifferenceIsNamed() {
+        let wanted = TrialDisplay.desk[3]
+        #expect(wanted.differences(from: FakeTrialMac.state(1, wanted.frame, scale: 2).state) == [])
+        var other = FakeTrialMac.state(1, CGRect(x: 3360, y: 0, width: 1504, height: 2672), scale: 1).state
+        other.isMirror = true
+        #expect(wanted.differences(from: other) == [
+            "wanted at (3360, -1079), is at (3360, 0)", "wanted 1692 x 3008 points, has 1504 x 2672", "wanted 2x, has 1x",
+            "shows the same as another display",
+        ])
+    }
+
+    // MARK: The answers
+
+    @Test func everythingWorks() {
+        let mac = FakeTrialMac()
+        #expect(run(mac) == [.works, .works, .works, .works])
+        #expect(mac.requests == [
+            "add PA32QCV", "add TYPE-C", "add U32J59x", "add LG Ultra HD", "positions", "remove LG Ultra HD", "add LG Ultra HD", "positions",
+            "positions", "open the window", "move to PA32QCV", "move to TYPE-C", "move to U32J59x", "move to LG Ultra HD",
+            "close the test application",
+        ] + mac.requests.suffix(4))
+        #expect(Set(mac.requests.suffix(4)) == Set(TrialDisplay.desk.map { "remove \($0.name)" }))
+        #expect(mac.displays.map(\.id) == [1])
+        #expect(mac.lines.suffix(5) == [
+            "Results", "1. One virtual display: works", "2. The four displays of the desk: works", "3. Displays that come and go: works",
+            "4. A real window: works",
+        ])
+        // The time until macOS reported it, and not until it was certain.
+        #expect(mac.lines.contains("macOS listed it after 0.3 s.") && mac.lines.contains("It was gone after 0.3 s."), "\(mac.lines)")
+        #expect(mac.lines.contains("  PA32QCV: at (0, 0), 3360 x 1890 points, 2x, main"))
+    }
+
+    @Test(arguments: [true, false])
+    func itStopsIfOneDisplayDoesNotWork(isRefused: Bool) {
+        let mac = FakeTrialMac()
+        if isRefused { mac.refused = ["PA32QCV"] } else { mac.neverListed = ["PA32QCV"] }
+        let reason = isRefused ? "PA32QCV was not added: macOS refused the resolution" : "macOS did not list PA32QCV within 10 seconds"
+        let rest = DisplayTrial.Answer.notTried("one display does not work")
+        #expect(run(mac) == [.doesNotWork([reason]), rest, rest, rest])
+        #expect(!mac.requests.contains("add TYPE-C") && !mac.requests.contains("open the window"))
+        #expect(mac.requests.contains("remove PA32QCV") == !isRefused)
+        #expect(mac.lines.contains("1. One virtual display: does not work") && mac.lines.contains("   - \(reason)"))
+        #expect(mac.lines.last == "4. A real window: not tried, because one display does not work")
+    }
+
+    @Test func aMissingDisplayIsNamedAndTheRestIsNotTried() {
+        let mac = FakeTrialMac()
+        mac.refused = ["U32J59x"]
+        let rest = DisplayTrial.Answer.notTried("U32J59x is missing")
+        #expect(run(mac) == [.works, .doesNotWork(["U32J59x was not added: macOS refused the resolution"]), rest, rest])
+        #expect(mac.requests.contains("add LG Ultra HD") && mac.displays.map(\.id) == [1])
+    }
+
+    @Test func aMissingResolutionIsChosen() {
+        let mac = FakeTrialMac()
+        mac.startsWithoutDoubling = true
+        #expect(run(mac) == [.works, .works, .works, .works])
+        #expect(mac.requests.contains("resolution of TYPE-C") && !mac.requests.contains("resolution of U32J59x"))
+    }
+
+    @Test func aResolutionThatMacOSDoesNotOfferIsADifference() {
+        let mac = FakeTrialMac()
+        mac.startsWithoutDoubling = true
+        mac.offersNoDoubling = true
+        let answers = run(mac)
+        let differences = ["PA32QCV", "TYPE-C", "LG Ultra HD"].map { "\($0): wanted 2x, has 1x" }
+        #expect(answers[0] == .works && answers[1] == .doesNotWork(differences) && answers[3] == .works)
+        #expect(mac.lines.contains("macOS did not change the resolution: it offers only 3360 x 1890 at 1x"))
+    }
+
+    @Test func positionsThatMacOSRefusesOrChangesAreNamed() {
+        let refusing = FakeTrialMac()
+        refusing.refusesPositions = true
+        guard case .doesNotWork(let reasons) = run(refusing)[1] else { Issue.record("The positions count"); return }
+        #expect(reasons.first == "macOS did not change the positions: CGError 1001" && reasons.count > 1)
+
+        let changing = FakeTrialMac()
+        changing.movesElsewhere = ["TYPE-C"]
+        #expect(run(changing)[1] == .doesNotWork(["TYPE-C: wanted at (0, -1890), is at (0, -1850)"]))
+        #expect(changing.lines.contains("  - TYPE-C: wanted at (0, -1890), is at (0, -1850)"))
+    }
+
+    @Test func aDisplayThatStaysIsNamed() {
+        let mac = FakeTrialMac()
+        mac.staysListed = true
+        #expect(run(mac)[2] == .doesNotWork(["macOS still listed LG Ultra HD after 15 seconds"]))
+        #expect(mac.lines.contains("macOS still listed one after 15 seconds."))
+    }
+
+    // MARK: The window
+
+    @Test func withoutThePermissionTheWindowIsNotMoved() {
+        let mac = FakeTrialMac()
+        mac.isTrusted = false
+        #expect(run(mac)[3] == .doesNotWork(["The permission to control other applications (Accessibility) is missing, so the window was not moved"]))
+        #expect(!mac.requests.contains { $0.hasPrefix("move") } && mac.requests.contains("close the test application"))
+        #expect(mac.lines.contains("Permission to control other applications: no") && mac.lines.contains("The test window opened at (100, 100)."))
+    }
+
+    @Test func eachDisplayGetsItsOwnAnswer() {
+        let mac = FakeTrialMac()
+        mac.refusesToMove = ["TYPE-C"]
+        #expect(run(mac)[3] == .doesNotWork(["TYPE-C: macOS did not move the window: the application did not answer. It is at (200, 200)"]))
+        #expect(mac.requests.contains("move to LG Ultra HD"))
+    }
+
+    @Test func aWindowThatStaysIsNotTakenForMoved() {
+        let mac = FakeTrialMac()
+        mac.keepsWindow = true
+        guard case .doesNotWork(let reasons) = run(mac)[3] else { Issue.record("It counts as moved"); return }
+        #expect(reasons == ["TYPE-C", "U32J59x", "LG Ultra HD"].map { "\($0): the window is not there, but at (100, 100)" })
+        #expect(mac.lines.contains("PA32QCV: the window is there, at (100, 100), and not at (200, 200)."))
+    }
+
+    @Test func aTestApplicationThatDoesNotOpenIsNamed() {
+        let missing = FakeTrialMac(), slow = FakeTrialMac()
+        missing.hasTestApp = false
+        slow.windowOpens = false
+        #expect(run(missing)[3] == .doesNotWork(["The test application could not be started"]))
+        #expect(run(slow)[3] == .doesNotWork(["The test window did not open within 10 seconds"]))
+    }
+
+    // MARK: The workflow
+
+    /// With a mistake in them, the program would use the defaults.
+    @Test func theSettingsInTheWorkflowAreValid() throws {
+        let line = try #require(try text(".github/workflows/display-trial.yml").firstMatch(of: /OSPARK_SETTINGS: '(.*)'/))
+        let settings = try Settings(json: Data(line.output.1.utf8))
+        #expect(settings.time(.parkingDisplayAppears) == .seconds(30))
+    }
+}
