@@ -257,7 +257,7 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
     func testCloseAndFocusNotificationsKeepTheDisplayInUse() async throws {
         for index in 0 ..< 4 {
             for other in [0, 3] where other != index {
-                for focusFirst in [false, true] {
+                for order in CloseOrder.allCases {
                     let desk = try makeDesk(4, opensWindows: false)
                     let controller = desk.controller
                     let handler = controller.axEventHandler
@@ -273,7 +273,11 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
                     let shown = desk.shown[index]
                     let prior = addWindow(400, to: shown, pid: 990_400, manager: manager)
                     let sibling = addWindow(401, to: desk.shown[other], pid: 990_401, manager: manager)
-                    let popup = addWindow(402, to: shown, mode: .floating, pid: sibling.pid, manager: manager)
+                    let popup = WindowToken(pid: sibling.pid, windowId: 990_602)
+                    manager.addWindow(
+                        WindowAdmissionTestSupport.axRef(for: popup), pid: popup.pid, windowId: popup.windowId,
+                        to: shown, mode: .floating, managedReplacementMetadata: popupMetadata(in: shown)
+                    )
                     let priorNode = engine.addWindow(token: prior, to: shown, afterSelection: nil)
                     _ = engine.addWindow(token: sibling, to: desk.shown[other], afterSelection: nil)
                     manager.commitWorkspaceSelection(nodeId: priorNode.id, focusedToken: prior, in: shown)
@@ -285,14 +289,30 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
                     let focus = {
                         EventIntake.post(.axWindow(.focusedWindowChanged(pid: sibling.pid, callbackGeneration: nil)))
                     }
-                    for post in focusFirst ? [focus, close] : [close, focus] { XCTAssertTrue(post()) }
+                    let context = "display \(index), sibling on \(other), \(order)"
+                    switch order {
+                    case .closeThenFocus:
+                        XCTAssertTrue(close())
+                        XCTAssertTrue(focus())
+                    case .focusThenClose:
+                        XCTAssertTrue(focus())
+                        XCTAssertTrue(close())
+                    case .focusDuringReplacementHold:
+                        XCTAssertTrue(close())
+                        controller.eventIntake.drainNow()
+                        await handler.lifecycleQueries.task?.value
+                        XCTAssertTrue(handler.hasPendingManagedReplacementDestroy(popup), context)
+                        XCTAssertTrue(focus())
+                    }
                     controller.eventIntake.drainNow()
                     controller.eventIntake.drainNow()
+                    if order == .focusDuringReplacementHold {
+                        XCTAssertTrue(handler.hasPendingManagedReplacementDestroy(popup), context)
+                    }
                     await handler.lifecycleQueries.task?.value
                     await handler.awaitPendingManagedReplacementBursts(for: [popup.pid])
                     await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
 
-                    let context = "display \(index), sibling on \(other), focus first \(focusFirst)"
                     XCTAssertNil(manager.entry(for: popup), context)
                     XCTAssertEqual(manager.interactionMonitorId, desk.displays[index].id, context)
                     assertNextCommandActs(on: index, of: desk, context: context)
@@ -345,6 +365,19 @@ final class OmniSpaceDisplayInUseTests: XCTestCase {
         XCTAssertEqual(plan.focusSession?.selectedManagedToken, token)
         XCTAssertEqual(plan.focusSession?.interactionMonitorId, current)
         XCTAssertEqual(plan.focusSession?.previousInteractionMonitorId, previous)
+    }
+
+    private enum CloseOrder: CaseIterable {
+        case closeThenFocus, focusThenClose, focusDuringReplacementHold
+    }
+
+    private func popupMetadata(in workspace: WorkspaceDescriptor.ID) -> ManagedReplacementMetadata {
+        ManagedReplacementMetadata(
+            bundleId: "com.omniwm.tests.popup", workspaceId: workspace, mode: .floating,
+            role: kAXWindowRole as String, subrole: kAXStandardWindowSubrole as String,
+            title: "popup", windowLevel: 0, parentWindowId: nil,
+            frame: CGRect(x: 100, y: 100, width: 600, height: 400)
+        )
     }
 
     private func openIntake(of controller: WMController, focusing token: WindowToken) {
