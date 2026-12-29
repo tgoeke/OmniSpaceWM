@@ -17,10 +17,10 @@ Run it in the folder of the repository or worktree that has the change.
   --body-file FILE  the text. .github/pull_request_template.md shows its parts
   --repo NAME       optional, and only tgoeke/OmniSpaceWM is accepted
 
-It stops if there are uncommitted changes, if GitHub does not have the newest
-commit of the branch, or if the title, the text or the name of the branch has
-private details: home folder paths, planning numbers, e-mail addresses or
-home network addresses.
+It stops if the text has only headings and comments, if there are uncommitted
+changes, if GitHub does not have the newest commit of the branch, or if the
+title, the text or the name of the branch has private details: home folder
+paths, planning numbers, e-mail addresses or home network addresses.
 
 Exit status:
   0  the pull request is open
@@ -78,15 +78,20 @@ esac
 [ -f "$file" ] && [ -r "$file" ] || refuse "$file cannot be read."
 body="$(cat -- "$file")"
 [[ "$body" == *[![:space:]]* ]] || refuse "$file is empty."
+if ! /usr/bin/perl -0777 -ne 's/<!--.*?-->//gs; s/^#.*$//gm; exit !/\S/' <<< "$body"; then
+  refuse "$file has only headings and comments. Fill in its parts."
+fi
 
 # Names the kind and the place of each private detail, never the detail itself.
 private_details() {
   printf '%s\n' "$2" | WHERE="$1" /usr/bin/perl -ne '
     BEGIN {
+      # Names of branches often leave out the dot of a number.
+      $dot = $ENV{WHERE} eq "the name of the branch" ? qr/[._-]?/ : qr/\./;
       $octet = qr/(?:25[0-5]|2[0-4]\d|1?\d?\d)/;
       @kinds = (
         ["a home folder path", qr{/(?:Users|home)/[^/\s]|-Users-\w}i],
-        ["a planning number", qr/(?<![A-Za-z0-9])S\d{1,2}[A-Z]?\.\d{2}(?!\d)/i],
+        ["a planning number", qr/(?<![A-Za-z0-9])S\d{1,2}[A-Z]?$dot\d{2}(?!\d)/i],
         ["an e-mail address", qr/[\w.%+-]+\@(?:[\w-]+\.)+[A-Za-z]{2,}/],
         ["a home network address", qr/(?<![\d.])(?:
             10\.$octet | 192\.168 | 169\.254 | 172\.(?:1[6-9]|2\d|3[01]) | 100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])
@@ -103,10 +108,10 @@ private_details() {
   ' | sed -E 's/^  ([0-9]+): (.*)$/  \2, line \1/'
 }
 details="$(
-  private_details "the title" "$title"
-  private_details "the text" "$body"
-  private_details "the name of the branch" "$head"
-)"
+  private_details "the title" "$title" &&
+    private_details "the text" "$body" &&
+    private_details "the name of the branch" "$head"
+)" || refuse "the search for private details failed."
 [ -z "$details" ] || refuse "it would show private details to everyone:
 $details"
 
@@ -135,7 +140,7 @@ commit="$(git -C "$top" rev-parse --verify "$branch^{commit}")"
 
 clean() {
   local changes
-  changes="$(git -C "$1" status --porcelain)" || refuse "Git could not look for uncommitted changes."
+  changes="$(git -C "$1" status --porcelain --untracked-files=normal)" || refuse "Git could not look for uncommitted changes."
   [ -z "$changes" ] || refuse "there are uncommitted changes${2:-}."
 }
 clean "$top"

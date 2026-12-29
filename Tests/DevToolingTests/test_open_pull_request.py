@@ -188,6 +188,8 @@ class OpenPullRequestTests(unittest.TestCase):
     def test_refuses_uncommitted_changes(self):
         (self.app / "new.txt").write_text("new\n")
         self.assert_refused(self.run_script(), "there are uncommitted changes")
+        self.git(self.app, "config", "status.showUntrackedFiles", "no")
+        self.assert_refused(self.run_script(), "there are uncommitted changes")
         (self.app / "new.txt").unlink()
         (self.app / "file.txt").write_text("changed\n")
         self.assert_refused(self.run_script(), "there are uncommitted changes")
@@ -221,7 +223,28 @@ class OpenPullRequestTests(unittest.TestCase):
 
     def test_refuses_private_details_in_the_title_and_the_branch(self):
         self.assert_refused(self.run_script(title="Finish S98.76"), "a planning number in the title, line 1")
-        self.assert_refused(self.run_script(head="s9z.87"), "a planning number in the name of the branch")
+        for head in ("s9z.87", "s9z87-a-change", "app-s987", "fix/s9-87"):
+            with self.subTest(head=head):
+                self.assert_refused(self.run_script(head=head), "a planning number in the name of the branch")
+
+    def test_allows_numbers_in_the_name_of_the_branch(self):
+        for head in ("macos-27", "ranks-4-to-8", "fix-1a-tools", "docs1234"):
+            with self.subTest(head=head):
+                self.assert_refused(self.run_script(head=head), f"there is no local branch for {head}")
+
+    def test_refuses_when_the_search_for_private_details_fails(self):
+        script = self.root / "script.sh"
+        text = SCRIPT.read_text()
+        search = 'WHERE="$1" /usr/bin/perl'
+        self.assertEqual(text.count(search), 1)
+        # Only the search in the text fails, not the last one.
+        script.write_text(text.replace(search, 'WHERE="$1" "$fake"').replace(
+            "private_details() {", 'private_details() {\n  local fake=/usr/bin/perl\n  [ "$1" != "the text" ] || fake=/usr/bin/false', 1))
+        result = subprocess.run(
+            ["/bin/bash", str(script), "--base", "dev", "--head", "a-change", "--title", "A", "--body-file", str(self.text)],
+            cwd=self.app, env=self.environment, text=True, capture_output=True,
+        )
+        self.assert_refused(result, "the search for private details failed")
 
     def test_allows_what_only_looks_private(self):
         self.text.write_text(
@@ -259,6 +282,8 @@ class OpenPullRequestTests(unittest.TestCase):
         template = (ROOT / ".github" / "pull_request_template.md").read_text()
         self.assertEqual(re.findall(r"^## (.*)$", template, re.M), ["What Changed", "Tests That Ran", "Tests That Did Not Run"])
         self.text.write_text(template)
+        self.assert_refused(self.run_script(), "has only headings and comments")
+        self.text.write_text(template.replace("## Tests That Ran\n", "## Tests That Ran\n\nAll passed.\n"))
         self.assert_opened(self.run_script(), "dev", "a-change")
 
 
