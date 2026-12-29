@@ -39,7 +39,10 @@ uses = ->(job, name) { job["steps"].select { |step| step["uses"].to_s.start_with
 
 # YAML reads the word `on` as true.
 wrong("a release starts from something else than a tag tools-v*") unless release[true] == { "push" => { "tags" => ["tools-v*"] } }
-wrong("the checks start from something else") unless check[true] == { "push" => { "branches" => ["ospark"] } }
+wrong("the checks start from something else") unless check[true] == { "push" => { "branches" => ["**"] } }
+# With the branch in the name, a push never cancels the check of another branch.
+wrong("a push could cancel the check of another branch, or wait behind an older one") unless
+  check["concurrency"] == { "group" => "check-${{ github.ref }}", "cancel-in-progress" => true } && !testing.key?("concurrency")
 wrong("the jobs are not build, sign and draft") unless jobs.keys == %w[build sign draft] && check["jobs"].keys == %w[check]
 wrong("a job does not wait for the one before") unless !build.key?("needs") && sign["needs"] == "build" && draft["needs"] == %w[build sign]
 wrong("a job can go on after a failure") if [build, sign, draft, testing].any? { |job| job.key?("if") || job.to_s.include?("continue-on-error") }

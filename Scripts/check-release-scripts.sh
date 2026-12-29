@@ -512,7 +512,14 @@ broken tools-release "/check-signed-package.sh/d; s|^( +)(./Scripts/compare-pack
 broken tools-release 's/^    needs: \[build, sign\]/&\n    if: always()/' "go on after a failure"
 broken check 's/(checkout@)[0-9a-f]+/\1v7/' "not fixed to a commit"
 broken check 's/COMMIT: .*/COMMIT: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
-broken check 's/branches: \[ospark\]/&\n  workflow_dispatch:/' "the checks start from something else"
+for event in workflow_dispatch pull_request pull_request_target; do
+    broken check "s/^    branches: .*/&\\n  $event:/" "the checks start from something else"
+done
+broken check 's/^    branches: .*/&\n    tags: ["*"]/' "the checks start from something else"
+broken check 's/^    branches: .*/    branches: [ospark]/' "the checks start from something else"
+broken check 's/group: check-.*/group: check/' "a push could cancel the check of another branch"
+broken check 's/cancel-in-progress: true/cancel-in-progress: false/' "or wait behind an older one"
+broken check '/^concurrency:/,/cancel-in-progress/d' "or wait behind an older one"
 broken check '/name: Install, update/s/$/\n        if: false/' "a check can be left out"
 broken check '/name: Try the signing/s/$/\n        if: github.ref_type == '"'branch'"'/' "a check can be left out"
 broken check 's/if: always\(\)/if: success()/' "a check can be left out"

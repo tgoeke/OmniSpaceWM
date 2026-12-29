@@ -2,10 +2,16 @@ name: Check
 
 on:
   push:
-    branches: [ospark]
+    branches: ['**']
 
 permissions:
   contents: read
+
+# A newer push to a branch cancels the older check of that branch, and never one of another branch.
+# A cancelled check does not count as passed, so this lets no commit through.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
