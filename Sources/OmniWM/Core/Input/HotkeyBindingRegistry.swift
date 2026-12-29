@@ -49,14 +49,19 @@ enum HotkeyBindingRegistry {
         let specs = Set(workspaceNames.compactMap(WorkspaceIDPolicy.workspaceNumber(from:)))
             .sorted()
             .flatMap(ActionCatalog.workspaceNumberSpecs(forWorkspaceNumber:))
-        let current = result + specs.compactMap { existing[$0.id] }
-        let workspaceBindings = specs.map { spec in
-            if let binding = existing[spec.id] { return binding }
-            let trigger = HotkeyTrigger.chord(spec.defaultBinding)
-            return HotkeyBinding(
-                id: spec.id, command: spec.command, trigger: isTaken(trigger, in: current) ? .unassigned : trigger
+        var rows: [String: HotkeyBinding] = [:]
+        for spec in specs where !isWorkspaceTen(spec.id) {
+            rows[spec.id] = existing[spec.id] ?? HotkeyBinding(
+                id: spec.id, command: spec.command, binding: spec.defaultBinding
             )
         }
+        let workspaceTen = specs.filter { isWorkspaceTen($0.id) }
+        for row in workspaceTen.compactMap({ existing[$0.id] })
+            + workspaceTen.filter({ existing[$0.id] == nil }).compactMap({ defaultBinding(for: $0.id) })
+        {
+            rows[row.id] = leavingUsedKeys(row, to: result + rows.values)
+        }
+        let workspaceBindings = specs.compactMap { rows[$0.id] }
         let groups = Dictionary(grouping: workspaceBindings) { rowGroup(of: $0.id) }
         let insertions = groups.map { group, rows in
             (index: result.lastIndex { rowGroup(of: $0.id) == group }.map { $0 + 1 } ?? result.count, rows: rows)
@@ -67,17 +72,28 @@ enum HotkeyBindingRegistry {
         return result
     }
 
-    static func isTaken(_ trigger: HotkeyTrigger, in bindings: [HotkeyBinding]) -> Bool {
-        bindings.contains { !$0.command.isPresentationLocal && $0.binding.conflicts(with: trigger) }
+    private static func isWorkspaceTen(_ id: String) -> Bool {
+        WorkspaceNumberActionKind.parse(id)?.index == ActionCatalog.digitCodes.count
+    }
+
+    private static func leavingUsedKeys(_ row: HotkeyBinding, to others: [HotkeyBinding]) -> HotkeyBinding {
+        let shortcuts = others.filter { !$0.command.isPresentationLocal }.map(\.binding)
+        let modeKeys = others.compactMap(\.modeKey).map(HotkeyTrigger.chord)
+        var row = row
+        if (shortcuts + modeKeys).contains(where: { $0.conflicts(with: row.binding) }) { row.binding = .unassigned }
+        if let modeKey = row.modeKey.map(HotkeyTrigger.chord),
+           (shortcuts + modeKeys).contains(where: { $0.conflicts(with: modeKey) })
+        {
+            row.modeKey = nil
+        }
+        return row
     }
 
     static func changedWorkspaceTenBindings(
         in bindings: [HotkeyBinding], missingFrom current: [HotkeyBinding]
     ) -> [HotkeyBinding] {
         bindings.filter { row in
-            guard WorkspaceNumberActionKind.parse(row.id)?.index == ActionCatalog.digitCodes.count
-            else { return false }
-            return row != defaultBinding(for: row.id) && !current.contains { $0.id == row.id }
+            isWorkspaceTen(row.id) && row != defaultBinding(for: row.id) && !current.contains { $0.id == row.id }
         }
     }
 

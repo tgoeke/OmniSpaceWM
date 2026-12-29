@@ -107,12 +107,7 @@ extension SettingsStore {
     }
 
     func reconcileDynamicHotkeys() {
-        let kept = keptWorkspaceTenBindings.map { row in
-            var row = row
-            if HotkeyBindingRegistry.isTaken(row.binding, in: hotkeyBindings) { row.binding = .unassigned }
-            return row
-        }
-        let reconciled = withDynamicHotkeys(hotkeyBindings + kept)
+        let reconciled = withDynamicHotkeys(hotkeyBindings + keptWorkspaceTenBindings)
         missingWorkspaceTenBindings = HotkeyBindingRegistry.changedWorkspaceTenBindings(
             in: hotkeyBindings + missingWorkspaceTenBindings, missingFrom: reconciled
         )

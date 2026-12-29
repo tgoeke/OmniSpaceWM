@@ -107,8 +107,8 @@ extension SettingsLuauDocument {
         func fields(of model: SettingsExport) throws -> SettingsLuauValue {
             var persisted = model
             persisted.hotkeyBindings.removeAll { binding in
-                binding.binding.isUnassigned && binding.modeKey == nil && !saved.contains(binding.id) &&
-                    ActionCatalog.dynamicSpec(for: binding.id)?.defaultBinding.isUnassigned == true
+                !saved.contains(binding.id) && ActionCatalog.dynamicSpec(for: binding.id) != nil &&
+                    binding == HotkeyBindingRegistry.defaultBinding(for: binding.id)
             }
             return try .fields(of: persisted)
         }

@@ -22,6 +22,7 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
     )
     private let ten = WorkspaceConfiguration(name: "10")
     private var directory = URL(fileURLWithPath: "/")
+    private var persistence: SettingsFilePersistence?
 
     override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory
@@ -257,6 +258,97 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
         assertKeys(openSettings(), switchKey, moveKey)
     }
 
+    func testAReturningWorkspaceTenNeverTakesAShortcutHoweverItReturns() throws {
+        for way in Return.allCases {
+            for id in [switchID, moveID, moveColumnID] {
+                let settings = openSettings()
+                settings.workspaces.configurations.append(ten)
+                settings.updateTrigger(for: id, newTrigger: otherKey)
+                settings.workspaces.configurations.removeLast()
+                settings.updateTrigger(for: "openCommandPalette", newTrigger: otherKey)
+
+                let returned = try bringBackWorkspaceTen(settings, way)
+
+                let context = "\(way) \(id)"
+                XCTAssertEqual(key("openCommandPalette", returned), otherKey, context)
+                XCTAssertEqual(key(id, returned), .unassigned, context)
+                XCTAssertTrue(HotkeyCenter.registrationPlan(for: returned.hotkeyBindings).failures.isEmpty, context)
+                try FileManager.default.removeItem(at: directory)
+            }
+        }
+    }
+
+    func testAReturningWorkspaceTenNeverTakesAKeyboardModeKeyHoweverItReturns() throws {
+        let letter = KeyBinding(keyCode: UInt32(kVK_ANSI_J), modifiers: 0)
+        let function = KeyBinding(keyCode: UInt32(kVK_F10), modifiers: 0)
+        let cases: [(kept: (KeyBinding?, KeyBinding?), used: (KeyBinding?, KeyBinding?))] = [
+            ((nil, letter), (nil, letter)),
+            ((nil, function), (function, nil)),
+            ((function, nil), (nil, function))
+        ]
+        for way in Return.allCases {
+            for (index, (kept, used)) in cases.enumerated() {
+                let settings = openSettings()
+                settings.workspaces.configurations.append(ten)
+                settings.updateBinding(for: moveColumnID, newBinding: kept.0 ?? .unassigned)
+                settings.updateModeKey(for: moveColumnID, newModeKey: kept.1)
+                settings.workspaces.configurations.removeLast()
+                settings.updateBinding(for: "toggleFullscreen", newBinding: used.0 ?? .unassigned)
+                settings.updateModeKey(for: "toggleFullscreen", newModeKey: used.1)
+
+                let returned = try bringBackWorkspaceTen(settings, way)
+
+                let context = "\(way) \(index)"
+                let row = try XCTUnwrap(returned.hotkeyBindings.first { $0.id == moveColumnID })
+                XCTAssertEqual(row.binding, .unassigned, context)
+                XCTAssertNil(row.modeKey, context)
+                let other = try XCTUnwrap(returned.hotkeyBindings.first { $0.id == "toggleFullscreen" })
+                XCTAssertEqual(other.binding.chordBinding, used.0, context)
+                XCTAssertEqual(other.modeKey, used.1, context)
+                let table = KeyboardModeTable(bindings: returned.hotkeyBindings)
+                XCTAssertTrue(table.failures.isEmpty, context)
+                try FileManager.default.removeItem(at: directory)
+            }
+        }
+    }
+
+    func testAKeptKeyboardModeKeyReturnsIfItIsFree() throws {
+        let letter = KeyBinding(keyCode: UInt32(kVK_ANSI_J), modifiers: 0)
+        for way in Return.allCases {
+            let settings = openSettings()
+            settings.workspaces.configurations.append(ten)
+            settings.updateModeKey(for: moveColumnID, newModeKey: letter)
+            settings.workspaces.configurations.removeLast()
+
+            let returned = try bringBackWorkspaceTen(settings, way)
+
+            XCTAssertEqual(returned.hotkeyBindings.first { $0.id == moveColumnID }?.modeKey, letter)
+            try FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    private enum Return: CaseIterable {
+        case settingsWindow, liveWorkspace, fileReload, start
+    }
+
+    private func bringBackWorkspaceTen(_ settings: SettingsStore, _ way: Return) throws -> SettingsStore {
+        switch way {
+        case .settingsWindow:
+            settings.workspaces.configurations.append(ten)
+        case .liveWorkspace:
+            settings.liveWorkspaceNamesForHotkeys = { ["10"] }
+            settings.reconcileDynamicHotkeys()
+        case .fileReload,
+             .start:
+            var export = settings.toExport()
+            export.workspaceConfigurations.append(ten)
+            try write(export)
+            if way == .start { return openSettings() }
+            persistence?.handlePossibleSettingsFileChange()
+        }
+        return settings
+    }
+
     private func key(_ id: String, _ settings: SettingsStore) -> HotkeyTrigger? {
         settings.hotkeyBindings.first { $0.id == id }?.binding
     }
@@ -275,8 +367,10 @@ final class OmniSpaceWorkspaceNumberTests: XCTestCase {
     }
 
     private func openSettings() -> SettingsStore {
-        SettingsStore(
-            persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
+        let persistence = SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false)
+        self.persistence = persistence
+        return SettingsStore(
+            persistence: persistence,
             runtimeState: RuntimeStateStore(directory: directory.appendingPathComponent("state"), deferSaves: false)
         )
     }
