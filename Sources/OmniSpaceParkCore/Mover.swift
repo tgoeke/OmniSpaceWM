@@ -7,6 +7,8 @@ struct Move: Sendable {
     var application: Application
     var window: AppWindow
     var target: CGRect
+    /// If its application and macOS report different places, it is moved even if one of them is in reach.
+    var misplaced: MisplacedWindow?
 }
 
 enum Landing: Equatable, Sendable {
@@ -15,6 +17,10 @@ enum Landing: Equatable, Sendable {
     case closed
     /// Not moved, because it no longer needed that just before the move.
     case skipped(Choice)
+    /// Not moved either: its two places were apart, but somebody or something is moving it now.
+    case inMotion
+    /// The same, but macOS did not say where the window is.
+    case notCompared
 }
 
 /// Moves windows and records where they really are.
@@ -29,6 +35,7 @@ final class Mover: Sendable {
     private let all: Bool
     private let deadline: Instant
     private let settle: Duration
+    private let listing: @Sendable (Int) -> Listing
     private let landings = Mutex<[Int: Landing]>([:])
     private let forbiddenOnes = Mutex<Set<Application>>([])
     /// Those that the terminal may not control any more.
@@ -37,9 +44,13 @@ final class Mover: Sendable {
     /// The windows that took a request, whatever became of them.
     var changed: Set<Int> { changedOnes.withLock { $0 } }
 
+    private let inMotionOnes = Mutex<Set<Int>>([])
+    /// The windows whose two places were apart only because something was moving them, whether they were moved or not.
+    var inMotion: Set<Int> { inMotionOnes.withLock { $0 } }
+
     init(
         mac: any Mac, changes: DisplayChanges, displays: [Display], target: Display, all: Bool, deadline: Instant,
-        settle: Duration
+        settle: Duration, listing: @escaping @Sendable (Int) -> Listing
     ) {
         self.mac = mac
         self.changes = changes
@@ -48,6 +59,7 @@ final class Mover: Sendable {
         self.all = all
         self.deadline = deadline
         self.settle = settle
+        self.listing = listing
     }
 
     /// A window without a landing could not be checked after its move.
@@ -107,7 +119,30 @@ final class Mover: Sendable {
             note(.closed, for: move)
             return nil
         }
-        let choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
+        var choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
+        if let misplaced = move.misplaced, choice.mayMove {
+            // macOS can have caught up since the second look, or the window can have gone to another Space.
+            let look = Look(now, listing(misplaced.number))
+            let isInMotion = if case .apart(_, let places) = look { !places.areSame(as: misplaced.places) } else { false }
+            if isInMotion { inMotionOnes.withLock { _ = $0.insert(move.window.id) } }
+            switch look {
+            case .notInView: choice = .leave
+            // It stays where it is without an answer from macOS, because it can be on another Space. Not if it was out of
+            // reach from the start.
+            case .notCompared where choice == .leave || !displays.lose(move.window.frame):
+                note(.notCompared, for: move)
+                return nil
+            // Any other choice needs only the place that the application reports.
+            case _ where choice != .leave: break
+            case .apart:
+                if isInMotion {
+                    note(.inMotion, for: move)
+                    return nil
+                }
+                choice = .move(isLost: true)
+            default: break
+            }
+        }
         guard case .move = choice else {
             note(.skipped(choice), for: move)
             return nil

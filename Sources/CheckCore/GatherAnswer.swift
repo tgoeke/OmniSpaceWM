@@ -4,7 +4,7 @@ import Foundation
 /// any name, also one that looks like a part of a message.
 struct GatherAnswer {
     enum List { case moved, wouldMove, notFullyVisible, notMoved, notInTime }
-    enum Cause { case noAnswer, mayNotControl, notReported, stillOutOfReach, dialog, nowOutOfReach, mayHaveMoved }
+    enum Cause { case noAnswer, mayNotControl, notReported, stillOutOfReach, dialog, nowOutOfReach, mayHaveMoved, wrongPosition }
 
     /// "  Mail: 2". Nil if there is no number behind the name.
     struct Row {
@@ -147,6 +147,8 @@ struct GatherAnswer {
             } else if let problem = Self.problem(line) {
                 problems.append(problem)
                 note("\(problem.cause) \(problem.windows > 0 ? problem.text : "")")
+            } else if let found = Self.mayBeInvisible.groups(in: line) {
+                note("invisible \(found)", isProblem: false)
             } else if Self.permissionMissing.groups(in: line) != nil {
                 isPermissionMissing = true
                 note(Self.permissionCode)
@@ -203,6 +205,8 @@ struct GatherAnswer {
     private static let display = "(?:the main display|the largest visible display)"
     private static let again = "Run the command again\\."
     private static let reopen = "(?:Quit and reopen the application|Run \"parktest restore\" first)\\."
+
+    private static let center = "Choose Window > Center in the menu bar of the application\\."
 
     /// `#` stands for the number of windows or applications, in a line for one and in a line for several.
     private static func message<Kind>(_ kind: Kind, _ one: String, _ more: String, _ code: String = "") -> (Kind, Pattern, Pattern) {
@@ -283,7 +287,14 @@ struct GatherAnswer {
         message(
             .mayHaveMoved, "One application window \\((.+)\\) may have moved\\.",
             "# application windows \\((.+)\\) may have moved\\.", " ERR: 1020"),
+        message(
+            .wrongPosition, "One application window \\((.+)\\) still reports a wrong position and may be invisible\\. \(center)",
+            "# application windows \\((.+)\\) still report a wrong position and may be invisible\\. \(center)", " ERR: 1021"),
     ]
+
+    /// Beside a list, for a window that was found because of its position. One can still be so, and another one not any more.
+    private static let mayBeInvisible = Pattern(
+        "((?:One application window|\(several) application windows) \\((?:.+)\\)) may (be|have been) invisible\\. MSG: 1105")
 
     /// At the end of a run, which does not change its result.
     private static let aboutTheLog = Pattern("The log of this run is not complete: .+ ERR: 1016|The log could not be written in .+ ERR: 1017")

@@ -12,6 +12,7 @@ How to build and check the ospark tools. You need an Apple silicon Mac with macO
   - [Stop the Check](#stop-the-check)
   - [Steps for the Runs with 50, 100 and 200 Windows](#steps-for-the-runs-with-50-100-and-200-windows)
   - [Steps for the Crash Test](#steps-for-the-crash-test)
+- [Check a Wrong Position](#check-a-wrong-position): a window whose application and macOS disagree
 - [Check Another Command](#check-another-command)
 - [Exit Status](#exit-status)
 - [Test Applications](#test-applications)
@@ -212,6 +213,28 @@ Go on only if the run with 200 windows passed. The test windows close themselves
 5. In the first window, press Ctrl-C. The test windows close, and the results appear again. Criterion 4 is the check's own measurement of the crash test, from the last look before Ctrl-C: "200 of 200 test windows were in their places before Ctrl-C". Each window is compared with its place just before step 2. It fails if a window was not hidden before the crash or is not back, and names it, or if `parktest` still has saved positions. It is not run, and the exit status is `2`, if the check saw no crash, macOS did not say whether `parktest` has saved positions, macOS gave no window list at the last look, or the test windows closed too early. Criterion 5 also says whether your windows and the displays are as they were at the start, and fails if positions are still saved.
 6. If criterion 3 said that a window of yours moved itself, criterion 5 passes for it only if it is where it was just before step 2. If it is somewhere else but wholly in view, criterion 5 is not run, and names the window with both places, because the check does not read the log of `parktest restore`. Run `.build/release/parktest log`, and compare the new place with the line "moved its window … back by itself" that has the same window number. If they differ by more than 1 point, or there is no such line, count criterion 5 as failed and keep both outputs.
 
+## Check a Wrong Position
+
+`gather-windows` also moves a window whose application and macOS report [different positions](gather-windows.md#which-windows-are-moved). Ospark Test Windows can open one: it reports a wrong position until something moves it.
+
+**Before you start:** [build the tools](#build-the-tools-for-live-checks), run `make window-positions` and ask the owner of the Mac. Step 4 also moves every other lost window.
+
+1. Open the test window in one terminal window. It reports a position 671 points away from the real one:
+
+   ```sh
+   ".build/test-apps/Ospark Test Windows.app/Contents/MacOS/ospark-test-windows" --frame 200,200,400,300 --report-offset 600,300
+   ```
+
+2. In a second one, run `.build/window-positions "Ospark Test Windows"`. Expect `Difference:  671 points`.
+3. Run `.build/release/gather-windows --dry-run; echo "Exit status $?"`. Expect `Ospark Test Windows: 1`, the message with `MSG: 1105` and exit status `1`. The window must not move.
+4. Run `.build/release/gather-windows; echo "Exit status $?"`. Expect the window at the top left of the main display at its size, `may have been invisible` and exit status `0`. The first terminal window says that it was moved.
+5. Run the command of step 2 again. Expect `Difference:  0 points`.
+6. Press Ctrl-C in the first terminal window.
+
+This shows that such a window is found and moved. It does not show that a window that has really become invisible can be seen again.
+
+`window-positions` takes the name or the bundle ID of any open application. For each of its windows, it prints the position from macOS and the one from the application. It moves nothing and prints no titles. The exit status is `0` if all positions agree, `1` if those of a window in view are more than 10 points apart, and otherwise `2` if something could not be read, or if the application does not report a window in view.
+
 ## Check Another Command
 
 1. Run `.build/release/ospark-check save`.
@@ -236,7 +259,7 @@ Leaving out `--fullscreen` does not change the exit status. Window titles are ne
 
 | Application | What It Does | Its Own Options |
 | --- | --- | --- |
-| Ospark Test Windows | Opens a window anywhere, in any state | `--state normal\|minimized\|hidden\|fullscreen`, `--title TEXT`, `--count NUMBER` |
+| Ospark Test Windows | Opens a window anywhere, in any state | `--state normal\|minimized\|hidden\|fullscreen`, `--title TEXT`, `--count NUMBER`, `--report-offset X,Y` |
 | Ospark Test Frozen | Opens a window, then stops responding | `--freeze SECONDS`, 1 to 60, required |
 | Ospark Test Fighter | Moves its window back when something else moves it, and prints the count | None |
 | Ospark Test Reopener | Opens its window where it was when it last quit | None |
@@ -260,6 +283,8 @@ Each opens one window. Only Ospark Test Windows can open several, 1 to 100 with 
 ```text
 opened pid=4242 window=981 frame=200,200,400,300 state=normal
 ```
+
+With `--report-offset`, the window tells other programs a position that is so many points further to the right and down, until it is moved. macOS still lists the real one. This also works only with `--state normal`.
 
 A bad option is explained, opens no window and gives exit status `2`. Test Fighter prints `moved back` and the count each time it has moved its window back. If macOS put the window somewhere else, it says where in the line before. A return that macOS refused is named, but not counted. A script can stop reading the output at any time. Exit status `1` means that macOS did not put the window in the requested state.
 

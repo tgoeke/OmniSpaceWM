@@ -7,10 +7,10 @@ SWIFT := xcrun swift
 
 APPS := .build/test-apps
 
-.PHONY: check build test apps package check-signing virtual-mac-check virtual-mac-app-check live-check-build live-check clean
+.PHONY: check build test apps package check-signing virtual-mac-check virtual-mac-app-check window-positions live-check-build live-check clean
 
 # Opens and moves no window, and creates no display.
-check: build test apps live-check-build
+check: build test apps window-positions live-check-build
 	./Scripts/check-names.sh
 	./Scripts/check-bad-options.sh "$(APPS)"
 	./Scripts/check-gather-options.sh
@@ -50,6 +50,11 @@ virtual-mac-check:
 virtual-mac-app-check:
 	./Scripts/virtual-mac.sh check-app
 
+# Prints both positions of each window of one application, and moves nothing. See docs/testing.md.
+window-positions:
+	mkdir -p .build
+	xcrun swiftc -swift-version 6 -default-isolation MainActor -warnings-as-errors Scripts/window-positions.swift -o .build/window-positions
+
 live-check-build:
 	mkdir -p .build
 	xcrun swiftc -swift-version 6 -default-isolation MainActor -warnings-as-errors Scripts/live-check.swift -o .build/live-check
@@ -60,4 +65,4 @@ live-check: apps live-check-build
 
 clean:
 	$(SWIFT) package clean
-	rm -rf "$(APPS)" .build/live-check .build/package .build/package-check .build/package-source
+	rm -rf "$(APPS)" .build/live-check .build/window-positions .build/package .build/package-check .build/package-source

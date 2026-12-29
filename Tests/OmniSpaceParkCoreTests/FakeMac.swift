@@ -51,6 +51,12 @@ final class FakeMac: Mac {
         case roundsItsSize
         case staysSmall
         case closesWhenMoved
+        /// Gives its windows, but no answer when one of them is read again.
+        case givesNoAnswerWhenReadAgain
+        /// The same, until `thaw()`.
+        case neverAnswersWhenReadAgain
+        /// The same, because the permission was taken back.
+        case forbiddenWhenReadAgain
     }
 
     /// Why macOS has a window, but not as on the screen.
@@ -91,6 +97,15 @@ final class FakeMac: Mac {
         var movedAt: ContinuousClock.Instant?
         var resizedAt: ContinuousClock.Instant?
         var isClosed = false
+        /// How often it can still be read again before its application gives no answer.
+        var answersOnlyLooks = Int.max
+        /// How far from `frame`, which its application reports, macOS lists it.
+        var listedAside = CGVector.zero
+        /// Otherwise both agree after a move.
+        var staysAside = false
+        /// How far it moves each time that it is read again.
+        var movesOn = CGVector.zero
+        var listed: CGRect { frame.offsetBy(dx: listedAside.dx, dy: listedAside.dy) }
     }
 
     private struct State: Sendable {
@@ -110,6 +125,12 @@ final class FakeMac: Mac {
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
         var beforeLastList: (@Sendable (FakeMac) -> Void)?
+        var afterSecondLook: (@Sendable (FakeMac) -> Void)?
+        var duringOffScreenList: (@Sendable (FakeMac) -> Void)?
+        var losesNextList = false
+        var losesLists = false
+        var silent: Set<Int32> = []
+        var haveQuit: Set<Int32> = []
     }
 
     let isTrusted: Bool
@@ -123,6 +144,7 @@ final class FakeMac: Mac {
             $0.checked.append(application.name)
             $0.requestsBeforeCheck.append($0.requests.count)
         }
+        if mayControlTakes > 0 { Thread.sleep(forTimeInterval: mayControlTakes) }
         guard canNameApplications, application.bundleID != nil else { return nil }
         switch behaviors[application.pid] {
         case .silentlyForbidden, .slowlyForbidden: return false
@@ -131,6 +153,7 @@ final class FakeMac: Mac {
     }
     private let givenTerminalName: String?
     let terminalNameTakes: Double
+    let mayControlTakes: Double
     var terminalName: String? {
         if terminalNameTakes > 0 { Thread.sleep(forTimeInterval: terminalNameTakes) }
         return givenTerminalName
@@ -146,6 +169,8 @@ final class FakeMac: Mac {
     let ended: Set<Int32>
     let listTakes: Double
     let offScreenListTakes: Double
+    /// To read one window again.
+    let lookTakes: Double
     let opensList: Bool
     let openingTakes: Double
     private let behaviors: [Int32: Behavior]
@@ -158,7 +183,7 @@ final class FakeMac: Mac {
         givesNumbers: Bool = true, numberTakes: Double = 0, givesList: Bool = true,
         givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0,
         offScreenListTakes: Double = 0, canNameApplications: Bool = true, opensList: Bool = true, openingTakes: Double = 0,
-        namesInSettings: [Int32: String] = [:], terminalNameTakes: Double = 0
+        namesInSettings: [Int32: String] = [:], terminalNameTakes: Double = 0, mayControlTakes: Double = 0, lookTakes: Double = 0
     ) {
         self.displays = displays
         self.applications = applications
@@ -167,6 +192,7 @@ final class FakeMac: Mac {
         self.canNameApplications = canNameApplications
         givenTerminalName = terminalName
         self.terminalNameTakes = terminalNameTakes
+        self.mayControlTakes = mayControlTakes
         self.givesNumbers = givesNumbers
         self.numberTakes = numberTakes
         self.givesList = givesList
@@ -174,6 +200,7 @@ final class FakeMac: Mac {
         self.ended = ended
         self.listTakes = listTakes
         self.offScreenListTakes = offScreenListTakes
+        self.lookTakes = lookTakes
         self.opensList = opensList
         self.namesInSettings = namesInSettings
         self.openingTakes = openingTakes
@@ -206,6 +233,10 @@ final class FakeMac: Mac {
     func afterFirstMove(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterFirstMove = change } }
     /// Runs once, after the windows were moved and before macOS lists them again.
     func beforeLastList(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.beforeLastList = change } }
+    /// Runs once, after the second look at windows whose places were apart, and before the look that each move starts with.
+    func afterSecondLook(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterSecondLook = change } }
+    /// Runs each time that macOS is asked for the windows that are not on the screen.
+    func duringOffScreenList(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.duringOffScreenList = change } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
     func hide(_ application: Application) { set(application, hidden: true) }
     func show(_ application: Application) { set(application, hidden: false) }
@@ -216,6 +247,12 @@ final class FakeMac: Mac {
             }
         }
     }
+    /// macOS gives no list at the next request.
+    func loseNextList() { state.withLock { $0.losesNextList = true } }
+    /// macOS gives no list any more.
+    func loseLists() { state.withLock { $0.losesLists = true } }
+    /// Gives no answer when a window is read again, until `thaw()`.
+    func freeze(_ application: Application) { state.withLock { _ = $0.silent.insert(application.pid) } }
     func giveOnlyOneList() { state.withLock { $0.givesOnlyOneList = true } }
     func changeDisplays() { state.withLock { $0.displaysChanged = true } }
     /// They are back as they were after the first check.
@@ -228,9 +265,19 @@ final class FakeMac: Mac {
 
     var requests: [Request] { state.withLock { $0.requests } }
     var hiddenReads: Int { state.withLock { $0.hiddenReads } }
+    var listReads: Int { state.withLock { $0.listReads } }
     var frames: [CGRect] { state.withLock { $0.windows.map(\.frame) } }
 
-    func isRunning(_ application: Application) -> Bool { !ended.contains(application.pid) }
+    func isRunning(_ application: Application) -> Bool {
+        !ended.contains(application.pid) && !state.withLock { $0.haveQuit.contains(application.pid) }
+    }
+    /// Its windows are gone, and it answers no more.
+    func quit(_ application: Application) {
+        state.withLock { state in
+            state.haveQuit.insert(application.pid)
+            for index in state.windows.indices where state.windows[index].pid == application.pid { state.windows[index].isClosed = true }
+        }
+    }
 
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         if ended.contains(application.pid) { throw NoAnswer() }
@@ -255,7 +302,12 @@ final class FakeMac: Mac {
     }
 
     func listedWindows() -> [ListedWindow]? {
-        guard givesList, state.withLock({ !$0.givesOnlyOneList || $0.listReads == 0 }) else { return nil }
+        guard givesList, state.withLock({ !$0.losesLists && (!$0.givesOnlyOneList || $0.listReads == 0) }) else { return nil }
+        let isLost = state.withLock { state in
+            defer { state.losesNextList = false }
+            return state.losesNextList
+        }
+        if isLost { return nil }
         if listTakes > 0 { Thread.sleep(forTimeInterval: listTakes) }
         state.withLock { $0.listReads > 0 ? $0.beforeLastList : nil }?(self)
         defer {
@@ -271,12 +323,13 @@ final class FakeMac: Mac {
             return state.windows
                 .filter { $0.isListed && !$0.isClosed && $0.kind != .minimized && !hidden.contains($0.pid) }
                 .filter { state.listReads == 1 || !state.goesAwayAfterFirstList.contains($0.id) }
-                .map { ListedWindow(number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.frame) }
+                .map { ListedWindow(number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.listed) }
         }
     }
 
     func offScreenWindows() -> [OffScreenWindow]? {
         guard givesOffScreenList else { return nil }
+        state.withLock { $0.duringOffScreenList }?(self)
         if offScreenListTakes > 0 { Thread.sleep(forTimeInterval: offScreenListTakes) }
         return state.withLock { state in
             state.offScreenReads += 1
@@ -292,7 +345,7 @@ final class FakeMac: Mac {
                 default: $0.offScreen == .outsideEveryDisplay
                 }
                 let window = ListedWindow(
-                    number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.frame)
+                    number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.listed)
                 return OffScreenWindow(window: window, isOpenHere: isOpen)
             }
         }
@@ -312,14 +365,35 @@ final class FakeMac: Mac {
     }
 
     func isHidden(_ application: Application) throws(NoAnswer) -> Bool {
-        state.withLock { state in
+        let change = state.withLock { state in
+            defer { state.afterSecondLook = nil }
+            return state.afterSecondLook
+        }
+        change?(self)
+        return state.withLock { state in
             state.hiddenReads += 1
             return state.applications.contains { $0.pid == application.pid && $0.isHidden }
         }
     }
 
     func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? {
-        state.withLock { state in
+        if lookTakes > 0 { Thread.sleep(forTimeInterval: lookTakes) }
+        if state.withLock({ $0.haveQuit.contains($0.windows[window].pid) }) { throw NoAnswer() }
+        let isAnswered = state.withLock { state in
+            state.windows[window].answersOnlyLooks -= 1
+            return state.windows[window].answersOnlyLooks >= 0
+        }
+        guard isAnswered else { throw NoAnswer() }
+        if state.withLock({ $0.silent.contains($0.windows[window].pid) }) { ice.wait() }
+        switch state.withLock({ behavior(of: $0.windows[window]) }) {
+        case .givesNoAnswerWhenReadAgain: throw NoAnswer()
+        case .forbiddenWhenReadAgain: throw NoAnswer(isForbidden: true)
+        case .neverAnswersWhenReadAgain: ice.wait()
+        default: break
+        }
+        return state.withLock { state in
+            state.windows[window].frame.origin.x += state.windows[window].movesOn.dx
+            state.windows[window].frame.origin.y += state.windows[window].movesOn.dy
             let found = state.windows[window]
             return found.isClosed ? nil : AppWindow(id: window, kind: found.kind, frame: found.frame)
         }
@@ -387,6 +461,7 @@ final class FakeMac: Mac {
             }
             state.windows[window].wasMoved = true
             state.windows[window].movedAt = .now
+            if !state.windows[window].staysAside { state.windows[window].listedAside = .zero }
             state.windows[window].frame.origin = position
         }
     }
@@ -438,5 +513,6 @@ let elsewhere = rect(500, 300, 900, 700)
 func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, mayBeSaved: Bool = false, isAtTerminal: Bool = false) throws -> Report {
     var quick = Limits(Settings())
     quick.settle = .zero
+    quick.secondLook = .zero
     return Gather(try GatherOptions(arguments), limits: limits ?? quick, start: .now, mayBeSaved: mayBeSaved, isAtTerminal: isAtTerminal).run(on: mac)
 }

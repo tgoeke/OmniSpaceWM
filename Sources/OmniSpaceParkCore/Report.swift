@@ -4,6 +4,10 @@ import OmniSpaceParkSettings
 struct Findings: Sendable {
     var lost = 0
     var outcomes: [Outcome: [Application]] = [:]
+    /// Those with a window whose two places are apart, and that was not moved, as far as is known.
+    var misplaced: [Application] = []
+    /// The same for a window whose places no longer are apart, or that has closed.
+    var wereMisplaced: [Application] = []
     var unchecked: [Application] = []
     /// Those that the terminal may not control. Each one that matters is in `unchecked` too.
     var forbidden: Set<Application> = []
@@ -102,6 +106,9 @@ public struct Report: Equatable, Sendable {
         }
         let mayBeSaved = findings.mayBeSaved
         let left: [([Application], (Int, String) -> String)] = [
+            (findings.wereMisplaced, { Messages.mayBeInvisible($0, of: $1, isPast: true) }),
+            (findings.misplaced, { Messages.mayBeInvisible($0, of: $1, isPast: false) }),
+            (findings[.wrongPosition], Messages.wrongPosition),
             (findings[.mayHaveMoved], Messages.mayHaveMoved),
             (findings[.notReported], { Messages.notReported($0, of: $1, mayBeSaved: mayBeSaved) }),
             (findings[.maybeSheet], { Messages.stillOutOfReach($0, of: $1, mayBeSaved: mayBeSaved) }),

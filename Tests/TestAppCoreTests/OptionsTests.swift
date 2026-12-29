@@ -38,6 +38,12 @@ import Testing
         #expect(options.frames == [options.frame])
     }
 
+    @Test func readsTheOffsetOfAWrongPosition() throws {
+        #expect(try Options(kind: .windows, arguments: [], longestRun: 4200).reportOffset == nil)
+        let options = try Options(kind: .windows, arguments: ["--report-offset", "-716,1190"], longestRun: 4200)
+        #expect(options.reportOffset == CGVector(dx: -716, dy: 1190))
+    }
+
     @Test(arguments: WindowState.allCases) func readsEveryState(state: WindowState) throws {
         #expect(try Options(kind: .windows, arguments: ["--state", state.rawValue], longestRun: 4200).state == state)
     }
@@ -54,6 +60,8 @@ import Testing
         ["--close-after", "1.5"], ["--state", "hidden", "--state", "normal"],
         ["--count"], ["--count", "0"], ["--count", "101"], ["--count", "2.5"], ["--count", "2", "--count", "3"],
         ["--count", "2", "--state", "minimized"], ["--state", "fullscreen", "--count", "2"],
+        ["--report-offset"], ["--report-offset", "0,0"], ["--report-offset", "5"], ["--report-offset", "1,2,3"], ["--report-offset", "10001,0"],
+        ["--report-offset", "1.5,2"], ["--report-offset", "50,50", "--state", "hidden"],
     ])
     func refusesForWindows(arguments: [String]) {
         #expect(throws: OptionError.self) { try Options(kind: .windows, arguments: arguments, longestRun: 4200) }
@@ -70,6 +78,9 @@ import Testing
         }
         #expect(throws: OptionError(description: "unknown option --count")) {
             try Options(kind: kind, arguments: ["--count", "2"], longestRun: 4200)
+        }
+        #expect(throws: OptionError(description: "unknown option --report-offset")) {
+            try Options(kind: kind, arguments: ["--report-offset", "50,50"], longestRun: 4200)
         }
         #expect(throws: OptionError(description: "unknown option --state")) {
             try Options(kind: kind, arguments: ["--state", "hidden"], longestRun: 4200)

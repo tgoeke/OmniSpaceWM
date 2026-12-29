@@ -12,7 +12,8 @@ import Testing
             "1001 noPermission", "1002 windowManagerIsRunning", "1003 noDisplay", "1004 noAnswerFromMacOS", "1005 displaysChanged",
             "1006 notFullyVisible", "1007 notMoved", "1008 notFinished", "1009 noAnswer", "1010 mayNotControl", "1011 notReported",
             "1012 stillOutOfReach", "1013 dialog", "1014 nowOutOfReach", "1015 notChecked", "1016 logIsNotComplete", "1017 noLog",
-            "1018 settingsMistakes", "1019 badArguments", "1020 mayHaveMoved", "1101 nothingLost", "1102 allAreThere", "1103 wouldMove", "1104 moved",
+            "1018 settingsMistakes", "1019 badArguments", "1020 mayHaveMoved", "1021 wrongPosition",
+            "1101 nothingLost", "1102 allAreThere", "1103 wouldMove", "1104 moved", "1105 mayBeInvisible",
             "2001 lastTestNotFinished", "2002 anotherParktest", "2003 noLock", "2004 managerIsRunning", "2005 correctSettings",
             "2006 noGatherWindows", "2007 noParkingDisplay", "2008 noWindowNumbers", "2009 noTestApp", "2010 testAppIsRunning",
             "2011 positionNotDeleted", "2012 appNotOpen", "2013 appNotClear", "2014 appHasCopies", "2015 noWindowInView",
@@ -70,7 +71,9 @@ import Testing
             [Messages.log("The log of this run is not complete: …")],
             [Messages.log("The log could not be written in …")], [Messages.defaultsWereUsed],
             [Messages.badArguments("gather-windows", "Unknown option --dryrun.")], lines { $0[.mayHaveMoved] = notes },
+            lines { $0[.wrongPosition] = notes },
             lines { _ in }, lines(["--all"]) { _ in }, lines(["--dry-run"]) { $0[.toMove] = notes }, lines { $0[.moved] = notes },
+            lines(["--dry-run"]) { $0.misplaced = notes },
         ]
         return printed.map { lines in
             let codes = lines.flatMap { $0.matches(of: /(?:ERR: 10|MSG: 11)[0-9]{2}$/) }.map { String($0.output.suffix(4)) }
@@ -178,6 +181,7 @@ import Testing
             findings.unchecked = Array(Set(applications)) + [mail].filter { _ in applications.count > 1 }
             (findings[.notReported], findings[.maybeSheet]) = (applications, applications)
             (findings[.dialog], findings[.nowLost]) = (applications, applications)
+            (findings.misplaced, findings.wereMisplaced, findings[.wrongPosition]) = (applications, applications, applications)
             (findings.minimized, findings.inHiddenApplications) = (2, 1)
             return Report(findings, options: GatherOptions(), targetIsMain: true).lines
         }
@@ -187,6 +191,10 @@ import Testing
             "Could not move one window:", "  Notes: 1", "ERR: 1007",
             "One window may not have moved in time. Run this again:", "  Notes: 1", "ERR: 1008",
             "One application did not answer (Notes). ERR: 1009",
+            "One application window (Notes) may have been invisible. MSG: 1105",
+            "One application window (Notes) may be invisible. MSG: 1105",
+            "One application window (Notes) still reports a wrong position and may be invisible. "
+                + "Choose Window > Center in the menu bar of the application. ERR: 1021",
             "Could not move one application window (Notes). Quit and reopen the application. ERR: 1011",
             "One application window (Notes) is still out of reach. Quit and reopen the application. ERR: 1012",
             "Could not move one application dialog or panel (Notes). ERR: 1013",
@@ -198,6 +206,10 @@ import Testing
             "Could not move 2 windows:", "  Notes: 2", "ERR: 1007",
             "2 windows may not have moved in time. Run this again:", "  Notes: 2", "ERR: 1008",
             "2 applications did not answer (Mail, Notes). ERR: 1009",
+            "2 application windows (Notes) may have been invisible. MSG: 1105",
+            "2 application windows (Notes) may be invisible. MSG: 1105",
+            "2 application windows (Notes) still report a wrong position and may be invisible. "
+                + "Choose Window > Center in the menu bar of the application. ERR: 1021",
             "Could not move 2 application windows (Notes). Quit and reopen the application. ERR: 1011",
             "2 application windows (Notes) are still out of reach. Quit and reopen the application. ERR: 1012",
             "Could not move 2 application dialogs or panels (Notes). ERR: 1013",

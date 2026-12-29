@@ -42,7 +42,7 @@ Each message has a number, which is explained in [Message Codes](message-codes.m
 | Code | Description |
 | --- | --- |
 | `0` | No windows are lost, or all of them were moved. `--dry-run --all` can still list windows on other displays |
-| `1` | A lost window was found with `--dry-run`, a window could not be moved completely into view, a display changed, or some windows could not be checked |
+| `1` | A lost window was found with `--dry-run`, a window could not be moved completely into view or still reports a wrong position, a display changed, or some windows could not be checked |
 | `2` | The command could not run, for example because of an unknown option, a missing permission or a running window manager |
 
 A problem with the settings file or the log does not change the exit code.
@@ -56,6 +56,17 @@ Windows of applications that you have not allowed are not moved. If macOS shows 
 ## Which Windows Are Moved
 
 A window is lost if none of your displays shows at least 100x100 points of it. Extended displays such as Sidecar or AirPlay count too. For a window that is narrower or shorter than that, its full width or height must be visible. Areas behind the menu bar and the Dock do not count as visible.
+
+A window can also be invisible although macOS lists it within reach. Then macOS and the application can report different positions for it. A window on a visible Space is treated as lost if the two are more than 10 points apart, and still the same half a second later. The command names its application:
+
+```text
+Would move one window to the main display:
+  Notes: 1
+MSG: 1103
+One application window (Notes) may be invisible. MSG: 1105
+```
+
+After the move, both positions are compared again. If they still differ, the message ends with `ERR: 1021`. Choose **Window > Center** in the menu bar of the application.
 
 The following windows are not moved:
 
@@ -97,6 +108,8 @@ A run usually takes a few seconds. Changes that you make during this time have t
 ## Limitations
 
 `gather-windows` relies on what macOS and each application report about their windows. If this information is wrong or missing, a lost window may not be found.
+
+An invisible window with two different positions was seen once. Moving such a window has been tested only with simulated windows, so it is not known whether that makes a real one visible again. The comparison of the two positions has not been tested with Stage Manager.
 
 Some applications keep a window out of view on purpose. `gather-windows` cannot detect this and may move such a window.
 
