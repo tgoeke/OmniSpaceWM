@@ -156,7 +156,7 @@ closed() {
 run() {
     local repository="$1" number="$2" attempt="$3" job="$4" commit="$5" branch="$6" pause="$7" status=0
     local hook="$HOME/job-started.sh" other="$HOME/other-job"
-    [[ "$repository" =~ ^[A-Za-z0-9._/-]+$ && "$number/$attempt/$pause" =~ ^[0-9]+/[0-9]+/[0-9]+$ && "$job" =~ ^[a-z]+$ && "$branch" =~ ^[A-Za-z0-9][A-Za-z0-9._/+=,@-]*$ && "$commit" =~ ^[0-9a-f]{40}$ ]] ||
+    [[ "$repository" =~ ^[A-Za-z0-9._/-]+$ && "$number/$attempt/$pause" =~ ^[0-9]+/[0-9]+/[0-9]+$ && "$job" =~ ^[a-z]+$ && "$branch" =~ ^[A-Za-z0-9_+=,@][A-Za-z0-9._/+=,@-]*$ && "$commit" =~ ^[0-9a-f]{40}$ ]] ||
         fail "The job is not described as it should be."
     [[ -f "$mark" ]] || fail "This image was not prepared."
     # The runner starts this before the first step. A failure alone would not be enough, because the runner still does the

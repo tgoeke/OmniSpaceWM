@@ -66,7 +66,7 @@ case "$method ${url%%\?*}" in
     "GET $base/actions/runs/"*) jq --argjson run "${url##*/}" '.runs[] | select(.id == $run)' "$FAKE/github" ;;
     "GET $base/actions/jobs/"*) jq --argjson job "${url##*/}" '.jobs[] | select(.id == $job)' "$FAKE/github" ;;
     "GET $base/activity") ref="${url#*ref=}"; jq --arg ref "${ref%%&*}" '[.[] | select(.ref == $ref)]' "$FAKE/activity" ;;
-    "GET $base/compare/ospark..."* | "GET $base/compare/topic/1.2-check..."* | "GET $base/compare/a%2Bb@c=d,e..."*) jq -n --arg place "$(cat "$FAKE/place")" '{status: $place}' ;;
+    "GET $base/compare/ospark..."* | "GET $base/compare/topic/1.2-check..."* | "GET $base/compare/a%2Bb@c=d,e..."* | "GET $base/compare/_release..."* | "GET $base/compare/%2Bx..."*) jq -n --arg place "$(cat "$FAKE/place")" '{status: $place}' ;;
     "GET $base/actions/runners")
         # GitHub can still be making one that nobody got an answer for.
         if [[ -e "$FAKE/slow-runner" ]]; then
@@ -854,9 +854,11 @@ grep -q " guest run owner/tools 100 2 check $commit topic/1.2-check 1$" "$FAKE/c
 grep -qE "The drive has [0-9]+ GiB free at the end" "$folder/output" || fail "it does not say how much space is left"
 [[ "$(jq -r '.jobs[] | select(.id == 3001).status' "$FAKE/github")" == queued ]] || fail "the check of the tools was touched"
 # In an address, a + could mean a space.
-for_app; change '.runs[0].head_branch = "a+b@c=d,e"'
-"$script" check-app > "$folder/output" 2>&1 || fail "a branch with a + in its name is refused"
-grep -q " guest run owner/tools 100 2 check $commit a+b@c=d,e 1$" "$FAKE/calls" || fail "it described another branch of the app"
+for name in a+b@c=d,e _release +x; do
+    for_app; change ".runs[0].head_branch = \"$name\""
+    "$script" check-app > "$folder/output" 2>&1 || fail "a branch of the app is refused: $name"
+    grep -qF " guest run owner/tools 100 2 check $commit $name 1" "$FAKE/calls" || fail "it described another branch of the app: $name"
+done
 for_app; echo failure > "$FAKE/conclusion"
 if "$script" check-app > "$folder/output" 2>&1; then fail "a failed check of the app counts as passed"; fi
 grep -q "The check did not pass: failure" "$folder/output" || fail "it does not say that the check of the app failed"
@@ -952,7 +954,7 @@ guest "${job[@]}" <<< "$SECRET" || fail "the right job is refused"
 ! grep -qF "$SECRET" "$folder/output" || fail "the registration was printed"
 [[ ! -e "$FAKE/rights" ]] || fail "the right job turns the virtual Mac off"
 # The app has more branches, with other characters in their names.
-for name in topic/1.2-check a+b@c=d,e; do
+for name in topic/1.2-check a+b@c=d,e _release +x; do
     rm -f "${FAKE:?}/later-step"
     (export GITHUB_REF="refs/heads/$name"; guest run owner/tools 100 2 check "$commit" "$name" 1 <<< "$SECRET") || fail "a branch of the app is refused: $name"
     [[ -e "$FAKE/later-step" ]] || fail "the job of a branch of the app does not go on: $name"

@@ -155,7 +155,7 @@ fi
 repository_form='^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
 [[ "$repository" =~ $repository_form ]] || fail "VIRTUAL_MAC_REPOSITORY must be like owner/name."
 # Without anything that a shell could read in another way. In an address, + must be %2B. virtual-mac-guest.sh asks the same.
-branch_form='^[A-Za-z0-9][A-Za-z0-9._/+=,@-]*$'
+branch_form='^[A-Za-z0-9_+=,@][A-Za-z0-9._/+=,@-]*$'
 # Capital letters would not match below, and a label of GitHub's own Macs must never lead here.
 [[ "$label" =~ ^[a-z0-9-]*virtual-mac$ ]] || fail "VIRTUAL_MAC_LABEL must be in small letters and end with virtual-mac."
 
