@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -15,16 +16,21 @@ URL = "https://github.com/tgoeke/OmniSpaceWM/pull/1"
 STAND_IN = f"""#!{sys.executable}
 import json, os, subprocess, sys
 if sys.argv[1] == "api":
-    values = dict(value.split("=", 1) for value in sys.argv[2:] if "=" in value)
-    if (os.environ.get("GH_HOST"), os.environ.get("GH_REPO"), sys.argv[2]) != ("github.com", None, "graphql"):
+    place = "repos/tgoeke/OmniSpaceWM/git/ref/"
+    if (os.environ.get("GH_HOST"), os.environ.get("GH_REPO")) != ("github.com", None) or sys.argv[3] != "--jq":
         sys.exit("wrong question")
-    if 'repository(owner: "tgoeke", name: "OmniSpaceWM")' not in values["query"]:
+    if not sys.argv[2].startswith(place):
         sys.exit("wrong repository")
-    commits = dict(line.split() for line in subprocess.run(
-        ["git", "-C", os.environ["GITHUB"], "for-each-ref", "--format=%(refname) %(objectname)"],
-        text=True, capture_output=True, check=True,
-    ).stdout.splitlines())
-    print(commits.get(values["base"], "none"), commits.get(values["head"], "none"))
+    ref = "refs/" + sys.argv[2].removeprefix(place)
+    found = subprocess.run(
+        ["git", "-C", os.environ["GITHUB"], "show-ref", "--verify", "--hash", ref], text=True, capture_output=True,
+    )
+    if found.returncode:
+        sys.exit("gh: Not Found (HTTP 404)")
+    answer = {{"ref": ref, "node_id": "a node", "object": {{"sha": found.stdout.strip(), "type": "commit"}}}}
+    for name in sys.argv[4].removeprefix(".").split("."):
+        answer = answer[name]
+    print(answer)
     sys.exit()
 with open(os.environ["GH_CALLS"], "a") as calls:
     calls.write(json.dumps({{
@@ -164,8 +170,15 @@ class OpenPullRequestTests(unittest.TestCase):
         self.assertEqual(self.git(self.app, "rev-list", "--count", "origin/main..origin/dev"), "1")
         self.assert_opened(self.run_script(base="main", head="dev"), "main", "dev")
 
-    def test_a_change_that_follows_dev_does_not_hide_dev(self):
-        self.git(self.app, "branch", "--quiet", "--set-upstream-to", "origin/dev", "a-change")
+    def test_dev_goes_from_the_folder_that_has_it(self):
+        self.git(self.app, "switch", "--quiet", "dev")
+        self.commit(self.app)
+        self.push(self.app, "dev")
+        self.assertEqual(self.git(self.app, "rev-list", "--count", "origin/main..origin/dev"), "1")
+        other = self.root / "a worktree"
+        self.git(self.app, "worktree", "add", "--quiet", "--track", "-b", "release-prep", str(other), "origin/dev")
+        self.commit(other)
+        self.assert_refused(self.run_script(folder=other, base="main", head="dev"), "Push or pull first")
         self.assert_opened(self.run_script(base="main", head="dev"), "main", "dev")
 
     def test_refuses_the_other_main_branches_as_head(self):
@@ -174,7 +187,7 @@ class OpenPullRequestTests(unittest.TestCase):
                 self.assert_refused(self.run_script(head=head), "is not a branch for a change")
 
     def test_refuses_a_head_of_someone_else_or_an_option(self):
-        for head in ("someone:a-change", "--web", "a..b"):
+        for head in ("someone:a-change", "--web", "a..b", "a-change#2"):
             with self.subTest(head=head):
                 self.assert_refused(self.run_script(head=head), "is not a valid branch name")
 
@@ -194,14 +207,14 @@ class OpenPullRequestTests(unittest.TestCase):
 
     def test_refuses_a_head_that_is_not_pushed(self):
         self.git(self.app, "switch", "--quiet", "--create", "local-only")
-        self.assert_refused(self.run_script(head="local-only"), "local-only is not on GitHub")
+        self.assert_refused(self.run_script(head="local-only"), "GitHub did not give the newest commit of local-only")
         self.git(self.app, "switch", "--quiet", "a-change")
         self.commit(self.app)
         self.assert_refused(self.run_script(), "Push or pull first")
 
-    def test_refuses_a_head_that_is_not_here(self):
-        self.push(self.app, "elsewhere")
-        self.assert_refused(self.run_script(head="elsewhere"), "there is no local branch for elsewhere")
+    def test_refuses_a_head_that_is_not_checked_out_here(self):
+        self.git(self.app, "switch", "--quiet", "dev")
+        self.assert_refused(self.run_script(), "run it in the folder of a-change")
 
     def test_asks_github_and_not_a_mirror(self):
         mirror = self.root / "mirror"
@@ -212,23 +225,27 @@ class OpenPullRequestTests(unittest.TestCase):
         self.push(self.app, "a-change")
         self.assert_refused(self.run_script(), "Push or pull first")
 
-    def test_refuses_a_commit_made_during_the_checks(self):
+    def during_the_status(self, *arguments):
         git = shutil.which("git", path=self.environment["PATH"])
         wrapper = self.root / "programs" / "git"
         wrapper.write_text(
-            f'#!/bin/bash\ncase " $* " in *" status "*) "{git}" -C "{self.app}" commit --quiet --allow-empty -m New ;; esac\n'
-            f'exec "{git}" "$@"\n'
+            f'#!/bin/bash\ncase " $* " in *" status "*) {shlex.join([git, *arguments])} ;; esac\nexec "{git}" "$@"\n'
         )
         wrapper.chmod(0o755)
+
+    def test_refuses_a_commit_made_during_the_checks(self):
+        self.during_the_status("-C", str(self.app), "commit", "--quiet", "--allow-empty", "-m", "New")
         self.assert_refused(self.run_script(), "Push or pull first")
 
-    def test_refuses_two_local_branches_for_the_head(self):
-        self.git(self.app, "fetch", "--quiet")
-        self.git(self.app, "switch", "--quiet", "--create", "my-change", "--track", "origin/a-change")
+    def test_refuses_a_commit_pushed_by_someone_else_during_the_checks(self):
         self.commit(self.app)
-        self.assert_refused(self.run_script(), "more than one local branch belongs to a-change")
+        self.push(self.app, "elsewhere")
+        commit = self.git(self.app, "rev-parse", "HEAD")
+        self.git(self.app, "reset", "--quiet", "--hard", "HEAD~1")
+        self.during_the_status("-C", str(self.github), "update-ref", "refs/heads/a-change", commit)
+        self.assert_refused(self.run_script(), "Push or pull first")
 
-    def test_refuses_an_unfinished_rebase_in_another_worktree(self):
+    def test_refuses_an_unfinished_rebase(self):
         self.git(self.app, "switch", "--quiet", "dev")
         (self.app / "file.txt").write_text("another line\n")
         self.git(self.app, "commit", "--quiet", "--all", "--message", "Conflict")
@@ -238,13 +255,21 @@ class OpenPullRequestTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 with self.assertRaises(subprocess.CalledProcessError):
                     self.git(other, "rebase", kind, "dev")
-                self.assert_refused(self.run_script(), "a rebase of a-change is not finished")
+                # The commit is the one on GitHub, and nothing is changed.
+                self.git(other, "checkout", "--quiet", "--force", "--detach", "a-change")
+                self.assert_refused(self.run_script(folder=other), "no branch is checked out")
+                for record in (self.app / ".git/worktrees").glob("*/rebase-*/head-name"):
+                    record.chmod(0)
+                self.assert_refused(self.run_script(folder=other), "no branch is checked out")
+                self.assert_refused(self.run_script(), "run it in the folder of a-change")
+                for record in (self.app / ".git/worktrees").glob("*/rebase-*/head-name"):
+                    record.chmod(0o644)
                 self.git(other, "rebase", "--abort")
-        self.assert_opened(self.run_script(), "dev", "a-change")
+        self.assert_opened(self.run_script(folder=other), "dev", "a-change")
 
     def test_refuses_when_github_does_not_answer(self):
         self.github.rename(self.root / "gone")
-        self.assert_refused(self.run_script(), "GitHub did not name the commits")
+        self.assert_refused(self.run_script(), "GitHub did not give the newest commit")
 
     def test_refuses_uncommitted_changes(self):
         (self.app / "new.txt").write_text("new\n")
@@ -254,15 +279,6 @@ class OpenPullRequestTests(unittest.TestCase):
         (self.app / "new.txt").unlink()
         (self.app / "file.txt").write_text("changed\n")
         self.assert_refused(self.run_script(), "there are uncommitted changes")
-
-    def test_refuses_uncommitted_changes_in_the_worktree_of_the_head(self):
-        self.git(self.app, "switch", "--quiet", "main")
-        other = self.root / "a worktree"
-        self.git(self.app, "worktree", "add", "--quiet", str(other), "a-change")
-        (other / "new.txt").write_text("new\n")
-        self.assert_refused(self.run_script(), "uncommitted changes in the worktree of a-change")
-        (other / "new.txt").unlink()
-        self.assert_opened(self.run_script(), "dev", "a-change")
 
     def test_refuses_private_details_without_repeating_them(self):
         private = {
@@ -295,7 +311,7 @@ class OpenPullRequestTests(unittest.TestCase):
     def test_allows_numbers_in_the_name_of_the_branch(self):
         for head in ("macos-27", "ranks-4-to-8", "fix-1a-tools", "docs1234"):
             with self.subTest(head=head):
-                self.assert_refused(self.run_script(head=head), f"there is no local branch for {head}")
+                self.assert_refused(self.run_script(head=head), f"GitHub did not give the newest commit of {head}")
 
     def test_refuses_when_the_search_for_private_details_fails(self):
         script = self.root / "script.sh"
@@ -355,10 +371,9 @@ class OpenPullRequestTests(unittest.TestCase):
 
     def test_never_merges(self):
         self.assertEqual(re.findall(r"\bgh (?:api|pr|repo) .*", SCRIPT.read_text()), [
-            "gh api graphql -f base=\"refs/heads/$base\" -f head=\"refs/heads/$head\" -f query='",
+            'gh api "repos/$repository/git/ref/heads/$head" --jq .object.sha)" ||',
             'gh pr create --repo "$repository" --base "$base" --head "$head" --title "$title" --body-file - || {',
         ])
-        self.assertNotIn("mutation", SCRIPT.read_text())
 
     def test_the_template_asks_for_the_tests(self):
         template = (ROOT / ".github" / "pull_request_template.md").read_text()
