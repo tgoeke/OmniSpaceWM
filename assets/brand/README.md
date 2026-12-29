@@ -13,8 +13,10 @@ It needs `rsvg-convert` (Homebrew package `librsvg`) and Xcode.
 | `app/omniwm-app-icon.svg` | The app icon from 128 pixels |
 | `app/omnispace-app-icon-small.svg` | The app icon at 32 and 64 pixels |
 | `app/omnispace-app-icon-16.svg` | The app icon at 16 pixels |
-| `app/AppIcon.icon` | The layers for the light, dark, clear and tinted styles of macOS. `Scripts/package-app.sh` compiles them into the app. Open it in Icon Composer to see the styles. The launch screen uses the same layers |
+| `app/AppIcon.icon` | The layers for the light, dark, clear and tinted styles of macOS. `Scripts/package-app.sh` compiles them into the app. Open it in Icon Composer to see the styles. The launch screen uses the same layers. The files that end with `Tinted` are for the clear and tinted styles, where only brightness counts |
 | `status/omniwm-status-template.svg` | The menu bar symbol. It has one color, and macOS adapts it to the menu bar. Keep the straight edges on whole points, so that it stays sharp on every display |
+
+The first three drawings go into `Resources/AppIcon.icns`. macOS shows the layers instead where it can, also at small sizes. At size 16 the icon is then 14 pixels wide. Keep the gaps between the tiles at least one of these pixels wide, or the tiles run together.
 
 Beside the mark, the name is written as OmniSpaceWM in the system font.
 

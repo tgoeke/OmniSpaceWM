@@ -1,6 +1,7 @@
 import hashlib
 import json
 import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -80,6 +81,25 @@ class BrandAssetTests(unittest.TestCase):
         used = set(layer_images(json.loads((ICON_PACKAGE / "icon.json").read_text())))
         present = {path.name for path in (ICON_PACKAGE / "Assets").iterdir() if path.name != ".DS_Store"}
         self.assertEqual(used, present)
+
+    def test_tiles_stay_apart_in_the_smallest_icon(self):
+        pixel = 824 / 14
+        for name in ("3 Tiles.svg", "3 Tiles Tinted.svg"):
+            drawing = (ICON_PACKAGE / "Assets" / name).read_text()
+            tiles = []
+            for index in range(3):
+                outline = re.search(rf'<clipPath id="c{index}"><path d="([^"]+)"', drawing).group(1)
+                numbers = [float(number) for number in re.findall(r"[\d.]+", outline)]
+                tiles.append((numbers[::2], numbers[1::2]))
+            left, upper, lower = tiles
+            self.assertGreaterEqual(min(upper[0] + lower[0]) - max(left[0]), pixel, name)
+            self.assertGreaterEqual(min(lower[1]) - max(upper[1]), pixel, name)
+
+    def test_every_layer_has_a_tinted_drawing(self):
+        for group in json.loads((ICON_PACKAGE / "icon.json").read_text())["groups"]:
+            for layer in group["layers"]:
+                styles = {entry.get("appearance") for entry in layer["image-name-specializations"]}
+                self.assertEqual(styles, {None, "tinted"}, layer["name"])
 
     def test_old_artwork_is_not_packaged(self):
         for directory in ("Resources", "Sources/OmniWM"):

@@ -95,7 +95,15 @@
       "layers": [
         {
           "glass": false,
-          "image-name": "2 Sun.svg",
+          "image-name-specializations": [
+            {
+              "value": "2 Sun.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "2 Sun Tinted.svg"
+            }
+          ],
           "name": "Sun"
         },
         {
