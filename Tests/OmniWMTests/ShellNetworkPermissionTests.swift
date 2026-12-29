@@ -214,7 +214,7 @@ final class ShellNetworkPermissionTests: XCTestCase {
         var export = SettingsExport.defaults()
         XCTAssertEqual(export.shellPermissions, ShellPermissionDecisions())
         XCTAssertTrue(export.shellPermissions.services.weather)
-        XCTAssertTrue(export.shellPermissions.services.lyrics)
+        XCTAssertFalse(export.shellPermissions.services.lyrics)
         export.shellPermissions = ShellPermissionDecisions(
             widgets: [.init(
                 role: .component, name: "ci-status", source: "/shell/lake/widgets/ci-status",
@@ -227,7 +227,7 @@ final class ShellNetworkPermissionTests: XCTestCase {
                 ),
                 .init(name: "other", source: "/shell/widgets/other", command: ["run"], denied: true)
             ],
-            services: .init(weather: true, lyrics: false)
+            services: .init(weather: false, lyrics: true)
         )
         let data = try SettingsLuauDocument.initialSource(export)
         XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
@@ -252,13 +252,40 @@ final class ShellNetworkPermissionTests: XCTestCase {
             ShellPermissionDecisions(
                 widgets: [.init(role: .bar, name: "clock", source: "/shell/widgets/clock")],
                 programs: [.init(name: "tool", source: "/shell/widgets/tool", command: ["tool.sh"])],
-                services: .init(weather: false, lyrics: true)
+                services: .init(weather: false, lyrics: false)
             )
         )
+        for saved in [true, false] {
+            tree["shellPermissions"] = .record(["services": .record(["lyrics": .boolean(saved)])])
+            let services = try SettingsLuauFixture.decode(SettingsLuauFixture.source(tree)).shellPermissions.services
+            XCTAssertEqual(services, .init(weather: true, lyrics: saved))
+        }
         tree["shellPermissions"] = .record(["widgets": .list([.record([
             "role": .string("island"), "name": .string("clock"), "source": .string("/shell/widgets/clock")
         ])])])
         XCTAssertThrowsError(try SettingsLuauFixture.decode(SettingsLuauFixture.source(tree)))
+    }
+
+    @MainActor
+    func testLyricsStayOffUntilChosenAndTheChoiceSurvivesARestart() throws {
+        let persistence = SettingsFilePersistence(directory: root, startWatching: false, deferSaves: false)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        func restart() -> SettingsStore {
+            SettingsStore(
+                persistence: SettingsFilePersistence(directory: root, startWatching: false, deferSaves: false),
+                runtimeState: RuntimeStateStore(directory: root, deferSaves: false)
+            )
+        }
+        for source in ["return {}", "return { shellPermissions = { services = { weather = false } } }"] {
+            try Data(source.utf8).write(to: persistence.fileURL)
+            XCTAssertFalse(restart().shellPermissions.decisions.services.lyrics, source)
+            for choice in [true, false] {
+                let settings = restart()
+                settings.shellPermissions.setServiceEnabled(choice, service: .lyrics)
+                XCTAssertNil(settings.configNotice)
+                XCTAssertEqual(restart().shellPermissions.decisions.services.lyrics, choice, source)
+            }
+        }
     }
 
     @MainActor

@@ -9,6 +9,12 @@ extension ShellNetworkPermissions {
         for principal in principals { decisions.setNetwork(.allowed, hosts: hosts, for: principal) }
         self.init(decisions: decisions)
     }
+
+    static func lyricsOn() -> ShellNetworkPermissions {
+        var decisions = ShellPermissionDecisions()
+        decisions.services.lyrics = true
+        return ShellNetworkPermissions(decisions: decisions)
+    }
 }
 
 extension ShellHTTPPolicy {

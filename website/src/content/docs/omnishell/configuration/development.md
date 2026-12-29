@@ -91,7 +91,7 @@ The query shows widget state and errors, plus mistakes in `shell.luau` and theme
 |---|---|
 | Widget HTTP | Declared hosts plus remembered consent; an undecided request fails and automatically prompts. Review in **Settings > Network & Permissions**. |
 | Native provider | Author declaration plus trust for the executable and command |
-| Built-in Weather and Lyrics | On by default; global switches in **Settings > Network & Permissions**; organization blocks apply |
+| Built-in Weather and Lyrics | Weather is on by default, Lyrics is off; global switches in **Settings > Network & Permissions**; organization blocks apply |
 | Per-app volume | System Audio Recording, asked the first time an app is turned down |
 | Calendar | Calendar full access, requested from the calendar widget or the Calendars picker in Settings |
 | Reminders | Reminders full access, requested only by `reminders authorize`; independent of Calendar access |

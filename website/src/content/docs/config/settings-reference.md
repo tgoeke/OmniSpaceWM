@@ -774,7 +774,7 @@ Saved Allows for third-party packages from Community or GitHub need confirmation
 | `widgets` *(optional)* | array of tables | `{}` | Remembered per-host Allow and Deny for widget principals |
 | `programs` *(optional)* | array of tables | `{}` | Native program trust or denial, bound to the source, installed version, command and executable digest |
 | `links` *(optional)* | array of tables | `{}` | Whether a widget from Community or GitHub may open links without a click |
-| `services` *(optional)* | table | both on | Global `weather` and `lyrics` switches |
+| `services` *(optional)* | table | `weather` on, `lyrics` off | Global `weather` and `lyrics` switches |
 
 ### shellPermissions.widgets
 
@@ -830,13 +830,13 @@ return {
     shellPermissions = {
         services = {
             weather = true,
-            lyrics = true,
+            lyrics = false,
         },
     },
 }
 ```
 
-Both Boolean keys are optional and default to `true`. Turning a service off cancels work and clears shared readings; Lyrics also clears cached tracks. Turning it on resumes current widget demand. Weather sends your configured city or coordinates to `api.open-meteo.com` and `geocoding-api.open-meteo.com`. Lyrics sends the playing track’s title, artist, album and length to `lrclib.net`. There are no built-in service prompts.
+Both Boolean keys are optional. `weather` defaults to `true` and `lyrics` to `false`. Turning a service off cancels work and clears shared readings; Lyrics also clears cached tracks. Turning it on resumes current widget demand. Weather sends your configured city or coordinates to `api.open-meteo.com` and `geocoding-api.open-meteo.com`. Lyrics sends the playing track’s title, artist, album and length to `lrclib.net`. There are no built-in service prompts.
 
 [Managed preferences](/config/managed-preferences/) can force a service off, block its hosts or disable native programs. Managed values are not stored here. Update checks, embedded Ghostty and terminal children, internal helpers and browser `openURL` actions are outside these shell controls.
 

@@ -135,7 +135,7 @@ final class LyricsControllerTests: XCTestCase {
             default: throw URLError(.notConnectedToInternet)
             }
         }
-        let controller = LyricsController(load: loads.load)
+        let controller = LyricsController(load: loads.load, permissions: .lyricsOn())
         var loaded: [ShellLyrics] = []
         controller.onLoad = { loaded.append($0) }
 
@@ -169,7 +169,7 @@ final class LyricsControllerTests: XCTestCase {
 
     func testATrackChangeCancelsTheEarlierRequest() async throws {
         let loads = Loads(held: true) { $0.title == "Song" ? Self.synced : .missing }
-        let controller = LyricsController(load: loads.load)
+        let controller = LyricsController(load: loads.load, permissions: .lyricsOn())
         defer {
             controller.show(nil)
             loads.finish()
@@ -220,6 +220,7 @@ final class LyricsControllerTests: XCTestCase {
         ))
         let (changes, changed) = boundedChanges()
         let feed = ShellDataFeed(
+            permissions: .lyricsOn(),
             media: media,
             lyrics: LyricsController(load: loads.load),
             deliver: { _ in changed.yield() }
