@@ -77,6 +77,18 @@ every.each do |name, file|
   end
 end
 
+# The trial of several displays runs only for its own branch, on GitHub's Mac, with a token that can only read.
+trial = every.to_h["display-trial.yml"]
+if trial
+  job = trial["jobs"]["trial"]
+  wrong("the trial starts from something else than its branch") unless trial[true] == { "push" => { "branches" => ["virtual-display-trial"], "paths-ignore" => ["docs/**"] } }
+  wrong("the token of the trial can do more") unless trial["permissions"] == { "contents" => "read" } && !job.key?("permissions")
+  wrong("the trial has another job, or another time limit than 15 minutes") unless trial["jobs"].keys == %w[trial] && job["timeout-minutes"] == 15
+  wrong("an action of the trial is not fixed to a commit") unless job["steps"].map { |step| step["uses"] }.compact.all? { |name| name =~ /\Aactions\/[a-z-]+@[0-9a-f]{40}\z/ }
+  wrong("the trial does not start with the question about the machine") unless job["runs-on"] == "xcode-27" &&
+    job["steps"][0]["run"].start_with?('[[ "$RUNNER_ENVIRONMENT" == github-hosted ]] || { echo ') && job["steps"][0]["run"].end_with?("; exit 1; }")
+end
+
 # The commit is fixed before any code of the repository runs, and every job uses that one.
 [build, testing].each do |job|
   position = job["steps"].index { |step| step["id"] == "source" }

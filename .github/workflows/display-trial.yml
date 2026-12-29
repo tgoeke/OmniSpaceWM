@@ -1,0 +1,61 @@
+name: Display trial
+
+# Tries several virtual displays on GitHub's own Mac, and prints what macOS reported. See docs/display-trial.md.
+on:
+  push:
+    branches: [virtual-display-trial]
+    # The results are written down on the same branch.
+    paths-ignore: ["docs/**"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Unlike the default, this also fails if a command before a pipe fails.
+    shell: bash
+
+jobs:
+  trial:
+    # The time limit for everything, in minutes.
+    timeout-minutes: 15
+    # Never our own virtual Mac.
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      # The tools need a newer macOS than GitHub's Mac has.
+      OSPARK_OLDEST_MACOS: "27.0"
+      # In seconds. docs/settings.md explains them.
+      OSPARK_SETTINGS: '{ "parking.displayAppears": 30, "parking.displayDisappears": 30, "parking.displaysSettle": 2, "parking.request": 10, "parking.windowArrives": 5, "parking.testAppOpens": 30 }'
+    steps:
+      # The program asks the same again, together with macOS.
+      - name: Is this a machine that GitHub throws away?
+        run: '[[ "$RUNNER_ENVIRONMENT" == github-hosted ]] || { echo "::error::This runner is not one of GitHub''s: $RUNNER_ENVIRONMENT"; exit 1; }'
+
+      - name: Show the versions
+        run: |
+          xcodebuild -version
+          xcrun swift --version
+          sw_vers
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the program and the test applications
+        run: |
+          xcrun swift build --product ospark-display-trial
+          ./Scripts/make-test-apps.sh
+
+      # A display that does not work is a result. This step fails only if the program did not finish.
+      - name: Try the displays
+        run: |
+          program="$(xcrun swift build --show-bin-path)/ospark-display-trial"
+          "$program" 2>&1 | tee "$RUNNER_TEMP/trial.log"
+          {
+            echo "macOS $(sw_vers -productVersion), attempt $GITHUB_RUN_ATTEMPT"
+            echo
+            echo '```text'
+            sed -n '/^Results$/,$p' "$RUNNER_TEMP/trial.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
