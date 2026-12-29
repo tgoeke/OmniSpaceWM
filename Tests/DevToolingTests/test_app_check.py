@@ -16,7 +16,16 @@ OTHER = ["OmniWMTests.OneTests/testFirst", "OmniWMTests.OneTests/testSecond", "O
 def case(test, result, before=""):
     suite, name = test.split("/")
     start = f"Test Case '-[{suite} {name}]' started.\n"
+    if result == "failed":
+        before += f"/a/b.swift:3: error: -[{suite} {name}] : XCTAssertTrue failed\n"
     return start if result is None else f"{start}{before}Test Case '-[{suite} {name}]' {result} (0.001 seconds).\n"
+
+
+def bundle(cases, failures, name="All tests", executed=5, end="failed"):
+    time = "at 2026-12-28 12:00:00.000"
+    total = f"\t Executed {executed} tests, with {failures} failure{'' if failures == 1 else 's'} (0 unexpected) in 0.1 (0.1) seconds\n"
+    return (f"Test Suite '{name}' started {time}.\nTest Suite 'Some.xctest' started {time}.\n{cases}"
+            f"Test Suite 'Some.xctest' {end} {time}.\n{total}Test Suite '{name}' {end} {time}.\n{total}")
 
 
 # Two live tests, and three that are always built.
@@ -36,12 +45,15 @@ SOURCE = """#if DEBUG || OMNIWM_LIVE_CHECKS
 
 
 class ReportTests(unittest.TestCase):
-    def report(self, results, status, listed=None, extra="", known=None, environment=None):
+    def report(self, results, status, listed=None, inside="", more=0, extra="", known=None, environment=None):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             (directory / "listed").write_text("\n".join(KNOWN + OTHER if listed is None else listed) + "\n")
             if results is not None:
-                (directory / "log").write_text("Build complete!\n" + "".join(case(*result) for result in results) + extra)
+                # As XCTest counts them, except for the failures in `extra`.
+                failures = sum(result[1] == "failed" for result in results)
+                cases = "".join(case(*result) for result in results)
+                (directory / "log").write_text("Build complete!\n" + bundle(cases + inside, failures + more, end="failed" if failures else "passed") + extra)
             names = directory / "known"
             names.write_text("# A comment\n" + "\n".join(KNOWN if known is None else known) + "\n")
             (directory / "sources").mkdir()
@@ -106,29 +118,48 @@ class ReportTests(unittest.TestCase):
                 self.assertEqual(code, 1, text)
                 self.assertIn(f"exit status {status or 'missing'}", text)
 
-    def test_a_known_failure_hides_no_failure_of_a_suite(self):
+    def test_a_known_failure_hides_no_failure_outside_it(self):
         results = self.results(**{KNOWN[0].split("/")[1]: "failed"})
-        suite = "Test Suite '{}' {} at 2026-12-28 12:00:00.000.\n"
-        ended = suite.format("All tests", "started") + suite.format("All tests", "failed") + suite.format("FloatingCloseFocusTests", "failed")
-        code, text = self.report(results, "1", extra=ended)
-        self.assertEqual(code, 0, text)
-        code, text = self.report(results, "1", extra=suite.format("All tests", "started"))
-        self.assertEqual(code, 1, text)
-        self.assertIn("- Suite that never ended: `All tests`", text)
-        code, text = self.report(results, "1", extra=ended + suite.format("OneTests", "failed"))
-        self.assertEqual(code, 1, text)
-        self.assertIn("- Suite that failed outside its tests: `OneTests`", text)
+        self.assertEqual(self.report(results, "1")[0], 0)
+        other = "/a/b.swift:3: error: {} : failed - outside\n"
+        cases = [
+            # Outside a test: in the same class, in another one, and in a way that names neither.
+            *(dict(inside=other.format(name), more=1) for name in ("FloatingCloseFocusTests", "+[FloatingCloseFocusTests tearDown]", "OneTests")),
+            dict(more=1),
+            # XCTest names a test that passed, or did not even run.
+            *(dict(inside=other.format(f"-[{name}]"), more=1) for name in (OTHER[0].replace("/", " "), "OmniWMTests.Unknown testIt")),
+            # In another bundle, also without a test.
+            dict(extra=bundle("", 1, executed=0)),
+            dict(extra=bundle(other.format("OneTests"), 1, name="Selected tests")),
+            # More errors than XCTest counted.
+            dict(more=-1),
+        ]
+        for changes in cases:
+            with self.subTest(**changes):
+                code, text = self.report(results, "1", **changes)
+                self.assertEqual(code, 1, text)
+                counted = 1 + changes.get("more", 1)
+                self.assertIn(f"- Failure outside the tests that failed: `XCTest counted {counted} failures, and the failed tests explain 1`", text)
+                for line in changes.get("inside", "").splitlines():
+                    self.assertIn(f"- Failure outside the tests that failed: `{line}`", text)
 
-    def test_a_known_failure_hides_no_failure_outside_a_test_of_the_same_suite(self):
-        results = self.results(**{KNOWN[0].split("/")[1]: "failed"})
-        suite = "Test Suite '{0}' started at 2026-12-28 12:00:00.000.\nTest Suite '{0}' failed at 2026-12-28 12:00:00.000.\n"
-        ended = suite.format("All tests") + suite.format("FloatingCloseFocusTests")
-        inside = f"/a/b.swift:3: error: -[{KNOWN[0].replace('/', ' ')}] : failed - in a test\n"
-        self.assertEqual(self.report(results, "1", extra=ended + inside)[0], 0)
-        for name in ("FloatingCloseFocusTests", "All tests"):
-            code, text = self.report(results, "1", extra=f"{ended}{inside}/a/b.swift:3: error: {name} : failed - in the teardown\n")
+    def test_each_failure_of_a_known_test_counts(self):
+        again = f"/a/b.swift:9: error: -[{KNOWN[0].replace('/', ' ')}] : XCTAssertNil failed\nwith a second line\n"
+        results = self.results()
+        results[0] = (KNOWN[0], "failed", again)
+        self.assertEqual(self.report(results, "1", more=1)[0], 0)
+        self.assertEqual(self.report(results, "1", more=2)[0], 1)
+
+    def test_every_suite_ends_with_a_total(self):
+        started, ended = (f"Test Suite 'All tests' {event} at 2026-12-28 12:00:00.000.\n" for event in ("started", "passed"))
+        for extra, expected in ((started, "Suite that never ended"), (started + ended, "Suite that ended without a total"),
+                                (started + ended + bundle("", 0, end="passed"), "Suite that ended without a total")):
+            code, text = self.report(self.results(), "0", extra=extra)
             self.assertEqual(code, 1, text)
-            self.assertIn(f"- Suite that failed outside its tests: `{name}`", text)
+            self.assertIn(f"- {expected}: `All tests`", text)
+        # Other output can come between the two lines, and XCTest also counts skipped tests there.
+        total = "Executed 1 test, with 1 test skipped and 0 failures (0 unexpected) in 0.000 (0.001) seconds\n"
+        self.assertEqual(self.report(self.results(), "0", extra=f"{started}{ended}other output\n{total}")[0], 0)
 
     def test_a_known_failure_hides_no_crash_after_the_last_test(self):
         results = self.results(**{KNOWN[0].split("/")[1]: "failed"})
@@ -246,6 +277,11 @@ class WorkflowTests(unittest.TestCase):
         self.text = (ROOT / ".github/workflows/app-check.yml").read_text()
         self.code = "\n".join(line for line in self.text.splitlines() if not line.lstrip().startswith("#"))
 
+    def run_step(self, name, directory=None, **environment):
+        script = self.code.split(f"- name: {name}", 1)[1].split("run: |\n", 1)[1].split("\n      - ", 1)[0]
+        return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], capture_output=True, text=True, cwd=directory,
+                              env={"PATH": os.environ["PATH"], **environment})
+
     def test_only_pushes_to_branches_start_it(self):
         triggers = self.code.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
         self.assertEqual(triggers.strip("\n"), "  push:\n    branches: ['**']")
@@ -256,11 +292,9 @@ class WorkflowTests(unittest.TestCase):
                          ["${{ vars.APP_CHECK_RUNNER == 'omnispacewm-virtual-mac' && 'omnispacewm-virtual-mac' || 'ubuntu-latest' }}"])
         # GitHub counts a skipped job as passed.
         self.assertNotRegex(self.code, r"(?m)^    if:")
-        step = self.code.split("- name: Is this a machine", 1)[1].split("run: |\n", 1)[1].split("\n      - name:", 1)[0]
         for machine, message in (("github-hosted", "Set the repository variable APP_CHECK_RUNNER"),
                                  ("", "This is not our virtual Mac"), ("other", "This is not our virtual Mac")):
-            result = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", step], capture_output=True, text=True,
-                                    env={"PATH": os.environ["PATH"], "MACHINE": machine})
+            result = self.run_step("Is this a machine", MACHINE=machine)
             self.assertEqual(result.returncode, 1)
             self.assertIn(f"::error::{'Nothing was checked. ' if 'Set' in message else ''}{message}", result.stdout)
         for path in (ROOT / ".github/workflows").iterdir():
@@ -296,6 +330,18 @@ class WorkflowTests(unittest.TestCase):
         checked = self.code.split("- name: Is this the commit that was pushed?\n", 1)[1]
         self.assertTrue(checked.startswith("        id: commit\n"))
         self.assertEqual(re.findall(r" if: (.+)", self.code), ["always() && steps.commit.outcome == 'success'"] * 2)
+
+    def test_only_the_commit_that_was_pushed_is_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            git = ["git", "-C", tmp, "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "commit.gpgsign=false"]
+            subprocess.run([*git, "init", "-q"], check=True)
+            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+            commit = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+            name = "Is this the commit that was pushed?"
+            self.assertEqual(self.run_step(name, tmp, GITHUB_SHA=commit).returncode, 0)
+            result = self.run_step(name, tmp, GITHUB_SHA="0" * 40)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"::error::This run is for commit 000000000, but {commit[:9]} was checked out.", result.stdout)
 
     def test_no_command_hides_its_failure(self):
         self.assertEqual(re.findall(r"\|\| (?!\{|status=\$\?|virtual=.no answer.|'ubuntu-latest' )(.+)", self.code), [])
