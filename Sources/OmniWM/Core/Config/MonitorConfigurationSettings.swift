@@ -69,6 +69,7 @@ final class MonitorConfigurationSettings {
 
 enum OmniSpaceMonitorSetupFinish: Equatable {
     case saved(workspacesChanged: Bool)
+    case checkArrangement
     case checkWorkspaces
     case displaysChanged
     case notSaved
@@ -83,6 +84,7 @@ extension SettingsStore {
             routing: self.monitors.export(),
             monitors: monitors
         )
+        guard draft.readiness(for: monitors) != .disconnected else { return .checkArrangement }
         guard !draft.adoptSaved(
             ranking: self.monitors.ranking,
             workspaceConfigurations: workspaces.configurations

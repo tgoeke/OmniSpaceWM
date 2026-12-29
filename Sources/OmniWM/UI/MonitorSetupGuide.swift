@@ -266,6 +266,9 @@ struct MonitorSetupGuide: View {
             routing: settings.monitors.export(),
             monitors: draftMonitors
         )
+        if step.rawValue > Step.physicalArrangement.rawValue, routingReadiness == .disconnected {
+            step = .physicalArrangement
+        }
     }
 
     private func restartWithCurrentDisplays() {
@@ -302,6 +305,9 @@ struct MonitorSetupGuide: View {
         saveFailed = false
         switch settings.finishMonitorSetup(&draft, monitors: monitors) {
         case .displaysChanged:
+            return
+        case .checkArrangement:
+            step = .physicalArrangement
             return
         case .checkWorkspaces:
             step = .workspaceHomes

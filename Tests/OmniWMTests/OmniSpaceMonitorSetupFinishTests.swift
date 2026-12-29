@@ -280,13 +280,10 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
         var gaps = verticalGrid(displays)
         gaps[1].gridRow = 3
         gaps[2].gridRow = 7
-        var diagonal = gaps
-        diagonal[1].gridColumn = 1
         let larger = verticalGrid(makeDisplays(4))
         let edits: [(MonitorConfigurationSettings) -> Void] = [
             { _ in },
             { $0.arrangements = [MonitorArrangement(monitors: gaps)] },
-            { $0.arrangements = [MonitorArrangement(monitors: diagonal)] },
             { $0.arrangements = [MonitorArrangement(monitors: larger)] },
             { $0.arrangements = [] },
             { $0.routingMode = .macOS }
@@ -312,6 +309,30 @@ final class OmniSpaceMonitorSetupFinishTests: XCTestCase {
                 XCTAssertNotEqual(saved.pointer.enabled, editor.pointer.enabled)
             }
         }
+    }
+
+    func testFinishAsksForTheArrangementWhenTheGridInTheFileLeavesADisplayOut() throws {
+        let displays = makeDisplays(3)
+        let settings = try makeSettings(displays)
+        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: displays), for: displays)
+        settings.monitors.routingMode = .custom
+        var draft = makeDraft(settings, displays)
+        draft.mouseWarpEnabled.toggle()
+        let editor = openSettings(displays, folder: "config", deferSaves: false)
+        var diagonal = MonitorRouting.seedLayout(from: displays)
+        diagonal[2].gridRow = 1
+        editor.monitors.storeRoutingLayout(diagonal, for: displays)
+        let edited = try Data(contentsOf: settings.settingsFileURL)
+
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .checkArrangement)
+        XCTAssertEqual(settings.pointer.enabled, editor.pointer.enabled)
+        XCTAssertEqual(try Data(contentsOf: settings.settingsFileURL), edited)
+        XCTAssertEqual(displays.map { draft.cell(for: $0.id) }, diagonal.map(cell))
+
+        draft.move(displays[2].id, direction: .up)
+        XCTAssertEqual(settings.finishMonitorSetup(&draft, monitors: displays), .saved(workspacesChanged: false))
+        let saved = openSettings(displays, folder: "config", deferSaves: false)
+        XCTAssertEqual(cells(saved), MonitorRouting.seedLayout(from: displays).map(cell))
     }
 
     func testTheGuideShowsTheMacOSArrangementWhenTheSavedGridIsDeleted() throws {
