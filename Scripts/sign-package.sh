@@ -240,18 +240,25 @@ notarize() {
     end=$((SECONDS + wait_limit))
     while true; do
         left=$((end - SECONDS))
-        # Its exit status is not used, because it does not tell a refusal from a wait that was too short.
-        # It ends by itself after the wait. If it hangs, it gets the time of one more answer.
-        ((left <= 0)) || within $((left + answer_limit)) "${notarytool[@]}" wait "$id" "${login[@]}" --timeout "${left}s" \
-            --output-format json < /dev/null || true
+        status=""
+        if ((left > 0)); then
+            # Its exit status is not used, because it does not tell a refusal from a wait that was too short.
+            # It ends by itself after the wait. If it hangs, it gets the time of one more answer.
+            within $((left + answer_limit)) "${notarytool[@]}" wait "$id" "${login[@]}" --timeout "${left}s" \
+                --output-format json < /dev/null > "$folder/answer" || true
+            cat "$folder/answer"
+            status="$(jq -r '.status // empty' "$folder/answer" 2> /dev/null)" || status=""
+            [[ -z "$status" || "$status" == "In Progress" ]] || break
+        fi
         status=""
         if within "$answer_limit" "${notarytool[@]}" info "$id" "${login[@]}" --output-format json < /dev/null > "$folder/answer"; then
             status="$(jq -r '.status // empty' "$folder/answer")" || status=""
         fi
         [[ -z "$status" || "$status" == "In Progress" ]] || break
-        ((SECONDS < end)) || break
+        left=$((end - SECONDS))
+        ((left > 0)) || break
         echo "No result yet. Asking again."
-        background sleep "$ask_pause"
+        background sleep $((left < ask_pause ? left : ask_pause))
     done
     [[ -n "$status" ]] || fail "Apple did not say what became of $id."
     [[ "$status" != "In Progress" ]] || fail "Apple had no result after ${NOTARY_WAIT:-30m}. Run the job again later, or make NOTARY_WAIT longer."

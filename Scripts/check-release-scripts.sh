@@ -253,7 +253,9 @@ done
 id=01234567-89ab-cdef-0123-456789abcdef
 case "$command" in
     submit) [[ ! -e "$FAKE/slow" ]] || exec sleep 60; echo "{\"id\": \"$id\"}" ;;
-    wait) [[ ! -e "$FAKE/hang" ]] || { touch "$FAKE/waiting"; exec sleep 60; }; exit 1 ;;
+    wait) [[ ! -e "$FAKE/hang" ]] || { touch "$FAKE/waiting"; exec sleep 60; }
+        [[ ! -e "$FAKE/final" ]] || { echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/final")\"}"; exit 0; }
+        exit 1 ;;
     info)
         # A lost connection, as often as the file says.
         lost="$(cat "$FAKE/lost" 2> /dev/null || echo 0)"
@@ -284,7 +286,7 @@ grep -q "Apple accepted it, but says: error: a.pkg: reason of Apple" "$folder/ou
 [[ "$(< "$FAKE/key")" == "$NOTARY_KEY_P8" && "$(wc -l < "$FAKE/key")" -eq 2 ]] || fail "the key was not written as it is"
 ! grep -q "secret line" "$FAKE/notary-calls" "$folder/output" && [[ ! -e "$FAKE/key-in-environment" ]] ||
     fail "the key was in a command, its environment or the log"
-grep -q -- "--timeout 1800s" "$FAKE/notary-calls" || fail "it does not wait 30 minutes by default"
+grep -qE -- "--timeout (1800|179[0-9])s" "$FAKE/notary-calls" || fail "it does not wait 30 minutes by default"
 rm "$FAKE/staple-calls"
 echo 4 > "$FAKE/staple-needs"
 stops "could not be attached" "${notarize[@]}"
@@ -305,9 +307,22 @@ echo 2 > "$FAKE/lost"
 [[ "$(< "$FAKE/lost")" == 0 && "$(grep -c "Asking again" "$folder/output")" == 2 ]] || fail "it did not ask Apple again"
 no_key "a lost connection"
 echo 99 > "$FAKE/lost"
-stops "did not say what became of" env NOTARY_WAIT=2s "${notarize[@]}"
+started=$SECONDS
+stops "did not say what became of" env NOTARY_WAIT=4s "${notarize[@]}"
+((SECONDS - started >= 3)) || fail "it gave up before the wait was over"
 no_key "no connection"
-rm "$FAKE/lost"
+# The pause does not go past the end of the wait.
+started=$SECONDS
+stops "did not say what became of" env NOTARY_WAIT=2s NOTARY_PAUSE=30s "${notarize[@]}"
+((SECONDS - started < 15)) || fail "the pause went on after the wait was over"
+# The result that the wait itself gives counts, also if the connection is lost right after it.
+rm -f "${FAKE:?}/staple-calls"
+echo Accepted > "$FAKE/final"
+"${notarize[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "the result of the wait was not used"; }
+echo Invalid > "$FAKE/final"
+stops "did not accept the package: Invalid" "${notarize[@]}"
+no_key "a result of the wait"
+rm "$FAKE/final" "$FAKE/lost"
 echo "In Progress" > "$FAKE/status"
 for name in NOTARY_SUBMIT NOTARY_WAIT NOTARY_ANSWER NOTARY_PAUSE STAPLE_PAUSE SIGNING_LIMIT; do
     stops "$name must be like 30m" env "$name=long" "${notarize[@]}"
