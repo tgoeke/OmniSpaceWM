@@ -37,6 +37,7 @@ enum DockEdge: String, Equatable {
 struct DiagnosticsIssue: Identifiable, Equatable {
     enum Kind: Equatable {
         case accessibilityNotGranted
+        case accessibilityLimited(apps: [String])
         case inputTapUnavailable(InputTapFailure)
         case hotkeyRegistration(command: String, reason: HotkeyRegistrationFailureReason)
         case hotkeyCoFireAdvisory(actionID: String, command: String, chord: String, advisory: String)
@@ -87,6 +88,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var id: String {
         switch kind {
         case .accessibilityNotGranted: "accessibility"
+        case .accessibilityLimited: "accessibility-limited"
         case .inputTapUnavailable: "input-tap"
         case let .hotkeyRegistration(command, _): "hotkey:\(command)"
         case let .hotkeyCoFireAdvisory(actionID, _, _, _): "hotkey-advisory:\(actionID)"
@@ -110,7 +112,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
              .settingsPersistenceBlocked,
              .settingsTOMLImportFailed:
             .critical
-        case .inputTapUnavailable,
+        case .accessibilityLimited,
+             .inputTapUnavailable,
              .hotkeyRegistration,
              .hotkeyCoFireAdvisory,
              .hotkeySidedHyper,
@@ -128,7 +131,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
 
     var title: String {
         switch kind {
-        case .accessibilityNotGranted: "Accessibility access required"
+        case .accessibilityNotGranted: OmniSpacePermissionTexts.missingTitle
+        case .accessibilityLimited: OmniSpacePermissionTexts.limitedTitle
         case .inputTapUnavailable: "Some input features are unavailable"
         case let .hotkeyRegistration(command, _): "Hotkey unavailable: \(command)"
         case let .hotkeyCoFireAdvisory(_, command, _, _): "Hotkey may conflict: \(command)"
@@ -150,7 +154,9 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var message: String {
         switch kind {
         case .accessibilityNotGranted:
-            "OmniSpaceWM needs Accessibility access to observe and manage windows."
+            OmniSpacePermissionTexts.missingMessage
+        case let .accessibilityLimited(apps):
+            OmniSpacePermissionTexts.limitedMessage(apps)
         case let .inputTapUnavailable(failure):
             "\(failure.message) \(failure.details) \(failure.remediation)"
         case let .hotkeyRegistration(_, reason):
@@ -194,7 +200,9 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var remediation: String {
         switch kind {
         case .accessibilityNotGranted:
-            "Open System Settings → Privacy & Security → Accessibility and enable OmniSpaceWM."
+            OmniSpacePermissionTexts.missingRemediation
+        case .accessibilityLimited:
+            OmniSpacePermissionTexts.limitedRemediation
         case let .inputTapUnavailable(failure):
             failure.remediation
         case let .hotkeyRegistration(_, reason):
@@ -234,8 +242,9 @@ struct DiagnosticsIssue: Identifiable, Equatable {
 
     var systemSettingsURLString: String? {
         switch kind {
-        case .accessibilityNotGranted:
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        case .accessibilityNotGranted,
+             .accessibilityLimited:
+            LaunchPermissionKind.accessibility.settingsURL?.absoluteString
         case let .inputTapUnavailable(failure):
             failure.missingPermission?.settingsURL?.absoluteString
         case .fixedDock:
@@ -280,7 +289,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
 extension DiagnosticsIssue {
     var localizedTitle: String {
         switch kind {
-        case .accessibilityNotGranted: "Accessibility access required"
+        case .accessibilityNotGranted: OmniSpacePermissionTexts.missingTitle
+        case .accessibilityLimited: OmniSpacePermissionTexts.limitedTitle
         case .inputTapUnavailable: title
         case let .hotkeyRegistration(command, _):
             "Hotkey unavailable: \(localizedCommand(command))"
@@ -311,7 +321,9 @@ extension DiagnosticsIssue {
     var localizedMessage: String {
         switch kind {
         case .accessibilityNotGranted:
-            return "OmniSpaceWM needs Accessibility access to observe and manage windows."
+            return OmniSpacePermissionTexts.missingMessage
+        case let .accessibilityLimited(apps):
+            return OmniSpacePermissionTexts.limitedMessage(apps)
         case let .inputTapUnavailable(failure):
             return "\(failure.message) \(failure.details)"
         case let .hotkeyRegistration(_, reason):
@@ -366,7 +378,9 @@ extension DiagnosticsIssue {
         switch kind {
         case .inputTapUnavailable: remediation
         case .accessibilityNotGranted:
-            "Open System Settings → Privacy & Security → Accessibility and enable OmniSpaceWM."
+            OmniSpacePermissionTexts.missingRemediation
+        case .accessibilityLimited:
+            OmniSpacePermissionTexts.limitedRemediation
         case let .hotkeyRegistration(_, reason):
             switch reason {
             case .duplicateBinding:
