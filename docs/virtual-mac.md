@@ -277,7 +277,7 @@ The next push goes to GitHub's Macs again. The check fails there until they have
 | The router does not answer this Mac | Find a port on which it does, and set `VIRTUAL_MAC_PORTS`, for example to `22 53 80 443 8080` |
 | This Mac does not answer, or could be in stealth mode | Its firewall keeps it silent, so the test could prove nothing. Without stealth mode, a check can run |
 | A network that is not in the list of blocked ones | This Mac also reaches a network with public addresses, perhaps through a VPN. Disconnect it, or add its range to `VIRTUAL_MAC_BLOCK`. A VPN that takes all traffic must be disconnected |
-| GitHub gave the virtual Mac another job | No step of it ran. Look on GitHub which one it was, and cancel what should not be there |
+| GitHub gave the virtual Mac another job | No step of it ran. Look on GitHub which one it was. Cancel what should not be there. If it was your own push, its check fails: first start the command again for a check that still waits, then choose **Re-run all jobs** in the failed one |
 | GitHub says that the check passed, but something went wrong here | The result on GitHub counts. The rest of the message says what failed on this Mac |
 | An earlier run ended without cleaning up | Nothing. It is cleaned up now |
 | … is really in another place | A folder further up is a link. Set `VIRTUAL_MAC_FOLDER` to the path that `pwd -P` shows there |
