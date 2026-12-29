@@ -3,7 +3,9 @@
 # No virtual Mac, no network, and nothing of this Mac changes. Only a real run shows what the real ones do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-folder="$(cd "$(mktemp -d)" && pwd -P)"
+# In two steps: `cd ""` stays here and counts as done, so without a temporary folder, the line with trap would delete this one.
+folder="$(mktemp -d)"
+folder="$(cd "${folder:?}" && pwd -P)"
 trap 'rm -rf "${folder:?}"' EXIT
 export FAKE="$folder/fake" VIRTUAL_MAC_FOLDER="$folder/drive/OmniSpaceWM-virtual-macs" VIRTUAL_MAC_SOFTNET="$folder/rights/softnet"
 export VIRTUAL_MAC_REPOSITORY=owner/tools VIRTUAL_MAC_FREE_SPACE=1 VIRTUAL_MAC_PAUSE=1s VIRTUAL_MAC_REMOVE_PAUSE=1s \
