@@ -193,7 +193,7 @@ alive() { [[ -n "$1" ]] && grep -qx "$1" <<< "$(jobs -rp)"; }
 # The folder must be the right one, because things in it are deleted. A link could lead to another place.
 open_folder() {
     [[ "$folder" == /*/OmniSpaceWM-virtual-macs ]] || fail "VIRTUAL_MAC_FOLDER must be a full path that ends with OmniSpaceWM-virtual-macs."
-    [[ -d "$folder" ]] || fail "$folder is missing. Is the drive connected? To check on GitHub's Macs again, remove the variable CHECK_RUNNER of the repository. Without APP_CHECK_RUNNER, the app is not checked."
+    [[ -d "$folder" ]] || fail "$folder is missing. Is the drive connected? To check on GitHub's Macs again, remove the variable CHECK_RUNNER of the repository. Without APP_CHECK_RUNNER, the check of the app fails."
     # Tart itself deletes what it finds in tmp.
     local path
     for path in "$folder" "$copies" "$folder/lock" "$folder/download" "$TART_HOME" "$TART_HOME"/{vms,tmp,cache}; do

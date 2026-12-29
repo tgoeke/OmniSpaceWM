@@ -28,7 +28,7 @@ A push without this command waits on GitHub for up to 24 hours and then fails. O
 
 ## Check the App
 
-The tests of OmniSpaceWM run in the same kind of virtual Mac, from an image of their own. It checks a push to any branch of the app that has [`app-check.yml`](https://github.com/tgoeke/OmniSpaceWM/blob/dev/.github/workflows/app-check.yml): format, lint, build and every Swift test. After the push, in the main folder of this repository:
+The tests of OmniSpaceWM run in the same kind of virtual Mac, from an image of their own. It checks a push to any branch of the app that has [`app-check.yml`](https://github.com/tgoeke/OmniSpaceWM/blob/dev/.github/workflows/app-check.yml): format, lint, build, the Python tests and the Swift tests. After the push, go to the main folder of a checkout of the branch `ospark`, not to that of the app:
 
 ```sh
 make virtual-mac-app-check
@@ -41,7 +41,7 @@ Everything under [Run a Check](#run-a-check) holds here too, with two difference
 
 **A few kinds of characters in the name of a branch are refused,** such as `#` or a quotation mark. Letters, digits and `. _ / + = , @ -` can be used.
 
-**The result on GitHub names each test** that failed, was skipped or did not run. Two tests of the original OmniWM may fail. They are in `Scripts/known-test-failures.txt` of the app, and the result says each time whether they did. With any other failure, or a test that did not run, the check fails.
+**The result on GitHub names each test** that failed, was skipped or did not run. Two tests of the original OmniWM may fail. They are in `Scripts/known-test-failures.txt` of the app, and the result says each time whether they did. With any other failure, or a test that did not run, the check fails. The live tests of the app are left out, because they depend on the permissions, programs, displays or speed of a real Mac. The result says how many they are, and its log names them.
 
 **As of December 28, 2026, this was tried only with stand-ins,** not yet with a real virtual Mac.
 
@@ -63,16 +63,16 @@ First do everything under [Set It Up](#set-it-up).
 
    Lix and BlackHole are compared with the checksums in `virtual-mac.sh`. Nothing is installed on your own Mac. The source comes from the branch `dev`, and only if the owner made its last change.
 
-2. Before the push, set the variable `APP_CHECK_RUNNER` of the repository. Without it, GitHub skips the check of the app:
+2. Before the push, set the variable `APP_CHECK_RUNNER` of the repository. Without it, the check of the app fails at once on a machine of GitHub, because GitHub would count a skipped check as passed:
 
    ```sh
    gh variable set APP_CHECK_RUNNER --repo tgoeke/OmniSpaceWM --body omnispacewm-virtual-mac
    ```
 
-**To turn it off,** delete the variable, and cancel a run that already waits:
+**To turn it off,** turn off its workflow, and cancel a run that already waits. A branch that requires the check then accepts no merge:
 
 ```sh
-gh variable delete APP_CHECK_RUNNER --repo tgoeke/OmniSpaceWM
+gh workflow disable app-check.yml --repo tgoeke/OmniSpaceWM
 ```
 
 **To update it,** give the old image a free name, and make a new one. That is needed after a new `ospark-base`, and useful after the app asks for another Swift or other tools: until then, each check downloads them again.
@@ -288,11 +288,13 @@ For a newer Softnet, download it, change `softnet_checksum`, and follow [Softnet
 
 Also change the versions under [Set It Up](#set-it-up).
 
-After the other changes, make the prepared image again. Do not delete the old one: give it a free name, for example with its version of macOS. Checks use only `ospark-base`.
+After the other changes, make the prepared image again. Do not delete the old one: give it a free name, for example with its version of macOS. Checks use only `ospark-base`, and `omnispacewm-base` for the app. The second is a copy of the first, so it keeps the old runner, macOS and Xcode until it is made again too:
 
 ```sh
 TART_HOME="$VIRTUAL_MAC_FOLDER/tart" "$tart" rename ospark-base ospark-base-27.3
 ./Scripts/virtual-mac.sh prepare
+TART_HOME="$VIRTUAL_MAC_FOLDER/tart" "$tart" rename omnispacewm-base omnispacewm-base-27.3
+./Scripts/virtual-mac.sh prepare-app
 ```
 
 ## Remove Everything

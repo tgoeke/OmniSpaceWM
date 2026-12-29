@@ -170,6 +170,7 @@ case "$command" in
                 [[ ! -e "$FAKE/never" ]] || exec sleep 5
                 by="$name"
                 [[ ! -e "$FAKE/other-machine" ]] || by=somebody
+                [[ ! -e "$FAKE/other-run" ]] || change --arg name "$name" '(.jobs[] | select(.run_id == 200)) |= (.status = "in_progress" | .runner_name = $name)'
                 [[ ! -e "$FAKE/other-job" ]] || exit 3
                 change --arg name "$by" --argjson run "$7" '(.jobs[] | select(.run_id == $run)) |= (.status = "in_progress" | .runner_name = $name)'
                 touch "$FAKE/working"
@@ -363,6 +364,15 @@ reset; echo 1 > "$FAKE/runner-ends"; fails "GitHub says that the check passed, b
 reset; touch "$FAKE/other-machine"; fails "Another machine did this check"
 reset; touch "$FAKE/other-job"; fails "GitHub gave the virtual Mac another job, which it refused"
 [[ "$(jq -r '.jobs[0].status' "$FAKE/github")" == queued ]] || fail "it cancelled a run that was not its own"
+# GitHub keeps a runner until it noticed that the other job ended. That is remembered, and the job is not cancelled.
+reset; touch "$FAKE/other-job" "$FAKE/other-run"
+if "$script" check > "$folder/output" 2>&1; then fail "another job counts as passed"; fi
+grep -q "could not be removed. The next start tries it again" "$folder/output" || fail "it hides that GitHub keeps the runner of another job"
+! grep -q "/cancel\|/force-cancel" "$FAKE/calls" || fail "it cancelled a run that was not its own"
+[[ "$(cat "$drive/copies/"*/registered)" == "owner/tools 23" ]] || fail "it forgets the runner of another job"
+change '.jobs[1].status = "completed"'
+"$script" clean > "$folder/output" 2>&1 || fail "the runner of another job stays"
+nothing_left "another job"
 reset; touch "$FAKE/hang"; VIRTUAL_MAC_JOB_LIMIT=2s fails "The job took longer than VIRTUAL_MAC_JOB_LIMIT"
 reset; touch "$FAKE/locked"; echo failure > "$FAKE/conclusion"; fails "The check did not pass: failure"
 [[ "$(grep -c "^tart delete" "$FAKE/calls")" == 3 ]] || fail "it did not try the deletion again"
