@@ -1,16 +1,13 @@
-<!-- New PRs start as drafts. Click Ready for review when you’ve finished pushing changes.
-During review, please push only requested changes or switch back to draft first. -->
+## What Changed
 
-## Problem
+<!-- What is different now, and why? Say what someone who uses OmniSpaceWM notices, if anything. -->
 
-What problem does this solve? Link the related issue, if any.
+## Tests That Ran
 
-## Result
+<!-- Each test or command, with its result. -->
 
-What changes for someone using OmniWM? Mention configuration, CLI, or workflow changes when relevant.
+## Tests That Did Not Run
 
-## Verification
+<!-- Each one, with the reason. Write "None" if everything ran. -->
 
-Describe the checks you ran and their results. Include any checks not run and why. See the [contributor guide](https://github.com/OmniNull/OmniWM/blob/main/CONTRIBUTING.md#verification).
-
-Add screenshots, recordings, or CLI examples if they help demonstrate the change.
+<!-- This page is public: no window titles, home folder paths, e-mail addresses or home network addresses. -->
