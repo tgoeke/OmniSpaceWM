@@ -14,6 +14,10 @@ public enum Messages {
     // A list and the line of its code follow the next two.
     static func moved(_ count: Int, to display: String) -> String { "Moved \(windows(count)) to \(display):" }
     static func wouldMove(_ count: Int, to display: String) -> String { "Would move \(windows(count)) to \(display):" }
+    /// Beside one of the two. `isPast`: the application and macOS agree again.
+    static func mayBeInvisible(_ count: Int, of name: String, isPast: Bool) -> String {
+        coded(.mayBeInvisible, "\(number(count, "One")) application \(plural("window", count)) (\(name)) may \(isPast ? "have been" : "be") invisible.")
+    }
     /// Nil if there is nothing to say.
     static func skipped(minimized: Int, fullscreen: Int, hidden: Int) -> String? {
         minimized + fullscreen + hidden == 0
@@ -104,6 +108,14 @@ public enum Messages {
 
     static func mayHaveMoved(_ count: Int, of name: String) -> String {
         coded(.mayHaveMoved, "\(number(count, "One")) application \(plural("window", count)) (\(name)) may have moved.")
+    }
+    /// One line for all of them. The menu bar belongs to the application in front, so the Dock comes first.
+    static func wrongPosition(of applications: [Application]) -> String {
+        let count = applications.count
+        let names = list(applications)
+        let toClick = Set(applications.map(\.name)).count == 1 ? names : "each application"
+        return coded(.wrongPosition, "\(number(count, "One")) application \(plural("window", count)) (\(names)) may still be invisible. "
+            + "Click \(toClick) in the Dock, then choose Window > Center in the menu bar.")
     }
 
     // MARK: Beside the result

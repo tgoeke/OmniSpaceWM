@@ -101,7 +101,7 @@ For all options, see the [`gather-windows` Reference](docs/gather-windows.md).
 | A message ends with a number, such as `ERR: 1007` | Look it up in [Message Codes](docs/message-codes.md) |
 | `command not found: gather-windows` | Make sure `/usr/local/bin` is in your `PATH` |
 | A window is still missing | Press **Control–Up Arrow** to see all Spaces. Switch to the Space with the window and run the command again |
-| A window is still missing on the current Space | Switch to its application and choose **Window > Center** in the menu bar |
+| A window is still missing on the current Space | Click its application in the Dock, then choose **Window > Center** in the menu bar. If that does not help, save your work, then [quit and reopen the application](docs/message-codes.md#before-you-quit-an-application) |
 | The permission has no effect | Quit your terminal application and open it again |
 | Installer reports that `gather-windows` already exists | Another file in `/usr/local/bin` has the same name. Move or delete it, then open the package again |
 | `--version` shows an older version after an update | Another copy is installed. Run `which -a gather-windows` to find it |
@@ -124,7 +124,9 @@ Delete the following file and folder:
 - `/usr/local/bin/gather-windows`
 - `/usr/local/share/doc/gather-windows`
 
-To delete the log files too, delete the files with `gather-windows` in their names from `~/Library/Logs/omnispacewm/ospark`.
+If your terminal application needs the permission only for this tool, remove it in **System Settings > Privacy & Security > System & App Protection Override**. Otherwise it can still control the applications that you allowed.
+
+To delete the log files too, delete the files with `gather-windows` in their names from `~/Library/Logs/omnispacewm/ospark`. If you made a settings file, it is `~/.config/omnispacewm/ospark.json`.
 
 If you built the tool yourself, see [Uninstalling](README.md#remove).
 

@@ -1,0 +1,59 @@
+import CoreGraphics
+
+/// Where a window is, as its application and macOS report it. If the two are apart, the window can be invisible although
+/// macOS lists it as in view, and neither place can be trusted.
+struct TwoPlaces: Equatable, Sendable {
+    var reported: CGRect
+    var listed: CGRect
+
+    /// In points. Rounding causes about one.
+    private static let largestOffset: CGFloat = 10
+
+    var areApart: Bool { hypot(reported.minX - listed.minX, reported.minY - listed.minY) > Self.largestOffset }
+
+    /// False while the window is being moved, because one place can then be newer than the other. Each source gives the
+    /// same numbers for a window that stands still, so even a fraction of a point is a move.
+    func areSame(as earlier: TwoPlaces) -> Bool {
+        reported.origin == earlier.reported.origin && listed.origin == earlier.listed.origin
+    }
+}
+
+/// What one look at a window says, from what its application and macOS answered. Every step that compares two places
+/// decides from this.
+enum Look: Sendable {
+    /// Its two places agree. The second one is that of macOS.
+    case agrees(AppWindow, listed: CGRect)
+    case apart(AppWindow, TwoPlaces)
+    /// Minimized, fullscreen or no ordinary window any more.
+    case notOrdinary(AppWindow)
+    /// On another Space, or behind another tab. The place that its application reports means nothing then.
+    case notInView
+    /// Also if its application has quit.
+    case closed
+    /// Only its application said where it is.
+    case notCompared(AppWindow)
+    /// There was no time to ask its application. Nil if there was none for a look at all.
+    case notAsked(Listing?)
+    /// From its application. macOS can still have said where the window is.
+    case noAnswer(isForbidden: Bool, Listing)
+
+    init(_ window: AppWindow, _ listing: Listing) {
+        self = switch listing {
+        case _ where window.kind != .ordinary: .notOrdinary(window)
+        case .notInView: .notInView
+        case .notKnown: .notCompared(window)
+        case .at(let place):
+            TwoPlaces(reported: window.frame, listed: place).areApart
+                ? .apart(window, TwoPlaces(reported: window.frame, listed: place)) : .agrees(window, listed: place)
+        }
+    }
+}
+
+/// A window whose two places are apart.
+struct MisplacedWindow: Sendable {
+    var application: Application
+    var id: Int
+    /// In the list of macOS.
+    var number: Int
+    var places: TwoPlaces
+}

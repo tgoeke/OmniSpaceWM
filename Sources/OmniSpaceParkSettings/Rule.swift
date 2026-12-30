@@ -54,7 +54,8 @@ struct Rule: Sendable {
         Rule(sum: [.looks(.testAppsMostLooks, .testAppsPauseBetweenLooks)], limit: .parkingTestAppOpens),
 
         Rule(sum: [.time(.rescueRequest)], limit: .rescueReading),
-        // After the slowest reading, the windows of the other applications can still be moved.
+        // After the slowest reading, the windows of the other applications can still be moved. The second look is not in
+        // the sum, because the run leaves it out if there is no time for it.
         Rule(
             sum: [.time(.rescueReading), .time(.rescueRequest), .time(.rescuePauseBeforeLastLook)],
             limit: .rescueMoving),

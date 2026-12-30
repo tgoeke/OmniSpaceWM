@@ -48,7 +48,13 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func windowDidEnterFullScreen(_ notification: Notification) { isFullscreen = true }
     func windowDidExitFullScreen(_ notification: Notification) { isFullscreen = false }
-    func windowDidMove(_ notification: Notification) { fightBack() }
+    func windowDidMove(_ notification: Notification) {
+        if let window = notification.object as? TestWindow, window.reportOffset != .zero {
+            window.reportOffset = .zero
+            say("window \(window.windowNumber) was moved and reports its real position")
+        }
+        fightBack()
+    }
     func windowDidResize(_ notification: Notification) { fightBack() }
     func windowDidDeminiaturize(_ notification: Notification) { fightBack() }
 
@@ -107,6 +113,10 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             exit(1)
         }
 
+        if let offset = options.reportOffset {
+            for window in windows { window.reportOffset = offset }
+            say("reports a wrong position until it is moved")
+        }
         if kind == .fighter { fight = FightRules(home: realFrame(of: window)) }
         if let seconds = options.freezeSeconds {
             // Lets the window appear completely first.

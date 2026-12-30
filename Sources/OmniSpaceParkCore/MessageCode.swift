@@ -23,11 +23,13 @@ public enum MessageCode: Int, CaseIterable, Sendable {
     case settingsMistakes = 1018
     case badArguments = 1019
     case mayHaveMoved = 1020
+    case wrongPosition = 1021
 
     case nothingLost = 1101
     case allAreThere = 1102
     case wouldMove = 1103
     case moved = 1104
+    case mayBeInvisible = 1105
 
     // parktest does not start
     case lastTestNotFinished = 2001

@@ -20,6 +20,8 @@ public struct Options: Equatable, Sendable {
     public var count = Self.countRange.lowerBound
     public var state = WindowState.normal
     public var title: String?
+    /// How far from its real place the window says that it is, to the right and down, until it is moved. Nil if it tells the truth.
+    public var reportOffset: CGVector?
     public var freezeSeconds: Int?
     public var closeAfterSeconds: Int
 
@@ -30,7 +32,7 @@ public struct Options: Equatable, Sendable {
         while let option = rest.popFirst() {
             let known = switch option {
             case "--frame", "--close-after": true
-            case "--state", "--title", "--count": kind == .windows
+            case "--state", "--title", "--count", "--report-offset": kind == .windows
             case "--freeze": kind == .frozen
             default: false
             }
@@ -54,6 +56,7 @@ public struct Options: Equatable, Sendable {
                 }
                 title = value
             case "--count": count = try Self.wholeNumber(option, value, Self.countRange)
+            case "--report-offset": reportOffset = try Self.offset(value)
             case "--freeze": freezeSeconds = try Self.wholeNumber(option, value, Self.freezeRange)
             default: closeAfterSeconds = try Self.wholeNumber(option, value, 1...longestRun)
             }
@@ -63,6 +66,9 @@ public struct Options: Equatable, Sendable {
         }
         if seen.contains("--count"), state != .normal {
             throw OptionError(description: "--count works only with --state normal")
+        }
+        if reportOffset != nil, state != .normal {
+            throw OptionError(description: "--report-offset works only with --state normal")
         }
     }
 
@@ -82,6 +88,14 @@ public struct Options: Equatable, Sendable {
                 description: "\(option) must be a whole number from \(range.lowerBound) to \(range.upperBound)")
         }
         return number
+    }
+
+    private static func offset(_ value: String) throws(OptionError) -> CGVector {
+        let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { Int($0) }
+        let offsetRange = -10_000...10_000
+        guard parts.count == 2, let x = parts[0], let y = parts[1], offsetRange.contains(x), offsetRange.contains(y), (x, y) != (0, 0)
+        else { throw OptionError(description: "--report-offset must be X,Y in whole points, up to 10000, and not 0,0") }
+        return CGVector(dx: x, dy: y)
     }
 
     private static func frame(_ value: String) throws(OptionError) -> CGRect {

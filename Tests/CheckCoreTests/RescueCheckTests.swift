@@ -631,7 +631,7 @@ import Testing
         #expect(!GatherAnswer((lists + lists).joined(separator: "\n")).areListsComplete)
         let run = Run(output: "\(huge) application windows (Ospark Test Windows) are now out of reach. Run the command again. ERR: 1014\n"
             + "\(huge) application windows (Ospark Test Windows) may have moved. ERR: 1020", status: 1, seconds: 1)
-        #expect(run.unfinishedTestWindows == 0 && !run.answer.isOfARealRun)
+        #expect(run.unfinishedTestWindows(["Ospark Test Windows"]) == 0 && !run.answer.isOfARealRun)
         #expect(answer("[Skipped: \(huge) minimized, 0 fullscreen, 0 hidden]").skipped == nil)
         #expect(answer("Moved 999999 windows to the main display:", "  Notes: 999999", "MSG: 1104").isOfARealRun)
     }
@@ -656,6 +656,27 @@ import Testing
         #expect(names("2 applications did not answer (A, B, C). ERR: 1009", "A", "B, C", "A, B", "C") == ["A, B, C"])
         // Two running applications with one name.
         #expect(names("2 applications did not answer (Mail). ERR: 1009", "Mail") == ["Mail"])
+    }
+
+    /// Only the line for several applications is a list, and there is one line for all of them.
+    @Test func readsWhichWindowsMayStillBeInvisible() {
+        let center = "in the Dock, then choose Window > Center in the menu bar. ERR: 1021"
+        for name in ["Notes", "Notes, Beta", "Mail (Beta)", "A) may still be invisible. Click B", "C++ [x] $1 \\1", "each application"] {
+            for (count, start) in [(1, "One application window"), (2, "2 application windows")] {
+                let found = answer("\(start) (\(name)) may still be invisible. Click \(name) \(center)")
+                #expect(found.problems.map(\.cause) == [.wrongPosition] && found.problems.map(\.windows) == [count] && found.areListsComplete, "\(name)")
+                #expect(found.problems.flatMap { $0.names(among: ["Notes", "Beta"]) } == [name])
+            }
+        }
+        let several = "3 application windows (Mail (Beta), Notes, Beta) may still be invisible. Click each application \(center)"
+        #expect(answer(several).problems.flatMap { $0.names(among: ["Mail (Beta)", "Notes, Beta"]) } == ["Mail (Beta)", "Notes, Beta"])
+        #expect(answer(several).problems.map(\.windows) == [3] && answer(several).areListsComplete)
+        #expect(!answer(several, "One application window (Slack) may still be invisible. Click Slack \(center)").areListsComplete)
+        for line in [
+            "One application window (Notes) may still be invisible. Click Mail \(center)",
+            "One application window (Mail, Notes) may still be invisible. Click each application \(center)",
+            "2 application windows (Notes) may still be invisible. Click each application \(center)",
+        ] { #expect(answer(line).problems.isEmpty && !answer(line).areListsComplete, "\(line)") }
     }
 
     @Test(arguments: [

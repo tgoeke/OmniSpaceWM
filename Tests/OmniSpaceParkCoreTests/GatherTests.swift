@@ -538,7 +538,7 @@ import Testing
         let mac = fake()
         mac.add(tool, rect(5051, 900, 800, 600))
         // Its place no longer says which window it is.
-        mac.beforeLastList { $0.change(1) { $0.frame.origin.y += 100 } }
+        mac.beforeLastList { $0.change(1) { $0.frame.origin.y = 1000 } }
         let two = try gather(on: mac)
         #expect(two.lines == ["Could not move one window:", "  Tool: 1", "ERR: 1007", mayHaveMoved], "\(two.text)")
     }
@@ -602,6 +602,24 @@ import Testing
             #expect(ContinuousClock.now - start < .seconds(3))
             #expect(report.lines.contains("  Notes: 1") == isTrusted)
             #expect(report.text.contains("The application that runs this command needs permission to move the windows of"), "\(report.text)")
+        }
+    }
+
+    /// The name and the list of System Settings share what is left of the whole time.
+    @Test func c12_nothingForTheMessageTakesLongerThanTheWholeRun() throws {
+        for isTrusted in [true, false] {
+            for nameTakes in [0.3, 4] {
+                let mac = FakeMac(
+                    behaviors: isTrusted ? [2: .forbidden] : [:], isTrusted: isTrusted, openingTakes: 4, terminalNameTakes: nameTakes)
+                mac.add(safari, lost)
+                var limits = short
+                (limits.request, limits.whole) = (.seconds(2), .milliseconds(1100))
+                let start = ContinuousClock.now
+                let report = try gather(on: mac, limits: limits, isAtTerminal: true)
+                #expect(ContinuousClock.now - start < limits.whole + .milliseconds(250))
+                // Without time, the list is not opened at all.
+                #expect(mac.openings == (nameTakes < 1 ? 1 : 0) && !report.text.contains("just opened"), "\(report.text)")
+            }
         }
     }
 
@@ -935,6 +953,17 @@ import Testing
         let mac = FakeMac(behaviors: [1: .closesWhenMoved])
         mac.add(notes, lost, listed: false)
         #expect(try gather(on: mac).status == 0)
+    }
+
+    /// The list only names the applications in the message.
+    @Test func c13_withoutPermissionNothingIsAskedAfterTheWholeTime() throws {
+        var limits = Limits(Settings())
+        limits.lastLook = .seconds(2)
+        let mac = FakeMac(isTrusted: false, listTakes: 1)
+        mac.add(notes, lost)
+        let start = ContinuousClock.now
+        let report = Gather(GatherOptions(), limits: limits, start: start - limits.whole).run(on: mac)
+        #expect(.now - start < .milliseconds(800) && report.status == 2 && report.text.contains("ERR: 1001"), "\(report.text)")
     }
 
     @Test func c13_permissionComesBeforeEverythingElse() throws {

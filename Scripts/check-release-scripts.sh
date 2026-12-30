@@ -49,10 +49,13 @@ case "$method $url" in
         # The tag moves once the draft is there.
         [[ ! -e "$FAKE/moves" || "$(jq length "$all")" == 0 ]] || echo 1111111111 > "$FAKE/${url##*/}"
         jq -n --arg sha "$(cat "$FAKE/${url##*/}")" '{$sha}' ;;
-    "GET $base/compare/ospark..."*)
-        # The branch is rewritten once the draft is there.
+    "GET $base/git/ref/heads/ospark")
+        jq -n --arg sha "$(git -C "$FAKE/../origin" rev-parse --verify refs/heads/ospark)" '{object: {$sha}}' ;;
+    "GET $base/compare/"*"..."*)
+        # Git reads the first name as any branch or tag. The branch is rewritten once the draft is there.
+        place="${url#*/compare/}"
         if [[ ! -e "$FAKE/rewritten" || "$(jq length "$all")" == 0 ]] &&
-            git -C "$FAKE/../origin" merge-base --is-ancestor "${url##*...}" refs/heads/ospark 2> /dev/null; then
+            git -C "$FAKE/../origin" merge-base --is-ancestor "${place#*...}" "${place%%...*}" 2> /dev/null; then
             echo '{"status": "behind"}'
         else
             echo '{"status": "diverged"}'
@@ -119,9 +122,16 @@ echo '[{"id": 1, "tag_name": "tools-v1.2.30", "name": "old", "draft": false}]' >
 "${check[@]}" tools-v1.2.3 > /dev/null || fail "the release of another version counts"
 echo "GET repos/owner/tools/releases?per_page=100" > "$FAKE/broken"
 stops "could not be ruled out" "${check[@]}" tools-v1.2.3
-echo "GET repos/owner/tools/compare/ospark...$good" > "$FAKE/broken"
+tip="$(git -C "$folder/origin" rev-parse refs/heads/ospark)"
+echo "GET repos/owner/tools/compare/$tip...$good" > "$FAKE/broken"
 stops "did not confirm" "${check[@]}" tools-v1.2.3
 rm "$FAKE/broken"
+# The branch is gone, and a tag has its name.
+git -C "$folder/origin" update-ref refs/tags/ospark "$tip"
+git -C "$folder/origin" update-ref -d refs/heads/ospark
+stops "did not say where the branch ospark is" "${check[@]}" tools-v1.2.3
+git -C "$folder/origin" update-ref refs/heads/ospark "$tip"
+git -C "$folder/origin" update-ref -d refs/tags/ospark
 
 echo "- Only a commit whose newest check on the branch passed is released"
 tested=(Scripts/check-tested.sh "$good")
@@ -130,7 +140,7 @@ runs() {
     local change id=10
     for change in "$@"; do
         jq -n --arg sha "$good" --argjson id $((id++)) '{$id, head_sha: $sha, event: "push", head_branch: "ospark", status: "completed",
-            conclusion: "success", path: ".github/workflows/check.yml", head_repository: {full_name: "owner/tools"}} | '"$change"
+            run_started_at: "2026-01-01T00:00:\($id)Z", conclusion: "success", path: ".github/workflows/check.yml", head_repository: {full_name: "owner/tools"}} | '"$change"
     done | jq -s '{workflow_runs: .}' > "$FAKE/runs"
 }
 runs .
@@ -146,6 +156,9 @@ runs . '.conclusion = "failure" | .path += "@refs/heads/ospark"'
 stops "did not pass: run 11" "${tested[@]}"
 runs '.path += "@refs/heads/ospark"'
 "${tested[@]}" > /dev/null || fail "the path with its branch is refused"
+# A repeated run keeps its number.
+runs '.conclusion = "failure" | .run_started_at = "2026-01-02T00:00:00Z"' .
+stops "did not pass: run 10" "${tested[@]}"
 for conclusion in failure cancelled skipped timed_out neutral action_required; do
     runs ".conclusion = \"$conclusion\""
     stops "did not pass" "${tested[@]}"
@@ -479,9 +492,13 @@ broken tools-release 's/(download-artifact@)[0-9a-f]+/\1v8/' "not fixed to a com
 broken tools-release 's/cancel-in-progress: false/cancel-in-progress: true/' "could overlap"
 broken tools-release 's/tools-v\*/*/' "something else than a tag"
 broken tools-release '/CHECKSUM  built/d' "the checksum of the built package is not checked before the signing"
-broken tools-release '/^  sign:/,$s/run: .*check-release.sh.*/run: true/' "the tag is not checked again"
+broken tools-release '/^  sign:/,$s/^( +).*check-release.sh.*/\1true/' "the tag is not checked again"
+broken tools-release '/^  sign:/,/^  draft:/s/^( +).*check-tested.sh.*/\1true/' "the check is not asked about again before the signing"
+broken tools-release '/^  sign:/,/^  draft:/s/^( +)(.*check-tested.sh.*)/\1# \2/' "the check is not asked about again before the signing"
+broken tools-release '/^  sign:/,/^  draft:/s/COMMIT: .*/COMMIT: ${{ github.event.before }}/' "the check is not asked about again before the signing"
+broken tools-release '/^  draft:/,$s/run: .*check-tested.sh.*/run: true/' "the check is not asked about again before the draft"
 broken tools-release '/^  build:/,/^  sign:/s/run: .*check-release.sh.*/run: true/' "a step before the package is kept is missing"
-broken tools-release '/check-tested.sh/s/run: .*/run: true/' "a step before the package is kept is missing"
+broken tools-release '/^  build:/,/^  sign:/s/run: .*check-tested.sh.*/run: true/' "a step before the package is kept is missing"
 broken tools-release '/check-package-contents.sh/d' "a step before the package is kept is missing"
 broken tools-release 's/^( +)make package$/\1true/' "a step before the package is kept is missing"
 broken tools-release '/name: Did the check/s/$/\n        if: false/' "a step of a release can be left out"
@@ -512,7 +529,14 @@ broken tools-release "/check-signed-package.sh/d; s|^( +)(./Scripts/compare-pack
 broken tools-release 's/^    needs: \[build, sign\]/&\n    if: always()/' "go on after a failure"
 broken check 's/(checkout@)[0-9a-f]+/\1v7/' "not fixed to a commit"
 broken check 's/COMMIT: .*/COMMIT: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
-broken check 's/branches: \[ospark\]/&\n  workflow_dispatch:/' "the checks start from something else"
+for event in workflow_dispatch pull_request pull_request_target; do
+    broken check "s/^    branches: .*/&\\n  $event:/" "the checks start from something else"
+done
+broken check 's/^    branches: .*/&\n    tags: ["*"]/' "the checks start from something else"
+broken check 's/^    branches: .*/    branches: [ospark]/' "the checks start from something else"
+broken check 's/group: check-.*/group: check/' "a push could cancel the check of another branch"
+broken check 's/cancel-in-progress: true/cancel-in-progress: false/' "or wait behind an older one"
+broken check '/^concurrency:/,/cancel-in-progress/d' "or wait behind an older one"
 broken check '/name: Install, update/s/$/\n        if: false/' "a check can be left out"
 broken check '/name: Try the signing/s/$/\n        if: github.ref_type == '"'branch'"'/' "a check can be left out"
 broken check 's/if: always\(\)/if: success()/' "a check can be left out"

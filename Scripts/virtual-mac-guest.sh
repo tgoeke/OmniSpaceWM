@@ -2,6 +2,9 @@
 # Runs inside the virtual Mac of docs/virtual-mac.md, and nowhere else. virtual-mac.sh sends it there and starts it.
 # Usage: virtual-mac-guest.sh take                                  adds what it reads to the archive of GitHub's runner
 #        virtual-mac-guest.sh prepare CHECKSUM DNS ...              unpacks that archive, and puts the mark there
+#        virtual-mac-guest.sh prepare-app REPOSITORY COMMIT LIX CHECKSUM CHECKSUM-OF-ITS-INSTALLER SOUND CHECKSUM LIMIT PAUSE
+#            installs what this commit of the app needs: Nix, its Swift, the tools of `make setup`, and a sound output. LIMIT is
+#            for macOS to use that, and PAUSE between two questions, in seconds.
 #        virtual-mac-guest.sh shutdown
 #        virtual-mac-guest.sh closed LIMIT WEB PROBE PAUSE PORTS PUBLIC ADDRESS ...
 #            says whether it reaches the internet, and gets no answer from any ADDRESS. LIMIT is for the internet to
@@ -47,6 +50,57 @@ prepare() {
     sudo -n mkdir -p /usr/local/bin "$(dirname "$mark")"
     # Last, so that an image that is only half prepared has none.
     echo "This Mac is deleted after one job. Scripts/throwaway-mac.sh looks for this file." | sudo -n tee "$mark" > /dev/null
+    sync
+}
+
+# Usage: download ADDRESS CHECKSUM FILE
+download() {
+    curl -fsSL -o "$3" "$1" || fail "This could not be downloaded: $1"
+    echo "$2  $3" | shasum -a 256 -c - > /dev/null || fail "This has another checksum, so it is not used: $1"
+}
+
+prepare-app() {
+    local repository="$1" commit="$2" lix="$3" lix_checksum="$4" installer_checksum="$5" sound="$6" sound_checksum="$7" limit="$8" pause="$9"
+    # It stays, because Nix keeps only what a folder still points to.
+    local source="$HOME/omnispacewm-tools" started
+    [[ -f "$mark" ]] || fail "This image was not prepared."
+    [[ ! -e "$source" ]] || fail "The tools of the app are there already."
+    export DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
+    # Not local, because the trap can come after the end of this.
+    work="$(mktemp -d)"
+    trap 'rm -rf "${work:?}"' EXIT
+
+    echo "- The source of the app"
+    git init --quiet "$source"
+    git -C "$source" fetch --quiet --depth 1 "https://github.com/$repository.git" "$commit" || fail "The source of the app could not be downloaded."
+    git -C "$source" checkout --quiet --detach FETCH_HEAD
+    [[ "$(git -C "$source" rev-parse HEAD)" == "$commit" ]] || fail "GitHub sent another commit of the app."
+
+    echo "- Nix, as Lix $lix"
+    download https://install.lix.systems/lix/lix-installer-aarch64-darwin "$installer_checksum" "$work/lix-installer"
+    download "https://releases.lix.systems/lix/lix-$lix/lix-$lix-aarch64-darwin.tar.xz" "$lix_checksum" "$work/lix.tar.xz"
+    chmod +x "$work/lix-installer"
+    "$work/lix-installer" install macos --no-confirm --nix-package-url "file://$work/lix.tar.xz" \
+        --extra-conf "experimental-features = nix-command flakes" || fail "Nix could not be installed."
+    export PATH="$PATH:/nix/var/nix/profiles/default/bin"
+
+    echo "- A sound output, BlackHole $sound"
+    download "https://existential.audio/downloads/BlackHole2ch-$sound.pkg" "$sound_checksum" "$work/sound.pkg"
+    sudo -n installer -pkg "$work/sound.pkg" -target /
+    sudo -n killall coreaudiod
+    started=$SECONDS
+    until [[ "$(system_profiler SPAudioDataType)" == *"Default Output Device: Yes"* ]]; do
+        ((SECONDS - started < limit)) || fail "macOS does not use the sound output."
+        sleep "$pause"
+    done
+
+    cd "$source"
+    echo "- Swift, as .swift-version says"
+    ./Scripts/swift-toolchain.sh || fail "Swift could not be installed."
+    echo "- The tools of the app"
+    make setup || fail "The tools of the app could not be installed."
+    # Into the cache of this account, where the check finds them again.
+    "$HOME/.swiftly/bin/swift" package resolve || fail "The packages of the app could not be downloaded."
     sync
 }
 
@@ -102,7 +156,7 @@ closed() {
 run() {
     local repository="$1" number="$2" attempt="$3" job="$4" commit="$5" branch="$6" pause="$7" status=0
     local hook="$HOME/job-started.sh" other="$HOME/other-job"
-    [[ "$repository" =~ ^[A-Za-z0-9._/-]+$ && "$number/$attempt/$pause" =~ ^[0-9]+/[0-9]+/[0-9]+$ && "$job/$branch" =~ ^[a-z]+/[a-z]+$ && "$commit" =~ ^[0-9a-f]{40}$ ]] ||
+    [[ "$repository" =~ ^[A-Za-z0-9._/-]+$ && "$number/$attempt/$pause" =~ ^[0-9]+/[0-9]+/[0-9]+$ && "$job" =~ ^[a-z]+$ && "$branch" =~ ^[A-Za-z0-9_+=,@][A-Za-z0-9._/+=,@-]*$ && "$commit" =~ ^[0-9a-f]{40}$ ]] ||
         fail "The job is not described as it should be."
     [[ -f "$mark" ]] || fail "This image was not prepared."
     # The runner starts this before the first step. A failure alone would not be enough, because the runner still does the
@@ -144,7 +198,7 @@ HOOK
 }
 
 command="${1:-}"
-[[ "$command" =~ ^(take|prepare|shutdown|closed|run)$ ]] || fail "Unknown command: $command"
+[[ "$command" =~ ^(take|prepare|prepare-app|shutdown|closed|run)$ ]] || fail "Unknown command: $command"
 shift
 if [[ "$command" == shutdown ]]; then
     sync

@@ -128,6 +128,8 @@ public protocol MacReader: Sendable {
     func isRunning(_ application: Application) -> Bool
     /// Front to back.
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow]
+    /// Reads the window again. Nil if it has closed.
+    func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow?
     /// The number of a window in the CoreGraphics list. Nil if it is not known. The application is asked, so
     /// this can take as long as any other request. Throws only if the terminal may not control the application.
     func number(of window: Int) throws(NoAnswer) -> Int?
@@ -145,8 +147,6 @@ public protocol MacReader: Sendable {
 public protocol Mac: MacReader {
     /// Asks again, because `applications` was read at the start.
     func isHidden(_ application: Application) throws(NoAnswer) -> Bool
-    /// Reads the window again. Nil if it has closed.
-    func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow?
     /// Nil if the window has closed.
     func frame(of window: Int) throws(NoAnswer) -> CGRect?
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer)

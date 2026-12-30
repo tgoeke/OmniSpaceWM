@@ -4,7 +4,7 @@ import Foundation
 /// any name, also one that looks like a part of a message.
 struct GatherAnswer {
     enum List { case moved, wouldMove, notFullyVisible, notMoved, notInTime }
-    enum Cause { case noAnswer, mayNotControl, notReported, stillOutOfReach, dialog, nowOutOfReach, mayHaveMoved }
+    enum Cause { case noAnswer, mayNotControl, notReported, stillOutOfReach, dialog, nowOutOfReach, mayHaveMoved, wrongPosition }
 
     /// "  Mail: 2". Nil if there is no number behind the name.
     struct Row {
@@ -15,7 +15,7 @@ struct GatherAnswer {
 
     struct Problem {
         let cause: Cause
-        /// Nil if the line names one application, whose name can have a comma.
+        /// How many it names at most. Nil if the line names one application, whose name can have a comma.
         let applications: Int?
         let text: String
         /// 0 if the line says nothing about windows.
@@ -68,8 +68,8 @@ struct GatherAnswer {
     init(_ output: String) {
         var list: (kind: List, code: String, left: Int)?
         var lists = 0
-        /// Each message can come once, and the ones that name an application once for each. All about the permission
-        /// count as one.
+        /// Each message can come once, and the ones that name an application once for each, except 1021, which names
+        /// them all. All about the permission count as one.
         var messages: Set<String> = []
         /// The messages that never stand beside another one: there was nothing to do, or macOS did not answer.
         var isAlone = false
@@ -146,7 +146,9 @@ struct GatherAnswer {
                 (list, lists) = (start, lists + 1)
             } else if let problem = Self.problem(line) {
                 problems.append(problem)
-                note("\(problem.cause) \(problem.windows > 0 ? problem.text : "")")
+                note("\(problem.cause) \(problem.windows > 0 && problem.cause != .wrongPosition ? problem.text : "")")
+            } else if let found = Self.mayBeInvisible.groups(in: line) {
+                note("invisible \(found)", isProblem: false)
             } else if Self.permissionMissing.groups(in: line) != nil {
                 isPermissionMissing = true
                 note(Self.permissionCode)
@@ -203,6 +205,8 @@ struct GatherAnswer {
     private static let display = "(?:the main display|the largest visible display)"
     private static let again = "Run the command again\\."
     private static let reopen = "(?:Quit and reopen the application|Run \"parktest restore\" first)\\."
+
+    private static let center = "then choose Window > Center in the menu bar\\."
 
     /// `#` stands for the number of windows or applications, in a line for one and in a line for several.
     private static func message<Kind>(_ kind: Kind, _ one: String, _ more: String, _ code: String = "") -> (Kind, Pattern, Pattern) {
@@ -283,7 +287,16 @@ struct GatherAnswer {
         message(
             .mayHaveMoved, "One application window \\((.+)\\) may have moved\\.",
             "# application windows \\((.+)\\) may have moved\\.", " ERR: 1020"),
+        message(
+            .wrongPosition, "One application window \\((.+)\\) may still be invisible\\. Click \\1 in the Dock, \(center)",
+            "# application windows \\((.+)\\) may still be invisible\\. Click \\2 in the Dock, \(center)", " ERR: 1021"),
     ]
+    private static let wrongPositions = Pattern(
+        "\(several) application windows \\((.+, .+)\\) may still be invisible\\. Click each application in the Dock, \(center) ERR: 1021")
+
+    /// Beside a list, for a window that was found because of its position. One can still be so, and another one not any more.
+    private static let mayBeInvisible = Pattern(
+        "((?:One application window|\(several) application windows) \\((?:.+)\\)) may (be|have been) invisible\\. MSG: 1105")
 
     /// At the end of a run, which does not change its result.
     private static let aboutTheLog = Pattern("The log of this run is not complete: .+ ERR: 1016|The log could not be written in .+ ERR: 1017")
@@ -320,6 +333,9 @@ struct GatherAnswer {
             if let found = more.groups(in: line), let count = Int(found[0]) {
                 return Problem(cause: cause, applications: nil, text: found[1], windows: count)
             }
+        }
+        if let found = wrongPositions.groups(in: line), let count = Int(found[0]) {
+            return Problem(cause: .wrongPosition, applications: count, text: found[1], windows: count)
         }
         return nil
     }

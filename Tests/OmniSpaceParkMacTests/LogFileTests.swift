@@ -216,6 +216,8 @@ import Testing
         let log = log(patience: .milliseconds(200)) { file, bytes, count in
             answer.wait()
             answer.signal()
+            // All texts together take longer than one `close` waits, as on a busy Mac.
+            Thread.sleep(forTimeInterval: 0.0005)
             return Darwin.write(file, bytes, count)
         }
         let start = ContinuousClock.now
@@ -227,8 +229,11 @@ import Testing
         #expect(log.close()?.hasPrefix("The log could not be written") == true)
         #expect(ContinuousClock.now - start < .milliseconds(1500))
         answer.signal()
-        // The disk is back. Nothing was lost or written in another order.
-        #expect(log.close() == nil)
+        // The disk is back. Nothing was lost or written in another order. A busy Mac can need several attempts.
+        let end = ContinuousClock.now + .seconds(30)
+        var problem = log.close()
+        while problem != nil, .now < end { problem = log.close() }
+        #expect(problem == nil)
         #expect(try String(contentsOfFile: log.path, encoding: .utf8) == (0..<1000).map { "\($0)\n" }.joined())
     }
 

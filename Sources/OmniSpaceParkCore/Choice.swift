@@ -17,4 +17,12 @@ enum Choice: Equatable, Sendable {
             else if isLost || all && !window.frame.isInside(target.usable) { .move(isLost: isLost) }
             else { .leave }
     }
+
+    /// Whether the window is in view as far as its kind says, so that its place decides.
+    var mayMove: Bool {
+        switch self {
+        case .leave, .move: true
+        case .inHiddenApplication, .minimized, .fullscreen, .other: false
+        }
+    }
 }

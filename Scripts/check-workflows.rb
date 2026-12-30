@@ -39,7 +39,10 @@ uses = ->(job, name) { job["steps"].select { |step| step["uses"].to_s.start_with
 
 # YAML reads the word `on` as true.
 wrong("a release starts from something else than a tag tools-v*") unless release[true] == { "push" => { "tags" => ["tools-v*"] } }
-wrong("the checks start from something else") unless check[true] == { "push" => { "branches" => ["ospark"] } }
+wrong("the checks start from something else") unless check[true] == { "push" => { "branches" => ["**"] } }
+# With the branch in the name, a push never cancels the check of another branch.
+wrong("a push could cancel the check of another branch, or wait behind an older one") unless
+  check["concurrency"] == { "group" => "check-${{ github.ref }}", "cancel-in-progress" => true } && !testing.key?("concurrency")
 wrong("the jobs are not build, sign and draft") unless jobs.keys == %w[build sign draft] && check["jobs"].keys == %w[check]
 wrong("a job does not wait for the one before") unless !build.key?("needs") && sign["needs"] == "build" && draft["needs"] == %w[build sign]
 wrong("a job can go on after a failure") if [build, sign, draft, testing].any? { |job| job.key?("if") || job.to_s.include?("continue-on-error") }
@@ -54,9 +57,8 @@ wrong("a secret is in a command") if with.any? { |step| secret.(step.reject { |k
 wrong("a step has secrets of the other one") if with[0].to_s.include?("NOTARY") || with[1].to_s.include?("DEVELOPER_ID")
 
 reads = [check, release].all? { |file| file["permissions"] == { "contents" => "read" } }
-own = [sign, testing].any? { |job| job.key?("permissions") }
-wrong("the token can do more") unless reads && !own && draft["permissions"] == { "contents" => "write" } &&
-  build["permissions"] == { "contents" => "read", "actions" => "read" }
+wrong("the token can do more") unless reads && !testing.key?("permissions") && draft["permissions"] == { "contents" => "write", "actions" => "read" } &&
+  [build, sign].all? { |job| job["permissions"] == { "contents" => "read", "actions" => "read" } }
 actions = [build, sign, draft, testing].flat_map { |job| job["steps"] }.map { |step| step["uses"] }.compact
 wrong("an action is not fixed to a commit") unless actions.all? { |name| name =~ /\Aactions\/[a-z-]+@[0-9a-f]{40}\z/ }
 # Only the check of a push can go to our virtual Mac. A release is built and signed on GitHub's own.
@@ -151,6 +153,7 @@ wrong("the signing does not know the machine") unless with[0]["env"].merge(machi
 order = [
   ["the checksum of the built package is not checked before the signing", "shasum -a 256 -c"],
   ["the tag is not checked again before the signing", "check-release.sh"],
+  ["the check is not asked about again before the signing", 'check-tested.sh "$COMMIT"'],
   ["the package is not signed", "sign-package.sh sign"],
   ["the package is not notarized", "sign-package.sh notarize"],
   ["the keys are not deleted", "sign-package.sh clean"],
@@ -160,9 +163,18 @@ order = [
 ].map { |text, command| [text, at.(sign, command)] }
 order.each { |text, found| wrong(text) unless found }
 wrong("the steps of the signing are in another order") unless ordered.(order.map(&:last))
+clean = order.assoc("the keys are not deleted")[1][0]
+built = "${{ needs.build.outputs.commit }}"
+again = sign["steps"][order.assoc("the check is not asked about again before the signing")[1][0]]
+# Whole lines, so that a comment does not count.
+wrong("the check is not asked about again before the signing") unless again["env"]["COMMIT"] == built &&
+  again["run"].lines.map(&:strip) == ['./Scripts/check-release.sh "$TAG"', './Scripts/check-tested.sh "$COMMIT"']
+again = draft["steps"][-2]
+wrong("the check is not asked about again before the draft") unless
+  again["run"] == './Scripts/check-tested.sh "$COMMIT"' && again["env"]["COMMIT"] == built && draft["steps"].last["run"].include?("draft-release.sh")
 wrong("the keys are not always deleted") unless sign["steps"][0]["id"] == "machine" &&
-  sign["steps"][order[4][1][0]]["if"] == "always() && steps.machine.outcome == 'success'"
-others = sign["steps"].each_with_index.reject { |_, index| index == order[4][1][0] }.map(&:first)
+  sign["steps"][clean]["if"] == "always() && steps.machine.outcome == 'success'"
+others = sign["steps"].each_with_index.reject { |_, index| index == clean }.map(&:first)
 wrong("a step of a release can be left out") if [*others, *build["steps"], *draft["steps"]].any? { |step| step.key?("if") }
 
 up = ->(job) { uses.(job, "upload-artifact").map { |step| step["with"].values_at("name", "path", "retention-days") } }

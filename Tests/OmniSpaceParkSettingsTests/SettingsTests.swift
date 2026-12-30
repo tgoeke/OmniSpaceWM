@@ -44,6 +44,7 @@ import Testing
             // Added with story S1.09.
             .checkManyWindowsOpen: 60, .checkManyWindowsMove: 10, .checkParktestTime: 600, .checkParktestStops: 300,
             .checkMemoryAnswer: 2,
+            .rescuePauseBeforeSecondLook: 0.5,
             .testAppsPauseBetweenLooks: 0.1, .testAppsEqualLooks: 5, .testAppsMostLooks: 20, .testAppsStateChanges: 5,
             .testAppsPauseBeforeFightingBack: 0.15, .testAppsPauseBeforeFreezing: 0.5, .testAppsPauseWhileFrozen: 0.02,
             .testAppsPauseBetweenParentChecks: 0.25, .testAppsLongestRun: 4200,
@@ -291,6 +292,12 @@ import Testing
             { "parking.steadyAfterSleep": 60, "parking.displayMissingAfterSleep": 300,
               "parking.longestWaitAfterSleep": 1800 }
             """) == [])
+    }
+
+    /// The second look is left out if there is no time for it, so its pause makes no file wrong that was right before.
+    @Test func c6_thePauseBeforeTheSecondLookNeedNotFit() {
+        #expect(mistakes(#"{ "rescue.moving": 5.7 }"#) == [])
+        #expect(mistakes(#"{ "rescue.pauseBeforeSecondLook": 5 }"#) == [])
     }
 
     @Test func c6_theDefaultsFollowEveryRule() {

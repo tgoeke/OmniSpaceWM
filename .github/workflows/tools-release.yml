@@ -118,6 +118,10 @@ jobs:
   sign:
     needs: build
     environment: release-signing
+    permissions:
+      contents: read
+      # To ask again whether the tests passed.
+      actions: read
     # In minutes. The limits of all steps together, with the one that deletes the keys, and 5 minutes for GitHub itself.
     timeout-minutes: 101
     # An Intel Mac, because GitHub has too few with Apple silicon, whatever their macOS. Nothing is built or started here,
@@ -169,13 +173,16 @@ jobs:
           CHECKSUM: ${{ needs.build.outputs.checksum }}
         run: echo "$CHECKSUM  built/$PACKAGE" | shasum -a 256 -c -
 
-      # Again, because the approval or a repeated job can come much later.
-      - name: Is the tag still right, and still free?
+      # Again, because the approval or a repeated job can come much later, and a newer check of the commit can have failed.
+      - name: Is the tag still right and free, and is the check still green?
         timeout-minutes: 3
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: ./Scripts/check-release.sh "$TAG"
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          ./Scripts/check-release.sh "$TAG"
+          ./Scripts/check-tested.sh "$COMMIT"
 
       # `exec`, so that a cancelled run tells the script itself, which then deletes the keys.
       - name: Sign
@@ -230,6 +237,7 @@ jobs:
     needs: [build, sign]
     permissions:
       contents: write
+      actions: read
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
@@ -242,6 +250,12 @@ jobs:
         with:
           name: signed-package
           path: signed
+
+      - name: Is the check still green?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: ./Scripts/check-tested.sh "$COMMIT"
 
       - name: Make the draft
         env:

@@ -30,6 +30,8 @@ refuses Windows "--state must be" --state sideways
 refuses Windows "--count must be" --count 0
 refuses Windows "--count must be" --count 101
 refuses Windows "--count works only with" --count 2 --state minimized
+refuses Windows "--report-offset must be" --report-offset 0,0
+refuses Windows "--report-offset works only with" --report-offset 50,50 --state minimized
 refuses Fighter "unknown option --count" --count 2
 refuses Frozen "--freeze must be" --freeze 0
 refuses Frozen "--freeze must be" --freeze 61

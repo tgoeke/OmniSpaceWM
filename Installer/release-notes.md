@@ -10,9 +10,8 @@ This is experimental software, without warranty. Your Mac may become unstable or
 
 ## What Is New
 
-- `gather-windows --help` displays the usage.
-- A mistyped option now gives a one-line message instead of the whole usage.
-- macOS 27.3 or later is required. Earlier versions also accepted macOS 27.0 to 27.2.
+- `gather-windows` now also finds a window that may be invisible although macOS lists it within reach, and moves it to the main display. This has been tested only with simulated windows. It has not been tested with Stage Manager. If you use that, run `gather-windows --dry-run` first.
+- If you still cannot see the window, click its application in the Dock, then choose **Window > Center** in the menu bar. If that does not help, save your work, then [quit and reopen the application](https://github.com/tgoeke/OmniSpaceWM/blob/ospark/docs/message-codes.md#before-you-quit-an-application).
 
 ## Checksum
 
