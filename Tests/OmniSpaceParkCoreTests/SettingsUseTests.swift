@@ -86,11 +86,13 @@ import Testing
         let limits = Limits(try settings("""
             { "rescue.request": 0.5, "rescue.reading": 3, "rescue.moving": 5, "rescue.whole": 6,
               "rescue.pauseBeforeSecondLook": 0.4, "rescue.pauseBeforeLastLook": 0.3, "rescue.lastWindowList": 0.7,
-              "rescue.missionControlAnswer": 0.2, "rescue.macOSDoesNotAnswer": 7 }
+              "rescue.missionControlAnswer": 0.2, "rescue.pauseBetweenDisplayLooks": 0.03,
+              "rescue.macOSDoesNotAnswer": 7 }
             """))
         #expect(limits.request == .milliseconds(500) && limits.reading == .seconds(3) && limits.moving == .seconds(5))
         #expect(limits.whole == .seconds(6) && limits.settle == .milliseconds(300) && limits.secondLook == .milliseconds(400))
         #expect(limits.lastLook == .milliseconds(700) && limits.watchdog == .seconds(7) && limits.missionControl == .milliseconds(200))
+        #expect(limits.displayLook == .milliseconds(30))
     }
 
     /// The run has used up its time, and macOS needs half a second for the list. A longer

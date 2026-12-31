@@ -18,6 +18,8 @@ public struct Limits: Sendable {
     var lastLook: Duration
     /// For macOS to say whether Mission Control is open, after half of the time for the moves.
     var missionControl: Duration
+    /// Between two looks at whether the displays have changed.
+    var displayLook: Duration
     /// Ends a run in which macOS itself does not answer.
     public var watchdog: Duration
 
@@ -30,6 +32,7 @@ public struct Limits: Sendable {
         settle = settings.time(.rescuePauseBeforeLastLook)
         lastLook = settings.time(.rescueLastWindowList)
         missionControl = settings.time(.rescueMissionControlAnswer)
+        displayLook = settings.time(.rescuePauseBetweenDisplayLooks)
         watchdog = settings.time(.rescueMacOSDoesNotAnswer)
     }
 }
@@ -58,11 +61,14 @@ public struct Gather: Sendable {
     public func run(on mac: any Mac) -> Report {
         // Without an answer, the run goes on. A late start must not skip this.
         if mac.isMissionControlOpen(until: .now + limits.request) == true { return .missionControlIsOpen }
+        let changes = DisplayChanges(mac)
+        changes.watch(every: limits.displayLook)
+        defer { changes.stop() }
         guard mac.isTrusted else {
             let answer = mac.canNameApplications ? mac.list(until: messageEnd) : ListAnswer()
             if answer.isMissionControlOpen == true { return .missionControlIsOpen }
             // The places mean nothing if the displays are others now.
-            let windows = runTogether([0], until: messageEnd) { _ in mac.displaysHaveChanged() }[0] == false ? answer.listed?.windows : nil
+            let windows = runTogether([0], until: messageEnd) { _ in changes.wereSeen() }[0] == false ? answer.listed?.windows : nil
             let toAllow = applicationsToAllow(among: mac.applications, windows ?? [], on: mac)
             return .noPermission(
                 terminal: terminalName(on: mac), for: toAllow.named(namesInSettings(of: toAllow, on: mac)), canNameApplications: mac.canNameApplications,
@@ -75,7 +81,6 @@ public struct Gather: Sendable {
         guard let first = look(at: mac, target: target) else { return .missionControlIsOpen }
         var (findings, seen) = (first.findings, first.seen)
         let moves = first.moves
-        let changes = DisplayChanges(mac)
         if !options.dryRun {
             let mover = Mover(
                 mac: mac, changes: changes, displays: mac.displays, target: target, all: options.all,

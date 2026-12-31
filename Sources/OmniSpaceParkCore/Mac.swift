@@ -1,4 +1,6 @@
 import CoreGraphics
+import Dispatch
+import Foundation
 import OmniSpaceParkSettings
 import Synchronization
 
@@ -159,13 +161,27 @@ public protocol Mac: MacReader {
 final class DisplayChanges: Sendable {
     private let mac: any MacReader
     private let seen = Mutex(false)
+    private let end = DispatchSemaphore(value: 0)
 
     init(_ mac: any MacReader) { self.mac = mac }
 
     func wereSeen() -> Bool {
-        seen.withLock {
-            $0 = $0 || mac.displaysHaveChanged()
+        if seen.withLock({ $0 }) { return true }
+        // Outside the lock, so that a late answer holds up nobody else.
+        let haveChanged = mac.displaysHaveChanged()
+        return seen.withLock {
+            $0 = $0 || haveChanged
             return $0
         }
     }
+
+    /// Looks by itself until `stop()`, because a display can go and come back between two steps of the run, and macOS does not
+    /// always announce that.
+    func watch(every pause: Duration) {
+        Thread.detachNewThread { [self] in
+            while !wereSeen(), end.wait(timeout: .now() + pause.inSeconds) == .timedOut {}
+        }
+    }
+
+    func stop() { end.signal() }
 }

@@ -151,6 +151,8 @@ final class FakeMac: Mac {
         var requestsBeforeCheck: [Int] = []
         var displaysChanged = false
         var displaysChangeBack = false
+        var displayLooks = 0
+        var hangsAtFirstDisplayLook = false
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
         var beforeLastList: (@Sendable (FakeMac) -> Void)?
@@ -339,6 +341,13 @@ final class FakeMac: Mac {
         }
     }
 
+    /// They are again as they were.
+    func restoreDisplays() { state.withLock { $0.displaysChanged = false } }
+    /// The first question for them gets no answer until `thaw()`.
+    func hangAtFirstDisplayLook() { state.withLock { $0.hangsAtFirstDisplayLook = true } }
+    /// How often anyone asked whether they changed.
+    var displayLooks: Int { state.withLock { $0.displayLooks } }
+
     var requests: [Request] { state.withLock { $0.requests } }
     /// Those that came while Mission Control was open.
     var requestsWhileOpen: [Request] { state.withLock { $0.requestsWhileOpen } }
@@ -468,7 +477,12 @@ final class FakeMac: Mac {
         return opensList
     }
     func displaysHaveChanged() -> Bool {
-        state.withLock {
+        let hangs = state.withLock {
+            $0.displayLooks += 1
+            return $0.hangsAtFirstDisplayLook && $0.displayLooks == 1
+        }
+        if hangs { ice.wait() }
+        return state.withLock {
             defer { if $0.displaysChangeBack { $0.displaysChanged = false } }
             return $0.displaysChanged
         }
