@@ -100,7 +100,7 @@ private let farAway = rect(9000, 0, 800, 600)
 
     /// The one that is reported gets the number of the other one, because its application gives none. It is gone at any later step.
     @Test(arguments: bothRuns) func aGuessedNumberHidesNoOtherWindow(arguments: [String]) throws {
-        let changes: [@Sendable (inout FakeMac.Window) -> Void] = [{ $0.isClosed = true }, { $0.kind = .minimized }]
+        let changes: [@Sendable (inout FakeMac.Window) -> Void] = [{ $0.isClosed = true }, { $0.kind = .minimized }, { $0.kind = .fullscreen }]
         for change in changes {
             try atEachStep {
                 let mac = FakeMac(applications: [notes], givesNumbers: false)
@@ -143,6 +143,20 @@ private let farAway = rect(9000, 0, 800, 600)
         var limits = Limits(Settings())
         limits.settle = .zero
         #expect(try gather(on: mac, limits: limits).lines == [nothingLost])
+    }
+
+    // MARK: Fullscreen
+
+    /// Nobody can see it there, and it is not moved.
+    @Test(arguments: bothRuns) func saysIfAFullscreenWindowIsOutOfReach(arguments: [String]) throws {
+        let mac = FakeMac(displays: desk + [parking])
+        mac.add(notes, parking.frame, kind: .fullscreen)
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines.contains(notChecked) && report.status == 1 && mac.requests.isEmpty, "\(report.text)")
+        let good = FakeMac(applications: [notes, app(3, "Mail", hidden: true)])
+        good.add(notes, right.frame, kind: .fullscreen)
+        good.add(app(3, "Mail"), lost, kind: .fullscreen)
+        #expect(try gather(arguments, on: good).status == 0)
     }
 
     /// Calls `check` with a new Mac for each step at which the change can come.

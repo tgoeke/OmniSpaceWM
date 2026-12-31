@@ -774,6 +774,8 @@ public struct Gather: Sendable {
                 // Its two places are apart, and it is counted already.
                 if options.dryRun, seen.misplaced.contains(where: { $0.id == window.id }) { return nil }
                 if isLost, window.kind == .other { return isHiddenBar(listed) ? nil : .dialog }
+                // It is not moved, so the report only says that something was not checked.
+                if isLost, window.kind == .fullscreen, !application.isHidden, !isHiddenBar(listed), displays.lose(window.frame) { return .lostAllAlong }
                 if isLost, application.isHidden || window.kind == .minimized || !displays.lose(window.frame) { return nowLost }
                 if seen.outcomes[window.id] != nil { return nil }
                 if isLost, window.kind == .ordinary, !options.dryRun, !findings.forbidden.contains(application) { return .lostAllAlong }
