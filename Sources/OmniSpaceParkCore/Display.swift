@@ -71,8 +71,15 @@ extension [Display] {
     func hide(_ bar: CGRect, of fullscreen: CGRect) -> Bool {
         contains {
             !$0.isParking && fullscreen.isInside($0.frame) && bar.minY < $0.frame.minY && bar.maxY >= $0.frame.minY - 1
-                && abs(bar.minX - fullscreen.minX) <= 2 && abs(bar.width - fullscreen.width) <= 2
+                && bar.spans(fullscreen)
         }
+    }
+
+    /// The same for one that its application and macOS report at different places. The other one can be where the bar is in view.
+    func hide(_ bar: TwoPlaces, of fullscreen: CGRect) -> Bool {
+        let places = [bar.reported, bar.listed]
+        return places.contains { hide($0, of: fullscreen) }
+            && places.allSatisfy { hide($0, of: fullscreen) || $0.spans(fullscreen) && $0.isInside(fullscreen) }
     }
 
     /// Also true for a small window that lies across two displays, with less than a usable piece on each.
@@ -103,6 +110,8 @@ extension CGRect {
     func hasSize(of other: CGRect) -> Bool {
         abs(width - other.width) <= 2 && abs(height - other.height) <= 2
     }
+
+    fileprivate func spans(_ other: CGRect) -> Bool { abs(minX - other.minX) <= 2 && abs(width - other.width) <= 2 }
 
     /// Wholly on the usable area at the size that was asked for. Some applications round a size, for example
     /// a terminal to whole characters.

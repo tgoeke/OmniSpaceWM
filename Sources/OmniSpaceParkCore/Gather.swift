@@ -251,7 +251,7 @@ public struct Gather: Sendable {
         /// a window that was moved counts only if its place there is another one than after the move, or if it is missing in a complete
         /// list although it was in the first one. One that was skipped just before its move, or changed, always counts. Any other one counts only if
         /// it is out of reach there: those in `lost`, by `id`. A dialog also counts if its two places are apart. It is never moved.
-        func othersToCompare(_ last: [ListedWindow], isComplete: Bool, lost: Set<Int>) -> [MisplacedWindow] {
+        func othersToCompare(_ last: [ListedWindow], isComplete: Bool, lost: Set<Int>, on displays: [Display]) -> [MisplacedWindow] {
             let last = Dictionary(last.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
             var others = suspects.filter { restless.contains($0.key) || amongMany.contains($0.key) || notCompared.contains($0.key) }
             for (application, windows) in reported {
@@ -262,6 +262,7 @@ public struct Gather: Sendable {
                     guard listed != nil || isMissing || changed.contains(window.id) else { continue }
                     let places = TwoPlaces(reported: window.frame, listed: listed?.frame ?? window.frame)
                     let isDialog = window.kind == .other && !application.isHidden && listed?.looksReal(as: window) == true
+                        && !isHiddenBar(places, of: application, on: displays)
                     if isMissing || lost.contains(window.id) || skipped.union(changed).contains(window.id) || (wasMoved || isDialog) && places.areApart {
                         others[window.id] = MisplacedWindow(
                             application: application, id: window.id, number: number, places: places,
@@ -271,6 +272,11 @@ public struct Gather: Sendable {
             }
             for window in misplaced { others[window.id] = nil }
             return Array(others.values)
+        }
+
+        /// Whether it is a bar of a fullscreen window, which can be in view at one of the two places.
+        func isHiddenBar(_ places: TwoPlaces, of application: Application, on displays: [Display]) -> Bool {
+            reported[application, default: []].contains { $0.kind == .fullscreen && displays.hide(places, of: $0.frame) }
         }
 
         /// Whether nothing was wrong with it before the last list.
@@ -760,7 +766,7 @@ public struct Gather: Sendable {
         let lost = Set(judge(windows, seen, findings, on: mac).compactMap { _, window, outcome in
             [.nowLost, .lostAllAlong, .dialog].contains(outcome) ? window?.id : nil
         })
-        let others = seen.othersToCompare(windows, isComplete: findings.hasWindowList, lost: lost)
+        let others = seen.othersToCompare(windows, isComplete: findings.hasWindowList, lost: lost, on: mac.displays)
         let dialogs = Set(seen.reported.values.joined().filter { $0.kind == .other }.map(\.id))
         // Nobody knows where the unsettled ones are, and the report says so.
         let toCompare = findings.displaysChanged ? [] : ((options.dryRun ? [] : seen.misplaced) + others).filter { !seen.isUnsettled($0) }

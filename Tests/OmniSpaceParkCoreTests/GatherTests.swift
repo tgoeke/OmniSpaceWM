@@ -909,6 +909,26 @@ import Testing
         #expect(report.text.contains("[Skipped: 0 minimized, 1 fullscreen, 0 hidden]") && mac.requests.isEmpty)
     }
 
+    /// The application and macOS report another place for the bar: one has it hidden, and the other in view.
+    @Test(arguments: [[], ["--dry-run"], ["--all"]], [(-1931.0, 41.0), (-2005, 115)])
+    func c13_aHiddenBarWithTwoPlacesIsNotInvisible(arguments: [String], bar: (y: Double, height: Double)) throws {
+        for (reported, aside) in [(-1890, bar.y + 1890), (bar.y, -1890 - bar.y)] {
+            let mac = fullscreenMac()
+            mac.change(mac.add(notes, rect(0, reported, 3360, bar.height), kind: .other)) { $0.listedAside = CGVector(dx: 0, dy: aside) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 0 && report.lines.count == 1, "\(report.text)")
+        }
+    }
+
+    /// Narrower than the window, or as wide but at a place where no bar is.
+    @Test(arguments: [(rect(0, -1890, 3000, 41), CGVector(dx: 0, dy: -41)), (rect(0, -1931, 3360, 41), CGVector(dx: 0, dy: 3000))], [[], ["--dry-run"]])
+    func c13_aDialogWithTwoPlacesBesideAFullscreenWindowIsNamed(dialog: (place: CGRect, aside: CGVector), arguments: [String]) throws {
+        let mac = fullscreenMac()
+        mac.change(mac.add(notes, dialog.place, kind: .other)) { $0.listedAside = dialog.aside }
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 1 && report.lines[0].contains("(Notes)"), "\(report.text)")
+    }
+
     @Test func c13_aBarThatHidesDuringTheRunIsNotLost() throws {
         let mac = fullscreenMac()
         mac.beforeLastList { $0.change(2) { $0.frame = rect(0, -2005, 3360, 115) } }
