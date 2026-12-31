@@ -1,26 +1,128 @@
 {
-  "fill": {
-    "solid": "srgb:0.97255,0.95686,0.92549,1.00000"
-  },
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.23,0.21,0.55,1",
+          "srgb:0.08,0.075,0.28,1"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.11,0.10,0.27,1",
+          "srgb:0.03,0.03,0.08,1"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    }
+  ],
   "groups": [
     {
       "layers": [
         {
-          "fill": "none",
           "glass": false,
-          "image-name": "01 Terracotta.svg",
-          "name": "Terracotta"
-        },
-        {
-          "fill": "none",
-          "glass": false,
-          "image-name": "02 Outline.svg",
-          "name": "Outline"
+          "image-name-specializations": [
+            {
+              "value": "4 Ring and Moon.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "4 Ring and Moon Tinted.svg"
+            }
+          ],
+          "name": "Ring and Moon"
         }
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.12
+        "opacity": 0.4
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "3 Tiles.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "3 Tiles Tinted.svg"
+            }
+          ],
+          "name": "Tiles"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "2 Sun.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "2 Sun Tinted.svg"
+            }
+          ],
+          "name": "Sun"
+        },
+        {
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "1 Ring Back.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "1 Ring Back Tinted.svg"
+            }
+          ],
+          "name": "Ring Back"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
       },
       "specular": false,
       "translucency": {

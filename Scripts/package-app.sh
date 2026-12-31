@@ -64,6 +64,11 @@ if command -v plutil >/dev/null 2>&1; then
     plutil -replace CFBundleDisplayName -string "$APP_NAME" "$APP_DIR/Contents/Info.plist"
   fi
 fi
+ICON_PLIST="$(mktemp)"
+xcrun actool "$ROOT_DIR/assets/brand/app/AppIcon.icon" --compile "$APP_DIR/Contents/Resources" \
+  --app-icon AppIcon --platform macosx --target-device mac --minimum-deployment-target 26.0 \
+  --output-partial-info-plist "$ICON_PLIST" --output-format human-readable-text
+rm -f "$ICON_PLIST"
 cp "$ROOT_DIR/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 mkdir -p "$APP_DIR/Contents/Resources/Licenses"
 cp "$ROOT_DIR/LICENSE" "$APP_DIR/Contents/Resources/Licenses/OmniSpaceWM-LICENSE.txt"
