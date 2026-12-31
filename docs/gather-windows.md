@@ -90,7 +90,7 @@ The following windows are not moved:
 
 ## While the Command Is Running
 
-A run usually takes a few seconds. Changes that you make during this time have the following effect:
+A run usually takes a few seconds, and up to about 40 if an application with many windows is slow. Changes that you make during this time have the following effect:
 
 | Change | Effect |
 | --- | --- |
@@ -108,7 +108,7 @@ A run usually takes a few seconds. Changes that you make during this time have t
 | Problem | Solution |
 | --- | --- |
 | The application does not respond | Wait until it responds, then run the command again. If it stays frozen, [force it to quit and reopen it](message-codes.md#before-you-quit-an-application). Work that is not saved is lost |
-| Not all windows were moved in time | Run the command again. To allow more time, see [Settings](settings.md#which-limits-must-i-change-together) |
+| Not all windows were moved in time | Run the command again. If the application is slow every time, raise `rescue.extraTime` in the [settings](settings.md#which-limits-must-i-change-together) |
 | The application moves its window away again | [Quit and reopen the application](message-codes.md#before-you-quit-an-application) |
 | A lost window is not found | Click the application in the Dock, then choose **Window > Center** in the menu bar. If that does not help, [quit and reopen the application](message-codes.md#before-you-quit-an-application) |
 

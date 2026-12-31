@@ -30,7 +30,7 @@ The tools work without OmniSpaceWM, the [unofficial remix](https://github.com/tg
 gather-windows --dry-run
 ```
 
-This counts windows and moves nothing. It also finds a window that [may be invisible](docs/gather-windows.md#which-windows-are-moved), because its application and macOS report different positions. That has not been tried on a real case yet. Then bring the lost windows back, and touch no window until it ends, usually within about eight seconds. **There is no undo, and a window that is too large gets smaller:**
+This counts windows and moves nothing. It also finds a window that [may be invisible](docs/gather-windows.md#which-windows-are-moved), because its application and macOS report different positions. That has not been tried on a real case yet. Then bring the lost windows back, and touch no window until it ends, usually within eight seconds, at most about 40. **There is no undo, and a window that is too large gets smaller:**
 
 ```sh
 gather-windows
