@@ -189,8 +189,8 @@ public struct Gather: Sendable {
         var known: Set<Int>
         /// The numbers of the open windows that were out of reach at the first look, by at least one of their two places.
         var lost: Set<Int> = []
-        /// The numbers of those that an application reported at the first look. They count on any layer for the whole run, also if it
-        /// no longer reports them.
+        /// The numbers of those that an application reported at the first look, as far as is known. They count on any layer for the
+        /// whole run, also if it no longer reports them.
         var wereReported: Set<Int> = []
         /// Those that were asked to move. By `id`.
         var requested: Set<Int> = []
@@ -384,7 +384,16 @@ public struct Gather: Sendable {
         }
         var seen = Seen(reported: reported, listed: listed ?? [], known: Set((listed ?? []).map(\.number)), numbers: numbers)
         seen.guessed = guessed
-        seen.wereReported = Set(list.reported.filter { $0.looksReal(as: $1) }.map(\.listed.number))
+        for (application, windows) in reported {
+            // Without a number, it can be any of those at its place.
+            seen.wereReported.formUnion(list.all.filter { listed in
+                listed.pid == application.pid && windows.contains { window in
+                    let isSame = window.number.map { $0 == listed.number }
+                        ?? (window.kind != .minimized && window.frame.isClose(to: listed.frame))
+                    return isSame && listed.looksReal(as: window)
+                }
+            }.map(\.number))
+        }
         seen.lost = Set(list.all.filter { ($0.looksReal || seen.wereReported.contains($0.number)) && mac.displays.lose($0.frame) }.map(\.number))
         for (application, windows) in reported where !application.isHidden {
             seen.lost.formUnion(windows.filter { $0.kind == .ordinary && mac.displays.lose($0.frame) }.compactMap(\.number))

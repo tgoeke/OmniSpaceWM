@@ -129,6 +129,20 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
+    /// Without numbers, the reported one is first taken for the other one at its place, which then closes.
+    @Test(arguments: [3, 8], bothRuns) func theLayerOfAWindowIsNotForgotten(layer: Int, arguments: [String]) throws {
+        try atEachStep {
+            let mac = FakeMac(applications: [notes], givesNumbers: false)
+            mac.add(notes, lost, reported: false)
+            mac.add(notes, lost, layer: layer)
+            mac.beforeMoving { $0.change(1) { $0.isClosedForApplication = true } }
+            return mac
+        } change: { $0.change(0) { $0.isClosed = true } } check: { mac, step in
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 1 || mac.frames[1] != lost, "step \(step): \(report.text)")
+        }
+    }
+
     /// macOS lists it a little longer than its application.
     @Test func aWindowThatIsJustClosingIsNotNamed() throws {
         let mac = FakeMac()
