@@ -19,13 +19,13 @@ import Testing
         #expect(OpenWindows() != nil)
     }
 
-    /// Without the process that shows Mission Control, every run says that it could not check some windows. The Dock runs only
-    /// if somebody is logged in.
-    @Test(.enabled(if: !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").isEmpty))
-    @MainActor func thisMacOSSaysWhetherMissionControlIsOpen() {
+    /// Without the process that shows Mission Control, every run says that some windows could not be checked. Nobody can expect it
+    /// where nobody is logged in, and the Dock does not run there either.
+    @Test @MainActor func thisMacOSSaysWhetherMissionControlIsOpen() {
+        let isLoggedIn = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").isEmpty
         let mac = RunningMac(request: Settings().time(.rescueRequest))
-        #expect(mac.windowsOfMissionControl()?.isEmpty == false)
-        #expect(mac.displayFrames()?.isEmpty == false)
+        #expect(!isLoggedIn || mac.windowsOfMissionControl()?.isEmpty == false)
+        #expect(!isLoggedIn || mac.displayFrames()?.isEmpty == false)
     }
 
     @Test func onlyOneErrorMeansThatTheTerminalMayNotAsk() {
