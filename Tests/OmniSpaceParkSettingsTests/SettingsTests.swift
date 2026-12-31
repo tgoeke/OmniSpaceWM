@@ -3,7 +3,7 @@ import Testing
 
 @testable import OmniSpaceParkSettings
 
-/// The numbers are those of the acceptance criteria in story S1.08. Every file is in a temporary folder.
+/// The numbers are those of the acceptance criteria. Every file is in a temporary folder.
 @Suite final class SettingsTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID())")
     private var path: String { folder.path + "/ospark.json" }
@@ -41,10 +41,10 @@ import Testing
             .checkWindowLeavesView: 3, .checkWindowCloses: 2, .checkFullscreenCloses: 1.5, .checkProgramEnds: 2,
             .checkLastOutput: 1, .checkStopEnds: 10, .checkPauseAfterRescue: 0.5, .checkPauseBetweenLooks: 0.05,
             .checkPauseBetweenWindowLists: 0.1,
-            // Added with story S1.09.
+            // Added later for the check with many windows.
             .checkManyWindowsOpen: 60, .checkManyWindowsMove: 10, .checkParktestTime: 600, .checkParktestStops: 300,
             .checkMemoryAnswer: 2,
-            .rescuePauseBeforeSecondLook: 0.5,
+            .rescuePauseBeforeSecondLook: 0.5, .rescueMissionControlAnswer: 0.1,
             .testAppsPauseBetweenLooks: 0.1, .testAppsEqualLooks: 5, .testAppsMostLooks: 20, .testAppsStateChanges: 5,
             .testAppsPauseBeforeFightingBack: 0.15, .testAppsPauseBeforeFreezing: 0.5, .testAppsPauseWhileFrozen: 0.02,
             .testAppsPauseBetweenParentChecks: 0.25, .testAppsLongestRun: 4200,

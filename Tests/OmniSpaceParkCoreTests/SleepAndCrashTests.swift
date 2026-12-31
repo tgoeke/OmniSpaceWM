@@ -6,7 +6,7 @@ import Testing
 @testable import OmniSpaceParkCore
 @testable import OmniSpaceParkMac
 
-/// The numbers are those of the acceptance criteria in story S1.06. The Mac does not sleep, and
+/// The numbers are those of the acceptance criteria. The Mac does not sleep, and
 /// nothing is killed.
 @MainActor
 @Suite struct SleepAndCrashTests {

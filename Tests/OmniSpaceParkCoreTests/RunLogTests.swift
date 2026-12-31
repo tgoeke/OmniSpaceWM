@@ -28,7 +28,7 @@ final class MemoryLog: LogWriter {
     func close() -> String? { problem }
 }
 
-/// The criteria are those of story S1.10. Every window is invented, and every log stays in memory.
+/// The numbers are those of the acceptance criteria. Every window is invented, and every log stays in memory.
 @MainActor
 @Suite struct RunLogTests {
     /// What happens in a run, on a new fake Mac.

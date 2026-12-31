@@ -23,19 +23,42 @@ public final class RunningMac: Mac {
     public let applications: [Application]
     /// For an application to answer one request.
     private let request: Duration
-    /// Nil if macOS did not say.
+    /// Nil if macOS did not say, or if `displays` are from another moment.
     private let arrangement: [CGDirectDisplayID: CGRect]?
+    private let earlierChanges: Int
     private let elements = Mutex<[Element]>([])
     private let numbers = Mutex(WindowNumbers())
+    private let readList: @Sendable (CGWindowListOption) -> [NSDictionary]?
+    /// The process that shows Mission Control is found by its bundle ID, because its name can be another one in other languages.
+    private let findMissionControl: @Sendable () -> Set<Int32>
 
     @MainActor
-    public init(request: Duration) {
+    public convenience init(request: Duration) {
+        self.init(
+            request: request, readList: { CGWindowListCopyWindowInfo($0, kCGNullWindowID) as? [NSDictionary] },
+            findMissionControl: {
+                Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").map(\.processIdentifier))
+            })
+    }
+
+    /// The tests give a recorded list.
+    @MainActor
+    init(
+        request: Duration, readList: @escaping @Sendable (CGWindowListOption) -> [NSDictionary]?,
+        findMissionControl: @escaping @Sendable () -> Set<Int32>
+    ) {
         self.request = request
+        self.readList = readList
+        self.findMissionControl = findMissionControl
         // Without a running NSApplication, AppKit leaves out the menu bars of all displays but the main one.
         NSApplication.shared.setActivationPolicy(.prohibited)
         terminalPid = Self.findTerminal()?.processIdentifier
-        arrangement = Self.readArrangement()
-        displays = Self.readDisplays()
+        _ = Self.listening
+        earlierChanges = Self.changesOfDisplays.withLock { $0 }
+        let before = Self.readArrangement()
+        let read = Self.readDisplays()
+        displays = read.map(\.display)
+        arrangement = Self.arrangement(before, Self.readArrangement(), read)
         applications = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy != .prohibited && $0.processIdentifier != getpid() }
             .map {
@@ -187,23 +210,47 @@ public final class RunningMac: Mac {
         return (kind, frame)
     }
 
-    public func listedWindows() -> [ListedWindow]? { list(.optionOnScreenOnly)?.map(\.window) }
+    func listedWindows() -> [ListedWindow]? { list([.optionOnScreenOnly, .excludeDesktopElements])?.map(\.window) }
 
-    func everyWindow() -> [(window: ListedWindow, isOnScreen: Bool)]? { list(.optionAll) }
+    func everyWindow() -> [(window: ListedWindow, isOnScreen: Bool)]? { list([.optionAll, .excludeDesktopElements]) }
 
-    public func offScreenWindows() -> [OffScreenWindow]? {
-        guard let open = OpenWindows(), let all = list(.optionAll) else { return nil }
+    public func onScreenWindows() -> WindowSnapshot<ListedWindow>? {
+        snapshot(.optionOnScreenOnly).map { WindowSnapshot(windows: $0.windows.map(\.window), isMissionControlOpen: $0.isMissionControlOpen) }
+    }
+
+    public func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? {
+        guard let open = OpenWindows(), let all = snapshot(.optionAll) else { return nil }
         // Menu bars and the like are on other layers.
-        return all.filter { !$0.isOnScreen && $0.window.layer == 0 }.map {
+        let windows = all.windows.filter { !$0.isOnScreen && $0.window.layer == 0 }.map {
             OffScreenWindow(window: $0.window, isOpenHere: open.isOpenHere($0.window))
         }
+        return WindowSnapshot(windows: windows, isMissionControlOpen: all.isMissionControlOpen)
+    }
+
+    public func isMissionControlOpen() -> Bool? { snapshot(.optionOnScreenOnly)?.isMissionControlOpen }
+
+    private func snapshot(_ option: CGWindowListOption) -> WindowSnapshot<(window: ListedWindow, isOnScreen: Bool)>? {
+        let pids = findMissionControl()
+        // With the desktop, because it can own the windows of this process.
+        return list(option).map { Self.snapshot($0, missionControl: pids) }
+    }
+
+    /// One list of macOS, which includes the desktop.
+    static func snapshot(
+        _ list: [(window: ListedWindow, isOnScreen: Bool)], missionControl pids: Set<Int32>
+    ) -> WindowSnapshot<(window: ListedWindow, isOnScreen: Bool)> {
+        WindowSnapshot(
+            windows: list.filter { $0.window.layer >= 0 && !pids.contains($0.window.pid) },
+            // Without the process, nobody knows.
+            isMissionControlOpen: pids.isEmpty ? nil : list.filter { $0.isOnScreen && pids.contains($0.window.pid) }.map(\.window).showMissionControl)
     }
 
     private func list(_ option: CGWindowListOption) -> [(window: ListedWindow, isOnScreen: Bool)]? {
-        guard let list = CGWindowListCopyWindowInfo([option, .excludeDesktopElements], kCGNullWindowID)
-            as? [NSDictionary]
-        else { return nil }
-        return list.compactMap { entry in
+        readList(option).map(Self.windows)
+    }
+
+    static func windows(_ entries: [NSDictionary]) -> [(window: ListedWindow, isOnScreen: Bool)] {
+        entries.compactMap { entry in
             guard let number = entry[kCGWindowNumber] as? Int, let pid = entry[kCGWindowOwnerPID] as? Int32,
                 let layer = entry[kCGWindowLayer] as? Int, let bounds = entry[kCGWindowBounds] as? NSDictionary,
                 let frame = CGRect(dictionaryRepresentation: bounds)
@@ -322,7 +369,16 @@ public final class RunningMac: Mac {
     // MARK: Displays and the terminal
 
     /// The main thread must run its run loop meanwhile, because macOS reports changes there.
-    public func displaysHaveChanged() -> Bool { arrangement == nil || Self.readArrangement() != arrangement }
+    public func displaysHaveChanged() -> Bool {
+        arrangement == nil || Self.changesOfDisplays.withLock { $0 } != earlierChanges || Self.readArrangement() != arrangement
+    }
+
+    /// Those that macOS announced. Between two looks, a display can go and come back.
+    private static let changesOfDisplays = Mutex(0)
+    private static let listening: Void = {
+        CGDisplayRegisterReconfigurationCallback({ _, _, _ in RunningMac.displaysWereAnnounced() }, nil)
+    }()
+    static func displaysWereAnnounced() { changesOfDisplays.withLock { $0 += 1 } }
 
     /// Straight from CoreGraphics, because the list in AppKit can be late. The main display is at 0, 0.
     private static func readArrangement() -> [CGDirectDisplayID: CGRect]? {
@@ -332,16 +388,34 @@ public final class RunningMac: Mac {
         return Dictionary(ids.prefix(Int(count)).map { ($0, CGDisplayBounds($0)) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// Nil if it changed while `read` was read, or if AppKit has others.
+    static func arrangement(
+        _ before: [CGDirectDisplayID: CGRect]?, _ after: [CGDirectDisplayID: CGRect]?, _ read: [(display: Display, inAppKit: CGRect)]
+    ) -> [CGDirectDisplayID: CGRect]? {
+        guard let before, before == after, areTogether(Array(before.values), read) else { return nil }
+        return before
+    }
+
+    /// Whether AppKit has the same displays at the same places. Mirrored displays share a place.
+    private static func areTogether(_ arrangement: [CGRect], _ read: [(display: Display, inAppKit: CGRect)]) -> Bool {
+        Set(arrangement) == Set(read.map(\.display.frame))
+            && read.allSatisfy { display, inAppKit in
+                abs(display.frame.minX - inAppKit.minX) <= 1 && abs(display.frame.minY - inAppKit.minY) <= 1
+                    && abs(display.frame.width - inAppKit.width) <= 1 && abs(display.frame.height - inAppKit.height) <= 1
+            }
+    }
+
+    /// Each with its frame as AppKit has it, which can be older than that of CoreGraphics. The usable area is from AppKit too.
     @MainActor
-    private static func readDisplays() -> [Display] {
+    private static func readDisplays() -> [(display: Display, inAppKit: CGRect)] {
         let main = CGMainDisplayID()
         let mainHeight = CGDisplayBounds(main).height
         return NSScreen.screens.compactMap { screen in
-            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-            else { return nil }
-            return Display(
+            guard let id = screen.displayID else { return nil }
+            let display = Display(
                 vendor: CGDisplayVendorNumber(id), product: CGDisplayModelNumber(id), isMain: id == main,
                 frame: CGDisplayBounds(id), usable: screen.visibleFrame.fromAppKit(mainDisplayHeight: mainHeight))
+            return (display, screen.frame.fromAppKit(mainDisplayHeight: mainHeight))
         }
     }
 

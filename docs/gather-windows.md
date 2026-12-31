@@ -43,7 +43,7 @@ Each message has a number, which is explained in [Message Codes](message-codes.m
 | --- | --- |
 | `0` | No windows are lost, or all of them were moved. `--dry-run --all` can still list windows on other displays |
 | `1` | A lost window was found with `--dry-run`, a window could not be moved completely into view or may still be invisible, a display changed, or some windows could not be checked |
-| `2` | The command could not run, for example because of an unknown option, a missing permission or a running window manager |
+| `2` | The command could not run, for example because of an unknown option or a missing permission, or because a window manager is running or Mission Control is open |
 
 A problem with the settings file or the log does not change the exit code.
 
@@ -67,6 +67,10 @@ One application window (Notes) may be invisible. MSG: 1105
 ```
 
 After the move, both positions are compared again. If they still differ, the message ends with `ERR: 1021`. Click the application in the Dock, then choose **Window > Center** in the menu bar. For several windows, repeat this for each one that you cannot see. If that does not help, or the application has no **Window > Center** or no Dock icon, [quit it and open it again](message-codes.md#before-you-quit-an-application).
+
+While Mission Control, App Exposé or Show Desktop is open, macOS reports other positions for the windows in view. If one of them is open when you run the command, it moves nothing and ends with `ERR: 1022`. If you open one later, see [While the Command Is Running](#while-the-command-is-running).
+
+If at least three windows of several applications, and more than half of all that can be compared, seem to have a wrong position at once, that is probably another view of macOS. They are then named, but not moved for that reason, and there is also a message with `ERR: 1015`. If you cannot see one of them, click its application in the Dock, then choose **Window > Center** in the menu bar.
 
 The following windows are not moved:
 
@@ -92,7 +96,8 @@ A run usually takes a few seconds. Changes that you make during this time have t
 | You resize a window | Its size may be changed again |
 | You minimize or hide a window | It may be skipped |
 | You open an application | Its windows are not checked. Run the command again |
-| You connect, disconnect or rearrange a display | The command stops moving windows. Run it again |
+| You open Mission Control, App Exposé or Show Desktop | No further window is moved until you close it, unless macOS is too slow to report it. If a window could then not be checked, moved or corrected in time, the command ends with `ERR: 1022` or `ERR: 1015`. Run it again |
+| You connect, disconnect or rearrange a display | The command stops moving windows, and names only those that it has already moved or tried to move. Run it again |
 
 ## Troubleshooting
 

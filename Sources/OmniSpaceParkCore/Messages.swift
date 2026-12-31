@@ -58,6 +58,7 @@ public enum Messages {
     static func isRunning(_ manager: WindowManager) -> String {
         coded(.windowManagerIsRunning, "\(manager.rawValue) is running. Quit it first, or use --force.")
     }
+    static let missionControlIsOpen = coded(.missionControlIsOpen, "Mission Control is open. Close it, then run the command again.")
     static let noDisplay = coded(.noDisplay, "No visible display was found.")
     static let nothingWasMoved = "Nothing was moved."
     public static let noAnswerFromMacOS = coded(.noAnswerFromMacOS, "macOS did not answer. Nothing was moved.")

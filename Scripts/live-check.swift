@@ -1,4 +1,4 @@
-// Opens real test windows and checks criteria 1 to 9 of S1.01. Run it with `make live-check`.
+// Opens real test windows and checks the acceptance criteria 1 to 9 of the test applications. Run it with `make live-check`.
 // Usage: live-check FOLDER-WITH-THE-APPLICATIONS [--fullscreen]
 // Exit status: 0 all passed, 1 a check failed, 2 some checks could not run.
 import AppKit

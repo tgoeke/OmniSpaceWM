@@ -22,7 +22,7 @@ import Testing
         #expect(options.closeAfterSeconds == 9)
     }
 
-    /// Criterion 1 of story S1.09.
+    /// Criterion 1 of the check with many windows.
     @Test(arguments: [1, 50, 100]) func opensSeveralWindowsAtDifferentPlaces(count: Int) throws {
         let options = try Options(
             kind: .windows, arguments: ["--count", "\(count)", "--frame", "-500,40,300,200"], longestRun: 4200)

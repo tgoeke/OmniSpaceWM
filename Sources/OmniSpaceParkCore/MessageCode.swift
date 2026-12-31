@@ -24,6 +24,7 @@ public enum MessageCode: Int, CaseIterable, Sendable {
     case badArguments = 1019
     case mayHaveMoved = 1020
     case wrongPosition = 1021
+    case missionControlIsOpen = 1022
 
     case nothingLost = 1101
     case allAreThere = 1102

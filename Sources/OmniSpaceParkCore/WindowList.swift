@@ -55,6 +55,8 @@ enum Outcome: Sendable {
     case dialog
     /// It was in reach, minimized, hidden or not open when the applications were asked.
     case nowLost
+    /// Out of reach again or still, from the start on, and not moved. The report only says that something was not checked.
+    case lostAllAlong
     /// Its application and macOS still report different places at the end.
     case wrongPosition
 }

@@ -59,6 +59,7 @@ public struct Report: Equatable, Sendable {
                 : Messages.noPermission(terminal, for: applications, isTrusted: false, listIsOpen: listIsOpen))
     }
     static func areRunning(_ managers: [WindowManager]) -> Report { Report(cannotRun: managers.map(Messages.isRunning)) }
+    static let missionControlIsOpen = Report(cannotRun: [Messages.missionControlIsOpen])
     static let noDisplay = Report(cannotRun: [Messages.noDisplay, Messages.nothingWasMoved])
 
     private init(cannotRun lines: [String]) { (self.lines, loggedLines, status) = (lines, lines, 2) }

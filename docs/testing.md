@@ -65,11 +65,11 @@ make package
 
 This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which Installer also shows on its Read Me page. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It has no install script, and refuses Intel processors and macOS before version 27.3.
 
-- **To see whether the installed program is the one that you built,** compare it with the one in the package that you installed, here version 0.1.5. It is the same if this prints nothing:
+- **To see whether the installed program is the one that you built,** compare it with the one in the package that you installed, here version 0.1.6. It is the same if this prints nothing:
 
   ```sh
   folder="$(mktemp -d)"
-  pkgutil --expand-full .build/package/gather-windows-0.1.5.pkg "$folder/package"
+  pkgutil --expand-full .build/package/gather-windows-0.1.6.pkg "$folder/package"
   cmp "$folder/package/gather-windows.pkg/Payload/usr/local/bin/gather-windows" /usr/local/bin/gather-windows
   ```
 
@@ -232,6 +232,16 @@ Go on only if the run with 200 windows passed. The test windows close themselves
 6. Press Ctrl-C in the first terminal window.
 
 This shows that such a window is found and moved. It does not show that a window that has really become invisible can be seen again.
+
+**With Mission Control,** no window may be named. Run this, and open Mission Control within three seconds:
+
+```sh
+sleep 3; .build/release/gather-windows --dry-run; echo "Exit status $?"
+```
+
+Close Mission Control after a few seconds. Expect the message with `ERR: 1022` and exit status `2`. App Exposé and Show Desktop give the same message.
+
+Then run it once more and open nothing. If it ends with `ERR: 1015` every time, the command may not be able to tell whether Mission Control is open.
 
 `window-positions` takes the name or the bundle ID of any open application. For each of its windows, it prints the position from macOS and the one from the application. It moves nothing and prints no titles. The exit status is `0` if all positions agree, `1` if those of a window in view that is not fullscreen are more than 10 points apart, and otherwise `2` if something could not be read, or if the application does not report a window in view.
 

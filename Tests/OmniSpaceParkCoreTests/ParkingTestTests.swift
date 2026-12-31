@@ -5,7 +5,7 @@ import Testing
 
 @testable import OmniSpaceParkCore
 
-/// The numbers are those of the acceptance criteria in story S1.04. No display is created.
+/// The numbers are those of the acceptance criteria. No display is created.
 @MainActor
 @Suite struct ParkingTestTests {
     private let mac = FakeParkingMac()

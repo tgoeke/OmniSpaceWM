@@ -7,7 +7,7 @@ import Testing
 
 @testable import CheckCore
 
-/// The numbers are those of the acceptance criteria in story S1.09.
+/// The numbers are those of the acceptance criteria.
 @MainActor @Suite struct ManyCheckTests {
     private let marker = "marker12345"
 

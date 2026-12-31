@@ -100,7 +100,7 @@ import Testing
     }
 }
 
-/// Stand-ins for `parktest`, and other small programs. The numbers are those of story S1.09.
+/// Stand-ins for `parktest`, and other small programs. The numbers are those of the acceptance criteria.
 @MainActor @Suite final class ManyWindowsTests {
     private let shell = URL(filePath: "/bin/sh")
     /// The scripts and the tests wait for files in it, and not for a time, which a slow Mac could need for itself.
@@ -115,13 +115,15 @@ import Testing
     private let longestWait = Duration.seconds(60)
     /// The scripts end by themselves, so that a mistake in the program holds up no test for ever. But that is later
     /// than any test gives up, or the end of a script could hide what was missing.
-    private var untilTooLate: String { "end=$(($(date +%s)+240)); while [ $(date +%s) -lt $end ]" }
+    private var untilTooLate: String { "end=$((SECONDS+240)); while [ $SECONDS -lt $end ]" }
+    /// The shell can lose Ctrl-C while it waits for a program, but not in its own `wait`.
+    private let pause = "sleep 0.02 & wait $!"
     /// No test expects this output or this status.
     private let giveUp = "echo 'gave up'; exit 9"
     private var waitUntilDone: String {
-        "\(untilTooLate) && [ ! -e '\(done)' ]; do sleep 0.02; done; [ -e '\(done)' ] || { \(giveUp); }"
+        "\(untilTooLate) && [ ! -e '\(done)' ]; do \(pause); done; [ -e '\(done)' ] || { \(giveUp); }"
     }
-    private var waitForCtrlC: String { "\(untilTooLate); do sleep 0.02; done; \(giveUp)" }
+    private var waitForCtrlC: String { "\(untilTooLate); do \(pause); done; \(giveUp)" }
 
     init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
     deinit { try? FileManager.default.removeItem(at: folder) }

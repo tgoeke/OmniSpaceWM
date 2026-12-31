@@ -3,7 +3,7 @@ protocol Judged: CaseIterable, Hashable, RawRepresentable<Int> {
     var name: String { get }
 }
 
-/// The numbers are those of the acceptance criteria in story S1.03.
+/// The numbers are those of the acceptance criteria.
 enum Criterion: Int, Judged {
     case rescue = 1, nothingElse, dryRun, frozen, statuses, skipped, titles
 

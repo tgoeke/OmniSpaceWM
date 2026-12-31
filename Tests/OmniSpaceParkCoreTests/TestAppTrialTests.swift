@@ -18,7 +18,7 @@ enum Course: CaseIterable {
     }
 }
 
-/// The numbers are those of the acceptance criteria in story S1.05. No application is started.
+/// The numbers are those of the acceptance criteria. No application is started.
 @MainActor
 @Suite struct TestAppTrialTests {
     private let mac = FakeParkingMac()

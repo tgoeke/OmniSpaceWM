@@ -35,6 +35,7 @@ public enum Setting: String, CaseIterable, Sendable {
     case rescuePauseBeforeSecondLook = "rescue.pauseBeforeSecondLook"
     case rescuePauseBeforeLastLook = "rescue.pauseBeforeLastLook"
     case rescueLastWindowList = "rescue.lastWindowList"
+    case rescueMissionControlAnswer = "rescue.missionControlAnswer"
     case rescueMacOSDoesNotAnswer = "rescue.macOSDoesNotAnswer"
     case rescueLog = "rescue.log"
 
@@ -150,6 +151,8 @@ public enum Setting: String, CaseIterable, Sendable {
             Definition(0.4, 0.05...5, "Before the last look at moved windows, because some go back a moment later")
         case .rescueLastWindowList:
             Definition(0.5, 0.1...5, "The least time for a window list from macOS, even if the rest is used up")
+        case .rescueMissionControlAnswer:
+            Definition(0.1, 0.01...1, "For macOS to say whether Mission Control is open, in the second half of the time for moves")
         case .rescueMacOSDoesNotAnswer:
             Definition(9.5, 2...27, "From the start until the command gives up because macOS itself does not answer")
         case .rescueLog:
