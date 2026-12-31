@@ -203,6 +203,38 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(try gather(arguments, on: mac).lines == [nothingLost])
     }
 
+    // MARK: Moved, and then missing
+
+    @Test(arguments: [true, false], [CGVector.zero, CGVector(dx: -2000, dy: 0)])
+    func saysIfAMovedWindowIsNoLongerInView(givesNumbers: Bool, aside: CGVector) throws {
+        let moved = ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104"]
+        let wasApart = givesNumbers && aside != .zero ? ["One application window (Notes) may have been invisible. MSG: 1105"] : []
+        let mayBeApart = wasApart.isEmpty ? [] : ["One application window (Notes) may be invisible. MSG: 1105"]
+        let cases: [(change: @Sendable (FakeMac) -> Void, end: [String])] = [
+            ({ $0.change(0) { ($0.isListed, $0.offScreen) = (false, .otherSpace) } }, mayBeApart + [notChecked]),
+            ({ $0.hide(notes) }, wasApart),
+        ]
+        for (change, end) in cases {
+            let mac = FakeMac(givesNumbers: givesNumbers)
+            mac.change(mac.add(notes, lost)) { $0.listedAside = aside }
+            mac.beforeLastList { if !$0.requests.isEmpty { change($0) } }
+            #expect(try gather(on: mac).lines == moved + end)
+        }
+    }
+
+    /// It closed after the move, or was on another Space from the start.
+    @Test func isSilentAboutAMovedWindowThatIsMissingForAReason() throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.beforeLastList { if !$0.requests.isEmpty { $0.change(0) { $0.isClosed = true } } }
+        #expect(try gather(on: mac).status == 0)
+        for givesNumbers in [true, false] {
+            let elsewhere = FakeMac(givesNumbers: givesNumbers)
+            elsewhere.add(notes, lost, offScreen: .otherSpace)
+            #expect(try gather(on: elsewhere).status == 0)
+        }
+    }
+
     /// Calls `check` with a new Mac for each step at which the change can come.
     private func atEachStep(
         _ make: () -> FakeMac, change: @escaping @Sendable (FakeMac) -> Void, check: (FakeMac, Int) throws -> Void

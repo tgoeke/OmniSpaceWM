@@ -126,6 +126,8 @@ public protocol MacReader: Sendable {
     var applications: [Application] { get }
 
     func isRunning(_ application: Application) -> Bool
+    /// Asks again, because `applications` was read at the start.
+    func isHidden(_ application: Application) throws(NoAnswer) -> Bool
     /// Front to back.
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow]
     /// Reads the window again. Nil if it has closed.
@@ -147,8 +149,6 @@ public protocol MacReader: Sendable {
 
 /// A window that refuses a request causes no error. Reading its frame shows what happened.
 public protocol Mac: MacReader {
-    /// Asks again, because `applications` was read at the start.
-    func isHidden(_ application: Application) throws(NoAnswer) -> Bool
     /// Nil if the window has closed.
     func frame(of window: Int) throws(NoAnswer) -> CGRect?
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer)
