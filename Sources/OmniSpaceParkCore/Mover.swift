@@ -11,6 +11,8 @@ struct Move: Sendable {
     var suspect: MisplacedWindow?
     /// Whether they were still so at the second look. Then it is moved even if one of them is in reach.
     var isMisplaced = false
+    /// Whether its application reports it as out of reach just before the move. Only then it can be moved without an answer from macOS.
+    var isLost = false
 }
 
 enum Landing: Equatable, Sendable {
@@ -40,6 +42,8 @@ final class Mover: Sendable {
     private let settle: Duration
     /// For macOS to say where a window is, or whether Mission Control is open.
     private let request: Duration
+    /// The same for Mission Control after half of the time.
+    private let missionControl: Duration
     private let start = Instant.now
     /// The windows for which macOS has not said that yet, and whether the answer is late.
     private let questions = Mutex<[Int: Bool]>([:])
@@ -51,13 +55,17 @@ final class Mover: Sendable {
     /// The windows that took a request, whatever became of them.
     var changed: Set<Int> { changedOnes.withLock { $0 } }
 
+    private let uncorrectedOnes = Mutex<Set<Int>>([])
+    /// The windows that were moved, but not corrected after that because of Mission Control.
+    var uncorrected: Set<Int> { uncorrectedOnes.withLock { $0 } }
+
     private let inMotionOnes = Mutex<Set<Int>>([])
     /// The windows whose two places were apart only because something was moving them, whether they were moved or not.
     var inMotion: Set<Int> { inMotionOnes.withLock { $0 } }
 
     init(
         mac: any Mac, changes: DisplayChanges, displays: [Display], target: Display, all: Bool, deadline: Instant,
-        settle: Duration, request: Duration
+        settle: Duration, request: Duration, missionControl: Duration
     ) {
         self.mac = mac
         self.changes = changes
@@ -67,6 +75,7 @@ final class Mover: Sendable {
         self.deadline = deadline
         self.settle = settle
         self.request = request
+        self.missionControl = missionControl
     }
 
     /// A window without a landing could not be checked after its move.
@@ -85,6 +94,13 @@ final class Mover: Sendable {
     private func move(_ moves: [Move], of application: Application) throws {
         // Only once, because a slow application needs the time for its windows.
         let isHidden = try ask { () throws(NoAnswer) in try mac.isHidden(application) }
+        // With `--all`, the lost ones first. The others can wait long for an answer from macOS.
+        let isUrgent = { (move: Move) in move.isMisplaced || self.displays.lose(move.window.frame) }
+        try self.move(moves.filter(isUrgent), inHiddenApplication: isHidden)
+        try self.move(moves.filter { !isUrgent($0) }, inHiddenApplication: isHidden)
+    }
+
+    private func move(_ moves: [Move], inHiddenApplication isHidden: Bool) throws {
         var moved: [Move] = []
         for move in moves {
             if let move = try startAgain(move, inHiddenApplication: isHidden) {
@@ -130,7 +146,6 @@ final class Mover: Sendable {
             return nil
         }
         var choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
-        // By the place that its application reports. Only then it can be moved without an answer from macOS.
         let isLost = choice == .move(isLost: true)
         var isClosed = false
         if let suspect = move.suspect, choice.mayMove {
@@ -166,11 +181,12 @@ final class Mover: Sendable {
             note(.skipped(choice), for: move)
             return nil
         }
-        guard isClosed || mayRequest(move, evenWithoutAnswer: isLost) else {
+        var move = move
+        move.isLost = isLost
+        guard isClosed || mayRequest(move) else {
             note(.notCompared, for: move)
             return nil
         }
-        var move = move
         if !now.frame.hasSize(of: move.window.frame) {
             let area = target.usable
             move.target.size = CGSize(
@@ -185,20 +201,21 @@ final class Mover: Sendable {
     /// The rest of the time is for reading the windows after their moves.
     private var end: Instant { deadline - settle }
 
-    /// Not while Mission Control is open. `evenWithoutAnswer`: such a window does not wait while the answer for another one is late,
-    /// nor after half of the time, because it is worse for it to stay where it is.
-    private func mayRequest(_ move: Move, evenWithoutAnswer: Bool) -> Bool {
-        let end = evenWithoutAnswer ? min(end, start + (deadline - start) / 2) : end
-        if evenWithoutAnswer, .now >= end || questions.withLock({ $0.values.contains(true) }) { return true }
+    /// Not while Mission Control is open. A lost window is moved without an answer, because it is worse for it to stay where it is.
+    /// It does not wait while the answer for another one is late. After half of the time, no window waits long.
+    private func mayRequest(_ move: Move) -> Bool {
+        if move.isLost, questions.withLock({ $0.values.contains(true) }) { return true }
+        let half = start + (deadline - start) / 2
+        let end = min(deadline, max(min(half, .now + request), .now + missionControl))
         let id = move.window.id
         questions.withLock { $0[id] = false }
-        let answer = runTogether([id], until: min(end, .now + request)) { _ in
+        let answer = runTogether([id], until: end) { _ in
             let isOpen = self.mac.isMissionControlOpen()
             self.questions.withLock { $0[id] = nil }
             return isOpen
         }[id]
         if answer == nil { questions.withLock { if $0[id] != nil { $0[id] = true } } }
-        return (answer ?? nil).map { !$0 } ?? evenWithoutAnswer
+        return (answer ?? nil).map { !$0 } ?? move.isLost
     }
 
     private func move(_ move: Move) throws {
@@ -215,7 +232,10 @@ final class Mover: Sendable {
     /// False if it did nothing. Nothing is asked between the two requests, because a window with only the new size would be worse
     /// off than before.
     private func correct(_ move: Move, sizeToo: Bool) throws -> Bool {
-        guard mayRequest(move, evenWithoutAnswer: true) else { return false }
+        guard mayRequest(move) else {
+            uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
+            return false
+        }
         if sizeToo {
             try request(move) { () throws(NoAnswer) in try mac.setSize(move.target.size, of: move.window.id) }
         }

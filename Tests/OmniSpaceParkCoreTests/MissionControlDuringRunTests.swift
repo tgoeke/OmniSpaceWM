@@ -74,6 +74,16 @@ import Testing
         #expect(report.lines == ["Moved one window to the main display:", "  Safari: 1", "MSG: 1104", notChecked], "\(report.text)")
     }
 
+    @Test func withoutAnAnswerOnlyALostWindowIsCorrected() throws {
+        for (place, requests) in [(inView, 1), (lost, 3)] {
+            let mac = FakeMac(behaviors: [1: .shrinksWhenMoved])
+            mac.add(notes, place)
+            mac.afterFirstMove { $0.set(.notKnown) }
+            let report = try gather(["--all"], on: mac)
+            #expect(mac.requests.count == requests && report.lines.last == notChecked, "\(mac.requests) \(report.text)")
+        }
+    }
+
     // MARK: Later requests for a window
 
     @Test func aWindowIsNotCorrectedWhileItIsOpen() throws {
@@ -99,6 +109,33 @@ import Testing
             let report = try gather(on: mac)
             #expect(mac.frames[window].size == CGSize(width: 4000, height: 1000) || mac.frames[window].minX == 0, "\(first): \(report.text)")
         }
+    }
+
+    /// macOS answers at once, but the application is so slow that most of the time for moves is over.
+    @Test(arguments: [[], ["--all"]]) func nothingIsAskedWhileItIsOpenHoweverLateItIs(arguments: [String]) throws {
+        var limits = Limits(Settings())
+        // Many tests run at once.
+        limits.missionControl = .seconds(1)
+        for lastRequest in [1, 7] {
+            let mac = FakeMac(behaviors: [1: .shrinksWhenMoved], lookTakes: 0.6)
+            for number in 0..<9 { mac.add(notes, (arguments.isEmpty ? lost : inView).offsetBy(dx: 0, dy: 60 * CGFloat(number))) }
+            mac.atEachStep { mac, _ in if mac.requests.count >= lastRequest { mac.set(.open) } }
+            let report = try gather(arguments, on: mac, limits: limits)
+            #expect(mac.requests.count >= lastRequest && mac.requestsWhileOpen.isEmpty, "\(mac.requestsWhileOpen)")
+            #expect(report.lines.last == notChecked && report.status == 1, "\(report.text)")
+        }
+    }
+
+    /// Whatever the window did after the first request, the run says that not everything was done.
+    @Test(arguments: [(FakeMac.Behavior.refusesUntilItFits, "Could not move one window:", "ERR: 1007"),
+        (.shrinksWhenMoved, "Moved one window, but it's not fully visible or has the wrong size:", "ERR: 1006")])
+    func aCorrectionThatWasLeftOutIsSaid(behavior: FakeMac.Behavior, message: String, code: String) throws {
+        let mac = FakeMac(behaviors: [1: behavior])
+        mac.add(notes, rect(5051, 0, 4000, 1000))
+        mac.afterFirstMove { $0.set(.open) }
+        mac.beforeLastList { if !$0.requests.isEmpty { $0.set(.closed) } }
+        let report = try gather(on: mac)
+        #expect(mac.requests.count == 1 && report.lines == [message, "  Notes: 1", code, notChecked], "\(report.text)")
     }
 
     // MARK: Displays
@@ -219,6 +256,92 @@ import Testing
         #expect(report.lines == [notChecked], "\(report.text)")
     }
 
+    /// The same for a window that was no ordinary one in view at the start.
+    @Test(arguments: [AppWindow.Kind.minimized, .fullscreen, .other, .ordinary], [false, true])
+    func itsApplicationMustSayThatAWindowIsLost(kind: AppWindow.Kind, isHidden: Bool) throws {
+        let mac = FakeMac(applications: [app(1, "Notes", hidden: isHidden)])
+        // Where a minimized or hidden window was before says nothing.
+        let window = mac.add(notes, kind == .minimized || isHidden ? lost : elsewhere, kind: kind)
+        mac.beforeLastList { mac in
+            mac.show(notes)
+            mac.change(window) { $0.frame = elsewhere; $0.inMissionControl = lost; if kind == .minimized { $0.kind = .ordinary } }
+            mac.set(.anotherView)
+        }
+        let report = try gather(on: mac)
+        #expect(!report.text.contains("Notes") && report.lines.contains(notChecked), "\(report.text)")
+    }
+
+    /// If both say so, it is named.
+    @Test func aWindowOfAnyKindThatIsReallyLostIsNamed() throws {
+        for (kind, text) in [(AppWindow.Kind.minimized, "ERR: 1014"), (.fullscreen, "ERR: 1014"), (.other, "ERR: 1013")] {
+            let mac = FakeMac()
+            mac.add(notes, elsewhere, kind: kind)
+            mac.beforeLastList { $0.change(0) { $0.frame = lost; if kind == .minimized { $0.kind = .ordinary } } }
+            let report = try gather(on: mac)
+            #expect(report.text.contains("(Notes)") && report.text.contains(text) && !report.lines.contains(notChecked), "\(report.text)")
+        }
+    }
+
+    /// macOS lists it out of reach at the end, and it is still moving.
+    @Test(arguments: [[], ["--dry-run"]]) func aWindowThatMovesOutOfReachIsNotLeftOut(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.change(mac.add(notes, elsewhere)) { $0.listedAside = CGVector(dx: 700, dy: 0) }
+        mac.atEachStep { mac, _ in mac.change(0) { $0.listedAside.dx += 1 } }
+        mac.beforeLastList { mac in if mac.listReads > 1 { mac.change(0) { $0.listedAside.dx = max($0.listedAside.dx, 6000) } } }
+        #expect(try gather(arguments, on: mac).lines == [notChecked] && mac.requests.isEmpty)
+        // It stood still until just before its move.
+        let late = FakeMac()
+        late.change(late.add(notes, elsewhere)) { $0.listedAside = CGVector(dx: 700, dy: 0) }
+        late.afterSecondLook { mac in
+            mac.change(0) { $0.listedAside.dx = 6000 }
+            mac.atEachStep { mac, _ in mac.change(0) { $0.listedAside.dx += 1 } }
+        }
+        let report = try gather(on: late)
+        #expect(report.lines == [notChecked] && report.status == 1 && late.requests.isEmpty, "\(report.text)")
+    }
+
+    /// The view is open only around the moves, so the last list shows nothing of it.
+    @Test func aWindowThatWasNotMovedIsSaid() throws {
+        // The second one is out of reach for its application only.
+        for (arguments, place, offScreen) in [(["--all"], inView, nil), ([], lost, .tab)] as [([String], CGRect, FakeMac.OffScreen?)] {
+            let mac = FakeMac()
+            mac.add(notes, place, offScreen: offScreen)
+            mac.afterSecondLook { $0.set(.open) }
+            mac.beforeLastList { $0.set(.closed) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [notChecked] && report.status == 1 && mac.requests.isEmpty, "\(report.text)")
+        }
+    }
+
+    /// The view hides the last list, but the first one showed a window to move.
+    @Test func anApplicationToAllowIsNamedByTheFirstList() throws {
+        let mac = FakeMac(behaviors: [2: .forbidden])
+        mac.add(safari, lost)
+        mac.beforeLastList { $0.set(.open) }
+        let report = try gather(on: mac)
+        #expect(report.text.contains("ERR: 1001") && report.text.contains("Safari"), "\(report.text)")
+    }
+
+    // MARK: Without the permission
+
+    @Test func withoutThePermissionTheViewIsSeenInTheListToo() throws {
+        let mac = FakeMac(isTrusted: false)
+        mac.add(notes, elsewhere)
+        mac.afterMissionControlRead { mac, _ in mac.set(.open) }
+        let report = try gather(on: mac, isAtTerminal: true)
+        #expect(report.lines == [isOpen] && report.status == 2 && mac.openings == 0, "\(report.text)")
+    }
+
+    @Test func withoutThePermissionNoApplicationIsNamedOnceTheDisplaysChanged() throws {
+        for hasChanged in [false, true] {
+            let mac = FakeMac(isTrusted: false)
+            mac.add(notes, lost)
+            if hasChanged { mac.changeDisplays() }
+            let report = try gather(on: mac)
+            #expect(report.text.contains("ERR: 1001") && report.text.contains("Notes") != hasChanged, "\(report.text)")
+        }
+    }
+
     // MARK: Dry run
 
     @Test func aDryRunNamesOnlyWhatARunWouldMove() throws {
@@ -260,6 +383,17 @@ import Testing
         mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { Thread.sleep(forTimeInterval: 0.8) } }
         let report = try gather(on: mac, limits: Limits(Settings()))
         #expect(report.lines == ["Moved 10 windows to the main display:", "  Notes: 10", "MSG: 1104"], "\(report.text)")
+    }
+
+    /// The lost window is in front, so it would be the last one.
+    @Test(arguments: [0.9, 3]) func aLostWindowDoesNotWaitForThoseInView(answerTakes: Double) throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        for _ in 0..<8 { mac.add(notes, inView) }
+        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { Thread.sleep(forTimeInterval: answerTakes) } }
+        let report = try gather(["--all"], on: mac, limits: Limits(Settings()))
+        #expect(mac.requests.first.map { if case .position(0, _) = $0 { true } else { false } } == true)
+        #expect(report.lines.first?.hasPrefix("Moved") == true && report.lines.last == notChecked && !report.text.contains("1008"), "\(report.text)")
     }
 
     /// Reading the applications and displays took all the time for reading.

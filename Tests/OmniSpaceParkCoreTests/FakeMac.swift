@@ -154,6 +154,7 @@ final class FakeMac: Mac {
         var duringOffScreenList: (@Sendable (FakeMac) -> Void)?
         var missionControl = MissionControl.closed
         var missionControlReads = 0
+        var requestsWhileOpen: [Request] = []
         var duringMissionControlRead: (@Sendable (FakeMac, Int) -> Void)?
         var steps = 0
         var atEachStep: (@Sendable (FakeMac, Int) -> Void)?
@@ -162,6 +163,11 @@ final class FakeMac: Mac {
         var silent: Set<Int32> = []
         var forbidden: Set<Int32> = []
         var haveQuit: Set<Int32> = []
+
+        mutating func note(_ request: Request) {
+            requests.append(request)
+            if missionControl.answer == true { requestsWhileOpen.append(request) }
+        }
     }
 
     let isTrusted: Bool
@@ -313,6 +319,8 @@ final class FakeMac: Mac {
     }
 
     var requests: [Request] { state.withLock { $0.requests } }
+    /// Those that came while Mission Control was open.
+    var requestsWhileOpen: [Request] { state.withLock { $0.requestsWhileOpen } }
     var hiddenReads: Int { state.withLock { $0.hiddenReads } }
     var listReads: Int { state.withLock { $0.listReads } }
     var missionControlReads: Int { state.withLock { $0.missionControlReads } }
@@ -517,7 +525,7 @@ final class FakeMac: Mac {
 
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer) {
         let behavior = state.withLock { state in
-            state.requests.append(.position(window, position))
+            state.note(.position(window, position))
             return self.behavior(of: state.windows[window])
         }
         if behavior == .stuckWhenMoved { ice.wait() }
@@ -552,7 +560,7 @@ final class FakeMac: Mac {
 
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer) {
         state.withLock { state in
-            state.requests.append(.size(window, size))
+            state.note(.size(window, size))
             let behavior = behavior(of: state.windows[window])
             if behavior == .ignoresMoves || behavior == .refusesToShrink { return }
             state.windows[window].resizedAt = .now

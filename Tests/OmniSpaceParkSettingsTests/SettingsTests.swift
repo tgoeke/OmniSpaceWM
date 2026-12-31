@@ -44,7 +44,7 @@ import Testing
             // Added with story S1.09.
             .checkManyWindowsOpen: 60, .checkManyWindowsMove: 10, .checkParktestTime: 600, .checkParktestStops: 300,
             .checkMemoryAnswer: 2,
-            .rescuePauseBeforeSecondLook: 0.5,
+            .rescuePauseBeforeSecondLook: 0.5, .rescueMissionControlAnswer: 0.1,
             .testAppsPauseBetweenLooks: 0.1, .testAppsEqualLooks: 5, .testAppsMostLooks: 20, .testAppsStateChanges: 5,
             .testAppsPauseBeforeFightingBack: 0.15, .testAppsPauseBeforeFreezing: 0.5, .testAppsPauseWhileFrozen: 0.02,
             .testAppsPauseBetweenParentChecks: 0.25, .testAppsLongestRun: 4200,
