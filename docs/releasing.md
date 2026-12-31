@@ -15,7 +15,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
 ## One-Time Setup
 
-You need Xcode 27.3, [GitHub's command `gh`](https://cli.github.com), signed in with `gh auth login`, and in your login keychain:
+You need Xcode 27.3, chosen with `xcode-select`, [GitHub's command `gh`](https://cli.github.com), signed in with `gh auth login`, and in your login keychain:
 
 - **The certificates** Developer ID Application and Developer ID Installer of the same team, each with its key.
 - **The notarization profile,** a key for Apple's notary service:
@@ -55,8 +55,11 @@ Work in a checkout of the branch `ospark`. If you pushed from another folder, ru
    ```
 
    - Compare the version and the commit that it shows, then type the answer that it asks for.
-   - After the build, macOS asks for each key, perhaps more than once. Enter the password of your login keychain and click **Allow**, never **Always Allow**. If macOS asks at any other time, click **Deny**.
-   - Apple usually answers within minutes. The command waits up to 30.
+   - If macOS asks you to unlock the login keychain while this command runs, enter its password.
+   - After the build, the command waits until you press Return. Then macOS asks for two keys, one after the other: `codesign` for the one of the Developer ID Application certificate, and `productsign` for the one of the Developer ID Installer certificate. Enter the password of your login keychain and click **Allow**, never **Always Allow**. It may ask twice for the same key.
+   - Any other program or key, or a question for a signing key at any other time: click **Deny**.
+   - If macOS does not ask for the keys at all, **Always Allow** is set. [The Keys](#the-keys) says how to undo it.
+   - Apple usually answers within minutes. The command waits up to 30. It keeps the Mac awake, but leave the lid open.
 
 6. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
 7. **Check it before you open it.** Do [step 2 of `INSTALL.md`](../INSTALL.md#2-verify-the-package). Go on only if the first answer contains `accepted` and `Notarized Developer ID`, and all 64 characters of the checksum match the ones in the draft.
@@ -95,15 +98,15 @@ Work in a checkout of the branch `ospark`. If you pushed from another folder, ru
 2. **It asks you** to type the version.
 3. **It downloads the commit** from GitHub into a new private folder. From here on, only the scripts of that commit run, because that is what you confirmed. If the scripts in your checkout differ, it stops.
 4. **It looks at your certificates** and asks Apple whether the notarization profile works.
-5. **It builds the package,** takes its checksum and looks at its contents. Then it asks GitHub about the tag and the check again.
-6. **It signs** the program and the package, has Apple notarize the package, and attaches Apple's answer.
+5. **It builds the package,** takes its checksum and looks at its contents. It waits for you, then asks GitHub about the tag and the check again.
+6. **It signs** a copy with the same checksum: the program and the package, has Apple notarize the package, and attaches Apple's answer.
 7. **It checks the result,** as the next section says.
 8. **It makes the draft** with the package, its checksum, the notes and the commit, and reads the file back.
-9. **It deletes the private folder,** also after a failure or Ctrl-C. Only if everything but the draft is done, the signed package stays in `.build/signed-package`.
+9. **It deletes the private folder,** also after a failure or Ctrl-C. Only if everything but the draft is done, the signed package stays in `.build/signed-package`. The next start checks that it has your certificate and this commit, and uploads it.
 
 **Nothing starts the program before you do.** The tests ran with a build of the same commit in the virtual Mac, not with this package. So step 8 above is the first time that the released program runs.
 
-The waits are settings, for example `make release TAG=tools-v0.1.0 NOTARY_WAIT=1h`. The first lines of [`sign-package.sh`](../Scripts/sign-package.sh) list them.
+The waits are settings, for example `make release TAG=tools-v0.1.0 NOTARY_WAIT=1h`. The first lines of [`sign-package.sh`](../Scripts/sign-package.sh) list them. Other variables of your shell are left out, because some can change what is built.
 
 ## What Signing Changes
 
@@ -131,8 +134,12 @@ No failure publishes anything. After most of them, correct the cause and start t
 | There is no valid certificate | It expired, or its key is missing. Make a new one, and release a newly signed version |
 | There are several valid certificates | Normal after the yearly renewal. The message shows the number and the last day of each one. Add the number of the newest: `make release TAG=tools-v0.1.0 SIGN_APPLICATION=NUMBER SIGN_INSTALLER=NUMBER` |
 | The two certificates belong to different teams | Choose two of the same team, as in the row above |
-| The profile is missing or refused | Do the [setup](#one-time-setup) of the profile again. For one with another name, add `NOTARY_PROFILE=NAME` |
-| The program or the package could not be signed | You clicked **Deny**, did not answer within five minutes, or Apple's time server was away |
+| The profile is missing or refused, or the login keychain is locked | Unlock **login** in Keychain Access, then run the check in step 3 of the [setup](#one-time-setup). If it works, start again. Only if it says that the profile is missing or refused, do the [setup](#one-time-setup) of the profile again. For one with another name, add `NOTARY_PROFILE=NAME` |
+| The program or the package could not be signed | You clicked **Deny**, did not answer within five minutes, or Apple's time server was away twice. Start again |
+| The package could not be sent to Apple | Apple's answer, if there is one, is above the message. Start again: the version is still free |
+| Apple's answer could not be attached | Apple accepted the package, but its servers were slow. Start again: the version is still free. `STAPLE_TRIES=40` waits about ten minutes instead of five |
+| The package is not the one that was built | Another program changed it. Find out which one before you start again |
+| The package was signed with another certificate | If it was a kept package and you did not choose another certificate since, delete it and find out where it came from. Then start again |
 | The signature lacks a certificate up to Apple's root | Download **Developer ID - G2** from [Apple PKI](https://www.apple.com/certificateauthority/) and double-click it. Never set a certificate to "Always Trust" |
 | A check after the signing failed, such as "After signing" or "The finished package" | Correct the cause on `ospark`. The version is still free: delete the tag, and set it again when the new commit is green |
 | Apple refused the package | Its log is above the message. Correct the cause, and make a new version |
@@ -145,10 +152,10 @@ No failure publishes anything. After most of them, correct the cause and start t
 
 **The keys never leave your login keychain,** and the command changes nothing there. It never sees your password: macOS asks for it. But this is your everyday Mac, so:
 
-- **Any program that runs under your account can ask for the signing keys,** a coding agent included. The question of macOS is the protection. **Always Allow** would remove it: then every such program could sign in your name without a question.
+- **Any program that runs under your account can ask for the signing keys,** a coding agent included. The question of macOS is the protection, so allow only the two that [step 5](#steps) names. Another program could still ask in the same moment with the same names. **Always Allow** would remove it: then every such program could sign in your name without a question.
 - **If you clicked Always Allow by mistake:** in Keychain Access, open **login**, then **My Certificates**, and the arrow beside the certificate. Double-click the key, open **Access Control**, remove `codesign` and `productsign` from the list, and save.
 - **The notarization profile may work without a question.** Another program under your account could send software to Apple with it, but not sign with it. If you suspect that, revoke the key in App Store Connect.
-- **Software on this Mac could change what is built.** A Mac of GitHub starts fresh for each job, and this one does not. The check after the signing compares the package with the one that was built here, not with another build.
+- **Software on this Mac could change what is built.** A Mac of GitHub starts fresh for each job, and this one does not. The command signs only the package that it built, and compares the two afterward, but not with another build.
 - **The question for the version** stops a release that something starts by mistake. It does not stop a program that wants to do harm.
 
 **The name on the certificates** is in every signed package, where anyone can read it. The name of your account on this Mac is not: the package is made without it.
