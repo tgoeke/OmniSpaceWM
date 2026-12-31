@@ -250,7 +250,8 @@ public struct Gather: Sendable {
         /// The windows to compare at the end, besides the misplaced ones. `last` is the last list. Usually none, because
         /// a window that was moved counts only if its place there is another one than after the move, or if it is missing in a complete
         /// list although it was in the first one. One that was skipped just before its move, or changed, always counts. Any other one counts only if
-        /// it is out of reach there: those in `lost`, by `id`. A dialog also counts if its two places are apart. It is never moved.
+        /// it is out of reach there: those in `lost`, by `id`. A dialog also counts if its two places are apart, and a fullscreen window if
+        /// one of them is out of reach too. Neither is ever moved.
         func othersToCompare(_ last: [ListedWindow], isComplete: Bool, lost: Set<Int>, on displays: [Display]) -> [MisplacedWindow] {
             let last = Dictionary(last.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
             var others = suspects.filter { restless.contains($0.key) || amongMany.contains($0.key) || notCompared.contains($0.key) }
@@ -261,9 +262,13 @@ public struct Gather: Sendable {
                     let isMissing = isComplete && listed == nil && wasMoved && !notInView.contains(window.id)
                     guard listed != nil || isMissing || changed.contains(window.id) else { continue }
                     let places = TwoPlaces(reported: window.frame, listed: listed?.frame ?? window.frame)
-                    let isDialog = window.kind == .other && !application.isHidden && listed?.looksReal(as: window) == true
-                        && !isHiddenBar(places, of: application, on: displays)
-                    if isMissing || lost.contains(window.id) || skipped.union(changed).contains(window.id) || (wasMoved || isDialog) && places.areApart {
+                    let mayBeInvisible = switch window.kind {
+                    case _ where listed?.looksReal(as: window) != true: false
+                    case .other: !application.isHidden && !isHiddenBar(places, of: application, on: displays)
+                    case .fullscreen: displays.lose(places.reported) || displays.lose(places.listed)
+                    case .ordinary, .minimized: false
+                    }
+                    if isMissing || lost.contains(window.id) || skipped.union(changed).contains(window.id) || (wasMoved || mayBeInvisible) && places.areApart {
                         others[window.id] = MisplacedWindow(
                             application: application, id: window.id, number: number, places: places,
                             isNumberGuessed: guessed.contains(window.id))

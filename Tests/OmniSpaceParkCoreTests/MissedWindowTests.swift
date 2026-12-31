@@ -191,6 +191,16 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
+    /// Only one of its two places is out of reach.
+    @Test(arguments: bothRuns) func saysIfOnePlaceOfAFullscreenWindowIsOutOfReach(arguments: [String]) throws {
+        for (reported, aside, status) in [(6000.0, -6000.0, Int32(1)), (0, 6000, 1), (0, -20, 0)] {
+            let mac = FakeMac(applications: [notes])
+            mac.change(mac.add(notes, right.frame.offsetBy(dx: reported, dy: 0), kind: .fullscreen)) { $0.listedAside = CGVector(dx: aside, dy: 0) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == status && report.lines.contains(notChecked) == (status == 1) && mac.requests.isEmpty, "\(report.text)")
+        }
+    }
+
     // MARK: Dialogs with two places
 
     @Test(arguments: [(inView, -900.0), (lost, -2000.0)], bothRuns) func namesADialogWithTwoPlaces(place: (CGRect, Double), arguments: [String]) throws {
