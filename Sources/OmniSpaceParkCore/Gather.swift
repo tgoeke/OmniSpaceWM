@@ -195,6 +195,8 @@ public struct Gather: Sendable {
         var requested: Set<Int> = []
         /// The number of each reported window that is in `listed`, by its `id`.
         var numbers: [Int: Int]
+        /// Those whose own number was only found by their place. By `id`.
+        var guessed: Set<Int> = []
         var outcomes: [Int: Outcome] = [:]
         /// Those whose two places were apart at the first look, unless the second one settled it. By `id`.
         var suspects: [Int: MisplacedWindow] = [:]
@@ -226,7 +228,8 @@ public struct Gather: Sendable {
                     if lost.contains(window.id) || landed[window.id] != nil && places.areApart {
                         others[window.id] = MisplacedWindow(
                             application: application, id: window.id, number: number, places: places,
-                            kinds: window.kind == .fullscreen ? [.ordinary, .fullscreen] : [.ordinary])
+                            kinds: window.kind == .fullscreen ? [.ordinary, .fullscreen] : [.ordinary],
+                            isNumberGuessed: guessed.contains(window.id))
                     }
                 }
             }
@@ -276,6 +279,15 @@ public struct Gather: Sendable {
                     }
                     return window
                 }
+            }
+        }
+
+        /// For one that is gone while macOS still lists its number. That then counts as a window that no application reports.
+        mutating func takeNumber(from id: Int) {
+            for (application, windows) in reported {
+                guard let index = windows.firstIndex(where: { $0.id == id }) else { continue }
+                reported[application]?[index].number = nil
+                reported[application]?[index].kind = .minimized
             }
         }
 
@@ -343,15 +355,19 @@ public struct Gather: Sendable {
         let numbers = Dictionary(list.reported.map { ($1.id, $0.number) }, uniquingKeysWith: { first, _ in first })
         // An application that does not give the number of a window has it from its place, if no other one is there. One that has
         // just closed can be missing in the list.
+        var guessed: Set<Int> = []
         for application in reported.keys {
             for index in reported[application, default: []].indices {
                 guard let window = reported[application]?[index], window.number == nil, let number = numbers[window.id] else { continue }
                 let isAlone = list.all.count { $0.pid == application.pid && $0.frame.isClose(to: window.frame) } == 1
                     && reported[application, default: []].count { $0.kind != .minimized && $0.frame.isClose(to: window.frame) } == 1
-                if isAlone { reported[application]?[index].number = number }
+                guard isAlone else { continue }
+                reported[application]?[index].number = number
+                guessed.insert(window.id)
             }
         }
         var seen = Seen(reported: reported, listed: listed ?? [], known: Set((listed ?? []).map(\.number)), numbers: numbers)
+        seen.guessed = guessed
         seen.wereReported = Set(list.reported.filter { $0.looksReal(as: $1) }.map(\.listed.number))
         seen.lost = Set(list.all.filter { ($0.looksReal || seen.wereReported.contains($0.number)) && mac.displays.lose($0.frame) }.map(\.number))
         for (application, windows) in reported where !application.isHidden {
@@ -444,7 +460,7 @@ public struct Gather: Sendable {
                 seen.update(suspect, window)
                 seen.suspects[suspect.id] = suspect
                 seen.restless.insert(suspect.id)
-            case .agrees(let window, _), .notOrdinary(let window): seen.update(suspect, window)
+            case .agrees(let window, _), .notOrdinary(let window, _): seen.update(suspect, window)
             case .closed, .notInView: seen.remove(suspect)
             case .notCompared(let window):
                 if mayHaveLeft {
@@ -512,8 +528,8 @@ public struct Gather: Sendable {
         return windows.map { window in
             let listing = list.listing(of: window.number)
             return switch answered[window.id] {
-            case .success(let now): now.map { Look($0, listing, kinds: window.kinds) } ?? .closed
-            case _ where !mac.isRunning(window.application): .closed
+            case .success(let now): now.map { Look($0, listing, kinds: window.kinds) } ?? .closed(listing)
+            case _ where !mac.isRunning(window.application): .closed(.notInView)
             case .failure(let error): .noAnswer(isForbidden: error.isForbidden, listing)
             // It was not asked about this window, because it did not answer for another one.
             case nil where silent.contains(window.application): .noAnswer(isForbidden: false, listing)
@@ -526,6 +542,8 @@ public struct Gather: Sendable {
         case stillApart, inMotion, notInView, notKnown
         /// Closed, minimized or fullscreen.
         case gone
+        /// The same, but macOS still lists its number.
+        case goneButListed
         /// Where macOS lists it.
         case agrees(CGRect)
     }
@@ -551,17 +569,26 @@ public struct Gather: Sendable {
                 windows.append(ListedWindow(number: suspect.number, pid: suspect.application.pid, layer: 0, alpha: 1, frame: place))
             }
         }
-        func note(_ looks: [Look], of suspects: [MisplacedWindow], ifApart: (MisplacedWindow, TwoPlaces) -> Void) {
+        /// `isUnclear` gets no places if the window is gone, but macOS still lists its number.
+        func note(_ looks: [Look], of suspects: [MisplacedWindow], isUnclear: (MisplacedWindow, TwoPlaces?) -> Void) {
             for (suspect, look) in zip(suspects, looks) {
                 switch look {
                 case .apart(let window, let places):
                     reported[suspect.id] = window
-                    ifApart(suspect, places)
+                    isUnclear(suspect, places)
                     update(suspect, places.listed)
                 case .agrees(let window, let place):
                     reported[suspect.id] = window
                     results[suspect.id] = .agrees(place)
                     update(suspect, place)
+                case .closed(.at(let place)):
+                    isUnclear(suspect, nil)
+                    update(suspect, place)
+                case .notOrdinary(_, .at(let place)) where suspect.isNumberGuessed:
+                    isUnclear(suspect, nil)
+                    update(suspect, place)
+                case .closed(.notKnown): results[suspect.id] = .notKnown
+                case .notOrdinary(_, .notKnown) where suspect.isNumberGuessed: results[suspect.id] = .notKnown
                 case .notInView, .closed, .notOrdinary:
                     results[suspect.id] = if case .notInView = look { .notInView } else { .gone }
                     update(suspect, nil)
@@ -584,11 +611,11 @@ public struct Gather: Sendable {
         let firstEnd = max(min(deadline, .now + limits.request), deadline - limits.secondLook - limits.request)
         note(look(at: suspects, on: mac, until: firstEnd), of: suspects) { suspect, places in
             var suspect = suspect
-            suspect.places = places
+            if let places { suspect.places = places }
             apart.append(suspect)
         }
         note(lookOnceMore(at: apart, on: mac, until: deadline), of: apart) { suspect, places in
-            results[suspect.id] = places.areSame(as: suspect.places) ? .stillApart : .inMotion
+            results[suspect.id] = places.map { $0.areSame(as: suspect.places) ? .stillApart : .inMotion } ?? .goneButListed
         }
         return (results, reported, silent, forbidden)
     }
@@ -638,6 +665,7 @@ public struct Gather: Sendable {
         let (places, now, silentOnes, forbidden) = compareAgain(
             toCompare, &windows, on: mac, until: start + limits.whole - (isAnyoneLeft ? limits.lastLook : .zero))
         seen.updateDialogs(now)
+        for case (let id, .goneButListed) in places { seen.takeNumber(from: id) }
         oldOnes.removeAll { old in toCompare.contains { $0.number == old.number } }
         findings.forbidden.formUnion(forbidden)
         findings.unchecked += silentOnes.filter { !findings.unchecked.contains($0) }
@@ -706,13 +734,13 @@ public struct Gather: Sendable {
             // Its application took it back. At any other place in reach, somebody can have taken it there.
             case .agrees(let place):
                 if seen.wasTakenBack(window, to: place), !mac.displays.lose(place) { outcomes[window.id] = .stuck }
-            case .gone, nil: break
+            case .gone, .goneButListed, nil: break
             }
         }
         // With `--all`, such a window can still have to go to the main display, even if its two places agree now.
         let mayBeElsewhere = options.all && seen.notCompared.contains { id in
             switch places[id] {
-            case .gone, .notInView: false
+            case .gone, .goneButListed, .notInView: false
             case .agrees(let place): mac.displays.target.map { !place.isInside($0.usable) } ?? true
             default: true
             }

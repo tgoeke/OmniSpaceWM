@@ -95,4 +95,66 @@ private let farAway = rect(9000, 0, 800, 600)
         later.afterFirstMove { $0.change(1) { $0.frame = lost } }
         #expect(try gather(on: later).text.contains("did not answer (Helper). ERR: 1009"))
     }
+
+    // MARK: Closed, but still listed
+
+    /// The one that is reported gets the number of the other one, because its application gives none. It is gone at any later step.
+    @Test(arguments: bothRuns) func aGuessedNumberHidesNoOtherWindow(arguments: [String]) throws {
+        let changes: [@Sendable (inout FakeMac.Window) -> Void] = [{ $0.isClosed = true }, { $0.kind = .minimized }]
+        for change in changes {
+            try atEachStep {
+                let mac = FakeMac(applications: [notes], givesNumbers: false)
+                mac.add(notes, lost, listed: false)
+                mac.add(notes, lost, reported: false)
+                return mac
+            } change: { $0.change(0, change) } check: { mac, step in
+                let report = try gather(arguments, on: mac)
+                #expect(report.status == 1, "step \(step): \(report.text)")
+            }
+        }
+    }
+
+    /// The application is wrong, so its window is still there.
+    @Test(arguments: bothRuns, [true, false]) func aWindowThatOnlyItsApplicationCallsClosedIsNamed(arguments: [String], givesNumbers: Bool) throws {
+        for kind in [AppWindow.Kind.ordinary, .other] {
+            try atEachStep {
+                let mac = FakeMac(applications: [notes], givesNumbers: givesNumbers)
+                mac.add(notes, lost, kind: kind)
+                return mac
+            } change: { $0.change(0) { $0.isClosedForApplication = true } } check: { mac, step in
+                let report = try gather(arguments, on: mac)
+                let isBack = mac.frames[0] != lost
+                #expect(report.status == 1 || isBack, "step \(step): \(report.text)")
+            }
+        }
+    }
+
+    /// macOS lists it a little longer than its application.
+    @Test func aWindowThatIsJustClosingIsNotNamed() throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.beforeMoving { mac in
+            mac.change(0) { $0.isClosedForApplication = true }
+            Thread.detachNewThread {
+                Thread.sleep(forTimeInterval: 0.1)
+                mac.change(0) { $0.isClosed = true }
+            }
+        }
+        var limits = Limits(Settings())
+        limits.settle = .zero
+        #expect(try gather(on: mac, limits: limits).lines == [nothingLost])
+    }
+
+    /// Calls `check` with a new Mac for each step at which the change can come.
+    private func atEachStep(
+        _ make: () -> FakeMac, change: @escaping @Sendable (FakeMac) -> Void, check: (FakeMac, Int) throws -> Void
+    ) throws {
+        for step in 1...60 {
+            let mac = make()
+            mac.atEachStep { mac, now in if now == step { change(mac) } }
+            try check(mac, step)
+            if mac.steps < step { return }
+        }
+        Issue.record("The run has more steps than were tried")
+    }
 }

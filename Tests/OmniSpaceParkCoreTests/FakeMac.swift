@@ -115,6 +115,8 @@ final class FakeMac: Mac {
         var movedAt: ContinuousClock.Instant?
         var resizedAt: ContinuousClock.Instant?
         var isClosed = false
+        /// Its application says that it is closed, but macOS still lists it.
+        var isClosedForApplication = false
         /// How often it can still be read again before its application gives no answer.
         var answersOnlyLooks = Int.max
         /// The same for how often only its place can be read.
@@ -492,7 +494,7 @@ final class FakeMac: Mac {
             state.windows[window].frame.origin.x += state.windows[window].movesOn.dx
             state.windows[window].frame.origin.y += state.windows[window].movesOn.dy
             let found = state.windows[window]
-            return found.isClosed ? nil : AppWindow(id: window, kind: found.kind, frame: found.frame)
+            return found.isClosed || found.isClosedForApplication ? nil : AppWindow(id: window, kind: found.kind, frame: found.frame)
         }
     }
 
@@ -526,7 +528,8 @@ final class FakeMac: Mac {
                 state.windows[window].frame.size.height /= 2
             default: break
             }
-            return .success(state.windows[window].isClosed ? nil : state.windows[window].frame)
+            let found = state.windows[window]
+            return .success(found.isClosed || found.isClosedForApplication ? nil : found.frame)
         }
         return try frame.get()
     }
