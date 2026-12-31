@@ -10,7 +10,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 - [What Signing Changes](#what-signing-changes)
 - [When a Step Fails](#when-a-step-fails)
 - [The Keys](#the-keys)
-- [Sign on GitHub Instead](#sign-on-github-instead)
+- [The Workflow on GitHub](#the-workflow-on-github)
 - [What Is Not Proven](#what-is-not-proven)
 
 ## One-Time Setup
@@ -48,7 +48,7 @@ Work in a checkout of the branch `ospark`. If you pushed from another folder, ru
    ```
 
 4. **Look at what changed** since the last release, above all in `Scripts`, `Plugins` and `Package.swift`. This code runs under your account, beside your keys. A bad commit could show a green check, so your look is the real guard.
-5. In a terminal window, start the release with your version. The checkout must be on the tagged commit:
+5. In a terminal window, start the release with your version. The checkout must be on the tagged commit, without changed files:
 
    ```sh
    make release TAG=tools-v0.1.0
@@ -58,7 +58,7 @@ Work in a checkout of the branch `ospark`. If you pushed from another folder, ru
    - If macOS asks you to unlock the login keychain while this command runs, enter its password.
    - After the build, the command waits until you press Return. Then macOS asks for two keys, one after the other: `codesign` for the one of the Developer ID Application certificate, and `productsign` for the one of the Developer ID Installer certificate. Enter the password of your login keychain and click **Allow**, never **Always Allow**. It may ask twice for the same key.
    - Any other program or key, or a question for a signing key at any other time: click **Deny**.
-   - If macOS does not ask for the keys at all, **Always Allow** is set. [The Keys](#the-keys) says how to undo it.
+   - If macOS does not ask for one of the two keys, **Always Allow** is set for it. [The Keys](#the-keys) says how to undo it.
    - Apple usually answers within minutes. The command waits up to 30. It keeps the Mac awake, but leave the lid open.
 
 6. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
@@ -94,17 +94,17 @@ Work in a checkout of the branch `ospark`. If you pushed from another folder, ru
 
 [`release.sh`](../Scripts/release.sh) stops at the first problem, and never publishes.
 
-1. **It looks.** It needs a terminal window with a person and Xcode 27.3. The tag must fit `VERSION` and be on a commit of `ospark` on GitHub. The newest [check](testing.md#what-github-checks) of exactly this commit must be green, and the version must have no release or draft yet.
-2. **It asks you** to type the version.
-3. **It downloads the commit** from GitHub into a new private folder. From here on, only the scripts of that commit run, because that is what you confirmed. If the scripts in your checkout differ, it stops.
+1. **It downloads the tag** from GitHub into a new private folder, and runs only the scripts there. It needs a terminal window with a person, Xcode 27.3, and a checkout on the same commit without changed files. Only one release runs at a time on this Mac.
+2. **It looks.** The tag must fit `VERSION` and be on a commit of `ospark` on GitHub. The newest [check](testing.md#what-github-checks) of exactly this commit must be green, and the version must have no release or draft yet.
+3. **It asks you** to type the version.
 4. **It looks at your certificates** and asks Apple whether the notarization profile works.
 5. **It builds the package,** takes its checksum and looks at its contents. It waits for you, then asks GitHub about the tag and the check again.
-6. **It signs** a copy with the same checksum: the program and the package, has Apple notarize the package, and attaches Apple's answer.
-7. **It checks the result,** as the next section says.
+6. **It signs** the program and the package, and compares the result with the built package, as the next section says. Then it has Apple notarize it, and attaches Apple's answer. Each step accepts only the file with the checksum that the step before gave.
+7. **It asks macOS** about the finished file, and GitHub about the check once more.
 8. **It makes the draft** with the package, its checksum, the notes and the commit, and reads the file back.
-9. **It deletes the private folder,** also after a failure or Ctrl-C. Only if everything but the draft is done, the signed package stays in `.build/signed-package`. The next start checks that it has your certificate and this commit, and uploads it.
+9. **It deletes the private folder,** also after a failure or Ctrl-C. Only if everything but the draft is done, the signed package stays, with its checksum and commit, in `~/Library/Application Support/works.summitcode.omnispacewm/release`. The next start uploads it if both are the same and it has your certificate.
 
-**Nothing starts the program before you do.** The tests ran with a build of the same commit in the virtual Mac, not with this package. So step 8 above is the first time that the released program runs.
+**Nothing starts the program before you do.** The tests ran with another build of the same commit, so step 8 above is the first time that the released program runs.
 
 The waits are settings, for example `make release TAG=tools-v0.1.0 NOTARY_WAIT=1h`. The first lines of [`sign-package.sh`](../Scripts/sign-package.sh) list them. Other variables of your shell are left out, because some can change what is built.
 
@@ -116,8 +116,6 @@ A signature is part of a file. So **the signed program and package have other by
 - the identifier of the program. macOS ties permissions to the identifier
 - every other file, and all owners, permissions and installer rules
 
-The command does not start the signed program, because a program could change the file that is about to be published.
-
 Then [`check-signed-package.sh`](../Scripts/check-signed-package.sh) asks macOS about the finished file: both signatures with their secure timestamps, Apple's attached answer, whether macOS accepts the download, and whether the program is `gather-windows` with a Developer ID.
 
 ## When a Step Fails
@@ -126,9 +124,12 @@ No failure publishes anything. After most of them, correct the cause and start t
 
 | What Happened | What to Do |
 | --- | --- |
+| The tag could not be downloaded | Push it, as in step 3 above |
 | The tag does not fit `VERSION`, or its commit is not on `ospark` | Delete the tag, correct it and push it again. Nothing was signed |
-| The tag is on another commit than "this run" | Your checkout is not on the tagged commit. Run `git switch --detach tools-v0.1.0` with your version. If the tag itself moved, find out who did it |
-| The scripts in the folder are not those of the tagged commit | `git status` shows your changes. Undo them, or commit them for a new version |
+| The folder is not on the commit of the tag | Run `git switch --detach tools-v0.1.0` with your version |
+| The tag is on another commit than "this run" | The tag moved. Find out who did it |
+| Files differ from the commit | Undo the changes, or commit them for a new version |
+| Another release is running | Wait until it ends, or stop it with Ctrl-C in its window |
 | The version has a release already | Make a new version. A published file is never replaced |
 | The commit was not checked, or its check has not ended or did not pass | If the check failed or was cancelled, choose **Re-run all jobs** in that **Check**. First let a newer check on `ospark` end, because this would cancel it. If it waits for our virtual Mac, run `make virtual-mac-check`. If the commit has a fault or was never the newest one on `ospark` after a push, make a new version |
 | There is no valid certificate | It expired, or its key is missing. Make a new one, and release a newly signed version |
@@ -138,13 +139,15 @@ No failure publishes anything. After most of them, correct the cause and start t
 | The program or the package could not be signed | You clicked **Deny**, did not answer within five minutes, or Apple's time server was away twice. Start again |
 | The package could not be sent to Apple | Apple's answer, if there is one, is above the message. Start again: the version is still free |
 | Apple's answer could not be attached | Apple accepted the package, but its servers were slow. Start again: the version is still free. `STAPLE_TRIES=40` waits about ten minutes instead of five |
-| The package is not the one that was built | Another program changed it. Find out which one before you start again |
+| The package is not the one that was built or signed | Another program changed it. Find out which one before you start again |
 | The package was signed with another certificate | If it was a kept package and you did not choose another certificate since, delete it and find out where it came from. Then start again |
+| The kept package is not from this commit, or not the one that was checked | Delete it and the `.txt` file beside it. If you did not move the tag, find out what changed the file. Then start again |
 | The signature lacks a certificate up to Apple's root | Download **Developer ID - G2** from [Apple PKI](https://www.apple.com/certificateauthority/) and double-click it. Never set a certificate to "Always Trust" |
 | A check after the signing failed, such as "After signing" or "The finished package" | Correct the cause on `ospark`. The version is still free: delete the tag, and set it again when the new commit is green |
 | Apple refused the package | Its log is above the message. Correct the cause, and make a new version |
 | Apple had no result in time | Start again later. It is built, signed and sent again |
-| The draft is not finished, and the signed package is kept | Delete a draft named **UNFINISHED** on the Releases page. Then start again: only the upload is repeated |
+| The signed package is kept | On the Releases page, a draft named `gather-windows` with the version is finished: go on with step 6 above. Otherwise delete a draft named **UNFINISHED**, and start again: only the upload is repeated |
+| The release is not a draft any more | Something published it before it was finished. A published version is never changed: make a new one |
 | There is a draft already | Look at it. If you do not want it, delete it, then start again |
 | The window was closed or the Mac crashed | A folder named `tmp.…` can be left in the folder that `getconf DARWIN_USER_TEMP_DIR` names. It has a copy of the source and the package, and no key |
 
@@ -153,31 +156,18 @@ No failure publishes anything. After most of them, correct the cause and start t
 **The keys never leave your login keychain,** and the command changes nothing there. It never sees your password: macOS asks for it. But this is your everyday Mac, so:
 
 - **Any program that runs under your account can ask for the signing keys,** a coding agent included. The question of macOS is the protection, so allow only the two that [step 5](#steps) names. Another program could still ask in the same moment with the same names. **Always Allow** would remove it: then every such program could sign in your name without a question.
-- **If you clicked Always Allow by mistake:** in Keychain Access, open **login**, then **My Certificates**, and the arrow beside the certificate. Double-click the key, open **Access Control**, remove `codesign` and `productsign` from the list, and save.
+- **If you clicked Always Allow by mistake,** or macOS did not ask for a key: in Keychain Access, open **login**, then **My Certificates**. Do this for each of the two certificates: open the arrow beside it, double-click the key, open **Access Control**, remove `codesign` and `productsign` from the list, and save.
 - **The notarization profile may work without a question.** Another program under your account could send software to Apple with it, but not sign with it. If you suspect that, revoke the key in App Store Connect.
-- **Software on this Mac could change what is built.** A Mac of GitHub starts fresh for each job, and this one does not. The command signs only the package that it built, and compares the two afterward, but not with another build.
+- **Software on this Mac could change what is built.** A Mac of GitHub starts fresh for each job, and this one does not.
 - **The question for the version** stops a release that something starts by mistake. It does not stop a program that wants to do harm.
 
 **The name on the certificates** is in every signed package, where anyone can read it. The name of your account on this Mac is not: the package is made without it.
 
-[`DeveloperIDG2CA.cer`](../Installer/DeveloperIDG2CA.cer) is Apple's public certificate between its root and ours, for the signing on GitHub. Nothing is set to be trusted.
+## The Workflow on GitHub
 
-## Sign on GitHub Instead
+[`tools-release.yml`](../.github/workflows/tools-release.yml) could sign on GitHub's Macs, but it cannot be started at present. GitHub starts such a workflow only if it is also on the default branch, `main`, and `main` gets only finished stages of the app.
 
-[`tools-release.yml`](../.github/workflows/tools-release.yml) can do the same on GitHub's Macs. **Pushing a tag does not start it.** Only a person does, in place of step 5:
-
-```sh
-gh workflow run tools-release.yml --repo tgoeke/OmniSpaceWM --ref tools-v0.1.0
-```
-
-This start by hand has not been tried. GitHub's documentation says that the workflow must also be on the default branch, `main`, and it is not there.
-
-- **Look before you approve.** The job that signs waits for the owner. Open the run, compare its tag and commit, then click **Review deployments**, `release-signing` and **Approve and deploy**. Approve within seven days.
-- **The keys** are a second copy, in the GitHub environment `release-signing`. Its rules are the protection, and no file here sets them. In the settings of the repository, under **Environments**, there must be: only the owner under **Required reviewers**, **Prevent self-review** off, only the tag rule `tools-v*`, and **Allow administrators to bypass configured protection rules** off.
-- **In the run,** the certificates go into a temporary keychain that is deleted at the end, also after an error. GitHub throws the machine away after every job.
-- **The signed file is not secret.** Anyone who is signed in to GitHub can download it from the page of the run for a day.
-- **If a job found no free Mac,** or the network failed, choose **Re-run failed jobs**. The signing then needs your approval again. An unfinished draft must be deleted first.
-- **If nothing should sign there any more,** delete the environment. Do not start the workflow after that: GitHub would make the environment again, without rules.
+**A second copy of the keys** is in the GitHub environment `release-signing`. In the settings of the repository, under **Environments**, it must have: only the owner under **Required reviewers**, **Prevent self-review** off, only the tag rule `tools-v*`, and **Allow administrators to bypass configured protection rules** off. No file here sets these rules. [`DeveloperIDG2CA.cer`](../Installer/DeveloperIDG2CA.cer), Apple's public certificate between its root and ours, is only for this workflow.
 
 ## What Is Not Proven
 
