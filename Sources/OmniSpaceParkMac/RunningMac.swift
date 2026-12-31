@@ -57,8 +57,9 @@ public final class RunningMac: Mac {
         earlierChanges = Self.changesOfDisplays.withLock { $0 }
         let before = Self.readArrangement()
         let read = Self.readDisplays()
-        displays = read.map(\.display)
-        arrangement = Self.arrangement(before, Self.readArrangement(), read)
+        let after = Self.readArrangement()
+        displays = Self.displays(before, after, read)
+        arrangement = Self.arrangement(before, after, read)
         applications = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy != .prohibited && $0.processIdentifier != getpid() }
             .map {
@@ -385,6 +386,13 @@ public final class RunningMac: Mac {
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success else { return nil }
         return Dictionary(ids.prefix(Int(count)).map { ($0, CGDisplayBounds($0)) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// None if macOS says before and after reading them that there are none, as while they sleep. AppKit can still have old ones then.
+    static func displays(
+        _ before: [CGDirectDisplayID: CGRect]?, _ after: [CGDirectDisplayID: CGRect]?, _ read: [(display: Display, inAppKit: CGRect)]
+    ) -> [Display] {
+        before?.isEmpty == true && after?.isEmpty == true ? [] : read.map(\.display)
     }
 
     /// Nil if it changed while `read` was read, or if AppKit has others.

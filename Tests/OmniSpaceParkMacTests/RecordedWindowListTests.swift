@@ -132,6 +132,18 @@ import Testing
         #expect(RunningMac.arrangement(nil, nil, read(frames)) == nil && RunningMac.arrangement(nil, nil, []) == nil)
     }
 
+    /// Two empty lists end in 1003. Otherwise the displays count as changed, which ends in 1005.
+    @Test func onlyTwoEmptyListsMeanThatThereIsNoDisplay() {
+        let frame = CGRect(x: 0, y: 0, width: 3360, height: 1890)
+        let read = [(display: Display(vendor: 1, product: 1, isMain: true, frame: frame, usable: frame), inAppKit: frame)]
+        #expect(RunningMac.displays([:], [:], read) == [])
+        for (before, after) in [(nil, nil), ([:], nil), (nil, [:]), ([:], [1: frame]), ([1: frame], [:])] as [([CGDirectDisplayID: CGRect]?, [CGDirectDisplayID: CGRect]?)] {
+            #expect(RunningMac.displays(before, after, read) == [read[0].display])
+            #expect(RunningMac.arrangement(before, after, read) == nil)
+        }
+        #expect(RunningMac.displays([1: frame], [1: frame], read) == [read[0].display])
+    }
+
     /// Between two looks, a display can go and come back.
     @Test @MainActor func anAnnouncedChangeCounts() {
         let mac = RunningMac(request: Settings().time(.rescueRequest))

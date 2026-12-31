@@ -120,7 +120,7 @@ An invisible window with two different positions was seen once. Moving such a wi
 
 Some applications keep a window out of view on purpose. `gather-windows` cannot detect this and may move such a window.
 
-Windows that are transparent or smaller than 40x20 points are not reported.
+A display that is connected but dark counts as visible. Windows that are transparent or smaller than 40x20 points are not reported.
 
 ## Related Pages
 
