@@ -1,5 +1,4 @@
 import CoreGraphics
-import Dispatch
 import Foundation
 import OmniSpaceParkSettings
 import Testing
@@ -49,7 +48,7 @@ import Testing
         #expect(!closed.showMissionControl && ![ListedWindow]().showMissionControl)
         // Mission Control and App Exposé have the first layer, and Show Desktop the second one. The displays can be others now.
         for layer in [19, 18] {
-            for frame in Self.four.map(\.frame) + [rect(9000, 0, 1024, 768)] { #expect((closed + [window(layer, frame)]).showMissionControl) }
+            for frame in Self.four.map(\.frame) + [rect(9000, 0, 640, 360), rect(9000, 0, 360, 640)] { #expect((closed + [window(layer, frame)]).showMissionControl) }
         }
         // Its small windows, and one of the ordinary layer.
         for other in [window(17, rect(4117, 241, 95, 82)), window(14, rect(0, 0, 3360, 96)), window(0, center.frame)] {
@@ -153,25 +152,6 @@ import Testing
         let report = try gather(arguments, on: mac)
         #expect(mac.requests.count == (arguments.isEmpty ? 1 : 0), "\(report.text)")
         #expect(report.lines.last == notChecked && report.status == 1)
-    }
-
-    /// The other windows do not wait for a late answer. But once it is there, the next one is asked for.
-    @Test(arguments: [false, true]) func aLateAnswerHoldsUpOnlyOneWindow(comesDuringTheRun: Bool) throws {
-        var limits = Limits(Settings())
-        (limits.settle, limits.request) = (.zero, .milliseconds(100))
-        let mac = FakeMac(displays: Self.four, lookTakes: 0.05)
-        for _ in 0..<3 { mac.add(notes, lost) }
-        let isThere = DispatchSemaphore(value: 0)
-        mac.afterMissionControlRead { mac, read in
-            guard read == 2 else { return }
-            _ = isThere.wait(timeout: .now() + 5)
-            if comesDuringTheRun { mac.set(.open) }
-        }
-        if comesDuringTheRun { mac.afterFirstMove { _ in isThere.signal() } }
-        let report = try gather(on: mac, limits: limits)
-        isThere.signal()
-        #expect(mac.requests.count == (comesDuringTheRun ? 1 : 3), "\(report.text)")
-        if !comesDuringTheRun { #expect(mac.missionControlReads == 2 && report.status == 0) }
     }
 
     /// Many never answer. Only one that has a window can have lost it.

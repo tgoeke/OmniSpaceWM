@@ -138,6 +138,17 @@ import Testing
         #expect(mac.requests.count == 1 && report.lines == [message, "  Notes: 1", code, notChecked], "\(report.text)")
     }
 
+    /// The first correction is left out, but the one after the pause is made.
+    @Test func aCorrectionThatWasMadeLaterIsNotCalledLeftOut() throws {
+        let mac = FakeMac(behaviors: [1: .staysSmall])
+        mac.add(notes, rect(5051, 0, 4000, 1000))
+        mac.afterMissionControlRead { mac, read in mac.set(read == 2 ? .open : .closed) }
+        let report = try gather(on: mac)
+        #expect(mac.requests.count == 3 && report.lines == [
+            "Moved one window, but it's not fully visible or has the wrong size:", "  Notes: 1", "ERR: 1006",
+        ], "\(report.text)")
+    }
+
     // MARK: Displays
 
     /// It went to a display that was connected during the run.
@@ -194,6 +205,22 @@ import Testing
         early.afterFirstMove { $0.changeDisplays() }
         let report = try gather(on: early)
         #expect(report.lines.first == displaysChanged && !report.text.contains("1007") && report.text.contains("  Notes: 1"), "\(report.text)")
+    }
+
+    /// macOS needs time to say whether the terminal may control Safari, and the displays change meanwhile.
+    @Test func aChangeOfTheDisplaysAtTheVeryEndCounts() throws {
+        let mac = FakeMac(behaviors: [2: .frozen])
+        mac.add(notes, lost, kind: .other)
+        mac.atEachStep { mac, _ in if !mac.checked.isEmpty { mac.changeDisplays() } }
+        #expect(try gather(on: mac).lines == [displaysChanged, "One application did not answer (Safari). ERR: 1009"])
+    }
+
+    @Test func aMoveWithoutAnAnswerIsSaidToo() throws {
+        let mac = FakeMac(behaviors: [1: .givesNoAnswerWhenMoved])
+        mac.add(notes, lost)
+        mac.beforeLastList { $0.changeDisplays() }
+        let report = try gather(on: mac)
+        #expect(report.lines == [displaysChanged, "One window may not have moved in time. Run this again:", "  Notes: 1", "ERR: 1008"], "\(report.text)")
     }
 
     @Test(arguments: [[], ["--dry-run"]]) func nothingIsSaidAboutPlacesOnceTheDisplaysChanged(arguments: [String]) throws {
@@ -282,6 +309,43 @@ import Testing
         }
     }
 
+    /// Its application calls it a dialog at the end.
+    @Test func anOrdinaryWindowThatBecameALostDialogIsNamed() throws {
+        let mac = FakeMac()
+        mac.add(notes, elsewhere)
+        mac.beforeLastList { $0.change(0) { ($0.frame, $0.kind) = (lost, .other) } }
+        #expect(try gather(on: mac).lines == ["Could not move one application dialog or panel (Notes). ERR: 1013"])
+    }
+
+    /// Its two places are apart, but both are out of reach.
+    @Test func aLostWindowWithTwoPlacesIsNamed() throws {
+        for (kind, text) in [(AppWindow.Kind.other, "ERR: 1013"), (.minimized, "ERR: 1014")] {
+            let mac = FakeMac()
+            mac.change(mac.add(notes, lost, kind: kind)) { $0.listedAside = CGVector(dx: 25, dy: 0) }
+            mac.beforeLastList { $0.change(0) { if kind == .minimized { $0.kind = .ordinary } } }
+            let report = try gather(on: mac)
+            #expect(report.text.contains(text) && !report.lines.contains(notChecked), "\(report.text)")
+        }
+    }
+
+    /// 101 points of it are in reach as its application says, and 97 as macOS says. The two places agree.
+    @Test func aWindowJustWithinReachIsNotNamed() throws {
+        for kind in [AppWindow.Kind.ordinary, .other] {
+            let mac = FakeMac()
+            mac.change(mac.add(notes, rect(4951, 200, 800, 600), kind: kind)) { $0.listedAside = CGVector(dx: 4, dy: 0) }
+            let report = try gather(on: mac)
+            #expect(report.status == 0 && mac.requests.isEmpty, "\(report.text)")
+        }
+    }
+
+    /// The other dialog closed just before the first list, so its application still gave both.
+    @Test func aLostDialogIsNamedIfAnotherOneAtItsPlaceCloses() throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: false)
+        for _ in 0..<2 { mac.add(notes, lost, kind: .other) }
+        mac.atEachStep { mac, now in if now == 4 { mac.change(0) { $0.isClosed = true } } }
+        #expect(try gather(on: mac).lines == ["Could not move one application dialog or panel (Notes). ERR: 1013"])
+    }
+
     /// macOS lists it out of reach at the end, and it is still moving.
     @Test(arguments: [[], ["--dry-run"]]) func aWindowThatMovesOutOfReachIsNotLeftOut(arguments: [String]) throws {
         let mac = FakeMac()
@@ -344,37 +408,36 @@ import Testing
 
     // MARK: Dry run
 
-    @Test func aDryRunNamesOnlyWhatARunWouldMove() throws {
-        for arguments in [[], ["--dry-run"], ["--dry-run", "--all"]] {
-            let mac = FakeMac()
-            mac.add(notes, lost)
-            mac.add(safari, inView)
-            // The first look is over.
-            if arguments.isEmpty { mac.afterSecondLook { $0.set(.open) } } else { mac.beforeLastList { $0.set(.open) } }
-            let report = try gather(arguments, on: mac)
-            #expect(report.lines == [notChecked] && report.status == 1 && mac.requests.isEmpty, "\(report.text)")
-        }
-        // Without an answer, a run moves only the lost one.
+    /// What the first look found stays true.
+    @Test func aDryRunStillNamesALostWindowIfTheViewOpensLater() throws {
         let mac = FakeMac()
         mac.add(notes, lost)
-        mac.add(safari, inView)
-        mac.beforeMoving { $0.set(.notKnown) }
-        #expect(try gather(["--dry-run", "--all"], on: mac).lines == [
-            "Would move one window to the main display:", "  Notes: 1", "MSG: 1103", notChecked,
-        ])
+        mac.beforeLastList { $0.set(.open) }
+        #expect(try gather(["--dry-run"], on: mac).lines == ["Would move one window to the main display:", "  Notes: 1", "MSG: 1103", notChecked])
     }
 
     // MARK: Time
 
-    /// macOS needs longer than the time for reading to say whether Mission Control is open.
-    @Test func aSlowAnswerAtTheStartLeavesTimeForTheApplications() throws {
+    /// There are more windows than there is time for. Those that were moved must still be confirmed.
+    @Test func movedWindowsAreConfirmedInTime() throws {
         let mac = FakeMac()
-        mac.add(notes, lost)
-        mac.afterMissionControlRead { _, read in if read == 1 { Thread.sleep(forTimeInterval: 1.1) } }
+        for _ in 0..<60 { mac.add(notes, lost) }
+        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { Thread.sleep(forTimeInterval: 0.09) } }
         var limits = Limits(Settings())
-        limits.reading = .seconds(1)
+        (limits.moving, limits.whole) = (.seconds(4), .seconds(5))
         let report = try gather(on: mac, limits: limits)
-        #expect(report.lines.first == "Moved one window to the main display:" && !report.text.contains("1009"), "\(report.text)")
+        #expect(report.lines.first == "Moved \(mac.requests.count) windows to the main display:" && report.text.contains("ERR: 1008"), "\(report.text)")
+    }
+
+    /// With `--all`, there is one pause for the lost windows and the others.
+    @Test func aLongPauseIsNotNeededTwice() throws {
+        let mac = FakeMac(behaviors: [1: .shrinksLater])
+        mac.add(notes, lost)
+        mac.add(notes, inView)
+        var limits = Limits(Settings())
+        limits.settle = .seconds(2)
+        let report = try gather(["--all"], on: mac, limits: limits)
+        #expect(report.lines == ["Moved 2 windows to the main display:", "  Notes: 2", "MSG: 1104"] && mac.requests.count == 6, "\(report.text)")
     }
 
     @Test func slowAnswersLeaveTimeForTheMoves() throws {

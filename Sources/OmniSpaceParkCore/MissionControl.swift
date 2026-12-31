@@ -15,9 +15,9 @@ public struct WindowSnapshot<Window: Sendable>: Sendable {
 }
 
 extension [ListedWindow] {
-    /// In points. On macOS 27.3.1, the small windows of Mission Control were up to 96 high, and those over a display at least 1692
-    /// wide and 1890 high.
-    private static var smallestCoverSize: CGFloat { 400 }
+    /// In points. On macOS 27.3.1, the small windows of Mission Control were up to 96 high. Even a small display, of
+    /// 640 by 360, is larger than this.
+    private static var smallestCoverSize: CGFloat { 300 }
 
     /// For the windows on the screen of the process that shows Mission Control. While it is open, one of them covers each whole
     /// display, above the ordinary windows: on layer 19, or 18 for Show Desktop. Otherwise it has only windows at the level of

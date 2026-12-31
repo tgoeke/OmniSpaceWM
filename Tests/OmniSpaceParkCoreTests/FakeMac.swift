@@ -177,6 +177,7 @@ final class FakeMac: Mac {
     /// How many requests to move a window came before each of these checks.
     var requestsBeforeCheck: [Int] { state.withLock { $0.requestsBeforeCheck } }
     func mayControl(_ application: Application) -> Bool? {
+        defer { step() }
         state.withLock {
             $0.checked.append(application.name)
             $0.requestsBeforeCheck.append($0.requests.count)

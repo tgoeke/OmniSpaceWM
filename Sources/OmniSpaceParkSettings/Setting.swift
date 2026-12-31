@@ -140,7 +140,7 @@ public enum Setting: String, CaseIterable, Sendable {
         case .rescueRequest:
             Definition(1, 0.1...5, "For an application to answer one request. ospark-check uses it too")
         case .rescueReading:
-            Definition(4, 0.5...20, "From the start until the windows of every application are read. If macOS is slow to say whether Mission Control is open, that is added")
+            Definition(4, 0.5...20, "From the start until the windows of every application are read")
         case .rescueMoving:
             Definition(7.5, 1...24, "From the start until the last window is moved")
         case .rescueWhole:

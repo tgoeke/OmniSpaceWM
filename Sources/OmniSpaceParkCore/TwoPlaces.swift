@@ -24,7 +24,7 @@ enum Look: Sendable {
     /// Its two places agree. The second one is that of macOS.
     case agrees(AppWindow, listed: CGRect)
     case apart(AppWindow, TwoPlaces)
-    /// Minimized, or a window that was an ordinary one is fullscreen or something else now.
+    /// Minimized, or of another kind that is not to be compared.
     case notOrdinary(AppWindow)
     /// On another Space, or behind another tab. The place that its application reports means nothing then.
     case notInView
@@ -37,9 +37,9 @@ enum Look: Sendable {
     /// From its application. macOS can still have said where the window is.
     case noAnswer(isForbidden: Bool, Listing)
 
-    init(_ window: AppWindow, _ listing: Listing, wasOrdinary: Bool = true) {
+    init(_ window: AppWindow, _ listing: Listing, kinds: Set<AppWindow.Kind> = [.ordinary]) {
         self = switch listing {
-        case _ where window.kind == .minimized || wasOrdinary && window.kind != .ordinary: .notOrdinary(window)
+        case _ where !kinds.contains(window.kind): .notOrdinary(window)
         case .notInView: .notInView
         case .notKnown: .notCompared(window)
         case .at(let place):
@@ -56,6 +56,6 @@ struct MisplacedWindow: Sendable {
     /// In the list of macOS.
     var number: Int
     var places: TwoPlaces
-    /// At the first look.
-    var wasOrdinary = true
+    /// Its places are compared only while it is of one of these.
+    var kinds: Set<AppWindow.Kind> = [.ordinary]
 }

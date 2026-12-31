@@ -45,14 +45,12 @@ final class Mover: Sendable {
     /// The same for Mission Control after half of the time.
     private let missionControl: Duration
     private let start = Instant.now
-    /// The windows for which macOS has not said that yet, and whether the answer is late.
-    private let questions = Mutex<[Int: Bool]>([:])
     private let landings = Mutex<[Int: Landing]>([:])
     private let forbiddenOnes = Mutex<Set<Application>>([])
     /// Those that the terminal may not control any more.
     var forbidden: Set<Application> { forbiddenOnes.withLock { $0 } }
     private let changedOnes = Mutex<Set<Int>>([])
-    /// The windows that took a request, whatever became of them.
+    /// The windows that were asked to move, whatever became of them. Not if the first request was forbidden.
     var changed: Set<Int> { changedOnes.withLock { $0 } }
 
     private let uncorrectedOnes = Mutex<Set<Int>>([])
@@ -96,13 +94,10 @@ final class Mover: Sendable {
         let isHidden = try ask { () throws(NoAnswer) in try mac.isHidden(application) }
         // With `--all`, the lost ones first. The others can wait long for an answer from macOS.
         let isUrgent = { (move: Move) in move.isMisplaced || self.displays.lose(move.window.frame) }
-        try self.move(moves.filter(isUrgent), inHiddenApplication: isHidden)
-        try self.move(moves.filter { !isUrgent($0) }, inHiddenApplication: isHidden)
-    }
-
-    private func move(_ moves: [Move], inHiddenApplication isHidden: Bool) throws {
+        // Each move takes at least three requests, and then one more to confirm it. That one must not come too late.
+        let lastStart = start + (end - start) * 3 / 4
         var moved: [Move] = []
-        for move in moves {
+        for move in moves.filter(isUrgent) + moves.filter({ !isUrgent($0) }) where moved.isEmpty || .now < lastStart {
             if let move = try startAgain(move, inHiddenApplication: isHidden) {
                 try self.move(move)
                 moved.append(move)
@@ -111,24 +106,15 @@ final class Mover: Sendable {
         guard !moved.isEmpty else { return }
         // Some applications put their windows back a moment later. So only what is seen after that counts.
         Thread.sleep(forTimeInterval: settle.inSeconds)
-        var corrected: [Move] = []
+        var resized: [Move] = []
         for move in moved {
-            guard let frame = try readBack(move) else {
-                note(.closed, for: move)
-                continue
-            }
+            let frame = try readBack(move)
+            note(frame.map { .at($0, asked: move.target) } ?? .closed, for: move)
             // A window that was put back, or that the owner took elsewhere, is left there. Only a changed size
             // is corrected.
-            if !frame.hasSize(of: move.target), frame.hasOrigin(of: move.target) {
-                if try correct(move, sizeToo: true) {
-                    corrected.append(move)
-                } else {
-                    note(.at(frame, asked: move.target), for: move)
-                }
-            } else {
-                note(.at(frame, asked: move.target), for: move)
-            }
+            if let frame, !frame.hasSize(of: move.target), frame.hasOrigin(of: move.target) { resized.append(move) }
         }
+        let corrected = try resized.filter { try correct($0, sizeToo: true) }
         guard !corrected.isEmpty else { return }
         // The application can undo this too. It is not corrected again.
         Thread.sleep(forTimeInterval: settle.inSeconds)
@@ -202,20 +188,11 @@ final class Mover: Sendable {
     private var end: Instant { deadline - settle }
 
     /// Not while Mission Control is open. A lost window is moved without an answer, because it is worse for it to stay where it is.
-    /// It does not wait while the answer for another one is late. After half of the time, no window waits long.
+    /// After half of the time, no window waits long.
     private func mayRequest(_ move: Move) -> Bool {
-        if move.isLost, questions.withLock({ $0.values.contains(true) }) { return true }
         let half = start + (deadline - start) / 2
         let end = min(deadline, max(min(half, .now + request), .now + missionControl))
-        let id = move.window.id
-        questions.withLock { $0[id] = false }
-        let answer = runTogether([id], until: end) { _ in
-            let isOpen = self.mac.isMissionControlOpen()
-            self.questions.withLock { $0[id] = nil }
-            return isOpen
-        }[id]
-        if answer == nil { questions.withLock { if $0[id] != nil { $0[id] = true } } }
-        return (answer ?? nil).map { !$0 } ?? move.isLost
+        return mac.isMissionControlOpen(until: end).map { !$0 } ?? move.isLost
     }
 
     private func move(_ move: Move) throws {
@@ -236,6 +213,9 @@ final class Mover: Sendable {
             uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
             return false
         }
+        // Where it was seen before this says nothing any more.
+        landings.withLock { $0[move.window.id] = nil }
+        uncorrectedOnes.withLock { _ = $0.remove(move.window.id) }
         if sizeToo {
             try request(move) { () throws(NoAnswer) in try mac.setSize(move.target.size, of: move.window.id) }
         }
@@ -250,8 +230,13 @@ final class Mover: Sendable {
     /// Without the check, a window could be sent to where a display was before, or get a size for it.
     private func request(_ move: Move, _ change: () throws(NoAnswer) -> Void) throws {
         if changes.wereSeen() { throw DisplaysChanged() }
-        try ask(change)
-        changedOnes.withLock { _ = $0.insert(move.window.id) }
+        // Before the answer, which may never come.
+        let isFirst = changedOnes.withLock { $0.insert(move.window.id).inserted }
+        do { try ask(change) } catch {
+            // It was forbidden, or too late to ask.
+            if isFirst, (error as? NoAnswer)?.isForbidden != false { changedOnes.withLock { _ = $0.remove(move.window.id) } }
+            throw error
+        }
     }
 
     private func readBack(_ move: Move) throws -> CGRect? {
