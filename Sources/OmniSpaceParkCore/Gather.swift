@@ -265,7 +265,6 @@ public struct Gather: Sendable {
                     if isMissing || lost.contains(window.id) || skipped.union(changed).contains(window.id) || (wasMoved || isDialog) && places.areApart {
                         others[window.id] = MisplacedWindow(
                             application: application, id: window.id, number: number, places: places,
-                            kinds: window.kind == .fullscreen ? [.ordinary, .fullscreen] : [.ordinary],
                             isNumberGuessed: guessed.contains(window.id))
                     }
                 }
@@ -641,7 +640,7 @@ public struct Gather: Sendable {
 
     private enum LastLook: Equatable {
         case stillApart, inMotion, notInView, notKnown
-        /// Closed, minimized or fullscreen.
+        /// Closed or minimized.
         case gone
         /// The same, but macOS still lists its number.
         case goneButListed
@@ -701,10 +700,10 @@ public struct Gather: Sendable {
                 }
             }
         }
-        // An ordinary window can have become a dialog.
+        // An ordinary window can have become a dialog or fullscreen.
         let suspects = suspects.map { suspect in
             var suspect = suspect
-            suspect.kinds.insert(.other)
+            suspect.kinds.formUnion([.other, .fullscreen])
             return suspect
         }
         // An application that does not answer must leave time for the second look at the windows of the others. A slow one

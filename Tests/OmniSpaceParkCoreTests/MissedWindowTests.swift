@@ -173,6 +173,24 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(try gather(arguments, on: good).status == 0)
     }
 
+    /// Only after the last question does nobody notice. `isInView`: it was in reach before.
+    @Test(arguments: bothRuns, [false, true]) func aWindowThatBecomesFullscreenOutOfReachIsNotMissed(arguments: [String], isInView: Bool) throws {
+        for place in [lost, parking.frame] where !isInView || place == parking.frame {
+            var missed: [Int] = []
+            var last = 0
+            try atEachStep {
+                let mac = FakeMac(displays: desk + [parking], applications: [notes])
+                mac.add(notes, isInView ? inView : place)
+                return mac
+            } change: { $0.change(0) { ($0.kind, $0.frame) = (.fullscreen, place) } } check: { mac, step in
+                let report = try gather(arguments, on: mac)
+                last = mac.steps
+                if report.status == 0, mac.lostOnes == [0] { missed.append(step) }
+            }
+            #expect(missed.allSatisfy { $0 > last - 3 }, "\(place): \(missed) of \(last)")
+        }
+    }
+
     // MARK: Dialogs with two places
 
     @Test(arguments: [(inView, -900.0), (lost, -2000.0)], bothRuns) func namesADialogWithTwoPlaces(place: (CGRect, Double), arguments: [String]) throws {
