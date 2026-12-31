@@ -117,9 +117,8 @@ public final class LoggedMac: Mac {
     public var displays: [Display] { mac.displays }
     public var applications: [Application] { mac.applications }
     public func isRunning(_ application: Application) -> Bool { mac.isRunning(application) }
-    public func listedWindows() -> [ListedWindow]? { mac.listedWindows() }
-    public func offScreenWindows() -> [OffScreenWindow]? { mac.offScreenWindows() }
-    public func windowsOfMissionControl() -> [ListedWindow]? { mac.windowsOfMissionControl() }
-    public func displayFrames() -> [CGRect]? { mac.displayFrames() }
+    public func onScreenWindows() -> WindowSnapshot<ListedWindow>? { mac.onScreenWindows() }
+    public func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? { mac.offScreenWindows() }
+    public func isMissionControlOpen() -> Bool? { mac.isMissionControlOpen() }
     public func isHidden(_ application: Application) throws(NoAnswer) -> Bool { try mac.isHidden(application) }
 }

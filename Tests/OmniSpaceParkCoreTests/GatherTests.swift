@@ -1216,12 +1216,18 @@ import Testing
     }
 
     @Test(arguments: [[], ["--dry-run"]]) func c15_askingAgainKeepsWhatWasFound(arguments: [String]) throws {
+        // The last list has two looks, because of Notes.
         let mac = FakeMac()
-        mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refusedAndGone)
-        mac.add(safari, rect(9000, 0, 800, 600), reported: false, offScreen: .openThenRefused)
+        mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refusedAtLook(2))
+        mac.add(safari, rect(9000, 0, 800, 600), reported: false, offScreen: .openButRefusedAtLook(3))
         let report = try gather(arguments, on: mac)
         #expect(report.status == 1)
         #expect(report.text.contains("Could not move one application window (Safari)."), "\(report.text)")
+        // What only the first list found says nothing about the end.
+        let old = FakeMac()
+        old.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refusedAndGone)
+        old.add(safari, rect(9000, 0, 800, 600), reported: false, offScreen: .openThenRefused)
+        #expect(try gather(arguments, on: old).lines == ["Some windows could not be checked. Run the command again. ERR: 1015"])
     }
 
     /// The first one has closed at the next look, but macOS then does not say whether another one is open.

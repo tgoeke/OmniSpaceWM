@@ -160,10 +160,9 @@ private final class ForbiddingMac: Mac {
     func number(of window: Int) throws(NoAnswer) -> Int? {
         try RunningMac.numberUnlessForbidden { () throws(NoAnswer) in try windowNumber(7, numbers ?? .success) }
     }
-    func listedWindows() -> [ListedWindow]? { [] }
-    func offScreenWindows() -> [OffScreenWindow]? { [] }
-    func windowsOfMissionControl() -> [ListedWindow]? { [] }
-    func displayFrames() -> [CGRect]? { displays.map(\.frame) }
+    func onScreenWindows() -> WindowSnapshot<ListedWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
+    func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
+    func isMissionControlOpen() -> Bool? { false }
     func displaysHaveChanged() -> Bool { false }
     func openPermissionList() -> Bool {
         Issue.record("Nobody is at a terminal")

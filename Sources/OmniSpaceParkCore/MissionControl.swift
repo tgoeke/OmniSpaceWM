@@ -1,31 +1,36 @@
 import CoreGraphics
 
+/// One answer of macOS about its windows. Whether Mission Control was open and the places of the windows are from the same moment.
+/// While it is open, every window in view has another place in the list than on its display. App Exposé and Show Desktop count too:
+/// they do the same.
+public struct WindowSnapshot<Window: Sendable>: Sendable {
+    public var windows: [Window]
+    /// Nil if macOS does not say.
+    public var isMissionControlOpen: Bool?
+
+    public init(windows: [Window], isMissionControlOpen: Bool?) {
+        self.windows = windows
+        self.isMissionControlOpen = isMissionControlOpen
+    }
+}
+
 extension [ListedWindow] {
-    /// For the windows of the process that shows Mission Control. While it is open, one of them covers each whole display, above
-    /// the ordinary windows. App Exposé and Show Desktop count too: they do the same on macOS 27.3.1, the second one on another layer,
-    /// and also change the places in the list. With all three closed, it has only windows at the level of the desktop.
-    func showMissionControl(on displays: [CGRect]) -> Bool {
-        contains { window in window.layer > 0 && displays.contains { $0.isInside(window.frame) } }
+    /// In points. On macOS 27.3.1, the small windows of Mission Control were up to 96 high, and those over a display at least 1692
+    /// wide and 1890 high.
+    private static var smallestCoverSize: CGFloat { 400 }
+
+    /// For the windows on the screen of the process that shows Mission Control. While it is open, one of them covers each whole
+    /// display, above the ordinary windows: on layer 19, or 18 for Show Desktop. Otherwise it has only windows at the level of
+    /// the desktop. They are not compared with the displays, which can change at that moment. Nil if it has no window at all.
+    public var showMissionControl: Bool? {
+        isEmpty ? nil : contains { $0.layer > 0 && Swift.min($0.frame.width, $0.frame.height) >= Self.smallestCoverSize }
     }
 }
 
 extension MacReader {
-    /// Nil if macOS does not say. The displays can have changed since the start, and its windows cover those that are there now.
-    var isMissionControlOpen: Bool? {
-        guard let windows = windowsOfMissionControl(), let frames = displayFrames() else { return nil }
-        return windows.showMissionControl(on: frames)
-    }
-
-    /// The same, but it never waits longer.
+    /// Never waits longer. Nil also if there was no answer in time.
     func isMissionControlOpen(until deadline: Instant) -> Bool? {
-        runTogether([0], until: deadline) { _ in isMissionControlOpen }[0] ?? nil
-    }
-
-    /// Nil also if Mission Control was open just before or after the list, or if macOS does not say so. Every window in view then
-    /// has another place in the list than on its display.
-    func windowsInTheirPlaces() -> [ListedWindow]? {
-        guard isMissionControlOpen == false, let windows = listedWindows(), isMissionControlOpen == false else { return nil }
-        return windows
+        runTogether([0], until: deadline) { _ in isMissionControlOpen() }[0] ?? nil
     }
 }
 

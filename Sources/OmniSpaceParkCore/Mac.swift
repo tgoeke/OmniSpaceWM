@@ -133,16 +133,13 @@ public protocol MacReader: Sendable {
     /// The number of a window in the CoreGraphics list. Nil if it is not known. The application is asked, so
     /// this can take as long as any other request. Throws only if the terminal may not control the application.
     func number(of window: Int) throws(NoAnswer) -> Int?
-    /// Nil if macOS gives no list.
-    func listedWindows() -> [ListedWindow]?
+    /// Those on the screen, front to back. Nil if macOS gives no list.
+    func onScreenWindows() -> WindowSnapshot<ListedWindow>?
     /// Can include a window that is wholly outside every display. Nil if macOS does not say.
-    func offScreenWindows() -> [OffScreenWindow]?
-    /// Every window on the screen of the macOS process that shows Mission Control. It has some all the time. Nil if macOS
-    /// does not say.
-    func windowsOfMissionControl() -> [ListedWindow]?
-    /// Of the displays that are connected now, which can be others than `displays`. Nil if macOS does not say.
-    func displayFrames() -> [CGRect]?
-    /// Whether a display was connected, disconnected or moved since `displays` was read.
+    func offScreenWindows() -> WindowSnapshot<OffScreenWindow>?
+    /// For when no places are needed. Nil if macOS does not say.
+    func isMissionControlOpen() -> Bool?
+    /// Whether a display was connected, disconnected or moved since `displays` was read, or meanwhile.
     func displaysHaveChanged() -> Bool
     /// Opens the list of the permission in System Settings, and changes nothing there. False if macOS did not open it.
     func openPermissionList() -> Bool

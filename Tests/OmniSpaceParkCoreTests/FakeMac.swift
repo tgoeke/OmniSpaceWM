@@ -71,6 +71,8 @@ final class FakeMac: Mac {
         case refusedAndGone
         /// Open at the first look. After that, macOS does not say.
         case openThenRefused
+        /// Open, but macOS does not say so at this look.
+        case openButRefusedAtLook(Int)
         /// Not there at any other look than this one, and macOS does not say whether it is open.
         case refusedAtLook(Int)
     }
@@ -81,6 +83,14 @@ final class FakeMac: Mac {
         case notKnown
         /// macOS lists the windows as if it were open, but the process that shows it has no window for that.
         case anotherView
+
+        var answer: Bool? {
+            switch self {
+            case .closed, .anotherView: false
+            case .open: true
+            case .notKnown: nil
+            }
+        }
     }
 
     enum Request: Equatable, Sendable {
@@ -116,6 +126,8 @@ final class FakeMac: Mac {
         var listed: CGRect { frame.offsetBy(dx: listedAside.dx, dy: listedAside.dy) }
         /// Where macOS lists it while Mission Control is open. Nil for the usual place: smaller, and further down on the right.
         var inMissionControl: CGRect?
+        /// Whether macOS then no longer lists it as on the screen, as App Exposé does with the windows of other applications.
+        var leavesTheScreen = false
         var listedInMissionControl: CGRect {
             inMissionControl ?? CGRect(x: frame.minX + 200, y: frame.minY + 300, width: frame.width * 0.64, height: frame.height * 0.64)
         }
@@ -134,8 +146,6 @@ final class FakeMac: Mac {
         var checked: [String] = []
         var requestsBeforeCheck: [Int] = []
         var displaysChanged = false
-        /// Nil while they are as they were at the start.
-        var newFrames: [CGRect]?
         var displaysChangeBack = false
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
@@ -145,6 +155,8 @@ final class FakeMac: Mac {
         var missionControl = MissionControl.closed
         var missionControlReads = 0
         var duringMissionControlRead: (@Sendable (FakeMac, Int) -> Void)?
+        var steps = 0
+        var atEachStep: (@Sendable (FakeMac, Int) -> Void)?
         var losesNextList = false
         var losesLists = false
         var silent: Set<Int32> = []
@@ -256,10 +268,21 @@ final class FakeMac: Mac {
     func afterSecondLook(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterSecondLook = change } }
     /// Runs each time that macOS is asked for the windows that are not on the screen.
     func duringOffScreenList(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.duringOffScreenList = change } }
-    /// Runs each time after macOS was asked whether Mission Control is open, with the number of the time.
+    /// Runs each time after macOS was asked only whether Mission Control is open, with the number of the time.
     func afterMissionControlRead(_ change: @escaping @Sendable (FakeMac, Int) -> Void) {
         state.withLock { $0.duringMissionControlRead = change }
     }
+    /// Runs before and after each answer of macOS or an application, with the number of the step. What macOS says in one answer is
+    /// from one moment.
+    func atEachStep(_ change: @escaping @Sendable (FakeMac, Int) -> Void) { state.withLock { $0.atEachStep = change } }
+    private func step() {
+        let (change, number) = state.withLock { state in
+            state.steps += 1
+            return (state.atEachStep, state.steps)
+        }
+        change?(self, number)
+    }
+    var steps: Int { state.withLock { $0.steps } }
     func set(_ missionControl: MissionControl) { state.withLock { $0.missionControl = missionControl } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
     func hide(_ application: Application) { set(application, hidden: true) }
@@ -281,10 +304,6 @@ final class FakeMac: Mac {
     func forbid(_ application: Application) { state.withLock { _ = $0.forbidden.insert(application.pid) } }
     func giveOnlyOneList() { state.withLock { $0.givesOnlyOneList = true } }
     func changeDisplays() { state.withLock { $0.displaysChanged = true } }
-    func changeDisplays(to frames: [CGRect]) {
-        state.withLock { ($0.displaysChanged, $0.newFrames) = (true, frames) }
-    }
-    func displayFrames() -> [CGRect]? { state.withLock(\.newFrames) ?? displays.map(\.frame) }
     /// They are back as they were after the first check.
     func changeDisplaysForAMoment() {
         state.withLock {
@@ -311,6 +330,8 @@ final class FakeMac: Mac {
     }
 
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
+        step()
+        defer { step() }
         if ended.contains(application.pid) { throw NoAnswer() }
         switch behaviors[application.pid] {
         case .frozen, .silentlyForbidden: throw NoAnswer()
@@ -332,7 +353,9 @@ final class FakeMac: Mac {
         return givesNumbers ? window + 1000 : nil
     }
 
-    func listedWindows() -> [ListedWindow]? {
+    func onScreenWindows() -> WindowSnapshot<ListedWindow>? {
+        step()
+        defer { step() }
         guard givesList, state.withLock({ !$0.losesLists && (!$0.givesOnlyOneList || $0.listReads == 0) }) else { return nil }
         let isLost = state.withLock { state in
             defer { state.losesNextList = false }
@@ -352,7 +375,8 @@ final class FakeMac: Mac {
             state.listReads += 1
             let isShrunken = [.open, .anotherView].contains(state.missionControl)
             let hidden = Set(state.applications.filter(\.isHidden).map(\.pid))
-            return state.windows
+            let windows = state.windows
+                .filter { !(isShrunken && $0.leavesTheScreen) }
                 .filter { $0.isListed && !$0.isClosed && $0.kind != .minimized && !hidden.contains($0.pid) }
                 .filter { state.listReads == 1 || !state.goesAwayAfterFirstList.contains($0.id) }
                 .map {
@@ -360,50 +384,50 @@ final class FakeMac: Mac {
                         number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha,
                         frame: isShrunken ? $0.listedInMissionControl : $0.listed)
                 }
+            return WindowSnapshot(windows: windows, isMissionControlOpen: state.missionControl.answer)
         }
     }
 
-    func offScreenWindows() -> [OffScreenWindow]? {
+    func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? {
         guard givesOffScreenList else { return nil }
+        step()
+        defer { step() }
         state.withLock { $0.duringOffScreenList }?(self)
         if offScreenListTakes > 0 { Thread.sleep(forTimeInterval: offScreenListTakes) }
         return state.withLock { state in
             state.offScreenReads += 1
             let look = state.offScreenReads
             let isFirst = look == 1
-            return state.windows.filter {
+            let isShrunken = [.open, .anotherView].contains(state.missionControl)
+            let windows = state.windows.filter {
+                if $0.leavesTheScreen, isShrunken { return !$0.isClosed }
                 if case .refusedAtLook(let only) = $0.offScreen { return look == only }
                 return $0.offScreen != nil && (isFirst || $0.offScreen != .refusedAndGone)
             }.map {
                 let isOpen: Bool? = switch $0.offScreen {
                 case .refused, .refusedAndGone, .refusedAtLook: nil
                 case .openThenRefused: isFirst ? true : nil
-                default: $0.offScreen == .outsideEveryDisplay
+                case .openButRefusedAtLook(let only): look == only ? nil : true
+                default: $0.offScreen == .outsideEveryDisplay || $0.leavesTheScreen
                 }
                 let window = ListedWindow(
-                    number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.listed)
+                    number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha,
+                    frame: isShrunken ? $0.listedInMissionControl : $0.listed)
                 return OffScreenWindow(window: window, isOpenHere: isOpen)
             }
+            return WindowSnapshot(windows: windows, isMissionControlOpen: state.missionControl.answer)
         }
     }
 
-    /// With the layers and sizes that macOS 27.3.1 had.
-    func windowsOfMissionControl() -> [ListedWindow]? {
+    func isMissionControlOpen() -> Bool? {
+        step()
+        defer { step() }
         let (now, reads, change) = state.withLock { state in
             state.missionControlReads += 1
             return (state.missionControl, state.missionControlReads, state.duringMissionControlRead)
         }
         defer { change?(self, reads) }
-        func window(_ layer: Int, _ frame: CGRect) -> ListedWindow { ListedWindow(number: 1, pid: 670, layer: layer, alpha: 1, frame: frame) }
-        let frames = displayFrames() ?? []
-        let always = frames.map { window(-2_147_483_624, $0) }
-        return switch now {
-        case .closed, .anotherView: always
-        case .notKnown: nil
-        case .open:
-            frames.map { window(19, $0) } + [window(17, rect(1938, 1756, 66, 82))]
-                + frames.map { window(14, rect($0.minX, $0.minY, $0.width, 96)) } + always
-        }
+        return now.answer
     }
 
     var openings: Int { state.withLock { $0.openings } }
@@ -432,6 +456,8 @@ final class FakeMac: Mac {
     }
 
     func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? {
+        step()
+        defer { step() }
         if lookTakes > 0 { Thread.sleep(forTimeInterval: lookTakes) }
         if state.withLock({ $0.haveQuit.contains($0.windows[window].pid) }) { throw NoAnswer() }
         let isAnswered = state.withLock { state in
@@ -456,6 +482,8 @@ final class FakeMac: Mac {
     }
 
     func frame(of window: Int) throws(NoAnswer) -> CGRect? {
+        step()
+        defer { step() }
         let frame = state.withLock { state -> Result<CGRect?, NoAnswer> in
             state.windows[window].looks += 1
             let looks = state.windows[window].looks

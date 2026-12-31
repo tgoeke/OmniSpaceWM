@@ -187,31 +187,47 @@ public final class RunningMac: Mac {
         return (kind, frame)
     }
 
-    public func listedWindows() -> [ListedWindow]? { list(.optionOnScreenOnly)?.map(\.window) }
+    func listedWindows() -> [ListedWindow]? { list([.optionOnScreenOnly, .excludeDesktopElements])?.map(\.window) }
 
-    func everyWindow() -> [(window: ListedWindow, isOnScreen: Bool)]? { list(.optionAll) }
+    func everyWindow() -> [(window: ListedWindow, isOnScreen: Bool)]? { list([.optionAll, .excludeDesktopElements]) }
 
-    public func offScreenWindows() -> [OffScreenWindow]? {
-        guard let open = OpenWindows(), let all = list(.optionAll) else { return nil }
+    public func onScreenWindows() -> WindowSnapshot<ListedWindow>? {
+        snapshot(.optionOnScreenOnly).map { WindowSnapshot(windows: $0.windows.map(\.window), isMissionControlOpen: $0.isMissionControlOpen) }
+    }
+
+    public func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? {
+        guard let open = OpenWindows(), let all = snapshot(.optionAll) else { return nil }
         // Menu bars and the like are on other layers.
-        return all.filter { !$0.isOnScreen && $0.window.layer == 0 }.map {
+        let windows = all.windows.filter { !$0.isOnScreen && $0.window.layer == 0 }.map {
             OffScreenWindow(window: $0.window, isOpenHere: open.isOpenHere($0.window))
         }
+        return WindowSnapshot(windows: windows, isMissionControlOpen: all.isMissionControlOpen)
     }
 
-    /// The process is found by its bundle ID, because its name can be another one in other languages. Its windows can count as
-    /// a part of the desktop.
-    public func windowsOfMissionControl() -> [ListedWindow]? {
+    public func isMissionControlOpen() -> Bool? { snapshot(.optionOnScreenOnly)?.isMissionControlOpen }
+
+    /// The process is found by its bundle ID, because its name can be another one in other languages.
+    private func snapshot(_ option: CGWindowListOption) -> WindowSnapshot<(window: ListedWindow, isOnScreen: Bool)>? {
         let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").map(\.processIdentifier))
-        guard !pids.isEmpty else { return nil }
-        return list([.optionOnScreenOnly], withDesktop: true)?.map(\.window).filter { pids.contains($0.pid) }
+        // With the desktop, because it can own the windows of this process.
+        return list(option).map { Self.snapshot($0, missionControl: pids) }
     }
 
-    private func list(_ option: CGWindowListOption, withDesktop: Bool = false) -> [(window: ListedWindow, isOnScreen: Bool)]? {
-        guard let list = CGWindowListCopyWindowInfo(withDesktop ? option : [option, .excludeDesktopElements], kCGNullWindowID)
-            as? [NSDictionary]
-        else { return nil }
-        return list.compactMap { entry in
+    /// One list of macOS, which includes the desktop.
+    static func snapshot(
+        _ list: [(window: ListedWindow, isOnScreen: Bool)], missionControl pids: Set<Int32>
+    ) -> WindowSnapshot<(window: ListedWindow, isOnScreen: Bool)> {
+        WindowSnapshot(
+            windows: list.filter { $0.window.layer >= 0 && !pids.contains($0.window.pid) },
+            isMissionControlOpen: list.filter { $0.isOnScreen && pids.contains($0.window.pid) }.map(\.window).showMissionControl)
+    }
+
+    private func list(_ option: CGWindowListOption) -> [(window: ListedWindow, isOnScreen: Bool)]? {
+        (CGWindowListCopyWindowInfo(option, kCGNullWindowID) as? [NSDictionary]).map(Self.windows)
+    }
+
+    static func windows(_ entries: [NSDictionary]) -> [(window: ListedWindow, isOnScreen: Bool)] {
+        entries.compactMap { entry in
             guard let number = entry[kCGWindowNumber] as? Int, let pid = entry[kCGWindowOwnerPID] as? Int32,
                 let layer = entry[kCGWindowLayer] as? Int, let bounds = entry[kCGWindowBounds] as? NSDictionary,
                 let frame = CGRect(dictionaryRepresentation: bounds)
@@ -331,8 +347,6 @@ public final class RunningMac: Mac {
 
     /// The main thread must run its run loop meanwhile, because macOS reports changes there.
     public func displaysHaveChanged() -> Bool { arrangement == nil || Self.readArrangement() != arrangement }
-
-    public func displayFrames() -> [CGRect]? { Self.readArrangement().map { Array($0.values) } }
 
     /// Straight from CoreGraphics, because the list in AppKit can be late. The main display is at 0, 0.
     private static func readArrangement() -> [CGDirectDisplayID: CGRect]? {

@@ -24,8 +24,11 @@ import Testing
     @Test @MainActor func thisMacOSSaysWhetherMissionControlIsOpen() {
         let isLoggedIn = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").isEmpty
         let mac = RunningMac(request: Settings().time(.rescueRequest))
-        #expect(!isLoggedIn || mac.windowsOfMissionControl()?.isEmpty == false)
-        #expect(!isLoggedIn || mac.displayFrames()?.isEmpty == false)
+        #expect(!isLoggedIn || mac.isMissionControlOpen() != nil)
+        #expect(!isLoggedIn || mac.onScreenWindows()?.isMissionControlOpen != nil)
+        #expect(!isLoggedIn || mac.offScreenWindows()?.isMissionControlOpen != nil)
+        // Otherwise nothing would ever be moved.
+        #expect(!isLoggedIn || !mac.displaysHaveChanged())
     }
 
     @Test func onlyOneErrorMeansThatTheTerminalMayNotAsk() {

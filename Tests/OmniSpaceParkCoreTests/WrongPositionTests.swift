@@ -636,13 +636,13 @@ import Testing
 
     /// Nothing says that it can be seen again.
     @Test func aWindowThatWasNotMovedMayStillBeInvisible() throws {
+        let report = try gather(on: mac(.givesNoAnswerWhenMoved))
+        #expect(report.lines.contains("One application window (Notes) may be invisible. MSG: 1105"), "\(report.text)")
+        #expect(report.text.contains("ERR: 1008") && !report.text.contains("have been") && report.status == 1, "\(report.text)")
+        // Its places were compared with displays that are others now.
         let changed = mac()
         changed.afterSecondLook { $0.changeDisplays() }
-        for mac in [changed, mac(.givesNoAnswerWhenMoved)] {
-            let report = try gather(on: mac)
-            #expect(report.lines.contains("One application window (Notes) may be invisible. MSG: 1105"), "\(report.text)")
-            #expect(report.text.contains("ERR: 1008") && !report.text.contains("have been") && report.status == 1, "\(report.text)")
-        }
+        #expect(try gather(on: changed).lines == ["The displays may have changed. Run the command again. ERR: 1005"])
     }
 
     // MARK: Time and answers
