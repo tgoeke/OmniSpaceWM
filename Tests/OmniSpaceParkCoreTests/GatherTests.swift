@@ -945,6 +945,20 @@ import Testing
         #expect(report.lines.first == "Could not move one application dialog or panel (Notes). ERR: 1013", "\(report.text)")
     }
 
+    /// A higher one, a narrower one, or one of another application can be an ordinary window.
+    @Test(arguments: [[], ["--dry-run"]]) func c13_aHiddenBarThatIsNotReportedIsNotLost(arguments: [String]) throws {
+        for (application, bar, isNamed) in [
+            (notes, rect(0, -1931, 3360, 41), false), (notes, rect(0, -2690, 3360, 800), true), (notes, rect(0, -1931, 3000, 41), true),
+            (safari, rect(0, -1931, 3360, 41), true),
+        ] {
+            let mac = fullscreenMac()
+            mac.add(safari, inView)
+            mac.add(application, bar, reported: false)
+            let report = try gather(arguments, on: mac)
+            #expect((report.status == 1) == isNamed && report.text.contains("Quit and reopen the application.") == isNamed, "\(bar): \(report.text)")
+        }
+    }
+
     @Test func c13_barsWithoutTheirOwnFullscreenWindowAreNamed() throws {
         for mac in [fullscreenMac(.ordinary), fullscreenMac(barsOf: safari)] {
             #expect(try gather(["--dry-run"], on: mac).text.contains("Could not move 2 application dialogs or panels"))
