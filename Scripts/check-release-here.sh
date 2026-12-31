@@ -52,10 +52,12 @@ case "$*" in
     *) echo "security $*" | tee -a "$FAKE/unexpected" >&2; exit 1 ;;
 esac
 STAND_IN
-# Another program that waits for the built package, and puts its own in its place.
+# Another program that waits for the built and the signed package, and puts its own in their place.
 stand_in swap <<'STAND_IN'
 built="$(find "$FAKE/../tmp" -path '*/.build/package/*.pkg')"
 [[ -z "$built" ]] || cp "$FAKE/../planted.pkg" "$built"
+signed="$(find "$FAKE/../tmp" -path '*/signed/gather-windows-*.pkg')"
+[[ -z "$signed" ]] || cp "$FAKE/../planted-signed.pkg" "$signed"
 STAND_IN
 stand_in caffeinate <<'STAND_IN'
 echo "$*" > "$FAKE/awake"
@@ -82,6 +84,13 @@ esac
 STAND_IN
 stand_in productsign <<'STAND_IN'
 echo "sign package: $*" >> "$FAKE/steps"
+# As the real one always does.
+echo "productsign: using timestamp authority for signature"
+if [[ -e "$FAKE/no-time-package" ]]; then
+    rm "$FAKE/no-time-package"
+    echo "productsign: error: The timestamp service is not available." >&2
+    exit 1
+fi
 [[ ! -e "$FAKE/refuse-package" ]] || { echo "productsign: error: refused" >&2; exit 1; }
 cp "${@: -2}"
 STAND_IN
@@ -112,10 +121,12 @@ case "$1 $2" in
         echo '{"history": []}' ;;
     "notarytool submit") echo "{\"id\": \"$id\"}" ;;
     "notarytool wait") [[ ! -e "$FAKE/hang-apple" ]] || { touch "$FAKE/waiting"; exec sleep 60; }
+        [[ ! -e "$FAKE/red-later" ]] || mv "$FAKE/red-later" "$FAKE/runs"
         echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/status")\"}" ;;
     "notarytool info") echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/status")\"}" ;;
     "notarytool log") echo '{"issues": [{"severity": "error", "path": "a.pkg", "message": "reason of Apple"}]}' ;;
-    "stapler staple" | "stapler validate") ;;
+    "stapler staple") [[ ! -e "$FAKE/swap-late" ]] || "$FAKE/../bin/swap" ;;
+    "stapler validate") ;;
     *) echo "xcrun $*" >> "$FAKE/unexpected"; exit 1 ;;
 esac
 STAND_IN
@@ -141,6 +152,7 @@ cd "$(dirname "$0")/.."
 echo make >> "$FAKE/steps"
 /usr/bin/env | sed -nE 's/^([A-Za-z_][^=]*)=.*/\1/p' > "$FAKE/variables"
 [[ ! -e "$FAKE/hang-build" ]] || { touch "$FAKE/waiting"; sleep 60; }
+grep -c $'\r' Installer/release-notes.md > "$FAKE/line-ends" || true
 [[ ! -e "$FAKE/turns-red" ]] || mv "$FAKE/turns-red" "$FAKE/runs"
 version="$(< VERSION)"
 folder="$(mktemp -d)"
@@ -173,13 +185,14 @@ pkgutil --expand-full "$2" "$folder/signed"
 program=gather-windows.pkg/Payload/usr/local/bin/gather-windows
 echo signed >> "$folder/built/$program"
 cmp "$folder/built/$program" "$folder/signed/$program" && [[ ! -e "$FAKE/differs" ]] || { echo "After signing: the code changed."; exit 1; }
+[[ ! -e "$FAKE/swap-signed" ]] || "$FAKE/../bin/swap"
 STAND_IN
 in_copy() {
     git -C "$copy" -c user.name=check -c user.email=check@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"
 }
 in_copy add -A
 in_copy commit -q -m first
-in_copy push -q "$folder/origin" HEAD:refs/heads/ospark
+in_copy push -q "$folder/origin" HEAD:refs/heads/ospark HEAD:refs/tags/tools-v1.2.3 HEAD:refs/tags/tools-v1.2.4
 good="$(git -C "$copy" rev-parse HEAD)"
 
 keys="$(cd ~ && pwd -P)/Library/Keychains"
@@ -213,9 +226,10 @@ in_terminal() {
           begin
             loop do
               said << out.readpartial(4096) if IO.select([out], nil, nil, 0.05)
-              into.puts(answer) || typed = true if !typed && said.include?("to go on: ")
+              away = File.exist?(File.join(File.dirname(waiting), "away"))
+              # With a second Return that nobody asked for.
+              into.puts(answer, *("" if away)) || typed = true if !typed && said.include?("to go on: ")
               if !back && said.include?("Press Return")
-                away = File.exist?(File.join(File.dirname(waiting), "away"))
                 sleep 3 if away
                 into.write(away ? "\x03" : "\n")
                 back = true
@@ -233,6 +247,8 @@ in_terminal() {
         print said.delete("\r")
         exit(status.exitstatus || 128 + status.termsig)' "$1" "$FAKE/waiting" "$TERMINAL_LIMIT" "${@:2}"
 }
+state="$HOME/Library/Application Support/works.summitcode.omnispacewm/release"
+kept="$state/gather-windows-1.2.3.pkg"
 output="" published=0
 # Usage: try ANSWER [TAG]   Sets $output and returns the status.
 try() {
@@ -241,7 +257,7 @@ try() {
     [[ "$output" != *"TOO SLOW"* ]] || fail "it did not end: $output"
     [[ ! -e "$FAKE/unexpected" ]] || fail "it wanted: $(cat "$FAKE/unexpected")"
     [[ -z "$(ls -A "$folder/tmp")" ]] || fail "it left something behind: $(find "$folder/tmp" | head)"
-    [[ -z "$(ls -A "$HOME")" ]] || fail "it wrote to the home folder"
+    [[ -z "$(find "$HOME" -type f ! -path "$state/*" ! -path "$HOME/.config/git/attributes")" ]] || fail "it wrote to the home folder"
     [[ "$(jq 'map(select(.draft | not)) | length' "$FAKE/releases")" == "$published" ]] || fail "it published something"
     return "$status"
 }
@@ -256,7 +272,7 @@ runs() {
         head_repository: {full_name: "owner/tools"}}]}'
 }
 reset() {
-    rm -rf "${FAKE:?}" "${copy:?}/.build"
+    rm -rf "${FAKE:?}" "${HOME:?}"/{Library,.config}
     mkdir "$FAKE"
     echo '[]' > "$FAKE/releases"
     echo "$good" > "$FAKE/tools-v1.2.3"
@@ -270,7 +286,6 @@ reset() {
     for sum in $a $b $c $d; do printf 'SHA-256 hash: X\nSHA-1 hash: %s\n%s\n' $sum "$certificate"; done > "$FAKE/certificates"
     openssl x509 -noout -fingerprint -sha256 <<< "$certificate" | sed 's/.*=//; s/:/ /g; s/^/           /' | fold -w 80 > "$FAKE/fingerprint"
 }
-kept="$copy/.build/signed-package/gather-windows-1.2.3.pkg"
 # Usage: refuses TEXT [ANSWER] [TAG]   It must fail, say the text and change nothing on GitHub.
 refuses() {
     ! try "${2-sign 1.2.3}" "${3-tools-v1.2.3}" || fail "it went on, and should have said: $1"
@@ -296,10 +311,13 @@ mkdir -p "$folder/planted/usr/local/bin"
 echo "1.2.3 (commit ${good:0:9})"$'\nplanted' > "$folder/planted/usr/local/bin/gather-windows"
 /usr/bin/pkgbuild --quiet --root "$folder/planted" --identifier works.summitcode.test --version 1 "$folder/gather-windows.pkg"
 /usr/bin/productbuild --quiet --package "$folder/gather-windows.pkg" "$folder/planted.pkg"
+echo signed >> "$folder/planted/usr/local/bin/gather-windows"
+/usr/bin/pkgbuild --quiet --root "$folder/planted" --identifier works.summitcode.test --version 1 "$folder/gather-windows.pkg"
+/usr/bin/productbuild --quiet --package "$folder/gather-windows.pkg" "$folder/planted-signed.pkg"
 
 echo "- One command builds, signs, notarizes and makes a draft, in this order"
 try "sign 1.2.3" || fail "it failed: $output"
-[[ "$(sed -E 's/:.*//' "$FAKE/steps" | uniq | tr '\n' ',')" == "notarytool history,make,contents 1.2.3 (commit ${good:0:9}),sign program,sign package,notarytool submit,notarytool wait,notarytool log,stapler staple,compare,stapler validate," ]] ||
+[[ "$(sed -E 's/:.*//' "$FAKE/steps" | uniq | tr '\n' ',')" == "notarytool history,make,contents 1.2.3 (commit ${good:0:9}),sign program,sign package,compare,notarytool submit,notarytool wait,notarytool log,stapler staple,stapler validate," ]] ||
     fail "other steps: $(cat "$FAKE/steps")"
 for text in "gather-windows 1.2.3" tools-v1.2.3 "$good" "click Allow, never Always Allow" "https://example/draft"; do
     [[ "$output" == *"$text"* ]] || fail "it does not say $text: $output"
@@ -316,7 +334,7 @@ grep -q "^sign package: --timestamp .*--sign $b " "$FAKE/steps" || fail "the pac
 [[ "$(jq -r '.[0].body' "$FAKE/releases")" == *"$(shasum -a 256 "$FAKE/asset" | cut -d ' ' -f 1)"* ]] || fail "another checksum in the notes"
 /usr/sbin/pkgutil --expand-full "$FAKE/asset" "$folder/asset"
 [[ "$(cat "$folder/asset/gather-windows.pkg/Payload/usr/local/bin/gather-windows")" == "1.2.3 (commit ${good:0:9})"$'\nsigned' ]] || fail "another program"
-[[ ! -e "$kept" ]] || fail "it kept the package after the upload"
+[[ "$(ls -A "$state")" == lock ]] || fail "it kept something after the upload"
 [[ "$(xar --dump-toc=- -f "$FAKE/asset")" != *"<user>"* ]] || fail "the package names an account"
 
 echo "- Only a person in a terminal can start it"
@@ -351,8 +369,9 @@ reset
 
 echo "- It stops before the build if the tag, the commit, its check, Xcode or the scripts are not right"
 early "Name the tag" "" ""
-early "must be like tools-v0.1.0" "" v1.2.3
+early "Name the tag" "" v1.2.3
 early "VERSION says 1.2.3" "" tools-v1.2.4
+early "tools-v1.2.5 could not be downloaded" "" tools-v1.2.5
 echo "GET repos/owner/tools/commits/tags/tools-v1.2.3" > "$FAKE/broken"
 early "did not say on which commit"
 echo 1111111111111111111111111111111111111111 > "$FAKE/tools-v1.2.3"
@@ -371,13 +390,34 @@ echo "Xcode 27.4" > "$FAKE/xcode"
 early "Xcode 27.3"
 [[ "$(sed -n 's/^xcode="\(.*\)"$/\1/p' Scripts/release.sh)" == "$(grep -oE 'Xcode [0-9]+\.[0-9]+"' .github/workflows/check.yml | head -n 1 | tr -d '"')" ]] ||
     fail "the release is built with another Xcode than the check"
-echo "# changed" >> "$copy/Scripts/draft-release.sh"
-early "not those of the tagged commit"
-git -C "$copy" checkout -q .
-in_copy commit -q --allow-empty -m "Not pushed"
+# Whatever changed in the folder, nothing of it runs.
+for script in check-release check-tested release-state draft-release; do
+    printf '#!/bin/bash\ntouch "%s"\n' "$folder/ran" > "$copy/Scripts/$script.sh"
+done
+early "Scripts/draft-release.sh"
+[[ ! -e "$folder/ran" ]] || fail "a changed script ran"
+in_copy commit -q -a -m "Not pushed"
+early "is not on the commit of tools-v1.2.3"
+[[ ! -e "$folder/ran" ]] || fail "a script of another commit ran"
+git -C "$copy" reset -q --hard "$good"
+in_copy commit -q --allow-empty -m "Not on the branch"
+in_copy push -q -f "$folder/origin" HEAD:refs/tags/tools-v1.2.3
 git -C "$copy" rev-parse HEAD > "$FAKE/tools-v1.2.3"
 early "is not on the branch ospark"
 git -C "$copy" reset -q --hard "$good"
+in_copy push -q -f "$folder/origin" HEAD:refs/tags/tools-v1.2.3
+mkdir -p "$state"
+exec 8> "$state/lock"
+lockf -s -t 0 8
+early "Another release is running"
+exec 8>&-
+
+echo "- Attributes of Git in the home folder change nothing in the package"
+mkdir -p "$HOME/.config/git"
+echo "* text eol=crlf" > "$HOME/.config/git/attributes"
+try "sign 1.2.3" || fail "it failed: $output"
+[[ "$(cat "$FAKE/line-ends")" == 0 ]] || fail "the attributes changed the files of the commit"
+reset
 
 echo "- It stops before the signing if the package or the check changed, or if the certificates or the profile are not clear"
 touch "$FAKE/alter"
@@ -386,6 +426,8 @@ touch "$FAKE/swap-before"
 unsigned "is not the one that was built"
 touch "$FAKE/away"
 unsigned "Press Return"
+for tries in 0 08 99999 'limit=1' 'x[0]'; do STAPLE_TRIES="$tries" early "STAPLE_TRIES must be"; done
+NOTARY_WAIT=long early "NOTARY_WAIT must be"
 runs failure > "$FAKE/turns-red"
 unsigned "did not pass"
 for kind in Application Installer; do
@@ -399,6 +441,10 @@ for kind in Application Installer; do
 done
 identity $c Application TEAM000001 >> "$FAKE/identities"
 SIGN_APPLICATION=$d unsigned "SIGN_APPLICATION names no valid"
+for pattern in '[AC]*' "${a:0:39}" "$a "; do
+    identity $c Application TEAM000001 >> "$FAKE/identities"
+    SIGN_APPLICATION="$pattern" unsigned "SIGN_APPLICATION names no valid"
+done
 { identity $c Application TEAM000001; identity $d Installer TEAM000001; } >> "$FAKE/identities"
 SIGN_APPLICATION=$c SIGN_INSTALLER=$d try "sign 1.2.3" || fail "two certificates of each kind, and one chosen: $output"
 grep -q "^sign program: .*--sign $c " "$FAKE/steps" && grep -q "^sign package: .*--sign $d " "$FAKE/steps" || fail "it did not use the chosen ones"
@@ -425,6 +471,11 @@ refuses "The program could not be signed"
 reset
 touch "$FAKE/refuse-package"
 refuses "The package could not be signed"
+[[ "$(grep -c "^sign package" "$FAKE/steps")" == 1 ]] || fail "it asked for a refused key again"
+reset
+touch "$FAKE/no-time-package"
+try "sign 1.2.3" || fail "a short failure of Apple's time server ended it: $output"
+[[ "$(grep -c "^sign package" "$FAKE/steps")" == 2 ]] || fail "it did not try the package once more"
 reset
 echo once > "$FAKE/no-time"
 try "sign 1.2.3" || fail "a short failure of Apple's time server ended it: $output"
@@ -435,7 +486,17 @@ refuses "The program could not be signed"
 [[ "$(grep -c ^sign "$FAKE/steps")" == 2 ]] || fail "it did not try twice"
 reset
 touch "$FAKE/swap-after"
-refuses "the code changed"
+refuses "is not the one that was built"
+reset
+touch "$FAKE/swap-signed"
+refuses "is not the one that was signed"
+! grep submit "$FAKE/steps" || fail "it sent another package to Apple"
+reset
+# Both, so that they fit together.
+touch "$FAKE/swap-late"
+try "sign 1.2.3" || fail "it failed: $output"
+/usr/sbin/pkgutil --expand-full "$FAKE/asset" "$folder/late"
+! grep planted "$folder/late/gather-windows.pkg/Payload/usr/local/bin/gather-windows" || fail "it uploaded an exchanged package"
 reset
 touch "$FAKE/no-answer"
 SIGNING_LIMIT=3s refuses "did not answer within 3s"
@@ -453,6 +514,7 @@ NOTARY_WAIT=1s refuses "no result after 1s"
 reset
 touch "$FAKE/differs"
 refuses "the code changed"
+! grep submit "$FAKE/steps" || fail "it sent a package that differs to Apple"
 reset
 echo TEAM000002 > "$FAKE/team"
 refuses "different teams"
@@ -481,7 +543,7 @@ goes_on() {
     try "upload 1.2.3" || fail "it did not go on: $output"
     ! grep -vE '^stapler validate' "$FAKE/steps" || fail "it did more than the upload"
     cmp "$folder/before" "$FAKE/asset"
-    [[ ! -e "$kept" ]] || fail "the package is still kept"
+    [[ "$(ls -A "$state")" == lock ]] || fail "the package is still kept"
     reset
 }
 echo "POST https://uploads.example/assets?name=gather-windows-1.2.3.pkg" > "$FAKE/broken"
@@ -490,27 +552,39 @@ goes_on
 echo more > "$FAKE/damage"
 ! try "sign 1.2.3" || fail "a damaged upload counts as passed"
 goes_on
+runs failure > "$FAKE/red-later"
+! try "sign 1.2.3" || fail "it went on, although the check failed meanwhile"
+[[ "$output" == *"did not pass"* && -s "$kept" ]] && ! grep -v ^GET "$FAKE/calls" || fail "a check that failed meanwhile: $output"
+runs success > "$FAKE/runs"
+echo '[{"name": "UNFINISHED"}]' > "$FAKE/releases"
+goes_on
 touch "$FAKE/hang-upload"
 ! try "sign 1.2.3" || fail "a cancelled upload counts as passed"
-# Another package in its place is not published.
-mkdir -p "$folder/other/usr/local/bin"
-echo "1.2.3 (commit 000000000)" > "$folder/other/usr/local/bin/gather-windows"
+# Another package in its place is not published, and one of another commit neither.
 cp "$kept" "$folder/right"
-/usr/bin/pkgbuild --quiet --root "$folder/other" --identifier works.summitcode.test --version 1 "$folder/gather-windows.pkg"
-/usr/bin/productbuild --quiet --package "$folder/gather-windows.pkg" "$kept"
-rm "$FAKE/hang-upload" "$FAKE/waiting" "$FAKE/calls"
-echo '[]' > "$FAKE/releases"
-! try "upload 1.2.3" || fail "it published another package"
-[[ "$output" == *"not from this commit"* ]] && ! grep -v ^GET "$FAKE/calls" || fail "another package: $output"
-# A finished package of somebody else, with the right commit in its text.
-cp "$folder/planted.pkg" "$kept"
+cp "$kept.txt" "$folder/record"
+rm "$FAKE/hang-upload" "$FAKE/waiting"
+# Usage: keeps_out TEXT
+keeps_out() {
+    echo '[]' > "$FAKE/releases"
+    : > "$FAKE/calls"
+    ! try "upload 1.2.3" || fail "it went on, and should have said: $1"
+    [[ "$output" == *"$1"* ]] && ! grep -v ^GET "$FAKE/calls" || fail "it said: $output, and not: $1"
+}
+echo more >> "$kept"
+keeps_out "is not the one that was checked"
+cp "$folder/right" "$kept"
+sed -i '' "s/$good/${good//[0-9]/0}/" "$kept.txt"
+keeps_out "is not from this commit"
+# A finished package of somebody else, also in the record.
+cp "$folder/planted-signed.pkg" "$kept"
+echo "owner/tools tools-v1.2.3 $good $(shasum -a 256 "$kept" | cut -d ' ' -f 1)" > "$kept.txt"
 cp "$FAKE/fingerprint" "$folder/fingerprint"
 echo "AA BB" > "$FAKE/fingerprint"
-: > "$FAKE/calls"
-! try "upload 1.2.3" || fail "it uploaded a package with another certificate"
-[[ "$output" == *"another certificate"* ]] && ! grep -v ^GET "$FAKE/calls" || fail "another certificate: $output"
+keeps_out "another certificate"
 cp "$folder/fingerprint" "$FAKE/fingerprint"
 cp "$folder/right" "$kept"
+cp "$folder/record" "$kept.txt"
 echo '[{"name": "UNFINISHED"}]' > "$FAKE/releases"
 goes_on
 

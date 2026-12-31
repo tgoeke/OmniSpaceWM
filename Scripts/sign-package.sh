@@ -9,7 +9,8 @@
 #        sign-package.sh ready-here              whether the certificates and the profile for Apple are there
 #        sign-package.sh sign-here PACKAGE SIGNED CHECKSUM   only if PACKAGE has this SHA-256
 #        sign-package.sh own-here SIGNED         whether it is signed with the certificate of the owner
-#        sign-package.sh notarize-here SIGNED
+#        sign-package.sh notarize-here SIGNED CHECKSUM       only if SIGNED has this SHA-256
+# sign-here and notarize-here write the SHA-256 of their result to file descriptor 3.
 #
 # MACHINE          `github-hosted` says that GitHub throws this machine away, so the temporary keychain goes on its list of
 #                  keychains. A release cannot leave it out, because the signing programs look there for Apple's certificate
@@ -72,6 +73,8 @@ seconds() {
     esac
 }
 limit="$(seconds SIGNING_LIMIT 45s)"
+# Bash would run a command that is in it.
+[[ "${STAPLE_TRIES:=5}" =~ ^[1-9][0-9]{0,3}$ ]] || fail "STAPLE_TRIES must be a number from 1 to 9999."
 # Unlike SECONDS, this does not change when the clock is set.
 now() { perl -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e 'print int(clock_gettime(CLOCK_MONOTONIC))'; }
 
@@ -88,7 +91,7 @@ clean() {
 
 # In the background, so that a cancelled run can stop it and still delete the keys.
 background() {
-    "$@" <&0 &
+    "$@" <&0 3>&- &
     child=$!
     local status=0
     wait "$child" || status=$?
@@ -118,8 +121,8 @@ signature() {
         ! limited "$@" < /dev/null > "$folder/output" 2>&1 || return 0
         without_names
         ! grep -qi "unable to build chain" "$folder/output" || echo "macOS did not find every certificate up to the root."
-        # A person who refused is not asked again, but Apple's server for the time is.
-        [[ $here == no ]] || grep -qi "timestamp" "$folder/output" || return 1
+        # A person who refused is not asked again, but Apple's server for the time is. productsign names it every time.
+        [[ $here == no ]] || grep -vi "using timestamp authority" "$folder/output" | grep -qi "timestamp" || return 1
         echo "The $try try to sign failed."
         [[ $try == second ]] || background sleep "$signing_pause"
     done
@@ -205,7 +208,8 @@ own_identities() {
         found="$(grep -oE "[0-9A-F]{40} \"Developer ID $kind: .*\"" "$folder/output" | sort -u)" || found=""
         [[ -n "$found" ]] || fail "The login keychain has no valid Developer ID $kind certificate with its key."
         if [[ -n "$wanted" ]]; then
-            found="$(grep "^$wanted " <<< "$found")" || fail "$setting names no valid Developer ID $kind certificate with its key."
+            # Only a whole number, because grep takes it as a pattern.
+            [[ "$wanted" =~ ^[0-9A-F]{40}$ ]] && found="$(grep "^$wanted " <<< "$found")" || fail "$setting names no valid Developer ID $kind certificate with its key."
         elif [[ "$found" == *$'\n'* ]]; then
             while read -r hash _; do
                 end="$(certificate "$hash" | openssl x509 -noout -enddate)" || end="=unknown"
@@ -228,6 +232,8 @@ is_own() {
     [[ -n "$sum" && "$(pkgutil --check-signature "$1" | tr -d ' \n')" == *"SHA256Fingerprint:$sum"* ]] ||
         fail "The package was signed with another certificate."
 }
+# Usage: has_sum FILE CHECKSUM WHAT
+has_sum() { [[ "$(shasum -a 256 "$1" | cut -d ' ' -f 1)" == "$2" ]] || fail "The package is not the one that was $3."; }
 
 sign() {
     local what="$1" package="$2" signed="$3" machine="${4-none}" expected="${5:-}" timestamp=--timestamp
@@ -246,7 +252,7 @@ sign() {
         # A copy, because another program could change the file between the look at it and the signing.
         cp "$package" "$folder/built.pkg"
         package="$folder/built.pkg"
-        [[ "$(shasum -a 256 "$package" | cut -d ' ' -f 1)" == "$expected" ]] || fail "The package is not the one that was built."
+        has_sum "$package" "$expected" built
     else
         open_keychain
     fi
@@ -286,11 +292,12 @@ sign() {
         # productsign does not say so if several certificates fit.
         is_own "$attempt"
         toc="$(xar --dump-toc=- -f "$attempt")" && [[ "$toc" != *"<user>"* ]] || fail "The signed package names the account of this Mac."
+        shasum -a 256 "$attempt" | cut -d ' ' -f 1 >&3
     fi
     mv "$attempt" "$signed"
     echo "Signed the program and the package."
     [[ $here == no ]] || printf '%s\n' "If macOS asks to use a key from now on, click Deny." \
-        'If it did not ask you at all, "Always Allow" is set. See "The Keys" in docs/releasing.md.'
+        'If it did not ask for both keys, "Always Allow" is set for one. See "The Keys" in docs/releasing.md.'
 }
 
 # Sets the options that say who asks Apple.
@@ -309,6 +316,9 @@ log_in() {
 }
 
 ready() {
+    local name
+    # Before a key is used. The defaults do not matter here.
+    for name in SIGNING_PAUSE NOTARY_SUBMIT NOTARY_WAIT NOTARY_ANSWER NOTARY_PAUSE STAPLE_PAUSE; do seconds "$name" 1m > /dev/null; done
     log_in
     own_identities
     # With the limit for a person, because macOS can ask to unlock the login keychain.
@@ -317,7 +327,7 @@ ready() {
 }
 
 notarize() {
-    local package="$1" id status try submit_limit wait_limit answer_limit ask_pause pause end left
+    local package="$1" signed="$1" expected="${2:-}" id status try submit_limit wait_limit answer_limit ask_pause pause end left
     submit_limit="$(seconds NOTARY_SUBMIT 10m)"
     wait_limit="$(seconds NOTARY_WAIT 30m)"
     answer_limit="$(seconds NOTARY_ANSWER 1m)"
@@ -326,6 +336,13 @@ notarize() {
     # Words, not one name.
     local notarytool=(${NOTARYTOOL:-xcrun notarytool}) stapler=(${STAPLER:-xcrun stapler})
     log_in
+    if [[ $here == yes ]]; then
+        own_identities
+        # A copy, as before the signing. The name stays, because Apple's list shows it.
+        package="$folder/$(basename "$signed")"
+        cp "$signed" "$package"
+        has_sum "$package" "$expected" signed
+    fi
 
     within "$submit_limit" "${notarytool[@]}" submit "$package" "${login[@]}" --output-format json < /dev/null > "$folder/answer" ||
         { cat "$folder/answer"; fail "The package could not be sent to Apple in time, or Apple refused to take it."; }
@@ -369,9 +386,14 @@ notarize() {
     # Apple's servers can need a moment before they give out the answer.
     for ((try = 1; ; try++)); do
         ! within "$answer_limit" "${stapler[@]}" staple "$package" < /dev/null || break
-        ((try < ${STAPLE_TRIES:-5})) || fail "Apple accepted the package, but its answer could not be attached."
+        ((try < STAPLE_TRIES)) || fail "Apple accepted the package, but its answer could not be attached."
         background sleep "$pause"
     done
+    if [[ $here == yes ]]; then
+        is_own "$package"
+        shasum -a 256 "$package" | cut -d ' ' -f 1 >&3
+        mv -f "$package" "$signed"
+    fi
     echo "Apple accepted the package, and the answer is attached."
 }
 
@@ -379,7 +401,8 @@ case "${1:-}" in
     sign | program) sign "$@" ;;
     sign-here) sign "$1" "$2" "$3" none "${4:?}" ;;
     own-here) start; own_identities; is_own "$2" ;;
-    notarize | notarize-here) notarize "$2" ;;
+    notarize) notarize "$2" ;;
+    notarize-here) notarize "$2" "${3:?}" ;;
     ready-here) ready ;;
     clean) clean ;;
     *) fail "Unknown command: ${1:-none}" ;;

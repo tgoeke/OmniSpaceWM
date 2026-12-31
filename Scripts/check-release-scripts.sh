@@ -131,6 +131,7 @@ draft=(Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "$sum")
 export GH_TOKEN=write
 repair() {
     rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves" "${FAKE:?}/rewritten" "${FAKE:?}/untagged"
+    rm -f "${FAKE:?}/publishes" "${FAKE:?}/publishes-late" "${FAKE:?}/lost-answer"
     echo "$good" > "$FAKE/tools-v1.2.3"
 }
 reset() {
@@ -188,6 +189,23 @@ unfinished "The notes were not added"
 reset
 touch "$FAKE/untagged"
 stops "does not have the tag tools-v1.2.3. Delete it" "${draft[@]}"
+# Published while it was made. Nothing more is written to it.
+reset
+touch "$FAKE/publishes"
+stops "is not a draft any more" "${draft[@]}"
+! grep -E 'uploads|PATCH' "$FAKE/calls" || fail "it changed a published release"
+reset
+touch "$FAKE/publishes-late"
+stops "is not a draft any more" "${draft[@]}"
+! grep PATCH "$FAKE/calls" || fail "it changed a published release"
+# The last answer of GitHub gets lost, but the draft is finished.
+reset
+touch "$FAKE/lost-answer"
+"${draft[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "a finished draft counts as unfinished"; }
+grep -qF "https://example/draft" "$folder/output" || fail "it does not name the finished draft"
+reset
+echo always > "$FAKE/lost-answer"
+stops "did not say whether the draft is finished" "${draft[@]}"
 
 # With words of the key of the test, which must not count as that key.
 canary="a secret line of the developer $$"
