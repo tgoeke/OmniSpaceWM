@@ -159,6 +159,50 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(try gather(arguments, on: good).status == 0)
     }
 
+    // MARK: Dialogs with two places
+
+    @Test(arguments: [(inView, -900.0), (lost, -2000.0)], bothRuns) func namesADialogWithTwoPlaces(place: (CGRect, Double), arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.change(mac.add(notes, place.0, kind: .other, layer: 3)) { $0.listedAside = CGVector(dx: place.1, dy: 0) }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines.count == 1 && report.lines[0].hasSuffix("ERR: 1021") && mac.requests.isEmpty, "\(report.text)")
+    }
+
+    /// Then nobody can say which window of the list it is.
+    @Test(arguments: [(inView, -900.0), (lost, -2000.0)], bothRuns)
+    func saysThatADialogWithoutANumberWasNotCompared(place: (CGRect, Double), arguments: [String]) throws {
+        let mac = FakeMac(givesNumbers: false)
+        mac.change(mac.add(notes, place.0, kind: .other, layer: 3)) { $0.listedAside = CGVector(dx: place.1, dy: 0) }
+        #expect(try gather(arguments, on: mac).lines == [notChecked])
+    }
+
+    /// Its places agreed at first. So that can be a view of macOS.
+    @Test func onlySaysThatADialogWasNotCheckedIfItWasRightAtFirst() throws {
+        let mac = FakeMac()
+        mac.add(notes, inView, kind: .other)
+        mac.beforeLastList { $0.change(0) { $0.listedAside = CGVector(dx: -900, dy: 0) } }
+        #expect(try gather(on: mac).lines == [notChecked])
+    }
+
+    @Test func aViewOfMacOSNamesNoDialog() throws {
+        let mac = FakeMac()
+        for application in [notes, safari, notes] { mac.add(application, inView, kind: .other) }
+        for window in 0..<3 { mac.change(window) { $0.listedAside = CGVector(dx: -900, dy: 0) } }
+        #expect(try gather(on: mac).lines == [notChecked])
+    }
+
+    /// It went back, is being dragged, or belongs to a hidden application.
+    @Test(arguments: bothRuns) func isSilentAboutAGoodDialog(arguments: [String]) throws {
+        let mail = app(3, "Mail", hidden: true)
+        let mac = FakeMac(applications: [notes, safari, mail])
+        for application in [notes, safari, mail] {
+            mac.change(mac.add(application, inView, kind: .other)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+        }
+        mac.beforeMoving { $0.change(0) { $0.listedAside = .zero } }
+        mac.change(1) { $0.movesOn = CGVector(dx: 1, dy: 0) }
+        #expect(try gather(arguments, on: mac).lines == [nothingLost])
+    }
+
     /// Calls `check` with a new Mac for each step at which the change can come.
     private func atEachStep(
         _ make: () -> FakeMac, change: @escaping @Sendable (FakeMac) -> Void, check: (FakeMac, Int) throws -> Void

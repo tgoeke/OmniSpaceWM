@@ -152,11 +152,11 @@ import Testing
         #expect(mac.requests.isEmpty)
     }
 
-    @Test func leavesHiddenMinimizedAndFullscreenWindowsAndDialogsAlone() throws {
+    @Test func leavesHiddenMinimizedAndFullscreenWindowsAlone() throws {
         let mac = FakeMac(applications: [notes, app(3, "Mail", hidden: true)])
-        for kind in [AppWindow.Kind.minimized, .fullscreen, .other] { mac.add(notes, inView, kind: kind) }
+        for kind in [AppWindow.Kind.minimized, .fullscreen] { mac.add(notes, inView, kind: kind) }
         mac.add(app(3, "Mail"), inView)
-        for window in 0..<4 { mac.change(window) { $0.listedAside = CGVector(dx: -400, dy: 200) } }
+        for window in 0..<3 { mac.change(window) { $0.listedAside = CGVector(dx: -400, dy: 200) } }
         let report = try gather(on: mac)
         #expect(!report.text.contains("invisible") && mac.requests.isEmpty && report.status == 0, "\(report.text)")
     }
