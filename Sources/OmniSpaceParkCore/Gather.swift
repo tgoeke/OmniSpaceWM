@@ -89,7 +89,7 @@ public struct Gather: Sendable {
         if !options.dryRun {
             let mover = Mover(
                 mac: mac, changes: changes, displays: mac.displays, target: target, all: options.all,
-                deadline: start + limits.moving + extra.used, settle: limits.settle,
+                usualEnd: start + limits.moving, extra: extra, roundTime: limits.moving - limits.reading, settle: limits.settle,
                 request: limits.request, missionControl: limits.missionControl)
             let landings = mover.run(moves)
             // Read once, because a slow application can still add to it.

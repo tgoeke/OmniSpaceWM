@@ -37,6 +37,50 @@ import Testing
         #expect(mac.requests.count == count)
     }
 
+    @Test(arguments: [10.0, 20, 40]) func everyWindowIsMoved(milliseconds: Double) throws {
+        let mac = slowMac(milliseconds: milliseconds)
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.lines == ["Moved 90 windows to the main display:", "  Notes: 90", "MSG: 1104"] && report.status == 0, "\(report.text)")
+        #expect(movedOnes(mac) == 90)
+        expectNoLateRequest(mac)
+    }
+
+    /// The others are named, and nothing is said about a window that is not known.
+    @Test func theExtraTimeHasAnEnd() throws {
+        let mac = slowMac(milliseconds: 150)
+        let (limits, start) = (limits, ContinuousClock.now)
+        let report = try gather(on: mac, limits: limits)
+        #expect(.now - start < limits.whole + limits.lastLook + limits.extraTime)
+        let moved = movedOnes(mac)
+        #expect(moved > 5 && moved < 90 && report.status == 1)
+        #expect(report.lines.contains("ERR: 1008") && !report.text.contains("ERR: 1011"), "\(report.text)")
+        // Some can have moved without time to look at them after that.
+        let counts = report.lines.filter { $0.hasPrefix("  Notes: ") }.compactMap { Int($0.dropFirst(9)) }
+        #expect(counts.count == 2 && counts.reduce(0, +) == 90 && counts[0] > 5 && counts[0] <= moved, "\(report.text)")
+        expectNoLateRequest(mac)
+    }
+
+    @Test(arguments: [(FakeMac.Behavior.stuckWhenMoved, "ERR: 1008"), (.neverAnswers, "One application did not answer (Safari). ERR: 1009")])
+    func aStuckApplicationBesideItIsNamed(behavior: FakeMac.Behavior, line: String) throws {
+        let mac = slowMac(90, [2: behavior], milliseconds: 20)
+        defer { mac.thaw() }
+        mac.add(safari, lost)
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.lines.starts(with: ["Moved 90 windows to the main display:", "  Notes: 90"]) && report.lines.contains(line), "\(report.text)")
+        #expect(report.status == 1)
+    }
+
+    /// Only one that still answers gets more time.
+    @Test(arguments: [FakeMac.Behavior.stuckWhenMoved, .neverAnswers]) func aStuckApplicationGetsNoExtraTime(behavior: FakeMac.Behavior) throws {
+        let mac = FakeMac(behaviors: [2: behavior])
+        defer { mac.thaw() }
+        add(1, to: mac)
+        mac.add(safari, lost)
+        let extra = ExtraTime(limits)
+        let report = try gather(on: mac, limits: limits, extra: extra)
+        #expect(extra.used == .zero && report.lines.contains("  Notes: 1") && report.status == 1, "\(report.text)")
+    }
+
     // MARK: Reading
 
     /// 90 windows cannot be read in the usual time.
@@ -46,7 +90,7 @@ import Testing
         return (slowMac(milliseconds: 50), limits)
     }
 
-    @Test(arguments: [["--dry-run"]]) func windowsAreReadOnAsLongAsItAnswers(arguments: [String]) throws {
+    @Test(arguments: [[], ["--dry-run"]]) func windowsAreReadOnAsLongAsItAnswers(arguments: [String]) throws {
         let (mac, limits) = slowToRead(extraTime: .seconds(20))
         let report = try gather(arguments, on: mac, limits: limits)
         #expect(report.lines.contains("  Notes: 90") && !report.text.contains("ERR"), "\(report.text)")
@@ -72,5 +116,96 @@ import Testing
         limits.reading = .milliseconds(200)
         let report = try gather(on: mac, limits: limits)
         #expect(report.lines.last == "Some windows could not be checked. Run the command again. ERR: 1015" && report.status == 1, "\(report.text)")
+    }
+
+    // MARK: The end of a run that takes too long
+
+    @Test func theWatchdogWaitsForAnExtendedRun() throws {
+        let mac = slowMac(milliseconds: 40)
+        let (limits, start) = (limits, ContinuousClock.now)
+        let extra = ExtraTime(limits)
+        let ended = Shared<Duration?>(nil)
+        Thread.detachNewThread {
+            extra.wait(until: start + limits.watchdog)
+            ended.value.withLock { $0 = .now - start }
+        }
+        _ = try gather(on: mac, limits: limits, extra: extra)
+        #expect(.now - start > limits.watchdog && ended.value.withLock { $0 } == nil)
+        Thread.sleep(forTimeInterval: (start + limits.watchdog + extra.used - .now).inSeconds + 0.2)
+        #expect(ended.value.withLock { $0 } != nil)
+    }
+
+    // MARK: Missing answers
+
+    /// Its application gives no answer once, just before the move of the first window.
+    @Test(arguments: [1, 5]) func oneMissingAnswerDoesNotEndTheMoves(count: Int) throws {
+        let mac = FakeMac()
+        add(count, to: mac)
+        mac.change(count - 1) { $0.missesLook = 1 }
+        #expect(try gather(on: mac).lines.first == "Moved \(count == 1 ? "one window" : "5 windows") to the main display:")
+    }
+
+    /// Its place says that it arrived. The second missing answer ends the moves.
+    @Test(arguments: [1, 3]) func aWindowThatArrivedWithoutAnAnswerWasMoved(count: Int) throws {
+        let mac = FakeMac(behaviors: [1: .movesWithoutAnswer])
+        add(count, to: mac)
+        let report = try gather(on: mac)
+        #expect(report.lines == (count == 1
+            ? ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104"]
+            : ["Moved 2 windows to the main display:", "  Notes: 2", "MSG: 1104", "One window may not have moved in time. Run this again:", "  Notes: 1", "ERR: 1008"]), "\(report.text)")
+    }
+
+    /// It can still be moved later.
+    @Test func aWindowThatDidNotArriveIsNotCalledUnmoved() throws {
+        let mac = FakeMac(behaviors: [1: .givesNoAnswerWhenMoved])
+        add(1, to: mac)
+        let report = try gather(on: mac)
+        #expect(report.lines == ["One window may not have moved in time. Run this again:", "  Notes: 1", "ERR: 1008"] && mac.requests.count == 1, "\(report.text)")
+    }
+
+    // MARK: Changes between two rounds
+
+    /// `change` comes once the second round has begun. Gives the result and the requests before and after it.
+    private func run(_ change: @escaping @Sendable (FakeMac) -> Void) throws -> (report: Report, mac: FakeMac, before: Int, after: Int) {
+        let mac = slowMac(milliseconds: 40)
+        let before = Shared<Int?>(nil)
+        mac.atEachStep { mac, _ in
+            guard mac.hiddenReads == 2 else { return }
+            let isFirst = before.value.withLock { before in
+                defer { before = before ?? mac.requests.count }
+                return before == nil
+            }
+            if isFirst { change(mac) }
+        }
+        let report = try gather(on: mac, limits: limits)
+        let count = try #require(before.value.withLock { $0 })
+        #expect(count > 5 && count < 90)
+        return (report, mac, count, mac.requests.count - count)
+    }
+
+    @Test func aDisplayChangeEndsTheMoves() throws {
+        let (report, _, before, after) = try run { $0.changeDisplays() }
+        #expect(after == 0 && report.lines.first == "The displays may have changed. Run the command again. ERR: 1005", "\(report.text)")
+        #expect(report.lines.contains("  Notes: \(before)") && report.status == 1, "\(report.text)")
+    }
+
+    @Test func nothingIsMovedWhileMissionControlIsOpen() throws {
+        let (report, mac, _, after) = try run { $0.set(.open) }
+        #expect(after == 0 && mac.requestsWhileOpen.isEmpty && report.text.contains("ERR: 1015") && report.status == 1, "\(report.text)")
+    }
+
+    /// The window in front is the last one.
+    @Test func aWindowThatSomebodyBroughtBackStaysThere() throws {
+        let (report, mac, _, _) = try run { $0.change(0) { $0.frame = elsewhere } }
+        #expect(mac.frames[0] == elsewhere && report.lines == ["Moved 89 windows to the main display:", "  Notes: 89", "MSG: 1104"], "\(report.text)")
+    }
+
+    /// The application is asked only at the start of each round, so those of this round are still moved.
+    @Test func theWindowsOfAnApplicationThatWasHiddenStay() throws {
+        let (report, _, before, after) = try run { $0.hide(notes) }
+        let moved = before + after
+        #expect(moved < 60 && report.lines == [
+            "Moved \(moved) windows to the main display:", "  Notes: \(moved)", "[Skipped: 0 minimized, 0 fullscreen, \(90 - moved) hidden]", "MSG: 1104",
+        ], "\(report.text)")
     }
 }
