@@ -107,15 +107,22 @@ import Testing
         expectNoLateRequest(mac)
     }
 
-    /// There was no time to ask for the numbers. Another window is where the application reports this one.
-    @Test func withoutTimeForTheNumbersAHiddenWindowIsNoSuccess() throws {
-        let mac = FakeMac(applications: [notes], numberTakes: 0.5)
-        mac.add(notes, inView)
-        mac.change(mac.add(notes, CGRect(origin: inView.origin, size: CGSize(width: 905, height: 700)))) { $0.listedAside = CGVector(dx: -2000, dy: 0) }
-        var limits = limits
-        limits.reading = .milliseconds(200)
-        let report = try gather(on: mac, limits: limits)
-        #expect(report.lines.last == "Some windows could not be checked. Run the command again. ERR: 1015" && report.status == 1, "\(report.text)")
+    /// There was no time to ask for every number. Another window is where the application reports this one, which then has the number of
+    /// that one as a guess if it is not reported itself.
+    @Test(arguments: [true, false], [0, 0.3]) func withoutTimeForTheNumbersAHiddenWindowIsNoSuccess(isReported: Bool, listTakes: Double) throws {
+        // Without the time, its place says enough.
+        for numberTakes in [0, 0.6] {
+            let mac = FakeMac(applications: [notes], numberTakes: numberTakes, listTakes: listTakes)
+            mac.change(mac.add(notes, CGRect(origin: inView.origin, size: CGSize(width: 901, height: 700)))) { $0.listedAside = CGVector(dx: -2000, dy: 0) }
+            mac.add(notes, inView, reported: isReported)
+            var limits = Limits(Settings())
+            (limits.reading, limits.extraTime, limits.settle, limits.secondLook) = (.milliseconds(500), .zero, .zero, .zero)
+            let report = try gather(on: mac, limits: limits)
+            #expect(report.status == (numberTakes > 0 ? 1 : 0) && report.lines.contains("MSG: 1104") == (numberTakes == 0), "\(report.text)")
+            if numberTakes > 0 {
+                #expect(report.lines == ["Some windows could not be checked. Run the command again. ERR: 1015"], "\(report.text)")
+            }
+        }
     }
 
     // MARK: The end of a run that takes too long

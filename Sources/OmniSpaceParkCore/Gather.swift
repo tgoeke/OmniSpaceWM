@@ -398,6 +398,8 @@ public struct Gather: Sendable {
                 numbered.value.withLock { _ = $0.insert(application) }
             } catch { note(.failure(error)) }
         }
+        // First these, because a slow application can still add to both. `answers` then has all of their numbers.
+        let allNumbered = numbered.value.withLock { $0 }
         let answers = read.value.withLock { $0 }
         var reported = answers.compactMapValues { try? $0.get() }
         let answer = mac.list(until: lastAnswer)
@@ -468,11 +470,11 @@ public struct Gather: Sendable {
         }
         // One that was read only partly is named for that.
         let complete = reported.filter { partly[$0.key] == nil }
-        // There was no time for the numbers, and another window at its place can hide where macOS lists this one.
-        let all = numbered.value.withLock { $0 }
+        // There was no time for the numbers, and another window at its place can hide where macOS lists this one, also if its number
+        // was guessed from that.
         let isAnyWithoutNumber = complete.contains { application, windows in
-            !all.contains(application) && !application.isHidden
-                && windows.contains { $0.number == nil && [.ordinary, .other].contains($0.kind) }
+            !allNumbered.contains(application) && !application.isHidden
+                && windows.contains { ($0.number == nil || guessed.contains($0.id)) && [.ordinary, .other].contains($0.kind) }
                 && list.unreported.contains { $0.pid == application.pid && $0.canBeDialog && !mac.displays.lose($0.frame) }
         }
         if isAnyWithoutNumber || hasWindowWithoutNumber(complete, in: list, on: mac) { seen.isAnyNotCompared = true }
