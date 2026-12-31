@@ -117,6 +117,8 @@ final class FakeMac: Mac {
         var isClosed = false
         /// How often it can still be read again before its application gives no answer.
         var answersOnlyLooks = Int.max
+        /// The same for how often only its place can be read.
+        var answersOnlyPlaces = Int.max
         /// How far from `frame`, which its application reports, macOS lists it.
         var listedAside = CGVector.zero
         /// Otherwise both agree after a move.
@@ -193,6 +195,8 @@ final class FakeMac: Mac {
     let terminalNameTakes: Double
     let mayControlTakes: Double
     var terminalName: String? {
+        step()
+        defer { step() }
         if terminalNameTakes > 0 { Thread.sleep(forTimeInterval: terminalNameTakes) }
         return givenTerminalName
     }
@@ -441,6 +445,8 @@ final class FakeMac: Mac {
 
     var openings: Int { state.withLock { $0.openings } }
     func openPermissionList() -> Bool {
+        step()
+        defer { step() }
         state.withLock { $0.openings += 1 }
         Thread.sleep(forTimeInterval: openingTakes)
         return opensList
@@ -496,6 +502,7 @@ final class FakeMac: Mac {
         let frame = state.withLock { state -> Result<CGRect?, NoAnswer> in
             state.windows[window].looks += 1
             let looks = state.windows[window].looks
+            if looks > state.windows[window].answersOnlyPlaces { return .failure(NoAnswer()) }
             switch behavior(of: state.windows[window]) {
             case .movesBack where looks > 1:
                 state.windows[window].frame = state.windows[window].original

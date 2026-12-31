@@ -74,12 +74,16 @@ import Testing
         #expect(report.lines == ["Moved one window to the main display:", "  Safari: 1", "MSG: 1104", notChecked], "\(report.text)")
     }
 
-    @Test func withoutAnAnswerOnlyALostWindowIsCorrected() throws {
-        for (place, requests) in [(inView, 1), (lost, 3)] {
-            let mac = FakeMac(behaviors: [1: .shrinksWhenMoved])
-            mac.add(notes, place)
+    /// The first one is in reach after its move, only smaller. The second one refuses its place until it is smaller.
+    @Test func withoutAnAnswerOnlyAWindowThatIsStillLostIsCorrected() throws {
+        for (behavior, size, requests) in [
+            (FakeMac.Behavior.shrinksWhenMoved, lost.size, 1), (.shrinksLater, lost.size, 1),
+            (.refusesUntilItFits, CGSize(width: 4000, height: 1000), 3),
+        ] {
+            let mac = FakeMac(behaviors: [1: behavior])
+            mac.add(notes, CGRect(origin: lost.origin, size: size))
             mac.afterFirstMove { $0.set(.notKnown) }
-            let report = try gather(["--all"], on: mac)
+            let report = try gather(on: mac)
             #expect(mac.requests.count == requests && report.lines.last == notChecked, "\(mac.requests) \(report.text)")
         }
     }
@@ -149,7 +153,74 @@ import Testing
         ], "\(report.text)")
     }
 
+    /// The answer of macOS can take long before a correction, and the user moves the windows meanwhile.
+    @Test(arguments: [FakeMac.Behavior.shrinksLater, .refusesUntilItFits]) func aWindowThatTheUserMovedIsNotCorrected(behavior: FakeMac.Behavior) throws {
+        let mac = FakeMac(behaviors: [1: behavior])
+        let isLate = behavior == .shrinksLater
+        for _ in 0..<(isLate ? 2 : 1) { mac.add(notes, isLate ? lost : rect(5051, 0, 4000, 1000)) }
+        // One answer at the start, and one before each move.
+        mac.afterMissionControlRead { mac, read in
+            guard read == mac.frames.count + 2 else { return }
+            for id in mac.frames.indices { mac.change(id) { $0.frame.origin = elsewhere.origin } }
+        }
+        let report = try gather(on: mac)
+        #expect(mac.requests.count == mac.frames.count && mac.frames.allSatisfy { $0.origin == elsewhere.origin }, "\(mac.requests) \(report.text)")
+    }
+
+    // MARK: An application that stops answering
+
+    /// It moved one window before that.
+    @Test func aMovedWindowIsConfirmedAlthoughTheNextOneGivesNoAnswer() throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.change(mac.add(notes, inView)) { $0.answersOnlyLooks = 0 }
+        #expect(try gather(["--all"], on: mac).lines == [
+            "Moved one window to the main display:", "  Notes: 1", "MSG: 1104",
+            "One window may not have moved in time. Run this again:", "  Notes: 1", "ERR: 1008",
+        ])
+    }
+
+    /// The one behind is corrected first.
+    @Test func aCorrectedWindowIsConfirmedAlthoughTheNextOneGivesNoAnswer() throws {
+        let mac = FakeMac(behaviors: [1: .shrinksLater])
+        mac.change(mac.add(notes, lost)) { $0.answersOnlyPlaces = 2 }
+        mac.add(notes, lost)
+        #expect(try gather(on: mac).lines == [
+            "Moved one window to the main display:", "  Notes: 1", "MSG: 1104",
+            "Moved one window, but it's not fully visible or has the wrong size:", "  Notes: 1", "ERR: 1006",
+        ])
+    }
+
+    /// It was seen after its move, but not after the pause.
+    @Test func aWindowThatWasNotReadAfterThePauseIsNotConfirmed() throws {
+        let mac = FakeMac(behaviors: [1: .shrinksWhenMoved])
+        mac.change(mac.add(notes, lost)) { $0.answersOnlyPlaces = 2 }
+        mac.afterFirstMove { $0.set(.open) }
+        mac.beforeLastList { if !$0.requests.isEmpty { $0.set(.closed) } }
+        let report = try gather(on: mac)
+        #expect(report.lines == ["One window may not have moved in time. Run this again:", "  Notes: 1", "ERR: 1008"], "\(report.text)")
+    }
+
     // MARK: Displays
+
+    /// macOS needs time for the name of the terminal and to open System Settings. The advice to allow Safari stays if the list is open.
+    @Test func aChangeOfTheDisplaysWhileTheMessageIsMadeCounts() throws {
+        func mac() -> FakeMac {
+            let mac = FakeMac(behaviors: [2: .forbidden])
+            mac.add(notes, lost, kind: .other)
+            mac.add(safari, lost)
+            return mac
+        }
+        let whole = mac()
+        #expect(try gather(on: whole, isAtTerminal: true).text.contains("ERR: 1013") && whole.openings == 1)
+        for first in 1...whole.steps {
+            let mac = mac()
+            mac.atEachStep { mac, now in if now == first { mac.changeDisplays() } }
+            let report = try gather(on: mac, isAtTerminal: true)
+            #expect(report.lines.first == displaysChanged && !report.text.contains("1013"), "\(first): \(report.text)")
+            #expect(report.text.contains("ERR: 1001") == (mac.openings == 1), "\(first): \(report.text)")
+        }
+    }
 
     /// It went to a display that was connected during the run.
     @Test(arguments: [[], ["--dry-run"], ["--all"]]) func aWindowOnANewDisplayIsNotNamed(arguments: [String]) throws {
@@ -317,6 +388,19 @@ import Testing
         #expect(try gather(on: mac).lines == ["Could not move one application dialog or panel (Notes). ERR: 1013"])
     }
 
+    /// The other way round. A dialog is not moved, but an ordinary window is, so another run helps.
+    @Test(arguments: [[], ["--dry-run"]]) func aDialogThatBecameALostOrdinaryWindowIsNotCalledADialog(arguments: [String]) throws {
+        for (place, line) in [
+            (elsewhere, "One application window (Notes) is now out of reach. Run the command again. ERR: 1014"), (lost, notChecked),
+        ] {
+            let mac = FakeMac()
+            mac.add(notes, place, kind: .other)
+            mac.beforeLastList { $0.change(0) { ($0.frame, $0.kind) = (lost, .ordinary) } }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [line], "\(report.text)")
+        }
+    }
+
     /// Its two places are apart, but both are out of reach.
     @Test func aLostWindowWithTwoPlacesIsNamed() throws {
         for (kind, text) in [(AppWindow.Kind.other, "ERR: 1013"), (.minimized, "ERR: 1014")] {
@@ -336,6 +420,16 @@ import Testing
             let report = try gather(on: mac)
             #expect(report.status == 0 && mac.requests.isEmpty, "\(report.text)")
         }
+    }
+
+    /// The same without its number, so that nobody knows whether it is the window that macOS lists. Then nobody has to quit Notes.
+    @Test(arguments: [false, true]) func aWindowJustWithinReachWithoutANumberIsNotCalledUnreported(isSlow: Bool) throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: isSlow, numberTakes: isSlow ? 2 : 0)
+        mac.change(mac.add(notes, rect(4951, 200, 800, 600))) { $0.listedAside = CGVector(dx: 4, dy: 0) }
+        var limits = Limits(Settings())
+        limits.reading = .seconds(1)
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.lines == [notChecked] && mac.requests.isEmpty, "\(report.text)")
     }
 
     /// The other dialog closed just before the first list, so its application still gave both.
@@ -417,6 +511,18 @@ import Testing
     }
 
     // MARK: Time
+
+    /// The first answer of macOS and the application are slow, but in time.
+    @Test func aSlowStartLeavesTimeForTheNumbers() throws {
+        let mac = FakeMac(applications: [notes])
+        mac.change(mac.add(notes, elsewhere)) { $0.listedAside = CGVector(dx: 100, dy: 0) }
+        // The third step is the question for the windows.
+        mac.atEachStep { _, now in if [1, 3].contains(now) { Thread.sleep(forTimeInterval: 0.6) } }
+        var limits = Limits(Settings())
+        limits.reading = .seconds(2)
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.text.contains("MSG: 1104") && report.text.contains("MSG: 1105"), "\(report.text)")
+    }
 
     /// There are more windows than there is time for. Those that were moved must still be confirmed.
     @Test func movedWindowsAreConfirmedInTime() throws {
