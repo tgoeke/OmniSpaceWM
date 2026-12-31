@@ -38,7 +38,7 @@ runs = ->(job, text) { job["steps"].index { |step| step["run"].to_s.include?(tex
 uses = ->(job, name) { job["steps"].select { |step| step["uses"].to_s.start_with?("actions/#{name}@") } }
 
 # YAML reads the word `on` as true.
-wrong("a release starts from something else than a tag tools-v*") unless release[true] == { "push" => { "tags" => ["tools-v*"] } }
+wrong("a release starts from something else than a person") unless release[true] == { "workflow_dispatch" => nil }
 wrong("the checks start from something else") unless check[true] == { "push" => { "branches" => ["**"] } }
 # With the branch in the name, a push never cancels the check of another branch.
 wrong("a push could cancel the check of another branch, or wait behind an older one") unless
@@ -96,6 +96,10 @@ wrong("a job checks out something else than the built commit") unless [sign, dra
 before = ["check-release.sh", "check-tested.sh", "make package", "check-package-contents.sh"].map { |command| at.(build, command) }
 wrong("a step before the package is kept is missing, or in another order") unless before.all? && ordered.(before) &&
   before.map(&:first).each_cons(2).all? { |a, b| b == a + 1 }
+tagged = build["steps"][before[0][0]]
+wrong("a release can start on a branch") unless tagged["env"]["TAG"] == "${{ github.ref_name }}" &&
+  tagged["run"].lines[0].match?(/\A\[\[ "\$GITHUB_REF_TYPE" == tag \]\] \|\| \{ echo "[^"]+"; exit 1; \}\n\z/) &&
+  tagged["run"].lines[1..-1] == [%(./Scripts/check-release.sh "$TAG"\n)]
 asked = build["steps"][before[1][0]]
 wrong("another commit is asked about") unless asked["env"] == { "GH_TOKEN" => "${{ github.token }}", "COMMIT" => "${{ steps.source.outputs.commit }}" } &&
   asked["run"] == './Scripts/check-tested.sh "$COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"'

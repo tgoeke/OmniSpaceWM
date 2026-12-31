@@ -1,9 +1,9 @@
 name: Release the tools
 
-# Makes a signed draft release of gather-windows. Nothing here publishes it. See docs/releasing.md.
+# Makes a signed draft release of gather-windows. Nothing here publishes it. The owner makes releases on their own Mac
+# (Scripts/release.sh). This is the other way, and only a person starts it, on a tag. See docs/releasing.md.
 on:
-  push:
-    tags: ["tools-v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -71,7 +71,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: ./Scripts/check-release.sh "$TAG"
+        run: |
+          [[ "$GITHUB_REF_TYPE" == tag ]] || { echo "::error::Start this on a tag, and not on the branch $TAG."; exit 1; }
+          ./Scripts/check-release.sh "$TAG"
 
       - name: Did the check of this commit pass?
         env:

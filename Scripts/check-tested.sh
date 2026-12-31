@@ -5,7 +5,7 @@ set -euo pipefail
 commit="$1"
 
 fail() {
-    echo "::error::$1"
+    echo "${GITHUB_ACTIONS:+::error::}$1"
     exit 1
 }
 
@@ -22,5 +22,5 @@ case "$found" in
     "completed success "*) echo "The check of commit ${commit:0:9} passed: run ${found##* }" ;;
     none) fail "Commit ${commit:0:9} was never checked on the branch ospark. Push it there, and wait until its check is green." ;;
     completed\ *) fail "The check of commit ${commit:0:9} did not pass: run ${found##* }." ;;
-    *) fail "The check of commit ${commit:0:9} has not ended. Wait until it is green, then run this job again." ;;
+    *) fail "The check of commit ${commit:0:9} has not ended. Wait until it is green, then start again." ;;
 esac

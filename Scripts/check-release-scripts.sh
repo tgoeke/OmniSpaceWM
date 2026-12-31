@@ -20,66 +20,8 @@ stops() {
     [[ "$output" == *"$text"* ]] || fail "it said: $output, and not: $text"
 }
 
-# GitHub: a list of releases in a file. Like the real one, it hides drafts from a token that may not write.
 mkdir "$folder/bin" "$FAKE"
-cat > "$folder/bin/gh" <<'GH'
-#!/bin/bash
-set -euo pipefail
-[[ "$1" == api ]]
-shift
-method=GET filter=. input="" url=""
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        -X) method="$2"; shift ;;
-        --jq) filter="$2"; shift ;;
-        --input) input="$2"; shift ;;
-        -H) shift ;;
-        --paginate) ;;
-        *) url="$1" ;;
-    esac
-    shift
-done
-echo "$method $url" >> "$FAKE/calls"
-[[ "$(cat "$FAKE/broken" 2> /dev/null)" != "$method $url" ]] || { echo "HTTP 500" >&2; exit 1; }
-base="repos/$GITHUB_REPOSITORY"
-all="$FAKE/releases"
-save() { cat > "$all.new"; mv "$all.new" "$all"; }
-case "$method $url" in
-    "GET $base/commits/tags/"*)
-        # The tag moves once the draft is there.
-        [[ ! -e "$FAKE/moves" || "$(jq length "$all")" == 0 ]] || echo 1111111111 > "$FAKE/${url##*/}"
-        jq -n --arg sha "$(cat "$FAKE/${url##*/}")" '{$sha}' ;;
-    "GET $base/git/ref/heads/ospark")
-        jq -n --arg sha "$(git -C "$FAKE/../origin" rev-parse --verify refs/heads/ospark)" '{object: {$sha}}' ;;
-    "GET $base/compare/"*"..."*)
-        # Git reads the first name as any branch or tag. The branch is rewritten once the draft is there.
-        place="${url#*/compare/}"
-        if [[ ! -e "$FAKE/rewritten" || "$(jq length "$all")" == 0 ]] &&
-            git -C "$FAKE/../origin" merge-base --is-ancestor "${place#*...}" "${place%%...*}" 2> /dev/null; then
-            echo '{"status": "behind"}'
-        else
-            echo '{"status": "diverged"}'
-        fi ;;
-    "GET $base/actions/workflows/check.yml/runs?head_sha="*"&event=push&branch=ospark&per_page=100") cat "$FAKE/runs" ;;
-    "GET $base/releases?per_page=100")
-        jq --arg token "$GH_TOKEN" 'map(select($token == "write" or (.draft | not)))' "$all" ;;
-    "POST $base/releases")
-        [[ "$GH_TOKEN" == write ]]
-        jq --slurpfile new <(cat) '. + [$new[0] + {id: (length + 1)}]' "$all" | save
-        jq '.[-1] + {upload_url: "https://uploads.example/assets{?name,label}"}' "$all"
-        [[ ! -e "$FAKE/other" ]] || jq '. + [.[-1] + {id: 99}]' "$all" | save ;;
-    "POST https://uploads.example/assets?name="*) cp "$input" "$FAKE/asset"; echo "${url#*=}" > "$FAKE/asset-name"; echo '{"id": 7}' ;;
-    "GET $base/releases/assets/7") cat "$FAKE/asset"; cat "$FAKE/damage" 2> /dev/null || true ;;
-    "PATCH $base/releases/"*)
-        # Without a tag in the request, a draft loses the one that it has.
-        jq --slurpfile new <(cat) --argjson id "${url##*/}" \
-            'map(if .id == $id then (if .draft then .tag_name = "untagged-4d66" else . end) + $new[0] else . end)' "$all" | save
-        [[ ! -e "$FAKE/untagged" ]] || jq 'map(.tag_name = "untagged-4d66")' "$all" | save
-        jq --argjson id "${url##*/}" '.[] | select(.id == $id) + {html_url: "https://example/draft"}' "$all" ;;
-    *) echo "unexpected: $method $url" >&2; exit 1 ;;
-esac > "$FAKE/answer"
-if [[ "$url" == */assets/7 ]]; then cat "$FAKE/answer"; else jq -r "$filter" "$FAKE/answer"; fi
-GH
+cp Scripts/stand-in-gh.sh "$folder/bin/gh"
 chmod +x "$folder/bin/gh"
 export PATH="$folder/bin:$PATH" GH_TOKEN=read
 echo '[]' > "$FAKE/releases"
@@ -490,14 +432,19 @@ broken tools-release 's/if: always\(\) .*/if: always()/' "not always deleted"
 broken tools-release 's/id: machine/id: other/' "not always deleted"
 broken tools-release 's/(download-artifact@)[0-9a-f]+/\1v8/' "not fixed to a commit"
 broken tools-release 's/cancel-in-progress: false/cancel-in-progress: true/' "could overlap"
-broken tools-release 's/tools-v\*/*/' "something else than a tag"
+for event in 'push:\n    tags: ["tools-v*"]' 'push:' 'schedule:\n    - cron: "0 0 * * *"' 'workflow_call:'; do
+    broken tools-release "s/^  workflow_dispatch:/&\\n  $event/" "something else than a person"
+    broken tools-release "s/^  workflow_dispatch:/  $event/" "something else than a person"
+done
+broken tools-release '/GITHUB_REF_TYPE/d' "can start on a branch"
+broken tools-release '/GITHUB_REF_TYPE/s/exit 1/true/' "can start on a branch"
 broken tools-release '/CHECKSUM  built/d' "the checksum of the built package is not checked before the signing"
 broken tools-release '/^  sign:/,$s/^( +).*check-release.sh.*/\1true/' "the tag is not checked again"
 broken tools-release '/^  sign:/,/^  draft:/s/^( +).*check-tested.sh.*/\1true/' "the check is not asked about again before the signing"
 broken tools-release '/^  sign:/,/^  draft:/s/^( +)(.*check-tested.sh.*)/\1# \2/' "the check is not asked about again before the signing"
 broken tools-release '/^  sign:/,/^  draft:/s/COMMIT: .*/COMMIT: ${{ github.event.before }}/' "the check is not asked about again before the signing"
 broken tools-release '/^  draft:/,$s/run: .*check-tested.sh.*/run: true/' "the check is not asked about again before the draft"
-broken tools-release '/^  build:/,/^  sign:/s/run: .*check-release.sh.*/run: true/' "a step before the package is kept is missing"
+broken tools-release '/^  build:/,/^  sign:/s/^( +).*check-release.sh.*/\1true/' "a step before the package is kept is missing"
 broken tools-release '/^  build:/,/^  sign:/s/run: .*check-tested.sh.*/run: true/' "a step before the package is kept is missing"
 broken tools-release '/check-package-contents.sh/d' "a step before the package is kept is missing"
 broken tools-release 's/^( +)make package$/\1true/' "a step before the package is kept is missing"

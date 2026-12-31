@@ -15,7 +15,7 @@ folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
 
 fail() {
-    echo "::error::$1"
+    echo "${GITHUB_ACTIONS:+::error::}$1"
     exit 1
 }
 sum() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
@@ -28,7 +28,7 @@ sed -e "s/{{VERSION}}/$version/g" -e "s/{{CHECKSUM}}/$checksum/g" -e "s/{{COMMIT
 
 "$scripts/release-state.sh" "$tag" "$commit"
 
-unfinished="A draft named UNFINISHED may be left on the Releases page. Delete it, then run this job again."
+unfinished="A draft named UNFINISHED may be left on the Releases page. Delete it, then start again."
 made="$(jq -n --arg tag "$tag" --arg commit "$commit" --arg name "UNFINISHED, delete this draft: gather-windows $version" \
     '{tag_name: $tag, target_commitish: $commit, name: $name, draft: true, prerelease: true, make_latest: "false"}' |
     gh api -X POST "$releases" --input - --jq '"\(.id) \(.upload_url)"')" || fail "GitHub did not make the draft. $unfinished"
@@ -49,5 +49,5 @@ result="$(jq -n --arg tag "$tag" --arg commit "$commit" --arg name "gather-windo
     '{tag_name: $tag, target_commitish: $commit, name: $name, body: $body, draft: true, prerelease: true, make_latest: "false"}' |
     gh api -X PATCH "$releases/$id" --input - --jq '"\(.draft) \(.tag_name) \(.html_url)"')" || fail "The notes were not added. $unfinished"
 [[ "$result" == "true "* ]] || fail "GitHub does not say that this is a draft. Look at the Releases page now."
-[[ "$result" == "true $tag "* ]] || fail "The draft \"gather-windows $version\" does not have the tag $tag. Delete it, then run this job again."
+[[ "$result" == "true $tag "* ]] || fail "The draft \"gather-windows $version\" does not have the tag $tag. Delete it, then start again."
 echo "Made a draft, which only you can see: ${result#"true $tag "}"

@@ -66,7 +66,9 @@ mkdir "$folder/resources"
 cp "$checkout/Installer/Instructions.txt" "$folder/resources/"
 chmod 644 "$folder/resources/Instructions.txt"
 productbuild --distribution "$checkout/Installer/distribution.xml" --resources "$folder/resources" --package-path "$folder" \
-    "$folder/$package"
+    "$folder/product.pkg"
+pkgutil --expand "$folder/product.pkg" "$folder/product"
+"$checkout/Scripts/flatten-package.sh" "$folder/product" "$folder/$package"
 mkdir -p .build/package
 mv -f "$folder/$package" .build/package/
 echo "Made .build/package/$package from commit ${source#*commit }" | tr -d ')'
