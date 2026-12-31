@@ -101,6 +101,7 @@ STAND_IN
 stand_in pkgutil <<'STAND_IN'
 [[ "$1" == --check-signature ]] || exec /usr/sbin/pkgutil "$@"
 [[ ! -e "$FAKE/slow-keeping" ]] || ! grep -q "^stapler staple" "$FAKE/steps" || { touch "$FAKE/waiting"; sleep 2; }
+[[ ! -e "$FAKE/late-fingerprint" ]] || ! grep -q "^stapler staple" "$FAKE/steps" || cp "$FAKE/late-fingerprint" "$FAKE/fingerprint"
 cat <<'ANSWER'
    Status: signed by a developer certificate issued by Apple for distribution
    Notarization: trusted by the Apple notary service
@@ -126,6 +127,7 @@ case "$1 $2" in
         echo '{"history": []}' ;;
     "notarytool submit") echo "{\"id\": \"$id\"}" ;;
     "notarytool wait") [[ ! -e "$FAKE/hang-apple" ]] || { touch "$FAKE/waiting"; exec sleep 60; }
+        [[ ! -e "$FAKE/adds" ]] || echo mine > "$(cat "$FAKE/adds")"
         [[ ! -e "$FAKE/red-later" ]] || mv "$FAKE/red-later" "$FAKE/runs"
         echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/status")\"}" ;;
     "notarytool info") echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/status")\"}" ;;
@@ -279,6 +281,7 @@ a=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA b=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 c=CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC d=DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
 # Any public certificate does, because nothing is signed with it.
 certificate="$(openssl x509 -inform der -in Installer/DeveloperIDG2CA.cer)"
+other_fingerprint="$(printf 'AA %.0s' {1..32})"
 identity() { echo "  1) $1 \"Developer ID $2: A (Person) ($3)\""; }
 runs() {
     jq -n --arg sha "$good" --arg conclusion "$1" '{workflow_runs: [{id: 10, head_sha: $sha, event: "push", head_branch: "ospark",
@@ -436,16 +439,19 @@ rm "$FAKE/calls"
 early "already has a draft"
 kill "$left"
 
-echo "- The settings of Git in the home folder start nothing, not even for the first look at the folder"
-mkdir -p "$HOME/.config/git"
+echo "- The settings of Git in the home folder and in this one start nothing, not even for the first look at the folder"
 printf '#!/bin/bash\ntouch "%s"\n' "$folder/watched" > "$folder/watch"
 chmod +x "$folder/watch"
-printf '[core]\n\tfsmonitor = %s\n' "$folder/watch" > "$HOME/.config/git/config"
-git -C "$copy" -c core.fsmonitor="$folder/watch" status > /dev/null 2>&1
-[[ -e "$folder/watched" ]] || fail "Git does not start the program, so this shows nothing"
-rm "$folder/watched"
-early "Nothing was built or signed" ""
-[[ ! -e "$folder/watched" ]] || fail "a program from the settings of Git was started"
+for settings in "$HOME/.config/git/config" "$copy/.git/config"; do
+    mkdir -p "$(dirname "$settings")"
+    git config --file "$settings" core.fsmonitor "$folder/watch"
+    git -C "$copy" -c core.fsmonitor="$folder/watch" status > /dev/null 2>&1
+    [[ -e "$folder/watched" ]] || fail "Git does not start the program, so this shows nothing"
+    rm "$folder/watched"
+    early "Nothing was built or signed" ""
+    [[ ! -e "$folder/watched" ]] || fail "a program from the settings of Git was started: $settings"
+done
+git -C "$copy" config --unset core.fsmonitor
 
 echo "- Attributes of Git in the home folder change nothing in the package"
 mkdir -p "$HOME/.config/git"
@@ -540,7 +546,7 @@ reset
 touch "$FAKE/no-answer"
 SIGNING_LIMIT=3s refuses "did not answer within 3s"
 reset
-echo "AA BB" > "$FAKE/fingerprint"
+echo "$other_fingerprint" > "$FAKE/fingerprint"
 refuses "another certificate"
 ! grep submit "$FAKE/steps" || fail "it sent the package with the wrong signature"
 reset
@@ -612,12 +618,34 @@ touch "$FAKE/slow-keeping"
 rm "$FAKE/slow-keeping"
 echo '[{"name": "UNFINISHED"}]' > "$FAKE/releases"
 goes_on
-# The package and its record cannot be put in their place. It says where the package is, and the next start ignores it.
+# macOS does not say who signed the package with Apple's answer. It is kept, and nothing is uploaded without that.
+cp "$FAKE/fingerprint" "$folder/fingerprint"
+: > "$FAKE/late-fingerprint"
+for answer in sign upload; do
+    ! try "$answer 1.2.3" || fail "it went on without knowing the certificate"
+    [[ "$output" == *"did not say which certificate"* && "$output" != *"another certificate"* && "$output" == *"$(dirname "$kept")"* && -s "$kept" ]] &&
+        ! grep -v ^GET "$FAKE/calls" || fail "macOS gave no answer: $output"
+    rm -f "$FAKE/late-fingerprint"
+done
+cp "$folder/fingerprint" "$FAKE/fingerprint"
+echo '[{"name": "UNFINISHED"}]' > "$FAKE/releases"
+goes_on
+echo "$other_fingerprint" > "$FAKE/late-fingerprint"
+refuses "another certificate"
+reset
+# The package and its record cannot be put in their place. It says where they are, and the next start goes on with them.
 touch "$FAKE/no-move"
 ! try "sign 1.2.3" || fail "it went on without keeping the package"
 left="$state/gather-windows-1.2.3.new/gather-windows-1.2.3.pkg"
 [[ "$output" == *"It is here: $left"* && -s "$left" && ! -e "$kept" ]] || fail "it does not say where the package is: $output"
 rm "$FAKE/no-move"
+: > "$FAKE/steps"
+try "upload 1.2.3" || fail "it did not go on: $output"
+! grep -vE '^stapler validate' "$FAKE/steps" || fail "it did more than the upload"
+[[ "$(ls -A "$state")" == lock ]] || fail "it left the package"
+reset
+mkdir -p "$(dirname "$left")"
+echo unfinished > "$left"
 try "sign 1.2.3" || fail "a package without a record: $output"
 [[ "$(ls -A "$state")" == lock ]] || fail "it left the old package"
 reset
@@ -626,6 +654,29 @@ mkdir -p "$(dirname "$record")"
 echo "owner/tools tools-v1.2.3 $good 0" > "$record"
 try "sign 1.2.3" || fail "a record without its package: $output"
 [[ "$(ls -A "$state")" == lock ]] || fail "the old record is still there"
+reset
+# Files that the command did not make stay: before a new signature, after a refusal of Apple, and after the upload.
+for place in "$(dirname "$kept")" "$(dirname "$left")"; do
+    mkdir -p "$place"
+    echo mine > "$place/renamed.pkg"
+    echo old > "$place/record.txt"
+    ! try "sign 1.2.3" || fail "it went on with another file in its folder"
+    [[ "$output" == *"$place/renamed.pkg"* && "$output" != *"to go on"* && ! -s "$FAKE/steps" ]] || fail "another file in its folder: $output"
+    [[ "$(cat "$place/renamed.pkg" "$place/record.txt")" == $'mine\nold' ]] || fail "it deleted a file that it did not make"
+    reset
+done
+echo Invalid > "$FAKE/status"
+echo "$(dirname "$left")/notes" > "$FAKE/adds"
+! try "sign 1.2.3" || fail "a refused package counts as passed"
+[[ "$(ls -A "$(dirname "$left")")" == notes ]] || fail "after a refusal, there is: $(ls -A "$(dirname "$left")")"
+reset
+echo "POST https://uploads.example/assets?name=gather-windows-1.2.3.pkg" > "$FAKE/broken"
+! try "sign 1.2.3" || fail "a failed upload counts as passed"
+rm "$FAKE/broken"
+echo '[]' > "$FAKE/releases"
+echo mine > "$(dirname "$kept")/notes"
+try "upload 1.2.3" || fail "another file in its folder: $output"
+[[ "$(ls -A "$(dirname "$kept")")" == notes && "$output" == *"Other files are left in this folder: $(dirname "$kept")"* ]] || fail "after the upload: $output"
 reset
 touch "$FAKE/hang-upload"
 ! try "sign 1.2.3" || fail "a cancelled upload counts as passed"
@@ -649,7 +700,7 @@ keeps_out "is not from this commit"
 cp "$folder/planted-signed.pkg" "$kept"
 echo "owner/tools tools-v1.2.3 $good $(shasum -a 256 "$kept" | cut -d ' ' -f 1)" > "$record"
 cp "$FAKE/fingerprint" "$folder/fingerprint"
-echo "AA BB" > "$FAKE/fingerprint"
+echo "$other_fingerprint" > "$FAKE/fingerprint"
 keeps_out "another certificate"
 cp "$folder/fingerprint" "$FAKE/fingerprint"
 # An older package of the owner, with a record that names this commit.

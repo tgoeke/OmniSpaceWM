@@ -42,6 +42,9 @@ cleanup() {
     rm -rf "${folder:?}" || echo "Delete this folder by hand: $folder" >&2
 }
 
+# Usage: forget FOLDER   Deletes the package and its record. The folder stays if something else is in it.
+forget() { [[ ! -e "$1" ]] || { rm -f "$1/$name" "$1/record.txt" && rmdir "$1"; }; }
+
 # In a function, so that Bash has read all of it before a file changes.
 main() {
     local here changes version commit state record word answer built built_sum signed signed_sum
@@ -50,9 +53,9 @@ main() {
     [[ -z "${GITHUB_ACTIONS:-}${RUNNER_ENVIRONMENT:-}" ]] || fail "This is not for a machine of GitHub."
     [[ -t 0 && -t 1 ]] || fail "Run this yourself in a terminal window. It uses your keys."
     here="$(cd "$(dirname "$0")/.." && pwd -P)"
-    # plain-git.sh runs only after this look at the folder, but the settings of the developer could start a program already now.
+    # plain-git.sh runs only after this look at the folder, but the settings of Git could start a program already now.
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
-    changes="$(git -C "$here" status --porcelain --untracked-files=no)" && commit="$(git -C "$here" rev-parse HEAD)" ||
+    changes="$(git -c core.fsmonitor=false -C "$here" status --porcelain --untracked-files=no)" && commit="$(git -C "$here" rev-parse HEAD)" ||
         fail "Git could not read this folder."
     [[ -z "$changes" ]] || fail "These files differ from the commit. Undo the changes, or commit them for a new version:"$'\n'"$changes"
     # Without the settings of the developer, which could change what is cloned.
@@ -87,12 +90,17 @@ main() {
     kept="$state/${name%.pkg}"
     record="$GITHUB_REPOSITORY $tag $commit"
     word=sign
+    # Both are complete, but could not be put in their place. The checks of a kept package follow.
+    [[ -e "$kept" || ! -s "$kept.new/$name" || ! -s "$kept.new/record.txt" ]] || mv "$kept.new" "$kept"
     if [[ -e "$kept/$name" && -e "$kept/record.txt" ]]; then
         word=upload
         answer="$(< "$kept/record.txt")"
         signed_sum="${answer##* }"
         [[ "$answer" == "$record $signed_sum" ]] ||
             fail "The kept package is not from this commit. Delete this folder, then start again: $kept"
+    else
+        answer="$(find "$kept" "$kept.new" -mindepth 1 ! -name "$name" ! -name record.txt 2> /dev/null)" || true
+        [[ -z "$answer" ]] || fail "Move these files to another folder, then start again:"$'\n'"$answer"
     fi
     printf '\ngather-windows %s\nTag:    %s\nCommit: %s\n\n' "$version" "$tag" "$commit"
     if [[ $word == sign ]]; then
@@ -116,7 +124,7 @@ main() {
         [[ "$(sum "$signed")" == "$signed_sum" ]] ||
             fail "The kept package is not the one that was notarized. Delete this folder, then start again: $kept"
         Scripts/sign-package.sh own-here "$signed" ||
-            fail "Nothing was uploaded. If this package is not yours, delete this folder, then start again: $kept"
+            fail "Nothing was uploaded. Delete this folder only if the package is not yours: $kept"
         # The record could name this commit for an older package of the owner.
         pkgutil --expand-full "$signed" "$folder/content"
         [[ "$(Scripts/built-from.sh "$folder/content/gather-windows.pkg/Payload/usr/local/bin/gather-windows")" == "$version (commit ${commit:0:9})" ]] ||
@@ -141,7 +149,8 @@ main() {
         { signed_sum="$(Scripts/sign-package.sh sign-here "$built" "$signed" "$built_sum" 3>&1 >&4)"; } 4>&1
         [[ "$(sum "$built")" == "$built_sum" ]] || fail "The package is not the one that was built."
         Scripts/compare-packages.sh "$built" "$signed"
-        rm -rf "${kept:?}"
+        forget "$kept"
+        forget "$kept.new"
         notarized=yes
         { signed_sum="$(Scripts/sign-package.sh notarize-here "$signed" "$signed_sum" "$kept" "$record" 3>&1 >&4)"; } 4>&1
         signed="$kept/$name"
@@ -152,7 +161,7 @@ main() {
     Scripts/check-tested.sh "$commit"
     Scripts/draft-release.sh "$tag" "$commit" "$signed" "$signed_sum"
     notarized=no
-    rm -rf "${kept:?}"
+    forget "$kept" 2> /dev/null || echo "Other files are left in this folder: $kept"
     echo "Now test and publish it. See docs/releasing.md."
 }
 

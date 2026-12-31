@@ -48,7 +48,7 @@ signing_keychain="$keychain"
 child=""
 here=no
 trial=""
-# Where the package waits for Apple's answer, for notarize-here.
+# The package that waits for Apple's answer, for notarize-here.
 waiting=""
 
 fail() {
@@ -95,7 +95,7 @@ clean() {
     if [[ -e "$keychain" ]]; then
         perl -e 'alarm shift; exec @ARGV' "$limit" security delete-keychain "$keychain" > /dev/null 2>&1 < /dev/null || true
     fi
-    [[ -z "$waiting" ]] || rm -rf "${waiting:?}"
+    [[ -z "$waiting" ]] || { rm -f "$waiting" && rmdir "$(dirname "$waiting")"; } || true
     rm -rf "${folder:?}"
     [[ ! -e "$folder" ]] || { echo "${GITHUB_ACTIONS:+::error::}The folder with the keys could not be deleted."; return 1; }
     [[ $here == yes ]] || echo "The keys and the temporary keychain are deleted."
@@ -237,13 +237,14 @@ own_identities() {
 }
 # Usage: certificate SHA-1   Prints it from the list.
 certificate() { sed -n "/^SHA-1 hash: $1/,/^-----END/p" "$folder/certificates"; }
-# Usage: is_own SIGNED   After own_identities.
+# Usage: is_own SIGNED   After own_identities. Returns 1 for another certificate, and 2 if there is no answer.
 is_own() {
-    local sum
-    sum="$(certificate "$installer" | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':')"
+    local sum found
+    sum="$(certificate "$installer" | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':')" || sum=""
     limited pkgutil --check-signature "$1" < /dev/null > "$folder/signature" || true
-    [[ -n "$sum" && "$(tr -d ' \n' < "$folder/signature")" == *"SHA256Fingerprint:$sum"* ]] ||
-        fail "The package was signed with another certificate."
+    found="$(tr -d ' \n' < "$folder/signature" | grep -oE "SHA256Fingerprint:[0-9A-F]{64}")" || found=""
+    [[ -n "$sum" && -n "$found" ]] || { echo "macOS did not say which certificate the package was signed with."; return 2; }
+    [[ "$found" == *":$sum"* ]] || { echo "The package was signed with another certificate."; return 1; }
 }
 # Usage: has_sum FILE CHECKSUM WHAT
 has_sum() { [[ "$(shasum -a 256 "$1" | cut -d ' ' -f 1)" == "$2" ]] || fail "The package is not the one that was $3."; }
@@ -340,7 +341,7 @@ ready() {
 }
 
 notarize() {
-    local package="$1" signed="$1" expected="${2:-}" kept="${3:-}" record="${4:-}" sum id status try submit_limit wait_limit answer_limit ask_pause pause end left
+    local package="$1" signed="$1" expected="${2:-}" kept="${3:-}" record="${4:-}" own=0 sum id status try submit_limit wait_limit answer_limit ask_pause pause end left
     submit_limit="$(seconds NOTARY_SUBMIT 10m)"
     wait_limit="$(seconds NOTARY_WAIT 30m)"
     answer_limit="$(seconds NOTARY_ANSWER 1m)"
@@ -352,10 +353,9 @@ notarize() {
     if [[ $here == yes ]]; then
         own_identities
         # A copy, as before the signing, and already beside its last place. The name stays, because Apple's list shows it.
-        waiting="$kept.new"
-        rm -rf "${waiting:?}"
-        mkdir "$waiting"
-        package="$waiting/$(basename "$signed")"
+        mkdir "$kept.new"
+        package="$kept.new/$(basename "$signed")"
+        waiting="$package"
         cp "$signed" "$package"
         has_sum "$package" "$expected" signed
     fi
@@ -408,10 +408,13 @@ notarize() {
     if [[ $here == yes ]]; then
         # Ctrl-C does not come between the package and its record any more.
         trap '' INT TERM HUP
-        is_own "$package"
+        # Without an answer, the package is kept, and the next start asks again before the upload.
+        is_own "$package" || own=$?
+        [[ $own != 1 ]] || exit 1
         waiting=""
         { sum="$(shasum -a 256 "$package" | cut -d ' ' -f 1)" && echo "$record $sum" > "$kept.new/record.txt" && mv "$kept.new" "$kept"; } ||
             fail "Apple accepted the package, but it could not be kept with its record. It is here: $package"
+        [[ $own == 0 ]] || exit 1
         echo "$sum" >&3
     fi
     echo "Apple accepted the package, and the answer is attached."
