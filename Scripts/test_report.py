@@ -2,6 +2,7 @@
 
 LISTED is the output of `swift test list`, and LOG that of `swift test`. STATUS is the exit status of `swift test`, empty if it
 was stopped. KNOWN names the tests that may fail. Exit status 0 only if every listed test ran and no other one failed.
+STATUS must be 0, whatever the log says. Only if a test in KNOWN failed, it must be 1.
 SOURCES is the folder of the tests. Its live tests, which were not built, are counted and named too.
 """
 
@@ -110,8 +111,10 @@ def report(listed, log, status, known):
     ]
     if not tests:
         problems.append(("The list of tests is empty", ["the tests could not be built or listed"]))
-    if status != ("1" if names["failed"] else "0"):
-        problems.append(("The test run ended in another way than its results say", [f"exit status {status or 'missing'}"]))
+    # Without known failures, this does not depend on the log.
+    expected = "1" if known & set(names["failed"]) else "0"
+    if status != expected:
+        problems.append((f"The test run did not end with exit status {expected}", [f"exit status {status or 'missing'}"]))
     notes = [
         ("Known failure", [test for test in names["failed"] if test in known]),
         ("Known failure that passed this time", [test for test in names["passed"] if test in known]),
