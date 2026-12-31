@@ -143,6 +143,8 @@ public protocol MacReader: Sendable {
     func offScreenWindows() -> WindowSnapshot<OffScreenWindow>?
     /// For when no places are needed. Nil if macOS does not say.
     func isMissionControlOpen() -> Bool?
+    /// The same, with the place of one window in the same list, by its number there. Nil if it is not on the screen.
+    func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?)
     /// Whether a display was connected, disconnected or moved since `displays` was read, or meanwhile.
     func displaysHaveChanged() -> Bool
     /// Opens the list of the permission in System Settings, and changes nothing there. False if macOS did not open it.

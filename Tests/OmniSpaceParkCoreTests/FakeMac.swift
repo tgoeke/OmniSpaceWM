@@ -457,15 +457,22 @@ final class FakeMac: Mac {
         }
     }
 
-    func isMissionControlOpen() -> Bool? {
+    func isMissionControlOpen() -> Bool? { isMissionControlOpen(besides: 0).isOpen }
+
+    func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) {
         step()
         defer { step() }
-        let (now, reads, change) = state.withLock { state in
+        let (isOpen, place, reads, change) = state.withLock { state in
             state.missionControlReads += 1
-            return (state.missionControl, state.missionControlReads, state.duringMissionControlRead)
+            let isShrunken = [.open, .anotherView].contains(state.missionControl)
+            let found = state.windows.first {
+                $0.id + 1000 == window && $0.isListed && !$0.isClosed && $0.kind != .minimized && !(isShrunken && $0.leavesTheScreen)
+            }
+            let place = isShrunken ? found?.listedInMissionControl : found?.listed
+            return (state.missionControl.answer, place, state.missionControlReads, state.duringMissionControlRead)
         }
         defer { change?(self, reads) }
-        return now.answer
+        return (isOpen, place)
     }
 
     var openings: Int { state.withLock { $0.openings } }

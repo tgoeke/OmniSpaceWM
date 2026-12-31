@@ -233,6 +233,11 @@ public final class RunningMac: Mac {
 
     public func isMissionControlOpen() -> Bool? { snapshot(.optionOnScreenOnly)?.isMissionControlOpen }
 
+    public func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) {
+        let snapshot = snapshot(.optionOnScreenOnly)
+        return (snapshot?.isMissionControlOpen, snapshot?.windows.first { $0.window.number == window }?.window.frame)
+    }
+
     private func snapshot(_ option: CGWindowListOption) -> WindowSnapshot<(window: ListedWindow, isOnScreen: Bool)>? {
         let before = missionControl.withLock { $0.pids }
         // With the desktop, because it can own the windows of this process.

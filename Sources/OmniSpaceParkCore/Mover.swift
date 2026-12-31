@@ -21,8 +21,8 @@ enum Landing: Equatable, Sendable {
     case skipped(Choice)
     /// Not moved either: its two places were apart, but somebody or something is moving it now.
     case inMotion
-    /// The same, but macOS did not say where the window is. Or for any window: Mission Control was open, or macOS did not say that
-    /// it was closed and the window needs that.
+    /// The same, but macOS did not say where the window is. Or for any window: Mission Control was open, macOS did not say that it was
+    /// closed and the window needs that, or macOS listed the window in reach already.
     case notCompared
 }
 
@@ -96,11 +96,25 @@ final class Mover: Sendable {
         // Each move takes at least three requests, and then one more to confirm it. That one must not come too late.
         let lastStart = start + (end - start) * 3 / 4
         var moved: [Move] = []
+        var waiting = moves.filter(isUrgent) + moves.filter { !isUrgent($0) }
+        /// Those for which macOS did not say in time whether Mission Control is open. It is asked once more.
+        var late: Set<Int> = []
+        /// Whether that was too late for one of them again. Then no other one is put off.
+        var isMacOSSilent = false
         let allMoves = Result {
-            for move in moves.filter(isUrgent) + moves.filter({ !isUrgent($0) }) where moved.isEmpty || .now < lastStart {
-                if let move = try startAgain(move, inHiddenApplication: isHidden) {
+            while let next = waiting.first, moved.isEmpty || .now < lastStart {
+                waiting.removeFirst()
+                let mayWait = !isMacOSSilent && !late.contains(next.window.id)
+                switch try startAgain(next, inHiddenApplication: isHidden, mayWait: mayWait, &isMacOSSilent) {
+                case .move(let move):
                     try self.move(move)
                     moved.append(move)
+                case .later:
+                    late.insert(next.window.id)
+                    // Behind the others, but a lost one still before those in view.
+                    let end = isUrgent(next) ? waiting.firstIndex { !isUrgent($0) } : nil
+                    waiting.insert(next, at: end ?? waiting.endIndex)
+                case .no: break
                 }
             }
         }
@@ -127,23 +141,32 @@ final class Mover: Sendable {
         try allCorrections.get()
     }
 
-    /// Seconds can have passed since the window was read, if another application was slow. Nil if it is
-    /// not to be moved any more.
-    private func startAgain(_ move: Move, inHiddenApplication isHidden: Bool) throws -> Move? {
+    private enum Start {
+        case move(Move)
+        /// It is not to be moved any more.
+        case no
+        /// macOS did not say in time whether Mission Control is open.
+        case later
+    }
+
+    /// Seconds can have passed since the window was read, if another application was slow. `mayWait`: whether it can still be put off.
+    private func startAgain(
+        _ move: Move, inHiddenApplication isHidden: Bool, mayWait: Bool, _ isMacOSSilent: inout Bool
+    ) throws -> Start {
         let look = { () throws(NoAnswer) in try self.mac.look(at: move.window.id, inHiddenApplication: isHidden) }
-        guard let now = try ask(look) else {
+        guard var now = try ask(look) else {
             note(.closed, for: move)
-            return nil
+            return .no
         }
         var choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
-        let isLost = choice == .move(isLost: true)
+        var isLost = choice == .move(isLost: true)
         var isClosed = false
         if let suspect = move.suspect, choice.mayMove {
             // macOS can have caught up since the second look, or the window can have gone to another Space.
             let answer = mac.list([suspect.number], until: min(end, .now + request))
             if answer.isMissionControlOpen == true {
                 note(.notCompared, for: move)
-                return nil
+                return .no
             }
             isClosed = answer.isMissionControlOpen == false
             let look = Look(now, answer.listing(of: suspect.number))
@@ -155,13 +178,13 @@ final class Mover: Sendable {
             // reach from the start.
             case .notCompared where !isLost || !displays.lose(suspect.places.reported):
                 note(.notCompared, for: move)
-                return nil
+                return .no
             // Any other choice needs only the place that the application reports.
             case _ where choice != .leave: break
             case .apart where move.isMisplaced:
                 if isInMotion {
                     note(.inMotion, for: move)
-                    return nil
+                    return .no
                 }
                 choice = .move(isLost: true)
             default: break
@@ -169,12 +192,56 @@ final class Mover: Sendable {
         }
         guard case .move = choice else {
             note(.skipped(choice), for: move)
-            return nil
+            return .no
         }
-        // A lost window is moved without an answer, because it is worse for it to stay where it is.
-        guard isClosed || isMissionControlOpen().map({ !$0 }) ?? isLost else {
+        /// Where macOS lists it.
+        var place: CGRect?
+        if !isClosed {
+            let number = move.window.number
+            let answer = runTogether([0], until: answerEnd) { [mac] _ -> (isOpen: Bool?, place: CGRect?) in
+                number.map(mac.isMissionControlOpen(besides:)) ?? (mac.isMissionControlOpen(), nil)
+            }[0]
+            if answer == nil {
+                if mayWait { return .later }
+                isMacOSSilent = true
+            }
+            // A lost window is moved without an answer, because it is worse for it to stay where it is.
+            guard answer?.isOpen.map({ !$0 }) ?? isLost else {
+                note(.notCompared, for: move)
+                return .no
+            }
+            isClosed = answer?.isOpen == false
+            if isClosed { place = answer?.place }
+        }
+        // That can take long, and somebody can have moved the window meanwhile.
+        do {
+            guard let newer = try ask(look) else {
+                note(.closed, for: move)
+                return .no
+            }
+            let newChoice = Choice(newer, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
+            let hasMoved = newer.frame.origin != now.frame.origin
+            if move.isMisplaced, hasMoved { inMotionOnes.withLock { _ = $0.insert(move.window.id) } }
+            // The two places of a misplaced one are still apart if it is where it was.
+            if !move.isMisplaced || hasMoved || newChoice != .leave {
+                guard case .move(let isLostNow) = newChoice else {
+                    note(move.isMisplaced && newChoice == .leave ? .inMotion : .skipped(newChoice), for: move)
+                    return .no
+                }
+                isLost = isLostNow
+                guard isLost || isClosed else {
+                    note(.notCompared, for: move)
+                    return .no
+                }
+            }
+            now = newer
+        } catch let error as NoAnswer where !error.isForbidden && (isLost || move.isMisplaced && isClosed) {
+            // The first answer has to do.
+        }
+        // macOS can know before the application that somebody has just brought it back. A suspect was compared already.
+        if move.suspect == nil, let place, displays.reach(place), TwoPlaces(reported: now.frame, listed: place).areApart {
             note(.notCompared, for: move)
-            return nil
+            return .no
         }
         var move = move
         if !now.frame.hasSize(of: move.window.frame) {
@@ -185,16 +252,16 @@ final class Mover: Sendable {
             move.target.origin.y = min(move.target.minY, area.maxY - move.target.height)
         }
         move.window = now
-        return move
+        return .move(move)
     }
 
     /// The rest of the time is for reading the windows after their moves.
     private var end: Instant { deadline - settle }
 
-    /// After half of the time, no window waits long for the answer.
-    private func isMissionControlOpen() -> Bool? {
+    /// For macOS to say whether Mission Control is open. After half of the time, no window waits long for it.
+    private var answerEnd: Instant {
         let half = start + (deadline - start) / 2
-        return mac.isMissionControlOpen(until: min(deadline, max(min(half, .now + request), .now + missionControl)))
+        return min(deadline, max(min(half, .now + request), .now + missionControl))
     }
 
     private func move(_ move: Move) throws {
@@ -214,7 +281,7 @@ final class Mover: Sendable {
     /// False if it did nothing. Nothing is asked between the two requests, because a window with only the new size would be worse
     /// off than before.
     private func correct(_ move: Move, if isWrong: (CGRect) -> Bool) throws -> Bool {
-        let isOpen = isMissionControlOpen()
+        let isOpen = mac.isMissionControlOpen(until: answerEnd)
         // The answer can take long, and the owner can have moved the window meanwhile.
         guard let now = try confirm(move), isWrong(now) else { return false }
         // Without an answer, only a window that is still out of reach is corrected.

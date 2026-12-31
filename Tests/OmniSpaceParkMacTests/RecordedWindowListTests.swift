@@ -75,6 +75,12 @@ import Testing
         let open = RunningMac(request: request) { _ in Self.missionControl } findMissionControl: { [Self.windowManager] }
         let closed = RunningMac(request: request) { _ in Self.closed } findMissionControl: { [Self.windowManager] }
         #expect(open.isMissionControlOpen() == true && closed.isMissionControlOpen() == false)
+        // The place of the window is from the same list.
+        let mac = RunningMac(request: request) { _ in Self.closed + Self.entries(Self.browser, 0, [(100, 200, 900, 700)]) }
+            findMissionControl: { [Self.windowManager] }
+        let (known, unknown) = (mac.isMissionControlOpen(besides: 1900), mac.isMissionControlOpen(besides: 1))
+        #expect(known.isOpen == false && known.place == CGRect(x: 100, y: 200, width: 900, height: 700))
+        #expect(unknown.isOpen == false && unknown.place == nil)
     }
 
     /// The first answer is from the start of the run. Each of the others comes after a list.

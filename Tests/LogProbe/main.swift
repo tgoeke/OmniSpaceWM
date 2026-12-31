@@ -28,6 +28,7 @@ struct InventedMac: Mac {
     func onScreenWindows() -> WindowSnapshot<ListedWindow>? { nil }
     func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? { nil }
     func isMissionControlOpen() -> Bool? { nil }
+    func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) { (nil, nil) }
     func displaysHaveChanged() -> Bool { false }
     func openPermissionList() -> Bool { false }
     func isHidden(_ application: Application) throws(NoAnswer) -> Bool { false }

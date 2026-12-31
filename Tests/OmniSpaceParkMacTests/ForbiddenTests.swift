@@ -163,6 +163,7 @@ private final class ForbiddingMac: Mac {
     func onScreenWindows() -> WindowSnapshot<ListedWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
     func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
     func isMissionControlOpen() -> Bool? { false }
+    func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) { (false, nil) }
     func displaysHaveChanged() -> Bool { false }
     func openPermissionList() -> Bool {
         Issue.record("Nobody is at a terminal")
