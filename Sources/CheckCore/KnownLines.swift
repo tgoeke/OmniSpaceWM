@@ -68,6 +68,7 @@ struct KnownLines {
             + "Then run the command again.",
         "ERR: 1001",
         "{OmniSpaceWM|OmniWM} is running. Quit it first, or use --force. ERR: 1002",
+        "Mission Control is open. Close it, then run the command again. ERR: 1022",
         "No visible display was found. ERR: 1003",
         "Nothing was moved.",
         "macOS did not answer. Nothing was moved. ERR: 1004",

@@ -199,8 +199,16 @@ public final class RunningMac: Mac {
         }
     }
 
-    private func list(_ option: CGWindowListOption) -> [(window: ListedWindow, isOnScreen: Bool)]? {
-        guard let list = CGWindowListCopyWindowInfo([option, .excludeDesktopElements], kCGNullWindowID)
+    /// The process is found by its bundle ID, because its name can be another one in other languages. Its windows can count as
+    /// a part of the desktop.
+    public func windowsOfMissionControl() -> [ListedWindow]? {
+        let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").map(\.processIdentifier))
+        guard !pids.isEmpty else { return nil }
+        return list([.optionOnScreenOnly], withDesktop: true)?.map(\.window).filter { pids.contains($0.pid) }
+    }
+
+    private func list(_ option: CGWindowListOption, withDesktop: Bool = false) -> [(window: ListedWindow, isOnScreen: Bool)]? {
+        guard let list = CGWindowListCopyWindowInfo(withDesktop ? option : [option, .excludeDesktopElements], kCGNullWindowID)
             as? [NSDictionary]
         else { return nil }
         return list.compactMap { entry in

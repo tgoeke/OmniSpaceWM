@@ -21,13 +21,13 @@ enum Listing: Equatable, Sendable {
     case at(CGRect)
     /// It is closed, on another Space or behind another tab.
     case notInView
-    /// There was no answer in time, or no complete one.
+    /// There was no answer in time, or no complete one, or Mission Control may have been open.
     case notKnown
 }
 
 extension MacReader {
     /// Those on the screen, front to back, and then the open ones that macOS does not list there, because
-    /// they are wholly outside every display. Nil if macOS gives no list of those on the screen.
+    /// they are wholly outside every display. Nil if macOS gives no list of those on the screen, or Mission Control may be open.
     func listed(until deadline: Instant) -> Listed? {
         // The ones that would be out of reach if they are open.
         let pids = Set(applications.filter { !$0.isHidden }.map(\.pid))
@@ -45,7 +45,7 @@ extension MacReader {
         until deadline: Instant, isEnough: ([ListedWindow]) -> Bool, matters: (ListedWindow) -> Bool
     ) -> Listed? {
         // Each has its own answer, so that one without an answer does not take the others with it.
-        let onScreen = runTogether([0], until: deadline) { _ in listedWindows() }[0] ?? nil
+        let onScreen = runTogether([0], until: deadline) { _ in windowsInTheirPlaces() }[0] ?? nil
         guard var windows = onScreen else { return nil }
         if isEnough(windows) { return Listed(windows: windows, refused: []) }
         let offScreen = { runTogether([0], until: deadline) { _ in offScreenWindows() }[0] ?? nil }

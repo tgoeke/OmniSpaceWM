@@ -75,6 +75,14 @@ final class FakeMac: Mac {
         case refusedAtLook(Int)
     }
 
+    enum MissionControl: Sendable {
+        case closed, open
+        /// macOS does not say.
+        case notKnown
+        /// macOS lists the windows as if it were open, but the process that shows it has no window for that.
+        case anotherView
+    }
+
     enum Request: Equatable, Sendable {
         case position(Int, CGPoint)
         case size(Int, CGSize)
@@ -106,6 +114,11 @@ final class FakeMac: Mac {
         /// How far it moves each time that it is read again.
         var movesOn = CGVector.zero
         var listed: CGRect { frame.offsetBy(dx: listedAside.dx, dy: listedAside.dy) }
+        /// Where macOS lists it while Mission Control is open. Nil for the usual place: smaller, and further down on the right.
+        var inMissionControl: CGRect?
+        var listedInMissionControl: CGRect {
+            inMissionControl ?? CGRect(x: frame.minX + 200, y: frame.minY + 300, width: frame.width * 0.64, height: frame.height * 0.64)
+        }
     }
 
     private struct State: Sendable {
@@ -127,6 +140,9 @@ final class FakeMac: Mac {
         var beforeLastList: (@Sendable (FakeMac) -> Void)?
         var afterSecondLook: (@Sendable (FakeMac) -> Void)?
         var duringOffScreenList: (@Sendable (FakeMac) -> Void)?
+        var missionControl = MissionControl.closed
+        var missionControlReads = 0
+        var duringMissionControlRead: (@Sendable (FakeMac, Int) -> Void)?
         var losesNextList = false
         var losesLists = false
         var silent: Set<Int32> = []
@@ -238,6 +254,11 @@ final class FakeMac: Mac {
     func afterSecondLook(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterSecondLook = change } }
     /// Runs each time that macOS is asked for the windows that are not on the screen.
     func duringOffScreenList(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.duringOffScreenList = change } }
+    /// Runs each time after macOS was asked whether Mission Control is open, with the number of the time.
+    func afterMissionControlRead(_ change: @escaping @Sendable (FakeMac, Int) -> Void) {
+        state.withLock { $0.duringMissionControlRead = change }
+    }
+    func set(_ missionControl: MissionControl) { state.withLock { $0.missionControl = missionControl } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
     func hide(_ application: Application) { set(application, hidden: true) }
     func show(_ application: Application) { set(application, hidden: false) }
@@ -322,11 +343,16 @@ final class FakeMac: Mac {
         }
         return state.withLock { state in
             state.listReads += 1
+            let isShrunken = [.open, .anotherView].contains(state.missionControl)
             let hidden = Set(state.applications.filter(\.isHidden).map(\.pid))
             return state.windows
                 .filter { $0.isListed && !$0.isClosed && $0.kind != .minimized && !hidden.contains($0.pid) }
                 .filter { state.listReads == 1 || !state.goesAwayAfterFirstList.contains($0.id) }
-                .map { ListedWindow(number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.listed) }
+                .map {
+                    ListedWindow(
+                        number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha,
+                        frame: isShrunken ? $0.listedInMissionControl : $0.listed)
+                }
         }
     }
 
@@ -351,6 +377,24 @@ final class FakeMac: Mac {
                     number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.listed)
                 return OffScreenWindow(window: window, isOpenHere: isOpen)
             }
+        }
+    }
+
+    /// With the layers and sizes that macOS 27.3.1 had.
+    func windowsOfMissionControl() -> [ListedWindow]? {
+        let (now, reads, change) = state.withLock { state in
+            state.missionControlReads += 1
+            return (state.missionControl, state.missionControlReads, state.duringMissionControlRead)
+        }
+        defer { change?(self, reads) }
+        func window(_ layer: Int, _ frame: CGRect) -> ListedWindow { ListedWindow(number: 1, pid: 670, layer: layer, alpha: 1, frame: frame) }
+        let always = displays.map { window(-2_147_483_624, $0.frame) }
+        return switch now {
+        case .closed, .anotherView: always
+        case .notKnown: nil
+        case .open:
+            displays.map { window(19, $0.frame) } + [window(17, rect(1938, 1756, 66, 82))]
+                + displays.map { window(14, rect($0.frame.minX, $0.frame.minY, $0.frame.width, 96)) } + always
         }
     }
 

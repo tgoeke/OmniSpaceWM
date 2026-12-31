@@ -119,5 +119,6 @@ public final class LoggedMac: Mac {
     public func isRunning(_ application: Application) -> Bool { mac.isRunning(application) }
     public func listedWindows() -> [ListedWindow]? { mac.listedWindows() }
     public func offScreenWindows() -> [OffScreenWindow]? { mac.offScreenWindows() }
+    public func windowsOfMissionControl() -> [ListedWindow]? { mac.windowsOfMissionControl() }
     public func isHidden(_ application: Application) throws(NoAnswer) -> Bool { try mac.isHidden(application) }
 }

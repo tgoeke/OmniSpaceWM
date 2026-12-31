@@ -42,7 +42,7 @@ import Testing
             let lines = ["Notes", nil].flatMap { Report.noPermission(terminal: $0, canNameApplications: canName).lines }
             #expect(unknown(lines) == [])
         }
-        #expect(unknown(Report.areRunning(WindowManager.allCases).lines + Report.noDisplay.lines) == [])
+        #expect(unknown(Report.areRunning(WindowManager.allCases).lines + Report.noDisplay.lines + Report.missionControlIsOpen.lines) == [])
         var all = GatherOptions()
         all.all = true
         #expect(unknown(Report(Findings(), options: all, targetIsMain: false).lines) == [])

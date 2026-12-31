@@ -21,7 +21,7 @@ enum Landing: Equatable, Sendable {
     case skipped(Choice)
     /// Not moved either: its two places were apart, but somebody or something is moving it now.
     case inMotion
-    /// The same, but macOS did not say where the window is.
+    /// The same, but macOS did not say where the window is. Or Mission Control was open, for any window.
     case notCompared
 }
 
@@ -38,6 +38,9 @@ final class Mover: Sendable {
     private let deadline: Instant
     private let settle: Duration
     private let listing: @Sendable (Int) -> Listing
+    /// Nil if macOS does not say.
+    private let isMissionControlOpen: @Sendable () -> Bool?
+    private let isMacOSSilent = Mutex(false)
     private let landings = Mutex<[Int: Landing]>([:])
     private let forbiddenOnes = Mutex<Set<Application>>([])
     /// Those that the terminal may not control any more.
@@ -52,7 +55,7 @@ final class Mover: Sendable {
 
     init(
         mac: any Mac, changes: DisplayChanges, displays: [Display], target: Display, all: Bool, deadline: Instant,
-        settle: Duration, listing: @escaping @Sendable (Int) -> Listing
+        settle: Duration, listing: @escaping @Sendable (Int) -> Listing, isMissionControlOpen: @escaping @Sendable () -> Bool?
     ) {
         self.mac = mac
         self.changes = changes
@@ -62,6 +65,7 @@ final class Mover: Sendable {
         self.deadline = deadline
         self.settle = settle
         self.listing = listing
+        self.isMissionControlOpen = isMissionControlOpen
     }
 
     /// A window without a landing could not be checked after its move.
@@ -122,6 +126,7 @@ final class Mover: Sendable {
             return nil
         }
         var choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
+        let needsOnePlace = choice != .leave
         if let suspect = move.suspect, choice.mayMove {
             // macOS can have caught up since the second look, or the window can have gone to another Space.
             let look = Look(now, listing(suspect.number))
@@ -149,6 +154,10 @@ final class Mover: Sendable {
             note(.skipped(choice), for: move)
             return nil
         }
+        guard mayMove(needsOnePlace: needsOnePlace) else {
+            note(.notCompared, for: move)
+            return nil
+        }
         var move = move
         if !now.frame.hasSize(of: move.window.frame) {
             let area = target.usable
@@ -159,6 +168,15 @@ final class Mover: Sendable {
         }
         move.window = now
         return move
+    }
+
+    /// Not while Mission Control is open. Without an answer, only a window that is to be moved because of the place that its
+    /// application reports. For those, macOS is then not asked again, so that the other windows do not wait too.
+    private func mayMove(needsOnePlace: Bool) -> Bool {
+        if needsOnePlace, isMacOSSilent.withLock({ $0 }) { return true }
+        let isOpen = isMissionControlOpen()
+        if isOpen == nil { isMacOSSilent.withLock { $0 = true } }
+        return isOpen.map { !$0 } ?? needsOnePlace
     }
 
     private func move(_ move: Move) throws {
