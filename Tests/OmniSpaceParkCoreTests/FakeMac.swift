@@ -295,6 +295,20 @@ final class FakeMac: Mac {
         }
         change?(self, number)
     }
+    /// The windows that are out of reach and neither closed nor minimized.
+    var lostOnes: [Int] {
+        state.withLock { state in
+            state.windows.filter {
+                !$0.isClosed && $0.kind != .minimized && displays.lose($0.frame, isOrdinary: $0.kind != .other)
+            }.map(\.id)
+        }
+    }
+    /// Those whose two places are apart, and that are neither closed nor minimized.
+    var apartOnes: [Int] {
+        state.withLock { state in
+            state.windows.filter { !$0.isClosed && $0.kind != .minimized && $0.listedAside != .zero }.map(\.id)
+        }
+    }
     var steps: Int { state.withLock { $0.steps } }
     func set(_ missionControl: MissionControl) { state.withLock { $0.missionControl = missionControl } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
