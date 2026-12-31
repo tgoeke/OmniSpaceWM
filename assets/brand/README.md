@@ -8,7 +8,7 @@ python3 Scripts/generate-brand-assets.py
 
 To find files that no longer match their drawing, without changing anything, add `--check`. It compares the pictures, not the bytes, because other versions of macOS and `librsvg` write the same picture differently. For the same reason it allows small differences: in 0.1% of the pixels, and in 1% for the social preview, which shows the name in the system font. Every file must also match `manifest.sha256` exactly.
 
-It needs `rsvg-convert` (Homebrew package `librsvg`) and Xcode.
+It needs Xcode and `rsvg-convert`, which `make setup` puts in `.cache/flake-tools/bin`. Add that folder to your `PATH`.
 
 | Drawing | Used for |
 | --- | --- |
