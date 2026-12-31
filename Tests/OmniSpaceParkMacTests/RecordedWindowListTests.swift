@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import OmniSpaceParkCore
+import OmniSpaceParkSettings
 import Testing
 
 @testable import OmniSpaceParkMac
@@ -47,8 +48,8 @@ import Testing
     private static var closed: [NSDictionary] { entries(dock, 20, [(3360, -1079, 1692, 3008)]) + always }
 
     /// As `RunningMac` reads them.
-    private static func read(_ entries: [NSDictionary]) -> WindowSnapshot<(window: ListedWindow, isOnScreen: Bool)> {
-        RunningMac.snapshot(RunningMac.windows(entries), missionControl: [windowManager])
+    private static func read(_ entries: [NSDictionary], isRunning: Bool = true) -> WindowSnapshot<(window: ListedWindow, isOnScreen: Bool)> {
+        RunningMac.snapshot(RunningMac.windows(entries), missionControl: isRunning ? [windowManager] : [])
     }
 
     @Test func eachViewIsSeenWithThePlacesOfTheSameMoment() {
@@ -74,12 +75,18 @@ import Testing
         }
     }
 
-    @Test func withoutAWindowOfTheProcessMacOSDoesNotSay() {
-        #expect(Self.read([]).isMissionControlOpen == nil)
-        #expect(Self.read(Self.entries(Self.browser, 0, [(0, 30, 1680, 1860)])).isMissionControlOpen == nil)
+    /// Not recorded: the windows of the desktop belong to one Space each, so there may be none beside fullscreen windows.
+    @Test func withoutAWindowOfTheProcessItIsClosed() {
+        let fullscreen = Self.entries(Self.browser, 0, Self.displays)
+        #expect(Self.read(fullscreen).isMissionControlOpen == false)
+        #expect(Self.read(fullscreen).windows.count == Self.displays.count)
         // The list of all windows also has those that the process keeps for later.
         let kept = Self.entries(Self.windowManager, 19, Self.displays, isOnScreen: false)
-        #expect(Self.read(kept).isMissionControlOpen == nil && Self.read(kept + Self.always).isMissionControlOpen == false)
+        #expect(Self.read(kept).isMissionControlOpen == false && Self.read(kept + Self.always).isMissionControlOpen == false)
+    }
+
+    @Test func withoutTheProcessMacOSDoesNotSay() {
+        for entries in [[], Self.closed, Self.missionControl] { #expect(Self.read(entries, isRunning: false).isMissionControlOpen == nil) }
     }
 
     // MARK: Displays
@@ -89,12 +96,31 @@ import Testing
         func read(_ frames: [CGRect], inAppKit: [CGRect]? = nil) -> [(display: Display, inAppKit: CGRect)] {
             zip(frames, inAppKit ?? frames).map { (Display(vendor: 1, product: 1, isMain: false, frame: $0, usable: $0), $1) }
         }
-        #expect(RunningMac.areTogether(frames, read(frames)))
+        func isUsed(_ before: [CGRect], after: [CGRect]? = nil, _ read: [(display: Display, inAppKit: CGRect)]) -> Bool {
+            func arrangement(_ frames: [CGRect]) -> [CGDirectDisplayID: CGRect] {
+                Dictionary(uniqueKeysWithValues: frames.enumerated().map { (CGDirectDisplayID($0 + 1), $1) })
+            }
+            return RunningMac.arrangement(arrangement(before), arrangement(after ?? before), read) == arrangement(before)
+        }
+        #expect(isUsed(frames, read(frames)))
         // Two that show the same are one display for AppKit.
-        #expect(RunningMac.areTogether(frames + [frames[0]], read(frames)))
+        #expect(isUsed(frames + [frames[0]], read(frames)))
         // One is missing, one is new, and AppKit still has an old place.
-        #expect(!RunningMac.areTogether(frames, read(Array(frames.dropLast()))))
-        #expect(!RunningMac.areTogether(Array(frames.dropLast()), read(frames)))
-        #expect(!RunningMac.areTogether(frames, read(frames, inAppKit: frames.dropLast() + [frames[3].offsetBy(dx: 0, dy: 200)])))
+        #expect(!isUsed(frames, read(Array(frames.dropLast()))))
+        #expect(!isUsed(Array(frames.dropLast()), read(frames)))
+        #expect(!isUsed(frames, read(frames, inAppKit: frames.dropLast() + [frames[3].offsetBy(dx: 0, dy: 200)])))
+        // One went away meanwhile, or macOS did not say.
+        #expect(!isUsed(frames, after: Array(frames.dropLast()), read(frames)))
+        #expect(RunningMac.arrangement(nil, nil, read(frames)) == nil && RunningMac.arrangement(nil, nil, []) == nil)
+    }
+
+    /// Between two looks, a display can go and come back.
+    @Test @MainActor func anAnnouncedChangeCounts() {
+        let mac = RunningMac(request: Settings().time(.rescueRequest))
+        // Without displays, they count as changed from the start.
+        guard !mac.displaysHaveChanged() else { return }
+        RunningMac.displaysWereAnnounced()
+        #expect(mac.displaysHaveChanged())
+        #expect(!RunningMac(request: Settings().time(.rescueRequest)).displaysHaveChanged())
     }
 }

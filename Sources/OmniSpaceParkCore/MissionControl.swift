@@ -21,9 +21,10 @@ extension [ListedWindow] {
 
     /// For the windows on the screen of the process that shows Mission Control. While it is open, one of them covers each whole
     /// display, above the ordinary windows: on layer 19, or 18 for Show Desktop. Otherwise it has only windows at the level of
-    /// the desktop. They are not compared with the displays, which can change at that moment. Nil if it has no window at all.
-    public var showMissionControl: Bool? {
-        isEmpty ? nil : contains { $0.layer > 0 && Swift.min($0.frame.width, $0.frame.height) >= Self.smallestCoverSize }
+    /// the desktop. Each of those belongs to one Space, so there may be none if every display shows a fullscreen window. They are
+    /// not compared with the displays, which can change at that moment.
+    public var showMissionControl: Bool {
+        contains { $0.layer > 0 && Swift.min($0.frame.width, $0.frame.height) >= Self.smallestCoverSize }
     }
 }
 

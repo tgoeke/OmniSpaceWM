@@ -40,7 +40,7 @@ public final class RunningMac: Mac {
         let before = Self.readArrangement()
         let read = Self.readDisplays()
         displays = read.map(\.display)
-        arrangement = before == Self.readArrangement() && Self.areTogether(before.map { Array($0.values) } ?? [], read) ? before : nil
+        arrangement = Self.arrangement(before, Self.readArrangement(), read)
         applications = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy != .prohibited && $0.processIdentifier != getpid() }
             .map {
@@ -224,7 +224,8 @@ public final class RunningMac: Mac {
     ) -> WindowSnapshot<(window: ListedWindow, isOnScreen: Bool)> {
         WindowSnapshot(
             windows: list.filter { $0.window.layer >= 0 && !pids.contains($0.window.pid) },
-            isMissionControlOpen: list.filter { $0.isOnScreen && pids.contains($0.window.pid) }.map(\.window).showMissionControl)
+            // Without the process, nobody knows.
+            isMissionControlOpen: pids.isEmpty ? nil : list.filter { $0.isOnScreen && pids.contains($0.window.pid) }.map(\.window).showMissionControl)
     }
 
     private func list(_ option: CGWindowListOption) -> [(window: ListedWindow, isOnScreen: Bool)]? {
@@ -358,8 +359,9 @@ public final class RunningMac: Mac {
     /// Those that macOS announced. Between two looks, a display can go and come back.
     private static let changesOfDisplays = Mutex(0)
     private static let listening: Void = {
-        CGDisplayRegisterReconfigurationCallback({ _, _, _ in RunningMac.changesOfDisplays.withLock { $0 += 1 } }, nil)
+        CGDisplayRegisterReconfigurationCallback({ _, _, _ in RunningMac.displaysWereAnnounced() }, nil)
     }()
+    static func displaysWereAnnounced() { changesOfDisplays.withLock { $0 += 1 } }
 
     /// Straight from CoreGraphics, because the list in AppKit can be late. The main display is at 0, 0.
     private static func readArrangement() -> [CGDirectDisplayID: CGRect]? {
@@ -369,8 +371,16 @@ public final class RunningMac: Mac {
         return Dictionary(ids.prefix(Int(count)).map { ($0, CGDisplayBounds($0)) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// Nil if it changed while `read` was read, or if AppKit has others.
+    static func arrangement(
+        _ before: [CGDirectDisplayID: CGRect]?, _ after: [CGDirectDisplayID: CGRect]?, _ read: [(display: Display, inAppKit: CGRect)]
+    ) -> [CGDirectDisplayID: CGRect]? {
+        guard let before, before == after, areTogether(Array(before.values), read) else { return nil }
+        return before
+    }
+
     /// Whether AppKit has the same displays at the same places. Mirrored displays share a place.
-    static func areTogether(_ arrangement: [CGRect], _ read: [(display: Display, inAppKit: CGRect)]) -> Bool {
+    private static func areTogether(_ arrangement: [CGRect], _ read: [(display: Display, inAppKit: CGRect)]) -> Bool {
         Set(arrangement) == Set(read.map(\.display.frame))
             && read.allSatisfy { display, inAppKit in
                 abs(display.frame.minX - inAppKit.minX) <= 1 && abs(display.frame.minY - inAppKit.minY) <= 1

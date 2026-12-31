@@ -46,14 +46,14 @@ import Testing
 
     @Test func onlyALargeWindowAboveTheOthersIsASign() {
         let closed = Self.four.map { window(-2_147_483_624, $0.frame) }
-        #expect(closed.showMissionControl == false && [ListedWindow]().showMissionControl == nil)
+        #expect(!closed.showMissionControl && ![ListedWindow]().showMissionControl)
         // Mission Control and App Exposé have the first layer, and Show Desktop the second one. The displays can be others now.
         for layer in [19, 18] {
-            for frame in Self.four.map(\.frame) + [rect(9000, 0, 1024, 768)] { #expect((closed + [window(layer, frame)]).showMissionControl == true) }
+            for frame in Self.four.map(\.frame) + [rect(9000, 0, 1024, 768)] { #expect((closed + [window(layer, frame)]).showMissionControl) }
         }
         // Its small windows, and one of the ordinary layer.
         for other in [window(17, rect(4117, 241, 95, 82)), window(14, rect(0, 0, 3360, 96)), window(0, center.frame)] {
-            #expect((closed + [other]).showMissionControl == false)
+            #expect(!(closed + [other]).showMissionControl)
         }
     }
 
