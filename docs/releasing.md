@@ -58,7 +58,7 @@ Work in a checkout of the branch `ospark`. If you pushed from another folder, ru
    - If macOS asks you to unlock the login keychain while this command runs, enter its password.
    - After the build, the command waits until you press Return. Then macOS asks for two keys, one after the other: `codesign` for the one of the Developer ID Application certificate, and `productsign` for the one of the Developer ID Installer certificate. Enter the password of your login keychain and click **Allow**, never **Always Allow**. It may ask twice for the same key.
    - Any other program or key, or a question for a signing key at any other time: click **Deny**.
-   - If macOS does not ask for one of the two keys, **Always Allow** is set for it. [The Keys](#the-keys) says how to undo it.
+   - If macOS does not ask for one of the two keys, it can be used without a question. [The Keys](#the-keys) says how to undo that.
    - Apple usually answers within minutes. The command waits up to 30. It keeps the Mac awake, but leave the lid open.
 
 6. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
@@ -102,7 +102,7 @@ Work in a checkout of the branch `ospark`. If you pushed from another folder, ru
 6. **It signs** the program and the package, and compares the result with the built package, as the next section says. Then it has Apple notarize it, and attaches Apple's answer. Each step accepts only the file with the checksum that the step before gave.
 7. **It asks macOS** about the finished file, and GitHub about the check once more.
 8. **It makes the draft** with the package, its checksum, the notes and the commit, and reads the file back.
-9. **It deletes the private folder,** also after a failure or Ctrl-C. Once Apple's answer is attached, the signed package stays until the draft is made, with its checksum and commit, in `~/Library/Application Support/works.summitcode.omnispacewm/release`. If both are the same and it has your certificate, the next start repeats step 7 and uploads it.
+9. **It deletes the private folder,** also after a failure or Ctrl-C. Once Apple's answer is attached, the signed package stays until the draft is made, with its checksum and commit, in a folder in `~/Library/Application Support/works.summitcode.omnispacewm/release`. If both are the same, the program in it is from this commit and it has your certificate, the next start repeats step 7 and uploads it.
 
 **Nothing starts the program before you do.** The tests ran with another build of the same commit, so step 8 above is the first time that the released program runs.
 
@@ -140,11 +140,13 @@ No failure publishes anything. After most of them, correct the cause and start t
 | The package could not be sent to Apple | Apple's answer, if there is one, is above the message. Start again: the version is still free |
 | Apple's answer could not be attached | Apple accepted the package, but its servers were slow. Start again: the version is still free. `STAPLE_TRIES=40` waits about ten minutes instead of five |
 | The package is not the one that was built or signed | Another program changed it. Find out which one before you start again |
-| The package was signed with another certificate | If it was a kept package and you did not choose another certificate since, delete it and the `.txt` file beside it, and find out where it came from. Then start again |
-| The kept package is not from this commit, or not the one that was notarized | Delete it and the `.txt` file beside it. If you did not move the tag, find out what changed the file. Then start again |
+| The package was signed with another certificate | If it was a kept package and you did not choose another certificate since, delete the folder that the message names, and find out where it came from. Then start again |
+| The kept package is not from this commit, or not the one that was notarized | Delete the folder that the message names. If you did not move the tag, find out what changed the file. Then start again |
 | The signature lacks a certificate up to Apple's root | Download **Developer ID - G2** from [Apple PKI](https://www.apple.com/certificateauthority/) and double-click it. Never set a certificate to "Always Trust" |
-| "The finished package" did not pass a check | If the network was away, start again: the package is kept. Otherwise delete the kept package and the `.txt` file beside it, and do what the next row says |
+| "The finished package" did not pass a check | If the network was away, start again: the package is kept. Otherwise delete the folder of the kept package, and do what the next row says |
 | "After signing" something differs | Correct the cause on `ospark`. The version is still free: delete the tag, and set it again when the new commit is green |
+| Apple accepted the package, but it could not be kept with its record | The disk may be full. The message shows where the package is, but the command cannot go on with it. Make space, and start again: it is built, signed and sent again |
+| The draft has another title or other notes | Something changed it before it was finished. Delete it, then start again |
 | Apple refused the package | Its log is above the message. Correct the cause, and make a new version |
 | Apple had no result in time | Start again later. It is built, signed and sent again |
 | The signed package is kept | On the Releases page, a draft named `gather-windows` with the version is finished: go on with step 6 above. Otherwise delete a draft named **UNFINISHED**, and start again: only the last checks and the upload are repeated |
@@ -157,7 +159,7 @@ No failure publishes anything. After most of them, correct the cause and start t
 **The keys never leave your login keychain,** and the command changes nothing there. It never sees your password: macOS asks for it. But this is your everyday Mac, so:
 
 - **Any program that runs under your account can ask for the signing keys,** a coding agent included. The question of macOS is the protection, so allow only the two that [step 5](#steps) names. Another program could still ask in the same moment with the same names. **Always Allow** would remove it: then every such program could sign in your name without a question.
-- **If you clicked Always Allow by mistake,** or macOS did not ask for a key: in Keychain Access, open **login**, then **My Certificates**. Do this for each of the two certificates: open the arrow beside it, double-click the key, open **Access Control**, remove `codesign` and `productsign` from the list, and save.
+- **If you clicked Always Allow by mistake,** or macOS did not ask for a key: in Keychain Access, open **login**, then **My Certificates**. Do this for each of the two certificates: open the arrow beside it, double-click the key, open **Access Control**, choose **Confirm before allowing access**, remove `codesign` and `productsign` from the list below it, and save. With **Allow all applications to access this item**, macOS never asks, whatever the list says.
 - **The notarization profile may work without a question.** Another program under your account could send software to Apple with it, but not sign with it. If you suspect that, revoke the key in App Store Connect.
 - **Software on this Mac could change what is built.** A Mac of GitHub starts fresh for each job, and this one does not.
 - **The question for the version** stops a release that something starts by mistake. It does not stop a program that wants to do harm.
