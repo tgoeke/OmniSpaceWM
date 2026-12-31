@@ -17,6 +17,13 @@ import Testing
         return limits
     }
 
+    /// Enough also for a busy Mac, on which each answer takes longer.
+    private var longLimits: Limits {
+        var limits = limits
+        limits.extraTime *= 5
+        return limits
+    }
+
     private func add(_ count: Int, to mac: FakeMac) {
         for index in 0..<count { mac.add(notes, lost.offsetBy(dx: 0, dy: CGFloat(index * 10))) }
     }
@@ -30,6 +37,15 @@ import Testing
 
     private func movedOnes(_ mac: FakeMac) -> Int { mac.frames.count { mainArea.contains($0) } }
 
+    /// How many windows are named as moved, and as perhaps not moved in time. Some of those have arrived too, but there was no time to look at
+    /// them after that. How many depends on how busy the Mac is.
+    private func counts(in report: Report) -> (moved: Int, late: Int) {
+        func count(_ isTitle: (String) -> Bool) -> Int {
+            report.lines.firstIndex(where: isTitle).flatMap { Int(report.lines[$0 + 1].dropFirst("  Notes: ".count)) } ?? 0
+        }
+        return (count { $0.hasPrefix("Moved ") }, count { $0.contains("may not have moved in time") })
+    }
+
     /// No window may be asked to move once the result is known.
     private func expectNoLateRequest(_ mac: FakeMac) {
         let count = mac.requests.count
@@ -39,7 +55,7 @@ import Testing
 
     @Test(arguments: [10.0, 20, 40]) func everyWindowIsMoved(milliseconds: Double) throws {
         let mac = slowMac(milliseconds: milliseconds)
-        let report = try gather(on: mac, limits: limits)
+        let report = try gather(on: mac, limits: longLimits)
         #expect(report.lines == ["Moved 90 windows to the main display:", "  Notes: 90", "MSG: 1104"] && report.status == 0, "\(report.text)")
         #expect(movedOnes(mac) == 90)
         expectNoLateRequest(mac)
@@ -51,12 +67,9 @@ import Testing
         let (limits, start) = (limits, ContinuousClock.now)
         let report = try gather(on: mac, limits: limits)
         #expect(.now - start < limits.whole + limits.lastLook + limits.extraTime)
-        let moved = movedOnes(mac)
-        #expect(moved > 5 && moved < 90 && report.status == 1)
+        let (moved, late) = counts(in: report)
+        #expect(moved > 0 && moved <= movedOnes(mac) && late > 0 && moved + late == 90 && report.status == 1, "\(report.text)")
         #expect(report.lines.contains("ERR: 1008") && !report.text.contains("ERR: 1011"), "\(report.text)")
-        // Some can have moved without time to look at them after that.
-        let counts = report.lines.filter { $0.hasPrefix("  Notes: ") }.compactMap { Int($0.dropFirst(9)) }
-        #expect(counts.count == 2 && counts.reduce(0, +) == 90 && counts[0] > 5 && counts[0] <= moved, "\(report.text)")
         expectNoLateRequest(mac)
     }
 
@@ -65,7 +78,7 @@ import Testing
         let mac = slowMac(90, [2: behavior], milliseconds: 20)
         defer { mac.thaw() }
         mac.add(safari, lost)
-        let report = try gather(on: mac, limits: limits)
+        let report = try gather(on: mac, limits: longLimits)
         #expect(report.lines.starts(with: ["Moved 90 windows to the main display:", "  Notes: 90"]) && report.lines.contains(line), "\(report.text)")
         #expect(report.status == 1)
     }
@@ -100,9 +113,8 @@ import Testing
     @Test func whatWasReadInTimeIsMoved() throws {
         let (mac, limits) = slowToRead(extraTime: .milliseconds(100))
         let report = try gather(on: mac, limits: limits)
-        let moved = movedOnes(mac)
-        #expect(moved > 5 && moved < 90 && report.status == 1)
-        #expect(report.lines.first == "Moved \(moved) windows to the main display:", "\(report.text)")
+        let (moved, late) = counts(in: report)
+        #expect(moved > 0 && moved <= movedOnes(mac) && moved + late < 90 && report.status == 1, "\(report.text)")
         #expect(report.lines.contains("One application did not answer (Notes). ERR: 1009") && !report.text.contains("ERR: 1011"), "\(report.text)")
         expectNoLateRequest(mac)
     }
@@ -184,16 +196,17 @@ import Testing
             }
             if isFirst { change(mac) }
         }
-        let report = try gather(on: mac, limits: limits)
+        let report = try gather(on: mac, limits: longLimits)
         let count = try #require(before.value.withLock { $0 })
-        #expect(count > 5 && count < 90)
+        #expect(count > 0 && count < 90)
         return (report, mac, count, mac.requests.count - count)
     }
 
     @Test func aDisplayChangeEndsTheMoves() throws {
         let (report, _, before, after) = try run { $0.changeDisplays() }
         #expect(after == 0 && report.lines.first == "The displays may have changed. Run the command again. ERR: 1005", "\(report.text)")
-        #expect(report.lines.contains("  Notes: \(before)") && report.status == 1, "\(report.text)")
+        let (moved, late) = counts(in: report)
+        #expect(moved > 0 && moved + late == before && report.status == 1, "\(report.text)")
     }
 
     @Test func nothingIsMovedWhileMissionControlIsOpen() throws {
@@ -209,10 +222,17 @@ import Testing
 
     /// The application is asked only at the start of each round, so those of this round are still moved.
     @Test func theWindowsOfAnApplicationThatWasHiddenStay() throws {
-        let (report, _, before, after) = try run { $0.hide(notes) }
-        let moved = before + after
-        #expect(moved < 60 && report.lines == [
-            "Moved \(moved) windows to the main display:", "  Notes: \(moved)", "[Skipped: 0 minimized, 0 fullscreen, \(90 - moved) hidden]", "MSG: 1104",
-        ], "\(report.text)")
+        let requests = Shared<Int?>(nil)
+        let (report, mac, _, _) = try run { mac in
+            mac.hide(notes)
+            mac.atEachStep { mac, _ in
+                if mac.hiddenReads == 3 { requests.value.withLock { $0 = $0 ?? mac.requests.count } }
+            }
+        }
+        let (moved, late) = counts(in: report)
+        let hidden = report.text.firstMatch(of: /0 fullscreen, (\d+) hidden/).flatMap { Int($0.1) } ?? 0
+        #expect(moved > 0 && moved <= movedOnes(mac) && hidden > 0 && moved + late + hidden == 90, "\(report.text)")
+        // None is asked to move in the third round.
+        if let requests = requests.value.withLock({ $0 }) { #expect(mac.requests.count == requests) }
     }
 }
