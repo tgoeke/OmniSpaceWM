@@ -31,13 +31,18 @@ secret = ->(part) { part.to_s.include?("secrets") }
 # What a step runs, without comments, so that a command in one does not count. Only for what must be there: GitHub fills in
 # a secret in a comment too.
 code = ->(step) { step["run"].to_s.gsub(/(?<![^\s;&|()])#.*/, "") }
-# Where a command is: the number of the step, and the place in it.
+# Where a script runs a command: at the start of a line, or after a sign such as `|` that is not in quotes. Behind echo, it
+# would only be printed.
+executed = lambda do |script, text|
+  /^(?:(?:[^"\n]|"[^"\n]*")*?[;&|({])? *(?:if |exec )?(?:\.\/Scripts\/)?(#{Regexp.escape(text)})/.match(script)&.begin(1)
+end
+runs = ->(job, text) { job["steps"].index { |step| executed.(code.(step), text) } }
+# The number of the step, and the place in it.
 at = lambda do |job, text|
-  step = job["steps"].index { |one| code.(one).include?(text) }
-  step && [step, code.(job["steps"][step]).index(text)]
+  step = runs.(job, text)
+  step && [step, executed.(code.(job["steps"][step]), text)]
 end
 ordered = ->(places) { places.each_cons(2).all? { |a, b| (a <=> b) == -1 } }
-runs = ->(job, text) { job["steps"].index { |step| code.(step).include?(text) } }
 uses = ->(job, name) { job["steps"].select { |step| step["uses"].to_s.start_with?("actions/#{name}@") } }
 
 # YAML reads the word `on` as true.
@@ -122,7 +127,7 @@ wrong("the package is not installed right after it was made") unless made && ins
 script = code.(testing["steps"][installed])
 wrong("the installed package is not compared with the made one") unless script.scan("shasum -a 256 -c").length == 2 &&
   script.rstrip.end_with?('echo "$CHECKSUM  $package" | shasum -a 256 -c -')
-parts = [script.index("shasum -a 256 -c"), script.index("check-package-contents.sh"), script.index("-pkg \"$package\""), script.rindex("shasum -a 256 -c")]
+parts = [executed.(script, "shasum -a 256 -c"), executed.(script, "check-package-contents.sh"), script.index("-pkg \"$package\""), script.rindex("shasum -a 256 -c")]
 # Whole lines, so that a comment does not count.
 stopped = [
   /\Aif sudo installer -pkg "\$package" -target \/ 2>&1 \| tee "\$said"; then fail "[^"]+"; fi\z/,
@@ -166,7 +171,7 @@ order = [
   ["the keys are not deleted", "sign-package.sh clean"],
   ["the signed package is not compared with the built one", "compare-packages.sh"],
   ["macOS is not asked about the signed package", "check-signed-package.sh"],
-  ["the signed package gets no checksum", "checksum="]
+  ["the signed package gets no checksum", 'echo "checksum=']
 ].map { |text, command| [text, at.(sign, command)] }
 order.each { |text, found| wrong(text) unless found }
 wrong("the steps of the signing are in another order") unless ordered.(order.map(&:last))
@@ -178,7 +183,7 @@ wrong("the check is not asked about again before the signing") unless again["env
   again["run"].lines.map(&:strip) == ['./Scripts/check-release.sh "$TAG"', './Scripts/check-tested.sh "$COMMIT"']
 again = draft["steps"][-2]
 wrong("the check is not asked about again before the draft") unless
-  again["run"] == './Scripts/check-tested.sh "$COMMIT"' && again["env"]["COMMIT"] == built && code.(draft["steps"].last).include?("draft-release.sh")
+  again["run"] == './Scripts/check-tested.sh "$COMMIT"' && again["env"]["COMMIT"] == built && runs.(draft, "draft-release.sh") == draft["steps"].length - 1
 wrong("the keys are not always deleted") unless sign["steps"][0]["id"] == "machine" &&
   sign["steps"][clean]["if"] == "always() && steps.machine.outcome == 'success'"
 others = sign["steps"].each_with_index.reject { |_, index| index == clean }.map(&:first)
