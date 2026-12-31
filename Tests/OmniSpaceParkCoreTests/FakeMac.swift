@@ -451,7 +451,7 @@ final class FakeMac: Mac {
         }
     }
 
-    func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? {
+    func allWindows() -> WindowSnapshot<KnownWindow>? {
         guard givesOffScreenList else { return nil }
         step()
         defer { step() }
@@ -461,22 +461,25 @@ final class FakeMac: Mac {
             state.offScreenReads += 1
             let look = state.offScreenReads
             let isFirst = look == 1
+            let hidden = Set(state.applications.filter(\.isHidden).map(\.pid))
             let isShrunken = [.open, .anotherView].contains(state.missionControl)
             let windows = state.windows.filter {
                 if $0.leavesTheScreen, isShrunken { return !$0.isClosed }
                 if case .refusedAtLook(let only) = $0.offScreen { return look == only }
-                return $0.offScreen != nil && (isFirst || $0.offScreen != .refusedAndGone)
+                let isOnScreen = $0.isListed && !$0.isClosed && $0.kind != .minimized && !hidden.contains($0.pid)
+                    && !state.goesAwayAfterFirstList.contains($0.id)
+                return isOnScreen || $0.offScreen != nil && (isFirst || $0.offScreen != .refusedAndGone)
             }.map {
                 let isOpen: Bool? = switch $0.offScreen {
                 case .refused, .refusedAndGone, .refusedAtLook: nil
                 case .openThenRefused: isFirst ? true : nil
                 case .openButRefusedAtLook(let only): look == only ? nil : true
-                default: $0.offScreen == .outsideEveryDisplay || $0.leavesTheScreen
+                default: $0.isListed || $0.offScreen == .outsideEveryDisplay || $0.leavesTheScreen
                 }
                 let window = ListedWindow(
                     number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha,
                     frame: isShrunken ? $0.listedInMissionControl : $0.listed)
-                return OffScreenWindow(window: window, isOpenHere: isOpen)
+                return KnownWindow(window: window, isOpenHere: isOpen)
             }
             return WindowSnapshot(windows: windows, isMissionControlOpen: state.missionControl.answer)
         }

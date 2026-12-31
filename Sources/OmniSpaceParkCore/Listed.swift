@@ -77,31 +77,32 @@ extension MacReader {
         answer.listed = Listed(windows: windows, refused: [])
         if isEnough(windows) { return answer }
         /// Nil also if Mission Control was not closed then.
-        func offScreen() -> [OffScreenWindow]? {
-            guard let snapshot = runTogether([0], until: deadline, { _ in offScreenWindows() })[0] ?? nil else { return nil }
+        func known() -> [KnownWindow]? {
+            guard let snapshot = runTogether([0], until: deadline, { _ in allWindows() })[0] ?? nil else { return nil }
             if snapshot.isMissionControlOpen != false { answer.isMissionControlOpen = snapshot.isMissionControlOpen }
             return snapshot.isMissionControlOpen == false ? snapshot.windows : nil
         }
-        func refusedOnes(_ windows: [OffScreenWindow]) -> Set<Int> {
+        func refusedOnes(_ windows: [KnownWindow]) -> Set<Int> {
             Set(windows.filter { $0.isOpenHere == nil && matters($0.window) }.map(\.window.number))
         }
-        func doubtfulOnes(_ windows: [OffScreenWindow]) -> [ListedWindow] {
+        func doubtfulOnes(_ windows: [KnownWindow]) -> [ListedWindow] {
             windows.filter { $0.isOpenHere == nil && !matters($0.window) && mayMatter($0.window) }.map(\.window)
         }
-        guard let first = offScreen() else {
+        guard let first = known() else {
             answer.listed?.refused = nil
             return answer
         }
         var (refused, doubtful) = (refusedOnes(first), doubtfulOnes(first))
         // A window that has just closed is gone now. For any other one, it is not known if it is lost, also if it was
         // not there before.
-        let again = refused.isEmpty && doubtful.isEmpty ? [] : offScreen()
+        let again = refused.isEmpty && doubtful.isEmpty ? [] : known()
         if let again {
             let answered = Set(first.filter { $0.isOpenHere != nil }.map(\.window.number))
             refused = refusedOnes(again).subtracting(answered)
             doubtful = doubtfulOnes(again).filter { !answered.contains($0.number) }
         }
         var numbers = Set(windows.map(\.number))
+        // Also those that came onto the screen only after the first list.
         for other in first + (again ?? [])
         where other.isOpenHere == true && numbers.insert(other.window.number).inserted {
             windows.append(other.window)

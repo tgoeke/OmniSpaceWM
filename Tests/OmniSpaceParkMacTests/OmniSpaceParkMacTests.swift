@@ -26,7 +26,7 @@ import Testing
         let mac = RunningMac(request: Settings().time(.rescueRequest))
         #expect(!isLoggedIn || mac.isMissionControlOpen() != nil)
         #expect(!isLoggedIn || mac.onScreenWindows()?.isMissionControlOpen != nil)
-        #expect(!isLoggedIn || mac.offScreenWindows()?.isMissionControlOpen != nil)
+        #expect(!isLoggedIn || mac.allWindows()?.isMissionControlOpen != nil)
         // Otherwise nothing would ever be moved.
         #expect(!isLoggedIn || !mac.displaysHaveChanged())
     }

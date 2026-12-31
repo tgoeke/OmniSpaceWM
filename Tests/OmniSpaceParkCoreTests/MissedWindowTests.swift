@@ -96,6 +96,32 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(try gather(on: later).text.contains("did not answer (Helper). ERR: 1009"))
     }
 
+    // MARK: Between two lists
+
+    /// It goes from beyond every display to the edge, where macOS lists it as on the screen, or back. Nobody notices what happens after the
+    /// last list.
+    @Test(arguments: [AppWindow.Kind.ordinary, .other, .fullscreen], bothRuns)
+    func aWindowThatCrossesTheEdgeIsNotMissed(kind: AppWindow.Kind, arguments: [String]) throws {
+        for isOnScreenFirst in [false, true] {
+            var missed: [Int] = []
+            var last = 0
+            try atEachStep {
+                let mac = FakeMac(applications: [notes])
+                mac.add(notes, isOnScreenFirst ? lost : farAway, kind: kind, offScreen: isOnScreenFirst ? nil : .outsideEveryDisplay)
+                return mac
+            } change: {
+                $0.change(0) {
+                    ($0.isListed, $0.offScreen, $0.frame) = isOnScreenFirst ? (false, .outsideEveryDisplay, farAway) : (true, nil, lost)
+                }
+            } check: { mac, step in
+                let report = try gather(arguments, on: mac)
+                last = mac.steps
+                if report.status == 0, mac.lostOnes == [0] { missed.append(step) }
+            }
+            #expect(missed.allSatisfy { $0 > last - 3 }, "\(missed) of \(last)")
+        }
+    }
+
     // MARK: Closed, but still listed
 
     /// The one that is reported gets the number of the other one, because its application gives none. It is gone at any later step.

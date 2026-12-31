@@ -131,8 +131,16 @@ import Testing
             [-1, 0, 3, 8, 25].flatMap { Self.entries(Self.browser, $0, [(20_000 + $0, 0, 500, 400)], isOnScreen: false) }
         } findMissionControl: { [Self.windowManager] }
         // Nil without a window server.
-        guard let windows = mac.offScreenWindows()?.windows else { return }
+        guard let windows = mac.allWindows()?.windows else { return }
         #expect(windows.map(\.window.layer) == [0, 3, 8, 25])
+    }
+
+    /// One can have come onto the screen after the list of those. macOS is not asked whether it is open.
+    @Test @MainActor func theListOfAllWindowsHasThoseOnTheScreen() {
+        let mac = RunningMac(request: Settings().time(.rescueRequest)) { _ in Self.entries(Self.browser, 0, [(100, 200, 900, 700)]) }
+            findMissionControl: { [Self.windowManager] }
+        guard let windows = mac.allWindows()?.windows else { return }
+        #expect(windows.map(\.isOpenHere) == [true])
     }
 
     /// One display is enough, whatever the others are at that moment.

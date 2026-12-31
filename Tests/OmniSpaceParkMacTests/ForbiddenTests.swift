@@ -161,7 +161,7 @@ private final class ForbiddingMac: Mac {
         try RunningMac.numberUnlessForbidden { () throws(NoAnswer) in try windowNumber(7, numbers ?? .success) }
     }
     func onScreenWindows() -> WindowSnapshot<ListedWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
-    func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
+    func allWindows() -> WindowSnapshot<KnownWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
     func isMissionControlOpen() -> Bool? { false }
     func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) { (false, nil) }
     func displaysHaveChanged() -> Bool { false }

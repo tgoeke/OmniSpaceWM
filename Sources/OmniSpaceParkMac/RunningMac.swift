@@ -227,11 +227,9 @@ public final class RunningMac: Mac {
         snapshot(.optionOnScreenOnly).map { WindowSnapshot(windows: $0.windows.map(\.window), isMissionControlOpen: $0.isMissionControlOpen) }
     }
 
-    public func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? {
+    public func allWindows() -> WindowSnapshot<KnownWindow>? {
         guard let open = OpenWindows(), let all = snapshot(.optionAll) else { return nil }
-        let windows = all.windows.filter { !$0.isOnScreen }.map {
-            OffScreenWindow(window: $0.window, isOpenHere: open.isOpenHere($0.window))
-        }
+        let windows = all.windows.map { KnownWindow(window: $0.window, isOpenHere: $0.isOnScreen ? true : open.isOpenHere($0.window)) }
         return WindowSnapshot(windows: windows, isMissionControlOpen: all.isMissionControlOpen)
     }
 

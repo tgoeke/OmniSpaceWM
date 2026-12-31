@@ -90,8 +90,8 @@ public struct ListedWindow: Equatable, Sendable {
     }
 }
 
-/// An entry that CoreGraphics has, but does not list as on the screen.
-public struct OffScreenWindow: Equatable, Sendable {
+/// An entry that CoreGraphics has, also if it does not list it as on the screen.
+public struct KnownWindow: Equatable, Sendable {
     public var window: ListedWindow
     /// Whether it is open on a Space in view. False for a tab behind another one, and for a window that was
     /// closed, never shown or is on another Space. Nil if macOS refused to say, as it can for a window that has
@@ -139,8 +139,8 @@ public protocol MacReader: Sendable {
     func number(of window: Int) throws(NoAnswer) -> Int?
     /// Those on the screen, front to back. Nil if macOS gives no list.
     func onScreenWindows() -> WindowSnapshot<ListedWindow>?
-    /// Can include a window that is wholly outside every display. Nil if macOS does not say.
-    func offScreenWindows() -> WindowSnapshot<OffScreenWindow>?
+    /// Those on the screen and all others, also a window that is wholly outside every display. Nil if macOS does not say.
+    func allWindows() -> WindowSnapshot<KnownWindow>?
     /// For when no places are needed. Nil if macOS does not say.
     func isMissionControlOpen() -> Bool?
     /// The same, with the place of one window in the same list, by its number there. Nil if it is not on the screen.

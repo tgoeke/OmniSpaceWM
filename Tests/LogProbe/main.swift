@@ -26,7 +26,7 @@ struct InventedMac: Mac {
     func windows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) -> [AppWindow] { [] }
     func number(of window: Int) -> Int? { nil }
     func onScreenWindows() -> WindowSnapshot<ListedWindow>? { nil }
-    func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? { nil }
+    func allWindows() -> WindowSnapshot<KnownWindow>? { nil }
     func isMissionControlOpen() -> Bool? { nil }
     func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) { (nil, nil) }
     func displaysHaveChanged() -> Bool { false }
