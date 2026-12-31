@@ -79,6 +79,7 @@ The following windows are not moved:
 | Minimized or hidden | Skipped and counted |
 | Fullscreen | Skipped and counted. If one is lost, the command ends with `ERR: 1015` |
 | Dialogs and panels | Reported if they are lost, or if their two positions differ |
+| Of a background program | If one is lost, the command ends with `ERR: 1015` |
 | On a Space that is not visible | Not checked. Switch to that Space and run the command again |
 
 ## Window Placement
@@ -96,7 +97,7 @@ A run usually takes a few seconds. Changes that you make during this time have t
 | You move a window | It normally stays where you put it |
 | You resize a window | Its size may be changed again |
 | You minimize or hide a window | It may be skipped |
-| You open an application | Its windows are not checked. Run the command again |
+| You open an application | Its windows are not checked. If one is lost, the command ends with `ERR: 1015`. Run it again |
 | You open Mission Control, App Exposé or Show Desktop | No further window is moved until you close it, unless macOS is too slow to report it. If a window could then not be checked, moved or corrected in time, the command ends with `ERR: 1022` or `ERR: 1015`. Run it again |
 | You connect, disconnect or rearrange a display | The command stops moving windows, and names only those that it has already moved or tried to move. Run it again |
 

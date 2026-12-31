@@ -325,6 +325,34 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(try gather(["--dry-run"], on: mac).lines == [nothingLost])
     }
 
+    // MARK: Other programs
+
+    @Test(arguments: bothRuns) func saysIfAWindowOfAnUnknownProgramIsOutOfReach(arguments: [String]) throws {
+        let agent = app(77, "Agent")
+        for (place, offScreen) in [(lost, nil), (farAway, .outsideEveryDisplay)] as [(CGRect, FakeMac.OffScreen?)] {
+            let mac = FakeMac()
+            mac.add(agent, place, reported: false, offScreen: offScreen)
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [notChecked] && report.status == 1)
+        }
+        // In reach, under the menu bar, on another layer, transparent, or on another Space.
+        let good = FakeMac()
+        good.add(agent, inView, reported: false)
+        good.add(agent, rect(500, 0, 400, 25), reported: false)
+        good.add(agent, lost, reported: false, layer: 25)
+        good.add(agent, lost, reported: false, alpha: 0)
+        good.add(agent, lost, reported: false, offScreen: .otherSpace)
+        #expect(try gather(arguments, on: good).lines == [nothingLost])
+    }
+
+    /// Its application was opened during the run.
+    @Test func saysIfANewApplicationHasALostWindow() throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.afterFirstMove { $0.add(app(77, "New"), lost, reported: false) }
+        #expect(try gather(on: mac).lines == ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104", notChecked])
+    }
+
     /// Calls `check` with a new Mac for each step at which the change can come.
     private func atEachStep(
         _ make: () -> FakeMac, change: @escaping @Sendable (FakeMac) -> Void, check: (FakeMac, Int) throws -> Void
