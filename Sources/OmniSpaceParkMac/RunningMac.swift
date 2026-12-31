@@ -28,10 +28,28 @@ public final class RunningMac: Mac {
     private let earlierChanges: Int
     private let elements = Mutex<[Element]>([])
     private let numbers = Mutex(WindowNumbers())
+    private let readList: @Sendable (CGWindowListOption) -> [NSDictionary]?
+    /// The process that shows Mission Control is found by its bundle ID, because its name can be another one in other languages.
+    private let findMissionControl: @Sendable () -> Set<Int32>
 
     @MainActor
-    public init(request: Duration) {
+    public convenience init(request: Duration) {
+        self.init(
+            request: request, readList: { CGWindowListCopyWindowInfo($0, kCGNullWindowID) as? [NSDictionary] },
+            findMissionControl: {
+                Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").map(\.processIdentifier))
+            })
+    }
+
+    /// The tests give a recorded list.
+    @MainActor
+    init(
+        request: Duration, readList: @escaping @Sendable (CGWindowListOption) -> [NSDictionary]?,
+        findMissionControl: @escaping @Sendable () -> Set<Int32>
+    ) {
         self.request = request
+        self.readList = readList
+        self.findMissionControl = findMissionControl
         // Without a running NSApplication, AppKit leaves out the menu bars of all displays but the main one.
         NSApplication.shared.setActivationPolicy(.prohibited)
         terminalPid = Self.findTerminal()?.processIdentifier
@@ -211,9 +229,8 @@ public final class RunningMac: Mac {
 
     public func isMissionControlOpen() -> Bool? { snapshot(.optionOnScreenOnly)?.isMissionControlOpen }
 
-    /// The process is found by its bundle ID, because its name can be another one in other languages.
     private func snapshot(_ option: CGWindowListOption) -> WindowSnapshot<(window: ListedWindow, isOnScreen: Bool)>? {
-        let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").map(\.processIdentifier))
+        let pids = findMissionControl()
         // With the desktop, because it can own the windows of this process.
         return list(option).map { Self.snapshot($0, missionControl: pids) }
     }
@@ -229,7 +246,7 @@ public final class RunningMac: Mac {
     }
 
     private func list(_ option: CGWindowListOption) -> [(window: ListedWindow, isOnScreen: Bool)]? {
-        (CGWindowListCopyWindowInfo(option, kCGNullWindowID) as? [NSDictionary]).map(Self.windows)
+        readList(option).map(Self.windows)
     }
 
     static func windows(_ entries: [NSDictionary]) -> [(window: ListedWindow, isOnScreen: Bool)] {

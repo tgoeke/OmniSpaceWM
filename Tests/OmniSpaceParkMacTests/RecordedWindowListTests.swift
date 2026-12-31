@@ -68,6 +68,14 @@ import Testing
         }
     }
 
+    /// The question before each move.
+    @Test @MainActor func theQuestionForMissionControlUsesTheList() {
+        let request = Settings().time(.rescueRequest)
+        let open = RunningMac(request: request) { _ in Self.missionControl } findMissionControl: { [Self.windowManager] }
+        let closed = RunningMac(request: request) { _ in Self.closed } findMissionControl: { [Self.windowManager] }
+        #expect(open.isMissionControlOpen() == true && closed.isMissionControlOpen() == false)
+    }
+
     /// One display is enough, whatever the others are at that moment.
     @Test func oneCoveredDisplayIsEnough() {
         for display in Self.displays {
