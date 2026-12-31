@@ -76,8 +76,9 @@ The following windows are not moved:
 
 | Window | Behavior |
 | --- | --- |
-| Minimized, fullscreen or hidden | Skipped and counted |
-| Dialogs and panels | Reported if they are lost |
+| Minimized or hidden | Skipped and counted |
+| Fullscreen | Skipped and counted. If one is lost, the command ends with `ERR: 1015` |
+| Dialogs and panels | Reported if they are lost, or if their two positions differ |
 | On a Space that is not visible | Not checked. Switch to that Space and run the command again |
 
 ## Window Placement
@@ -117,6 +118,8 @@ A run usually takes a few seconds. Changes that you make during this time have t
 An invisible window with two different positions was seen once. Moving such a window has been tested only with simulated windows, so it is not known whether that makes a real one visible again. The comparison of the two positions has not been tested with Stage Manager.
 
 Some applications keep a window out of view on purpose. `gather-windows` cannot detect this and may move such a window.
+
+Windows that are transparent or smaller than 40x20 points are not reported.
 
 ## Related Pages
 
