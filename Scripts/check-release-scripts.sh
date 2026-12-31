@@ -131,7 +131,7 @@ draft=(Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "$sum")
 export GH_TOKEN=write
 repair() {
     rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves" "${FAKE:?}/rewritten" "${FAKE:?}/untagged"
-    rm -f "${FAKE:?}/publishes" "${FAKE:?}/publishes-late" "${FAKE:?}/publishes-last" "${FAKE:?}/lost-answer" "${FAKE:?}/exchanges" "${FAKE:?}/edits"
+    rm -f "${FAKE:?}/publishes" "${FAKE:?}/publishes-late" "${FAKE:?}/publishes-last" "${FAKE:?}/lost-answer" "${FAKE:?}/exchanges" "${FAKE:?}/edits" "${FAKE:?}/removes"
     echo "$good" > "$FAKE/tools-v1.2.3"
 }
 reset() {
@@ -210,6 +210,10 @@ stops "is not a draft any more" "${draft[@]}"
 reset
 touch "$FAKE/publishes-last"
 stops "is not a draft any more" "${draft[@]}"
+# Somebody deletes the package from the draft.
+reset
+touch "$FAKE/removes"
+stops "does not have exactly the uploaded package" "${draft[@]}"
 # The last answer of GitHub gets lost, but the draft is finished.
 reset
 touch "$FAKE/lost-answer"
@@ -217,7 +221,8 @@ touch "$FAKE/lost-answer"
 grep -qF "https://example/draft" "$folder/output" || fail "it does not name the finished draft"
 # The last request gets lost, and somebody changes the draft: only the title, or everything except one thing.
 wanted="$(jq -c '.[0] | {tag_name, target_commitish, name, body, draft, prerelease}' "$FAKE/releases")"
-for change in '{name}' '.name = "gather-windows 1.2.3 "' '.body += "more"' '.prerelease = false' '.tag_name += "0"'; do
+for change in '{name}' '.name = "gather-windows 1.2.3 "' '.body += "more"' '.prerelease = false' '.tag_name += "0"' \
+    '.assets = []' '.assets = [{id: 8, name: "gather-windows-1.2.3.pkg"}]' '.assets = [{id: 7, name: "other.pkg"}]'; do
     reset
     jq "$change" <<< "$wanted" > "$FAKE/edits"
     stops "Delete it, then start again" "${draft[@]}"
@@ -505,8 +510,8 @@ broken tools-release '/CHECKSUM  \$package/d' "not kept right after it was looke
 broken tools-release 's/retention-days: 7/retention-days: 1/' "kept longer"
 broken tools-release '/compare-packages.sh/d' "is not compared with the built one"
 broken tools-release '/check-signed-package.sh/d' "macOS is not asked"
-# A command in a comment does not count.
-for comment in 's/\.\/Scripts/# &/' 's/\.\/Scripts/true # &/' 's/\.\/Scripts/true;# &/'; do
+# A command in a comment does not count, and neither does one that is only printed.
+for comment in 's/\.\/Scripts/# &/' 's/\.\/Scripts/true # &/' 's/\.\/Scripts/true;# &/' 's/\.\/Scripts/echo &/' 's/\.\/Scripts/echo "a; &/'; do
     broken tools-release "/compare-packages.sh/$comment" "is not compared with the built one"
     broken tools-release "/check-signed-package.sh/$comment" "macOS is not asked"
     broken tools-release "/sign-package.sh clean/$comment" "the keys are not deleted"
@@ -521,6 +526,7 @@ broken tools-release 's/TRUSTD_PAUSE: 2s/TRUSTD_PAUSE: 1m/' "the signing step en
 broken tools-release 's/STAPLE_TRIES: 5/&\n      PRODUCTSIGN: other/' "only for tests"
 broken tools-release '/timeout-minutes: 3$/d' "has no time limit"
 broken tools-release 's/steps.signed.outputs/steps.other.outputs/' "is not that of the signed package"
+broken tools-release '/draft-release.sh/s/\.\/Scripts/echo &/' "the check is not asked about again before the draft"
 swapped="$(sed -n 's/^ *\(.*check-signed-package.sh.*\)/\1/p' .github/workflows/tools-release.yml)"
 broken tools-release "/check-signed-package.sh/d; s|^( +)(./Scripts/compare-packages.sh .*)|\\1$swapped; \\2|" "in another order"
 broken tools-release 's/^    needs: \[build, sign\]/&\n    if: always()/' "go on after a failure"

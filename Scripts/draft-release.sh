@@ -66,4 +66,6 @@ is '.tag_name == $wanted[0].tag_name' || fail "The draft \"gather-windows $versi
 # GitHub may change the ends of the lines, and what is empty at the end of the notes.
 is 'def parts: [.name, .prerelease, (.body // "" | gsub("\r"; "") | sub("\\s+$"; ""))]; parts == ($wanted[0] | parts)' ||
     fail "The draft for $tag has another title or other notes than it should. Delete it, then start again."
+is "[.assets[] | [.id, .name]] == [[$asset, \"$name\"]]" ||
+    fail "The draft for $tag does not have exactly the uploaded package. Delete it, then start again."
 echo "Made a draft, which only you can see: $(jq -r .html_url "$folder/result")"
