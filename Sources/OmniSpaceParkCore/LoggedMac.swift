@@ -74,16 +74,15 @@ public final class LoggedMac: Mac {
         return found
     }
 
-    public func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
-        let windows = try mac.windows(of: application)
-        state.withLock { state in
-            for window in windows {
+    public func windows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) -> [AppWindow] {
+        try mac.windows(of: application) { window in
+            state.withLock { state in
                 state.windows[window.id] = LoggedWindow(
                     id: window.id, number: window.number, application: application.name, pid: application.pid)
                 state.places[window.id] = window.frame
             }
+            found(window)
         }
-        return windows
     }
 
     public func number(of window: Int) throws(NoAnswer) -> Int? {

@@ -25,6 +25,8 @@ final class FakeMac: Mac {
         case stuckWhenMoved
         /// Refuses each request to move, without an answer.
         case givesNoAnswerWhenMoved
+        /// Moves its window, but does not say so in time.
+        case movesWithoutAnswer
         /// The permission is taken back before the first move.
         case forbiddenWhenMoved
         case ignoresMoves
@@ -121,6 +123,9 @@ final class FakeMac: Mac {
         var answersOnlyLooks = Int.max
         /// The same for how often only its place can be read.
         var answersOnlyPlaces = Int.max
+        /// Gets no answer when it is read again for this time only.
+        var missesLook: Int?
+        var looksAgain = 0
         /// How far from `frame`, which its application reports, macOS lists it.
         var listedAside = CGVector.zero
         /// Otherwise both agree after a move.
@@ -367,7 +372,26 @@ final class FakeMac: Mac {
         }
     }
 
-    func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
+    /// How long each answer of an application takes, besides the other times. `isSlow` gets the process number.
+    private let answerTakes = Mutex<(time: Double, isSlow: @Sendable (Int32) -> Bool)>((0, { _ in true }))
+    func slowDown(by time: Double, _ isSlow: @escaping @Sendable (Int32) -> Bool = { _ in true }) {
+        answerTakes.withLock { $0 = (time, isSlow) }
+    }
+    private func wait(for window: Int) {
+        let (time, isSlow) = answerTakes.withLock { $0 }
+        if time > 0, isSlow(state.withLock { $0.windows[window].pid }) { Thread.sleep(forTimeInterval: time) }
+    }
+
+    func windows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) -> [AppWindow] {
+        let windows = try readWindows(of: application)
+        for window in windows {
+            wait(for: window.id)
+            found(window)
+        }
+        return windows
+    }
+
+    private func readWindows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         step()
         defer { step() }
         if ended.contains(application.pid) { throw NoAnswer() }
@@ -387,6 +411,7 @@ final class FakeMac: Mac {
     }
 
     func number(of window: Int) -> Int? {
+        wait(for: window)
         if numberTakes > 0 { Thread.sleep(forTimeInterval: numberTakes) }
         return givesNumbers ? window + 1000 : nil
     }
@@ -508,13 +533,15 @@ final class FakeMac: Mac {
     }
 
     func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? {
+        wait(for: window)
         step()
         defer { step() }
         if lookTakes > 0 { Thread.sleep(forTimeInterval: lookTakes) }
         if state.withLock({ $0.haveQuit.contains($0.windows[window].pid) }) { throw NoAnswer() }
         let isAnswered = state.withLock { state in
             state.windows[window].answersOnlyLooks -= 1
-            return state.windows[window].answersOnlyLooks >= 0
+            state.windows[window].looksAgain += 1
+            return state.windows[window].answersOnlyLooks >= 0 && state.windows[window].looksAgain != state.windows[window].missesLook
         }
         guard isAnswered else { throw NoAnswer() }
         if state.withLock({ $0.forbidden.contains($0.windows[window].pid) }) { throw NoAnswer(isForbidden: true) }
@@ -534,6 +561,7 @@ final class FakeMac: Mac {
     }
 
     func frame(of window: Int) throws(NoAnswer) -> CGRect? {
+        wait(for: window)
         step()
         defer { step() }
         let frame = state.withLock { state -> Result<CGRect?, NoAnswer> in
@@ -570,6 +598,7 @@ final class FakeMac: Mac {
     }
 
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer) {
+        wait(for: window)
         let behavior = state.withLock { state in
             state.note(.position(window, position))
             return self.behavior(of: state.windows[window])
@@ -602,9 +631,11 @@ final class FakeMac: Mac {
             if !state.windows[window].staysAside { state.windows[window].listedAside = .zero }
             state.windows[window].frame.origin = position
         }
+        if behavior == .movesWithoutAnswer { throw NoAnswer() }
     }
 
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer) {
+        wait(for: window)
         state.withLock { state in
             state.note(.size(window, size))
             let behavior = behavior(of: state.windows[window])
@@ -648,9 +679,9 @@ let inView = rect(3500, 100, 900, 700)
 /// Usable, on the main display.
 let elsewhere = rect(500, 300, 900, 700)
 
-func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, mayBeSaved: Bool = false, isAtTerminal: Bool = false) throws -> Report {
+func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, mayBeSaved: Bool = false, isAtTerminal: Bool = false, extra: ExtraTime? = nil) throws -> Report {
     var quick = Limits(Settings())
     quick.settle = .zero
     quick.secondLook = .zero
-    return Gather(try GatherOptions(arguments), limits: limits ?? quick, start: .now, mayBeSaved: mayBeSaved, isAtTerminal: isAtTerminal).run(on: mac)
+    return Gather(try GatherOptions(arguments), limits: limits ?? quick, start: .now, mayBeSaved: mayBeSaved, isAtTerminal: isAtTerminal, extra: extra).run(on: mac)
 }

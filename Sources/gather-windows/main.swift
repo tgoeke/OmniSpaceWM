@@ -35,6 +35,7 @@ if options.version {
 let file = SettingsFile.fromStarter()
 let mistakes = file.problem.map { $0 + "\n" + Messages.defaultsWereUsed }
 let limits = Limits(file.settings)
+let extra = ExtraTime(limits)
 /// Before the first contact with macOS, so that a run without an answer leaves a log too. Not for a run that can
 /// move nothing.
 let log = options.dryRun
@@ -56,7 +57,7 @@ func finishLog(_ text: String, status: Int32) {
 // Every step after RunningMac(request:) has its own limit, so this only ends a run that has moved nothing,
 // or one whose output nobody reads.
 Thread.detachNewThread {
-    Thread.sleep(forTimeInterval: max(0, (start + limits.watchdog - .now).inSeconds))
+    extra.wait(until: start + limits.watchdog)
     if let report = finished.withLock({ $0 }) {
         // Nobody reads the output, but the log still gets the result.
         _ = log?.end(report.logText, status: report.status)
@@ -75,7 +76,7 @@ Thread.detachNewThread {
     let logged = log.map { LoggedMac(mac, log: $0, start: start) }
     let gather = Gather(
         options, limits: limits, start: start, mayBeSaved: mayHaveSavedPositions(),
-        isAtTerminal: areTerminals([STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO]))
+        isAtTerminal: areTerminals([STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO]), extra: extra)
     let report = gather.run(on: logged ?? mac)
     finished.withLock { $0 = report }
     say(report.text, to: report.status == 2 ? STDERR_FILENO : STDOUT_FILENO)

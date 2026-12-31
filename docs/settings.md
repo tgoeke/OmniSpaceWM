@@ -89,6 +89,7 @@ Times that depend on each other are checked together. The output says which one 
 | `rescue.missionControlAnswer` | 0.1 s | 0.01 to 1 s | For macOS to say whether Mission Control is open, in the second half of the time for moves |
 | `rescue.pauseBetweenDisplayLooks` | 0.05 s | 0.01 to 0.25 s | Between two looks at whether the displays have changed |
 | `rescue.macOSDoesNotAnswer` | 9.5 s | 2 to 27 s | From the start until the command gives up because macOS itself does not answer |
+| `rescue.extraTime` | 30 s | 0.5 to 120 s | How much longer a rescue may take while a slow application still answers |
 | `rescue.log` | 0.2 s | 0.01 to 1 s | The longest that writing the log may hold up a rescue in all, and once more at its end |
 
 ## `check`: `ospark-check`

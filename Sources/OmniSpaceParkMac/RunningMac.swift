@@ -125,10 +125,14 @@ public final class RunningMac: Mac {
 
     // MARK: Reading windows
 
-    public func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
+    public func windows(of application: Application) throws(NoAnswer) -> [AppWindow] { try windows(of: application) { _ in } }
+
+    public func windows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) -> [AppWindow] {
         var windows: [AppWindow] = []
         for reference in try references(of: application) {
-            if let window = try window(reference, of: application) { windows.append(window) }
+            guard let window = try window(reference, of: application) else { continue }
+            windows.append(window)
+            found(window)
         }
         return windows
     }
