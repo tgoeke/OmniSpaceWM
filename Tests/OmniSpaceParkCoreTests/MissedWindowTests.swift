@@ -245,6 +245,19 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(try gather(arguments, on: mac).lines == [nothingLost])
     }
 
+    /// Its application was hidden at the start, and is in view at the first list or only at the last one.
+    @Test(arguments: [AppWindow.Kind.ordinary, .other], bothRuns)
+    func saysIfAWindowThatWasHiddenHasTwoPlaces(kind: AppWindow.Kind, arguments: [String]) throws {
+        let mail = app(3, "Mail", hidden: true)
+        for (isLate, aside, isNamed) in [(false, -900.0, true), (true, -900, true), (true, 0, false)] {
+            let mac = FakeMac(applications: [notes, mail])
+            mac.change(mac.add(mail, inView, kind: kind)) { $0.listedAside = CGVector(dx: aside, dy: 0) }
+            if isLate { mac.beforeMoving { $0.show(mail) } } else { mac.show(mail) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines.contains(notChecked) == isNamed && (report.status == 1) == isNamed && mac.requests.isEmpty, "\(report.text)")
+        }
+    }
+
     // MARK: Moved, and then missing
 
     @Test(arguments: [true, false], [CGVector.zero, CGVector(dx: -2000, dy: 0)])
