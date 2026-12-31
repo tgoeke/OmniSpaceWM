@@ -28,13 +28,16 @@ jobs = release["jobs"]
 build, sign, draft = jobs.values_at("build", "sign", "draft")
 testing = check["jobs"]["check"]
 secret = ->(part) { part.to_s.include?("secrets") }
+# What a step runs, without comments, so that a command in one does not count. Only for what must be there: GitHub fills in
+# a secret in a comment too.
+code = ->(step) { step["run"].to_s.gsub(/(?<![^\s;&|()])#.*/, "") }
 # Where a command is: the number of the step, and the place in it.
 at = lambda do |job, text|
-  step = job["steps"].index { |one| one["run"].to_s.include?(text) }
-  step && [step, job["steps"][step]["run"].index(text)]
+  step = job["steps"].index { |one| code.(one).include?(text) }
+  step && [step, code.(job["steps"][step]).index(text)]
 end
 ordered = ->(places) { places.each_cons(2).all? { |a, b| (a <=> b) == -1 } }
-runs = ->(job, text) { job["steps"].index { |step| step["run"].to_s.include?(text) } }
+runs = ->(job, text) { job["steps"].index { |step| code.(step).include?(text) } }
 uses = ->(job, name) { job["steps"].select { |step| step["uses"].to_s.start_with?("actions/#{name}@") } }
 
 # YAML reads the word `on` as true.
@@ -85,7 +88,7 @@ end
   place = job["steps"].index(uses.(job, "checkout")[0])
   wrong("the commit is not read right after the checkout") unless position && position == place + 1 && uses.(job, "checkout").length == 1 &&
     job["steps"][place]["with"] == { "persist-credentials" => false } &&
-    job["steps"][position]["run"].include?('commit="$(git rev-parse HEAD)"') && job["steps"][position]["run"].include?('"$GITHUB_SHA^{commit}"')
+    ['commit="$(git rev-parse HEAD)"', '"$GITHUB_SHA^{commit}"'].all? { |text| code.(job["steps"][position]).include?(text) }
 end
 outputs = build["outputs"].map { |name, value| [name, value[/steps\.(\w+)\.outputs\.#{name} /, 1]] }.to_h
 wrong("the outputs come from other steps") unless outputs == { "version" => "package", "commit" => "source", "checksum" => "package" }
@@ -116,7 +119,7 @@ wrong("the release starts what it built") if build.to_s =~ /make (check|test|liv
 
 made, installed = runs.(testing, "make package"), runs.(testing, "sudo installer")
 wrong("the package is not installed right after it was made") unless made && installed == made + 1
-script = testing["steps"][installed]["run"]
+script = code.(testing["steps"][installed])
 wrong("the installed package is not compared with the made one") unless script.scan("shasum -a 256 -c").length == 2 &&
   script.rstrip.end_with?('echo "$CHECKSUM  $package" | shasum -a 256 -c -')
 parts = [script.index("shasum -a 256 -c"), script.index("check-package-contents.sh"), script.index("-pkg \"$package\""), script.rindex("shasum -a 256 -c")]
@@ -175,7 +178,7 @@ wrong("the check is not asked about again before the signing") unless again["env
   again["run"].lines.map(&:strip) == ['./Scripts/check-release.sh "$TAG"', './Scripts/check-tested.sh "$COMMIT"']
 again = draft["steps"][-2]
 wrong("the check is not asked about again before the draft") unless
-  again["run"] == './Scripts/check-tested.sh "$COMMIT"' && again["env"]["COMMIT"] == built && draft["steps"].last["run"].include?("draft-release.sh")
+  again["run"] == './Scripts/check-tested.sh "$COMMIT"' && again["env"]["COMMIT"] == built && code.(draft["steps"].last).include?("draft-release.sh")
 wrong("the keys are not always deleted") unless sign["steps"][0]["id"] == "machine" &&
   sign["steps"][clean]["if"] == "always() && steps.machine.outcome == 'success'"
 others = sign["steps"].each_with_index.reject { |_, index| index == clean }.map(&:first)

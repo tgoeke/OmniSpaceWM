@@ -58,10 +58,11 @@ git -C "$copy" add README.md
 refuses "a changed file that was added" README.md
 git -C "$copy" reset -q --hard
 
-# Usage: make_package VERSION   Unpacks it in $folder/VERSION.
+# Usage: make_package VERSION [COMMAND ...]   Unpacks it in $folder/VERSION.
 make_package() {
-    local package="$copy/.build/package/gather-windows-$1.pkg"
-    make -C "$copy" package > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "make package"; }
+    local package="$copy/.build/package/gather-windows-$1.pkg" making=("${@:2}")
+    [[ $# -gt 1 ]] || making=(make -C "$copy" package)
+    "${making[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "make package"; }
     [[ -e "$package" ]] || fail "$package is missing"
     [[ -z "$(git -C "$copy" status --porcelain)" ]] || fail "Git does not ignore the package"
     pkgutil --expand-full "$package" "$folder/$1"
@@ -103,7 +104,21 @@ older=0.0.1
 echo "$older" > "$copy/VERSION"
 commit "An older version"
 head="$(git -C "$copy" rev-parse HEAD)"
-make_package "$older"
+# For a release, the checksum is that of the package before it is in .build/package, where another program could change it.
+mkdir "$folder/bin"
+cat > "$folder/bin/mv" <<'STAND_IN'
+#!/bin/bash
+[[ "${!#}" == .build/package/ ]] || exec /bin/mv "$@"
+cp "${@: -2:1}" "$MADE" && /bin/mv "$@" && echo changed >> ".build/package/$(basename "${@: -2:1}")"
+STAND_IN
+chmod +x "$folder/bin/mv"
+for_release() {
+    PATH="$folder/bin:$PATH" MADE="$folder/made" "$copy/Scripts/make-package.sh" --checksum 3> "$folder/checksum" || return 1
+    mv "$folder/made" "$copy/.build/package/gather-windows-$older.pkg"
+}
+make_package "$older" for_release
+[[ "$(< "$folder/checksum")" == "$(shasum -a 256 "$copy/.build/package/gather-windows-$older.pkg" | cut -d ' ' -f 1)" ]] ||
+    fail "the checksum for a release is not that of the package that was made"
 says "$folder/$older/gather-windows.pkg/Payload/usr/local/bin/gather-windows" "$older (commit ${head:0:9})"
 [[ "$(xmllint --xpath 'string(//pkg-info/@version)' "$folder/$older/gather-windows.pkg/PackageInfo")" == "$older" ]] ||
     fail "VERSION does not set the version of the package"

@@ -59,6 +59,10 @@ built="$(find "$FAKE/../tmp" -path '*/.build/package/*.pkg')"
 signed="$(find "$FAKE/../tmp" -path '*/signed/gather-windows-*.pkg')"
 [[ -z "$signed" ]] || cp "$FAKE/../planted-signed.pkg" "$signed"
 STAND_IN
+stand_in mv <<'STAND_IN'
+[[ ! -e "$FAKE/no-move" || "$*" != *.new* ]] || { echo "mv: No space left on device" >&2; exit 1; }
+exec /bin/mv "$@"
+STAND_IN
 stand_in caffeinate <<'STAND_IN'
 echo "$*" > "$FAKE/awake"
 STAND_IN
@@ -96,6 +100,7 @@ cp "${@: -2}"
 STAND_IN
 stand_in pkgutil <<'STAND_IN'
 [[ "$1" == --check-signature ]] || exec /usr/sbin/pkgutil "$@"
+[[ ! -e "$FAKE/slow-keeping" ]] || ! grep -q "^stapler staple" "$FAKE/steps" || { touch "$FAKE/waiting"; sleep 2; }
 cat <<'ANSWER'
    Status: signed by a developer certificate issued by Apple for distribution
    Notarization: trusted by the Apple notary service
@@ -157,10 +162,11 @@ grep -c $'\r' Installer/release-notes.md > "$FAKE/line-ends" || true
 [[ ! -e "$FAKE/turns-red" ]] || mv "$FAKE/turns-red" "$FAKE/runs"
 [[ ! -e "$FAKE/moves-tag" ]] || mv "$FAKE/moves-tag" "$FAKE/tools-v1.2.3"
 # It goes on after the build, also when the terminal closes.
-[[ ! -e "$FAKE/stays" ]] || { (trap '' HUP; exec sleep 60) < /dev/null > /dev/null 2>&1 & echo $! > "$FAKE/stays"; }
+[[ ! -e "$FAKE/stays" ]] || { (trap '' HUP; exec sleep 60) < /dev/null > /dev/null 2>&1 3>&- & echo $! > "$FAKE/stays"; }
 version="$(< VERSION)"
 folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
+[[ "$*" == --checksum ]]
 mkdir -p "$folder/root/usr/local/bin" .build/package
 echo "$version (commit $(git rev-parse HEAD | cut -c 1-9))" > "$folder/root/usr/local/bin/gather-windows"
 pkgbuild --quiet --root "$folder/root" --identifier works.summitcode.test --version "$version" "$folder/gather-windows.pkg"
@@ -171,7 +177,10 @@ parts="$folder/product/gather-windows.pkg"
 lsbom "$parts/Bom" | grep -v '/\._' > "$folder/list"
 rm "$parts/Bom"
 mkbom -i "$folder/list" "$parts/Bom"
-Scripts/flatten-package.sh "$folder/product" ".build/package/gather-windows-$version.pkg"
+Scripts/flatten-package.sh "$folder/product" "$folder/gather-windows-$version.pkg"
+shasum -a 256 "$folder/gather-windows-$version.pkg" | cut -d ' ' -f 1 >&3
+mv "$folder/gather-windows-$version.pkg" .build/package/
+[[ ! -e "$FAKE/swap-first" ]] || "$FAKE/../bin/swap"
 STAND_IN
 cat > "$copy/Scripts/check-package-contents.sh" <<'STAND_IN'
 #!/bin/bash
@@ -252,7 +261,8 @@ in_terminal() {
         exit(status.exitstatus || 128 + status.termsig)' "$1" "$FAKE/waiting" "$TERMINAL_LIMIT" "${@:2}"
 }
 state="$HOME/Library/Application Support/works.summitcode.omnispacewm/release"
-kept="$state/gather-windows-1.2.3.pkg"
+kept="$state/gather-windows-1.2.3/gather-windows-1.2.3.pkg"
+record="$state/gather-windows-1.2.3/record.txt"
 output="" published=0
 # Usage: try ANSWER [TAG]   Sets $output and returns the status.
 try() {
@@ -261,7 +271,7 @@ try() {
     [[ "$output" != *"TOO SLOW"* ]] || fail "it did not end: $output"
     [[ ! -e "$FAKE/unexpected" ]] || fail "it wanted: $(cat "$FAKE/unexpected")"
     [[ -z "$(ls -A "$folder/tmp")" ]] || fail "it left something behind: $(find "$folder/tmp" | head)"
-    [[ -z "$(find "$HOME" -type f ! -path "$state/*" ! -path "$HOME/.config/git/attributes")" ]] || fail "it wrote to the home folder"
+    [[ -z "$(find "$HOME" -type f ! -path "$state/*" ! -path "$HOME/.config/git/*")" ]] || fail "it wrote to the home folder"
     [[ "$(jq 'map(select(.draft | not)) | length' "$FAKE/releases")" == "$published" ]] || fail "it published something"
     return "$status"
 }
@@ -295,7 +305,7 @@ refuses() {
     ! try "${2-sign 1.2.3}" "${3-tools-v1.2.3}" || fail "it went on, and should have said: $1"
     [[ "$output" == *"$1"* ]] || fail "it said: $output, and not: $1"
     ! grep -v ^GET "$FAKE/calls" 2> /dev/null || fail "$1: it changed something on GitHub"
-    [[ ! -e "$kept" ]] || fail "$1: it kept a package that is not finished"
+    [[ ! -e "$state" || -z "$(ls -A "$state" | grep -vx lock)" ]] || fail "$1: it kept a package that is not finished"
 }
 # The same, before anything is signed or sent.
 unsigned() {
@@ -426,6 +436,17 @@ rm "$FAKE/calls"
 early "already has a draft"
 kill "$left"
 
+echo "- The settings of Git in the home folder start nothing, not even for the first look at the folder"
+mkdir -p "$HOME/.config/git"
+printf '#!/bin/bash\ntouch "%s"\n' "$folder/watched" > "$folder/watch"
+chmod +x "$folder/watch"
+printf '[core]\n\tfsmonitor = %s\n' "$folder/watch" > "$HOME/.config/git/config"
+git -C "$copy" -c core.fsmonitor="$folder/watch" status > /dev/null 2>&1
+[[ -e "$folder/watched" ]] || fail "Git does not start the program, so this shows nothing"
+rm "$folder/watched"
+early "Nothing was built or signed" ""
+[[ ! -e "$folder/watched" ]] || fail "a program from the settings of Git was started"
+
 echo "- Attributes of Git in the home folder change nothing in the package"
 mkdir -p "$HOME/.config/git"
 echo "* text eol=crlf" > "$HOME/.config/git/attributes"
@@ -435,6 +456,8 @@ reset
 
 echo "- It stops before the signing if the package or the check changed, or if the certificates or the profile are not clear"
 touch "$FAKE/alter"
+unsigned "is not the one that was built"
+touch "$FAKE/swap-first"
 unsigned "is not the one that was built"
 touch "$FAKE/swap-before"
 unsigned "is not the one that was built"
@@ -548,7 +571,7 @@ done
 echo "- Once Apple's answer is attached, the package is kept, and only the checks and the upload are done again"
 # Usage: goes_on   Deletes the draft, as the owner does, and starts again.
 goes_on() {
-    [[ -s "$kept" && "$output" == *"$kept"* ]] || fail "the signed package is not kept: $output"
+    [[ -s "$kept" && "$output" == *"$(dirname "$kept")"* ]] || fail "the signed package is not kept: $output"
     [[ "$(jq -r '.[0].name' "$FAKE/releases")" == UNFINISHED* ]] || fail "the draft does not look unfinished"
     rm -f "${FAKE:?}/broken" "${FAKE:?}/damage" "${FAKE:?}/hang-upload" "${FAKE:?}/waiting" "${FAKE:?}/offline" "${FAKE:?}/refuse-install"
     echo '[]' > "$FAKE/releases"
@@ -582,9 +605,25 @@ for problem in "offline answer could not be checked" "refuse-install macOS does 
     echo '[{"name": "UNFINISHED"}]' > "$FAKE/releases"
     goes_on
 done
+# Ctrl-C right after Apple's answer was attached.
+touch "$FAKE/slow-keeping"
+! try "sign 1.2.3" || fail "a cancelled release counts as passed"
+[[ -e "$FAKE/waiting" && -s "$record" ]] || fail "Ctrl-C came between the package and its record: $output"
+rm "$FAKE/slow-keeping"
+echo '[{"name": "UNFINISHED"}]' > "$FAKE/releases"
+goes_on
+# The package and its record cannot be put in their place. It says where the package is, and the next start ignores it.
+touch "$FAKE/no-move"
+! try "sign 1.2.3" || fail "it went on without keeping the package"
+left="$state/gather-windows-1.2.3.new/gather-windows-1.2.3.pkg"
+[[ "$output" == *"It is here: $left"* && -s "$left" && ! -e "$kept" ]] || fail "it does not say where the package is: $output"
+rm "$FAKE/no-move"
+try "sign 1.2.3" || fail "a package without a record: $output"
+[[ "$(ls -A "$state")" == lock ]] || fail "it left the old package"
+reset
 # The owner deleted only the package, and not its record.
-mkdir -p "$state"
-echo "owner/tools tools-v1.2.3 $good 0" > "$kept.txt"
+mkdir -p "$(dirname "$record")"
+echo "owner/tools tools-v1.2.3 $good 0" > "$record"
 try "sign 1.2.3" || fail "a record without its package: $output"
 [[ "$(ls -A "$state")" == lock ]] || fail "the old record is still there"
 reset
@@ -592,7 +631,7 @@ touch "$FAKE/hang-upload"
 ! try "sign 1.2.3" || fail "a cancelled upload counts as passed"
 # Another package in its place is not published, and one of another commit neither.
 cp "$kept" "$folder/right"
-cp "$kept.txt" "$folder/record"
+cp "$record" "$folder/record"
 rm "$FAKE/hang-upload" "$FAKE/waiting"
 # Usage: keeps_out TEXT
 keeps_out() {
@@ -604,17 +643,24 @@ keeps_out() {
 echo more >> "$kept"
 keeps_out "is not the one that was notarized"
 cp "$folder/right" "$kept"
-sed -i '' "s/$good/${good//[0-9]/0}/" "$kept.txt"
+sed -i '' "s/$good/${good//[0-9]/0}/" "$record"
 keeps_out "is not from this commit"
 # A finished package of somebody else, also in the record.
 cp "$folder/planted-signed.pkg" "$kept"
-echo "owner/tools tools-v1.2.3 $good $(shasum -a 256 "$kept" | cut -d ' ' -f 1)" > "$kept.txt"
+echo "owner/tools tools-v1.2.3 $good $(shasum -a 256 "$kept" | cut -d ' ' -f 1)" > "$record"
 cp "$FAKE/fingerprint" "$folder/fingerprint"
 echo "AA BB" > "$FAKE/fingerprint"
 keeps_out "another certificate"
 cp "$folder/fingerprint" "$FAKE/fingerprint"
+# An older package of the owner, with a record that names this commit.
+echo "1.2.2 (commit ${good:0:9})" > "$folder/planted/usr/local/bin/gather-windows"
+/usr/bin/pkgbuild --quiet --root "$folder/planted" --identifier works.summitcode.test --version 1 "$folder/gather-windows.pkg"
+/usr/bin/productbuild --quiet --package "$folder/gather-windows.pkg" "$folder/older.pkg"
+cp "$folder/older.pkg" "$kept"
+echo "owner/tools tools-v1.2.3 $good $(shasum -a 256 "$kept" | cut -d ' ' -f 1)" > "$record"
+keeps_out "is not from this commit"
 cp "$folder/right" "$kept"
-cp "$folder/record" "$kept.txt"
+cp "$folder/record" "$record"
 echo '[{"name": "UNFINISHED"}]' > "$FAKE/releases"
 goes_on
 

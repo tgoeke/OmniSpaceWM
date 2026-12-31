@@ -131,7 +131,7 @@ draft=(Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "$sum")
 export GH_TOKEN=write
 repair() {
     rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves" "${FAKE:?}/rewritten" "${FAKE:?}/untagged"
-    rm -f "${FAKE:?}/publishes" "${FAKE:?}/publishes-late" "${FAKE:?}/publishes-last" "${FAKE:?}/lost-answer"
+    rm -f "${FAKE:?}/publishes" "${FAKE:?}/publishes-late" "${FAKE:?}/publishes-last" "${FAKE:?}/lost-answer" "${FAKE:?}/exchanges" "${FAKE:?}/edits"
     echo "$good" > "$FAKE/tools-v1.2.3"
 }
 reset() {
@@ -147,6 +147,13 @@ body="$(one body)"
 [[ "$body" == *"$sum"* && "$body" == *"$good"* && "$body" != *"{{"* ]] || fail "the notes lack something: $body"
 cmp "$package" "$FAKE/asset"
 [[ "$(< "$FAKE/asset-name")" == gather-windows-1.2.3.pkg ]] || fail "the file has another name"
+# Another file in its place, after its checksum was taken.
+reset
+cp "$package" "$folder/right"
+echo "$package" > "$FAKE/exchanges"
+"${draft[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "the package that was checked is not uploaded"; }
+cmp "$folder/right" "$FAKE/asset"
+cp "$folder/right" "$package"
 
 for kind in true false; do
     reset "[{\"id\": 1, \"tag_name\": \"tools-v1.2.3\", \"name\": \"old\", \"draft\": $kind}]"
@@ -189,7 +196,8 @@ unfinished "The notes were not added"
 reset
 touch "$FAKE/untagged"
 stops "does not have the tag tools-v1.2.3. Delete it" "${draft[@]}"
-# Published while it was made. Nothing more is written to it.
+# Published before or after the upload. Nothing more is sent. In between, only GitHub can refuse the file: the releases of
+# our repository cannot be changed once they are published.
 reset
 touch "$FAKE/publishes"
 stops "is not a draft any more" "${draft[@]}"
@@ -207,6 +215,16 @@ reset
 touch "$FAKE/lost-answer"
 "${draft[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "a finished draft counts as unfinished"; }
 grep -qF "https://example/draft" "$folder/output" || fail "it does not name the finished draft"
+# The last request gets lost, and somebody changes the draft: only the title, or everything except one thing.
+wanted="$(jq -c '.[0] | {tag_name, target_commitish, name, body, draft, prerelease}' "$FAKE/releases")"
+for change in '{name}' '.name = "gather-windows 1.2.3 "' '.body += "more"' '.prerelease = false' '.tag_name += "0"'; do
+    reset
+    jq "$change" <<< "$wanted" > "$FAKE/edits"
+    stops "Delete it, then start again" "${draft[@]}"
+done
+reset
+echo "$wanted" > "$FAKE/edits"
+"${draft[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "a draft that has everything counts as unfinished"; }
 reset
 echo always > "$FAKE/lost-answer"
 stops "did not say whether the draft is finished" "${draft[@]}"
@@ -381,6 +399,8 @@ refused() {
     stops "This Mac is not thrown away" as "$1" "$2" "$pretended/Scripts/throwaway-mac.sh" "$3"
     stops "full is only for" as "$1" "$2" "$signing" full "$3" "$folder/none" "$folder/none"
     stops "GitHub's own machine" as "$1" "$2" "${program[@]}" "$3"
+    # The way of a release on the owner's Mac has a test too, and only there it goes without a person.
+    [[ -z "$3" ]] || stops "This Mac is not thrown away" as "$1" "$2" "${program[0]}" sign-here "$folder/none" "$folder/none.pkg" 0 "$3" "$folder/none"
 }
 for place in "0 none" "0 mark" "1 none" "1 mark"; do
     kind $place
@@ -485,6 +505,14 @@ broken tools-release '/CHECKSUM  \$package/d' "not kept right after it was looke
 broken tools-release 's/retention-days: 7/retention-days: 1/' "kept longer"
 broken tools-release '/compare-packages.sh/d' "is not compared with the built one"
 broken tools-release '/check-signed-package.sh/d' "macOS is not asked"
+# A command in a comment does not count.
+for comment in 's/\.\/Scripts/# &/' 's/\.\/Scripts/true # &/' 's/\.\/Scripts/true;# &/'; do
+    broken tools-release "/compare-packages.sh/$comment" "is not compared with the built one"
+    broken tools-release "/check-signed-package.sh/$comment" "macOS is not asked"
+    broken tools-release "/sign-package.sh clean/$comment" "the keys are not deleted"
+    broken tools-release "/check-package-contents.sh/$comment" "a step before the package is kept is missing"
+    broken check "/check-package-contents.sh/$comment" "the commands of the installation are in another order"
+done
 broken tools-release 's/ref: .*/ref: ospark/' "something else than the built commit"
 broken tools-release 's|path: signed/.*|path: .|' "another file is uploaded"
 broken tools-release 's/retention-days: 1/retention-days: 90/' "kept longer"

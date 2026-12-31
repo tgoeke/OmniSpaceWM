@@ -42,6 +42,8 @@ case "$method $url" in
         jq --arg token "$GH_TOKEN" 'map(select($token == "write" or (.draft | not)))' "$all" ;;
     "POST $base/releases")
         [[ "$GH_TOKEN" == write ]]
+        # Another program changes the package meanwhile.
+        [[ ! -e "$FAKE/exchanges" ]] || echo other > "$(cat "$FAKE/exchanges")"
         jq --slurpfile new <(cat) '. + [$new[0] + {id: (length + 1)}]' "$all" | save
         jq '.[-1] + {upload_url: "https://uploads.example/assets{?name,label}"}' "$all"
         # Somebody publishes it at once.
@@ -49,12 +51,14 @@ case "$method $url" in
         [[ ! -e "$FAKE/other" ]] || jq '. + [.[-1] + {id: 99}]' "$all" | save ;;
     "POST https://uploads.example/assets?name="*)
         [[ ! -e "$FAKE/hang-upload" ]] || { touch "$FAKE/waiting"; exec sleep 60; }
-        [[ ! -e "$FAKE/publishes-late" ]] || jq '.[-1].draft = false' "$all" | save
-        cp "$input" "$FAKE/asset"; echo "${url#*=}" > "$FAKE/asset-name"; echo '{"id": 7}' ;;
+        cp "$input" "$FAKE/asset"; echo "${url#*=}" > "$FAKE/asset-name"; echo '{"id": 7}'
+        [[ ! -e "$FAKE/publishes-late" ]] || jq '.[-1].draft = false' "$all" | save ;;
     "GET $base/releases/assets/7") cat "$FAKE/asset"; cat "$FAKE/damage" 2> /dev/null || true ;;
     "GET $base/releases/"*) jq --argjson id "${url##*/}" '.[] | select(.id == $id) + {html_url: "https://example/draft"}' "$all" ;;
     "PATCH $base/releases/"*)
         [[ ! -e "$FAKE/publishes-last" ]] || { jq '.[-1].draft = false' "$all" | save; exit 1; }
+        # The change does not arrive, and somebody changes the draft by hand.
+        [[ ! -e "$FAKE/edits" ]] || { jq --slurpfile new "$FAKE/edits" '.[-1] += $new[0]' "$all" | save; exit 1; }
         # Without a tag in the request, a draft loses the one that it has.
         jq --slurpfile new <(cat) --argjson id "${url##*/}" \
             'map(if .id == $id then (if .draft then .tag_name = "untagged-4d66" else . end) + $new[0] else . end)' "$all" | save

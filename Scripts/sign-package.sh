@@ -7,10 +7,13 @@
 # On the owner's own Mac, for release.sh, with the keys of the login keychain. macOS asks the owner for each use, and nothing
 # in the keychain changes. Only in a terminal window:
 #        sign-package.sh ready-here              whether the certificates and the profile for Apple are there
-#        sign-package.sh sign-here PACKAGE SIGNED CHECKSUM   only if PACKAGE has this SHA-256
+#        sign-package.sh sign-here PACKAGE SIGNED CHECKSUM [MACHINE KEYCHAIN]   only if PACKAGE has this SHA-256
 #        sign-package.sh own-here SIGNED         whether it is signed with the certificate of the owner
-#        sign-package.sh notarize-here SIGNED CHECKSUM       only if SIGNED has this SHA-256
+#        sign-package.sh notarize-here SIGNED CHECKSUM KEPT RECORD   only if SIGNED has this SHA-256. The result goes into the
+#                                                new folder KEPT, with record.txt: RECORD and the SHA-256 of the result
 # sign-here and notarize-here write the SHA-256 of their result to file descriptor 3.
+# With MACHINE, sign-here is only for the test on a Mac that is thrown away: without a person, and with KEYCHAIN in place of
+# the login keychain.
 #
 # MACHINE          `github-hosted` says that GitHub throws this machine away, so the temporary keychain goes on its list of
 #                  keychains. A release cannot leave it out, because the signing programs look there for Apple's certificate
@@ -44,6 +47,9 @@ keychain="$folder/signing.keychain-db"
 signing_keychain="$keychain"
 child=""
 here=no
+trial=""
+# Where the package waits for Apple's answer, for notarize-here.
+waiting=""
 
 fail() {
     echo "${GITHUB_ACTIONS:+::error::}$1"
@@ -52,11 +58,16 @@ fail() {
 
 if [[ "${1:-}" == *-here ]]; then
     here=yes
-    [[ -z "${GITHUB_ACTIONS:-}" && -t 0 && -t 1 ]] || fail "Run this yourself in a terminal window. It uses your keys."
+    if [[ "$1" == sign-here && -n "${5:-}" ]]; then
+        "$scripts/throwaway-mac.sh" "$5" || fail "This test needs a Mac that is thrown away."
+        trial="${6:?}"
+    else
+        [[ -z "${GITHUB_ACTIONS:-}" && -t 0 && -t 1 ]] || fail "Run this yourself in a terminal window. It uses your keys."
+    fi
     SIGNING_LIMIT="${SIGNING_LIMIT:-5m}"
     STAPLE_TRIES="${STAPLE_TRIES:-20}"
 fi
-if [[ $here == yes || "${GITHUB_JOB:-}" == sign ]]; then
+if [[ $here == yes && -z "$trial" || "${GITHUB_JOB:-}" == sign ]]; then
     for name in SIGN_WITHOUT_TIMESTAMP CODESIGN PRODUCTSIGN NOTARYTOOL STAPLER; do
         [[ -z "${!name+set}" ]] || fail "$name is only for tests, not for a release."
     done
@@ -84,6 +95,7 @@ clean() {
     if [[ -e "$keychain" ]]; then
         perl -e 'alarm shift; exec @ARGV' "$limit" security delete-keychain "$keychain" > /dev/null 2>&1 < /dev/null || true
     fi
+    [[ -z "$waiting" ]] || rm -rf "${waiting:?}"
     rm -rf "${folder:?}"
     [[ ! -e "$folder" ]] || { echo "${GITHUB_ACTIONS:+::error::}The folder with the keys could not be deleted."; return 1; }
     [[ $here == yes ]] || echo "The keys and the temporary keychain are deleted."
@@ -197,7 +209,7 @@ open_keychain() {
 own_identities() {
     local kind setting wanted found hash end team other=""
     limited security login-keychain < /dev/null > "$folder/output" 2>&1 || fail "macOS did not name the login keychain."
-    signing_keychain="$(sed -nE 's/^ *"(\/.+)"$/\1/p' "$folder/output")"
+    signing_keychain="${trial:-$(sed -nE 's/^ *"(\/.+)"$/\1/p' "$folder/output")}"
     [[ -n "$signing_keychain" ]] || fail "macOS did not name the login keychain."
     limited security find-certificate -a -Z -p "$signing_keychain" < /dev/null > "$folder/certificates" 2>&1 &&
         limited security find-identity -v -p basic "$signing_keychain" < /dev/null > "$folder/output" 2>&1 ||
@@ -297,7 +309,7 @@ sign() {
     mv "$attempt" "$signed"
     echo "Signed the program and the package."
     [[ $here == no ]] || printf '%s\n' "If macOS asks to use a key from now on, click Deny." \
-        'If it did not ask for both keys, "Always Allow" is set for one. See "The Keys" in docs/releasing.md.'
+        'If it did not ask for both keys, one of them can be used without a question. See "The Keys" in docs/releasing.md.'
 }
 
 # Sets the options that say who asks Apple.
@@ -327,7 +339,7 @@ ready() {
 }
 
 notarize() {
-    local package="$1" signed="$1" expected="${2:-}" id status try submit_limit wait_limit answer_limit ask_pause pause end left
+    local package="$1" signed="$1" expected="${2:-}" kept="${3:-}" record="${4:-}" sum id status try submit_limit wait_limit answer_limit ask_pause pause end left
     submit_limit="$(seconds NOTARY_SUBMIT 10m)"
     wait_limit="$(seconds NOTARY_WAIT 30m)"
     answer_limit="$(seconds NOTARY_ANSWER 1m)"
@@ -338,8 +350,11 @@ notarize() {
     log_in
     if [[ $here == yes ]]; then
         own_identities
-        # A copy, as before the signing. The name stays, because Apple's list shows it.
-        package="$folder/$(basename "$signed")"
+        # A copy, as before the signing, and already beside its last place. The name stays, because Apple's list shows it.
+        waiting="$kept.new"
+        rm -rf "${waiting:?}"
+        mkdir "$waiting"
+        package="$waiting/$(basename "$signed")"
         cp "$signed" "$package"
         has_sum "$package" "$expected" signed
     fi
@@ -390,9 +405,13 @@ notarize() {
         background sleep "$pause"
     done
     if [[ $here == yes ]]; then
+        # Ctrl-C does not come between the package and its record any more.
+        trap '' INT TERM HUP
         is_own "$package"
-        shasum -a 256 "$package" | cut -d ' ' -f 1 >&3
-        mv -f "$package" "$signed"
+        waiting=""
+        { sum="$(shasum -a 256 "$package" | cut -d ' ' -f 1)" && echo "$record $sum" > "$kept.new/record.txt" && mv "$kept.new" "$kept"; } ||
+            fail "Apple accepted the package, but it could not be kept with its record. It is here: $package"
+        echo "$sum" >&3
     fi
     echo "Apple accepted the package, and the answer is attached."
 }
@@ -402,7 +421,7 @@ case "${1:-}" in
     sign-here) sign "$1" "$2" "$3" none "${4:?}" ;;
     own-here) start; own_identities; is_own "$2" ;;
     notarize) notarize "$2" ;;
-    notarize-here) notarize "$2" "${3:?}" ;;
+    notarize-here) notarize "$2" "${3:?}" "${4:?}" "${5:?}" ;;
     ready-here) ready ;;
     clean) clean ;;
     *) fail "Unknown command: ${1:-none}" ;;

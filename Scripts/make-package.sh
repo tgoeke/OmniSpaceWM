@@ -1,5 +1,6 @@
 #!/bin/bash
 # Builds the installer package of gather-windows in .build/package, without a signature. It installs nothing.
+# Usage: make-package.sh [--checksum]   --checksum writes the SHA-256 of the package to file descriptor 3, for release.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,8 +23,9 @@ rm -rf "$checkout"
 git -c core.hooksPath=/dev/null clone -q --no-checkout . "$checkout"
 git -C "$checkout" -c core.hooksPath=/dev/null checkout -q --detach "$(git rev-parse HEAD)"
 build=(xcrun swift build ${flags[@]+"${flags[@]}"} --package-path "$checkout" -c release --product gather-windows)
-"${build[@]}"
-program="$("${build[@]}" --show-bin-path)/gather-windows"
+# Without 3, because release.sh waits until every program has closed it.
+"${build[@]}" 3>&-
+program="$("${build[@]}" --show-bin-path 3>&-)/gather-windows"
 
 folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
@@ -69,6 +71,8 @@ productbuild --distribution "$checkout/Installer/distribution.xml" --resources "
     "$folder/product.pkg"
 pkgutil --expand "$folder/product.pkg" "$folder/product"
 "$checkout/Scripts/flatten-package.sh" "$folder/product" "$folder/$package"
+# Before another program can reach the package.
+[[ "${1:-}" != --checksum ]] || shasum -a 256 "$folder/$package" | cut -d ' ' -f 1 >&3
 mkdir -p .build/package
 mv -f "$folder/$package" .build/package/
 echo "Made .build/package/$package from commit ${source#*commit }" | tr -d ')'

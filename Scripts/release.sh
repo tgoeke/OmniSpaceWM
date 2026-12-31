@@ -30,17 +30,13 @@ fail() {
 
 sum() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
 
-folder="" kept="" signed="" record="" notarized=no
-# The notarized package stays until the draft is made. Another Ctrl-C does not stop this.
+folder="" kept="" name="" notarized=no
+# The notarized package stays until the draft is made. sign-package.sh puts it there together with its record.
 cleanup() {
     trap '' INT TERM HUP
     [[ -n "$folder" ]] || return 0
-    if [[ "$notarized" == yes ]]; then
-        if ! { mv -f "$signed" "$kept" && echo "$record" > "$kept.txt"; }; then
-            echo "The signed package could not be kept. Look for it here: $folder" >&2
-            return
-        fi
-        echo "The signed package is kept: $kept"
+    if [[ "$notarized" == yes && -e "$kept" ]]; then
+        echo "The signed package is kept: $kept/$name"
         echo "To go on without signing it again, run \"make release TAG=$tag\" again."
     fi
     rm -rf "${folder:?}" || echo "Delete this folder by hand: $folder" >&2
@@ -48,12 +44,14 @@ cleanup() {
 
 # In a function, so that Bash has read all of it before a file changes.
 main() {
-    local here changes version commit state name word answer built built_sum signed_sum
+    local here changes version commit state record word answer built built_sum signed signed_sum
     tag="${1:-}"
     [[ "$tag" =~ ^tools-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Name the tag, such as "make release TAG=tools-v0.1.0".'
     [[ -z "${GITHUB_ACTIONS:-}${RUNNER_ENVIRONMENT:-}" ]] || fail "This is not for a machine of GitHub."
     [[ -t 0 && -t 1 ]] || fail "Run this yourself in a terminal window. It uses your keys."
     here="$(cd "$(dirname "$0")/.." && pwd -P)"
+    # plain-git.sh runs only after this look at the folder, but the settings of the developer could start a program already now.
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
     changes="$(git -C "$here" status --porcelain --untracked-files=no)" && commit="$(git -C "$here" rev-parse HEAD)" ||
         fail "Git could not read this folder."
     [[ -z "$changes" ]] || fail "These files differ from the commit. Undo the changes, or commit them for a new version:"$'\n'"$changes"
@@ -86,15 +84,15 @@ main() {
 
     version="$(< VERSION)"
     name="gather-windows-$version.pkg"
-    kept="$state/$name"
+    kept="$state/${name%.pkg}"
     record="$GITHUB_REPOSITORY $tag $commit"
     word=sign
-    if [[ -e "$kept" && -e "$kept.txt" ]]; then
+    if [[ -e "$kept/$name" && -e "$kept/record.txt" ]]; then
         word=upload
-        answer="$(< "$kept.txt")"
+        answer="$(< "$kept/record.txt")"
         signed_sum="${answer##* }"
         [[ "$answer" == "$record $signed_sum" ]] ||
-            fail "The kept package is not from this commit. Delete it and the .txt file beside it, then start again: $kept"
+            fail "The kept package is not from this commit. Delete this folder, then start again: $kept"
     fi
     printf '\ngather-windows %s\nTag:    %s\nCommit: %s\n\n' "$version" "$tag" "$commit"
     if [[ $word == sign ]]; then
@@ -114,18 +112,22 @@ main() {
     mkdir "$folder/signed"
     export SIGNING_FOLDER="$folder/signing-keys"
     if [[ $word == upload ]]; then
-        cp "$kept" "$signed"
+        cp "$kept/$name" "$signed"
         [[ "$(sum "$signed")" == "$signed_sum" ]] ||
-            fail "The kept package is not the one that was notarized. Delete it and the .txt file beside it, then start again: $kept"
+            fail "The kept package is not the one that was notarized. Delete this folder, then start again: $kept"
         Scripts/sign-package.sh own-here "$signed" ||
-            fail "Nothing was uploaded. If this package is not yours, delete it and the .txt file beside it, then start again: $kept"
+            fail "Nothing was uploaded. If this package is not yours, delete this folder, then start again: $kept"
+        # The record could name this commit for an older package of the owner.
+        pkgutil --expand-full "$signed" "$folder/content"
+        [[ "$(Scripts/built-from.sh "$folder/content/gather-windows.pkg/Payload/usr/local/bin/gather-windows")" == "$version (commit ${commit:0:9})" ]] ||
+            fail "The kept package is not from this commit. Delete this folder, then start again: $kept"
+        notarized=yes
     else
         Scripts/sign-package.sh ready-here
+        # Each step gives the checksum of its result to the next one, through 3.
         # A program that the build leaves running does not get the lock.
-        Scripts/make-package.sh 9>&-
+        { built_sum="$(Scripts/make-package.sh --checksum 3>&1 >&4 4>&- 9>&-)"; } 4>&1
         built="$PWD/.build/package/$name"
-        # Before the package is opened.
-        built_sum="$(sum "$built")"
         # The tests ran in the virtual Mac, so nothing is started here.
         Scripts/check-package-contents.sh "$built" "$version (commit ${commit:0:9})" --not-started
         printf '\nmacOS now asks for two keys. Enter the password of your login keychain and click Allow, never Always Allow.\n'
@@ -136,21 +138,21 @@ main() {
         # Again, because the answers and the build can take long.
         Scripts/check-release.sh "$tag"
         Scripts/check-tested.sh "$commit"
-        # Each step gives the checksum of its result to the next one, through 3.
         { signed_sum="$(Scripts/sign-package.sh sign-here "$built" "$signed" "$built_sum" 3>&1 >&4)"; } 4>&1
         [[ "$(sum "$built")" == "$built_sum" ]] || fail "The package is not the one that was built."
         Scripts/compare-packages.sh "$built" "$signed"
-        { signed_sum="$(Scripts/sign-package.sh notarize-here "$signed" "$signed_sum" 3>&1 >&4)"; } 4>&1
+        rm -rf "${kept:?}"
+        notarized=yes
+        { signed_sum="$(Scripts/sign-package.sh notarize-here "$signed" "$signed_sum" "$kept" "$record" 3>&1 >&4)"; } 4>&1
+        signed="$kept/$name"
     fi
-    # From here on, the package is kept. The next start repeats these checks before the upload.
-    record+=" $signed_sum"
-    notarized=yes
+    # The package is kept now. The next start repeats these checks before the upload.
     Scripts/check-signed-package.sh "$signed"
     # The wait for Apple can be long, and a newer check of the commit can have failed.
     Scripts/check-tested.sh "$commit"
     Scripts/draft-release.sh "$tag" "$commit" "$signed" "$signed_sum"
     notarized=no
-    rm -f "$kept" "$kept.txt"
+    rm -rf "${kept:?}"
     echo "Now test and publish it. See docs/releasing.md."
 }
 
