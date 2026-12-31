@@ -81,4 +81,20 @@ import Testing
         let kept = Self.entries(Self.windowManager, 19, Self.displays, isOnScreen: false)
         #expect(Self.read(kept).isMissionControlOpen == nil && Self.read(kept + Self.always).isMissionControlOpen == false)
     }
+
+    // MARK: Displays
+
+    @Test func displaysAreOnlyUsedTogether() {
+        let frames = Self.displays.map { CGRect(x: $0.0, y: $0.1, width: $0.2, height: $0.3) }
+        func read(_ frames: [CGRect], inAppKit: [CGRect]? = nil) -> [(display: Display, inAppKit: CGRect)] {
+            zip(frames, inAppKit ?? frames).map { (Display(vendor: 1, product: 1, isMain: false, frame: $0, usable: $0), $1) }
+        }
+        #expect(RunningMac.areTogether(frames, read(frames)))
+        // Two that show the same are one display for AppKit.
+        #expect(RunningMac.areTogether(frames + [frames[0]], read(frames)))
+        // One is missing, one is new, and AppKit still has an old place.
+        #expect(!RunningMac.areTogether(frames, read(Array(frames.dropLast()))))
+        #expect(!RunningMac.areTogether(Array(frames.dropLast()), read(frames)))
+        #expect(!RunningMac.areTogether(frames, read(frames, inAppKit: frames.dropLast() + [frames[3].offsetBy(dx: 0, dy: 200)])))
+    }
 }

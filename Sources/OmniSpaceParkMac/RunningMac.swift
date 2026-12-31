@@ -23,8 +23,9 @@ public final class RunningMac: Mac {
     public let applications: [Application]
     /// For an application to answer one request.
     private let request: Duration
-    /// Nil if macOS did not say.
+    /// Nil if macOS did not say, or if `displays` are from another moment.
     private let arrangement: [CGDirectDisplayID: CGRect]?
+    private let earlierChanges: Int
     private let elements = Mutex<[Element]>([])
     private let numbers = Mutex(WindowNumbers())
 
@@ -34,8 +35,12 @@ public final class RunningMac: Mac {
         // Without a running NSApplication, AppKit leaves out the menu bars of all displays but the main one.
         NSApplication.shared.setActivationPolicy(.prohibited)
         terminalPid = Self.findTerminal()?.processIdentifier
-        arrangement = Self.readArrangement()
-        displays = Self.readDisplays()
+        _ = Self.listening
+        earlierChanges = Self.changesOfDisplays.withLock { $0 }
+        let before = Self.readArrangement()
+        let read = Self.readDisplays()
+        displays = read.map(\.display)
+        arrangement = before == Self.readArrangement() && Self.areTogether(before.map { Array($0.values) } ?? [], read) ? before : nil
         applications = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy != .prohibited && $0.processIdentifier != getpid() }
             .map {
@@ -346,7 +351,15 @@ public final class RunningMac: Mac {
     // MARK: Displays and the terminal
 
     /// The main thread must run its run loop meanwhile, because macOS reports changes there.
-    public func displaysHaveChanged() -> Bool { arrangement == nil || Self.readArrangement() != arrangement }
+    public func displaysHaveChanged() -> Bool {
+        arrangement == nil || Self.changesOfDisplays.withLock { $0 } != earlierChanges || Self.readArrangement() != arrangement
+    }
+
+    /// Those that macOS announced. Between two looks, a display can go and come back.
+    private static let changesOfDisplays = Mutex(0)
+    private static let listening: Void = {
+        CGDisplayRegisterReconfigurationCallback({ _, _, _ in RunningMac.changesOfDisplays.withLock { $0 += 1 } }, nil)
+    }()
 
     /// Straight from CoreGraphics, because the list in AppKit can be late. The main display is at 0, 0.
     private static func readArrangement() -> [CGDirectDisplayID: CGRect]? {
@@ -356,16 +369,26 @@ public final class RunningMac: Mac {
         return Dictionary(ids.prefix(Int(count)).map { ($0, CGDisplayBounds($0)) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// Whether AppKit has the same displays at the same places. Mirrored displays share a place.
+    static func areTogether(_ arrangement: [CGRect], _ read: [(display: Display, inAppKit: CGRect)]) -> Bool {
+        Set(arrangement) == Set(read.map(\.display.frame))
+            && read.allSatisfy { display, inAppKit in
+                abs(display.frame.minX - inAppKit.minX) <= 1 && abs(display.frame.minY - inAppKit.minY) <= 1
+                    && abs(display.frame.width - inAppKit.width) <= 1 && abs(display.frame.height - inAppKit.height) <= 1
+            }
+    }
+
+    /// Each with its frame as AppKit has it, which can be older than that of CoreGraphics. The usable area is from AppKit too.
     @MainActor
-    private static func readDisplays() -> [Display] {
+    private static func readDisplays() -> [(display: Display, inAppKit: CGRect)] {
         let main = CGMainDisplayID()
         let mainHeight = CGDisplayBounds(main).height
         return NSScreen.screens.compactMap { screen in
-            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-            else { return nil }
-            return Display(
+            guard let id = screen.displayID else { return nil }
+            let display = Display(
                 vendor: CGDisplayVendorNumber(id), product: CGDisplayModelNumber(id), isMain: id == main,
                 frame: CGDisplayBounds(id), usable: screen.visibleFrame.fromAppKit(mainDisplayHeight: mainHeight))
+            return (display, screen.frame.fromAppKit(mainDisplayHeight: mainHeight))
         }
     }
 
