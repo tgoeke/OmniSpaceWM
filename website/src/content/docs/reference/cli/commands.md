@@ -126,7 +126,7 @@ With [`workspaceSwitchWrapAround`](/config/settings-reference/#general) set to `
 | `command move-to-workspace on-monitor` | `<number> <left\|right\|up\|down>` | shared | Move focused window to a workspace already assigned to the requested adjacent monitor |
 | `command move-to-workspace slot` | `<number>` | shared | Move focused window to the workspace at a one-based position in the interaction monitor's ordered workspace list |
 
-Workspace IDs are positive numeric strings. Direct hotkeys for `1-9` have default bindings. Creating workspace `10` adds `Option + 0` to switch to it and `Option + Shift + 0` to move the focused window there, if those keys are free. The direct hotkey actions of later workspaces start unassigned. The workspace UI and IPC/CLI both support `10+`.
+Workspace IDs are positive numeric strings. Direct hotkeys for `1-9` have default bindings. Creating workspace `10` adds `Option + 0` to switch to it and `Option + Shift + 0` to move the focused window there, if those keys are free and another workspace has a direct hotkey. The direct hotkey actions of later workspaces start unassigned. The workspace UI and IPC/CLI both support `10+`.
 
 Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever it lives. The `slot` variants address a position in the interaction monitor's ordered workspace list instead, the same order the workspace bar shows, so `switch-workspace slot 2` opens whichever workspace comes second on the monitor you are using. A slot beyond that monitor's list reports `not_found`; the native actions `Switch to Workspace Slot 1-9` and `Move Focused Window to Workspace Slot 1-9` are unassigned by default.
 

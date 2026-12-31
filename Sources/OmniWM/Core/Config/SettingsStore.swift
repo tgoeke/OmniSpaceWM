@@ -473,7 +473,7 @@ extension SettingsStore {
         hyperKeyModifiersStorage = export.hyperKeyModifiers
         KeySymbolMapper.setHyperKeyModifiers(export.hyperKeyModifiers)
         let bindings = withDynamicHotkeys(export.hotkeyBindings)
-        missingWorkspaceTenBindings = HotkeyBindingRegistry.changedWorkspaceTenBindings(
+        missingWorkspaceTenBindings = HotkeyBindingRegistry.workspaceTenBindings(
             in: export.hotkeyBindings, missingFrom: bindings
         )
         hotkeyBindings = bindings

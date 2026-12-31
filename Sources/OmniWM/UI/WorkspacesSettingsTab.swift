@@ -51,7 +51,7 @@ enum WorkspaceConfigurationAddPolicy {
 
     static let addButtonHelp = "Add the lowest unused workspace ID"
     static let footerText =
-        "Workspace IDs use positive numeric slots. Display Name stays editable. Workspace 10 starts with Option + 0 and Option + Shift + 0 if those keys are free. Workspaces 11+ start with unassigned direct hotkeys; add workspaces here or through IPC/CLI."
+        "Each workspace has a number, and you can give it a name. Workspace 10 uses Option + 0 and Option + Shift + 0 if those keys are free. From workspace 11 on, assign shortcuts in Keyboard Shortcuts."
 }
 
 struct WorkspacesSettingsTab: View {
