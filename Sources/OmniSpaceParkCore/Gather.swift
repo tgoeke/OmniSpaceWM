@@ -727,7 +727,9 @@ public struct Gather: Sendable {
 
         // All of this took time.
         if findings.displaysChanged || haveChanged(changes) { return keepOnlyMoves(seen, &findings) }
-        findings.toAllow = applicationsToAllow(among: mac.applications.filter(findings.forbidden.contains), windows + oldOnes, on: mac)
+        // While Mission Control is open, nobody knows whether an old place still counts.
+        let placed = last.isMissionControlOpen == true ? windows : windows + oldOnes
+        findings.toAllow = applicationsToAllow(among: mac.applications.filter(findings.forbidden.contains), placed, on: mac)
         findings.sawLostWindow = findings.unchecked.contains(where: hasLostWindow)
 
         var outcomes = seen.outcomes

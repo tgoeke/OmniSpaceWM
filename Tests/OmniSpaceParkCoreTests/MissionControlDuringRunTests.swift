@@ -471,13 +471,14 @@ import Testing
         }
     }
 
-    /// The view hides the last list, but the first one showed a window to move.
-    @Test func anApplicationToAllowIsNamedByTheFirstList() throws {
+    /// The first list showed a window to move, but the view hides whether it is still there. So nobody is sent to System Settings.
+    @Test func anApplicationToAllowIsNotNamedByAnOldPlace() throws {
         let mac = FakeMac(behaviors: [2: .forbidden])
         mac.add(safari, lost)
         mac.beforeLastList { $0.set(.open) }
-        let report = try gather(on: mac)
-        #expect(report.text.contains("ERR: 1001") && report.text.contains("Safari"), "\(report.text)")
+        let report = try gather(on: mac, isAtTerminal: true)
+        #expect(report.lines.contains("ERR: 1010") && report.lines.last == notChecked && report.lines.count == 4, "\(report.text)")
+        #expect(report.status == 1 && mac.openings == 0)
     }
 
     // MARK: Without the permission
