@@ -86,6 +86,7 @@
           (luauCheck pkgs)
         ]
         ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
+          pkgs.librsvg
           (releaseTool pkgs "swiftformat" pins.SWIFTFORMAT_VERSION
             "https://github.com/nicklockwood/SwiftFormat/releases/download/${pins.SWIFTFORMAT_VERSION}/swiftformat.zip"
             pins.OMNIWM_SWIFTFORMAT_ZIP_SHA256
