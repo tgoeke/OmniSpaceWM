@@ -246,6 +246,71 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
+    // MARK: Old places in a dry run
+
+    private static let changes: [(name: String, isLost: Bool, change: @Sendable (inout FakeMac.Window) -> Void)] = [
+        ("back", false, { ($0.frame, $0.listedAside) = (elsewhere, .zero) }), ("closed", false, { $0.isClosed = true }),
+        ("minimized", false, { $0.kind = .minimized }), ("shifted", true, { $0.frame.origin.x += 3 }),
+    ]
+
+    /// Only an answer that comes after the last question can be too late. `isApart`: found only by its two places.
+    @Test(arguments: 0..<4, [false, true]) func aDryRunNamesNoOldPlace(index: Int, isApart: Bool) throws {
+        let (name, isLost, change) = Self.changes[index]
+        for (arguments, opens) in [(["--dry-run"], false), (["--dry-run"], true), (["--dry-run", "--all"], false)] {
+            var named: [Int] = []
+            var last = 0
+            try atEachStep {
+                let mac = FakeMac(applications: [notes])
+                mac.change(mac.add(notes, isApart ? elsewhere : lost)) { if isApart { $0.listedAside = CGVector(dx: 700, dy: 0) } }
+                return mac
+            } change: {
+                $0.change(0, change)
+                if opens { $0.set(.open) }
+            } check: { mac, step in
+                let report = try gather(arguments, on: mac)
+                last = mac.steps
+                if report.lines.contains("MSG: 1103") { named.append(step) }
+                // It is still lost, or macOS cannot say whether its two places agree now.
+                if isLost || named.last == step && opens && isApart { #expect(report.status > 0, "\(name) at \(step): \(report.text)") }
+                #expect(mac.requests.isEmpty)
+            }
+            if !isLost, !arguments.contains("--all"), !(name == "back" && isApart && opens) {
+                #expect(named.allSatisfy { $0 > last - 3 }, "\(name), opens: \(opens), \(named) of \(last)")
+            }
+        }
+    }
+
+    /// It is lost at another place, or only by one of its two places.
+    @Test func aDryRunComparesAChangedWindowAgain() throws {
+        for (frame, aside) in [(lost.offsetBy(dx: 0, dy: 300), CGVector.zero), (inView, CGVector(dx: -900, dy: 0))] {
+            let mac = FakeMac()
+            mac.change(mac.add(notes, elsewhere)) { $0.listedAside = CGVector(dx: 700, dy: 0) }
+            mac.beforeLastList { if $0.listReads == 2 { $0.change(0) { ($0.frame, $0.listedAside) = (frame, aside) } } }
+            let report = try gather(["--dry-run"], on: mac)
+            #expect(report.status == 1 && !report.lines.contains("MSG: 1103") && report.lines.last == notChecked, "\(report.text)")
+        }
+    }
+
+    @Test func aDryRunNamesAnApplicationThatStopsAnswering() throws {
+        let cases: [(stop: @Sendable (FakeMac) -> Void, code: String)] = [
+            ({ $0.freeze(notes) }, "ERR: 1009"), ({ $0.forbid(notes) }, "ERR: 1001"),
+        ]
+        for (stop, code) in cases {
+            let mac = FakeMac(applications: [notes])
+            defer { mac.thaw() }
+            mac.add(notes, lost)
+            mac.beforeMoving(stop)
+            var limits = Limits(Settings())
+            (limits.whole, limits.request, limits.settle) = (.seconds(2), .milliseconds(200), .zero)
+            let report = try gather(["--dry-run"], on: mac, limits: limits)
+            #expect(report.status == 1 && report.lines.contains("MSG: 1103") && report.text.contains(code), "\(report.text)")
+        }
+        let mac = FakeMac(applications: [notes])
+        mac.add(notes, lost)
+        mac.beforeMoving { $0.quit(notes) }
+        #expect(try gather(["--dry-run"], on: mac).lines == [nothingLost])
+    }
+
     /// Calls `check` with a new Mac for each step at which the change can come.
     private func atEachStep(
         _ make: () -> FakeMac, change: @escaping @Sendable (FakeMac) -> Void, check: (FakeMac, Int) throws -> Void
