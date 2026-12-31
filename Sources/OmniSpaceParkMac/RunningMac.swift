@@ -332,6 +332,8 @@ public final class RunningMac: Mac {
     /// The main thread must run its run loop meanwhile, because macOS reports changes there.
     public func displaysHaveChanged() -> Bool { arrangement == nil || Self.readArrangement() != arrangement }
 
+    public func displayFrames() -> [CGRect]? { Self.readArrangement().map { Array($0.values) } }
+
     /// Straight from CoreGraphics, because the list in AppKit can be late. The main display is at 0, 0.
     private static func readArrangement() -> [CGDirectDisplayID: CGRect]? {
         var ids = [CGDirectDisplayID](repeating: 0, count: 32)

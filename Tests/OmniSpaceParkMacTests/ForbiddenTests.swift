@@ -163,6 +163,7 @@ private final class ForbiddingMac: Mac {
     func listedWindows() -> [ListedWindow]? { [] }
     func offScreenWindows() -> [OffScreenWindow]? { [] }
     func windowsOfMissionControl() -> [ListedWindow]? { [] }
+    func displayFrames() -> [CGRect]? { displays.map(\.frame) }
     func displaysHaveChanged() -> Bool { false }
     func openPermissionList() -> Bool {
         Issue.record("Nobody is at a terminal")

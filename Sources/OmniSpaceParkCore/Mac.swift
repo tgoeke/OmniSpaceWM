@@ -140,6 +140,8 @@ public protocol MacReader: Sendable {
     /// Every window on the screen of the macOS process that shows Mission Control. It has some all the time. Nil if macOS
     /// does not say.
     func windowsOfMissionControl() -> [ListedWindow]?
+    /// Of the displays that are connected now, which can be others than `displays`. Nil if macOS does not say.
+    func displayFrames() -> [CGRect]?
     /// Whether a display was connected, disconnected or moved since `displays` was read.
     func displaysHaveChanged() -> Bool
     /// Opens the list of the permission in System Settings, and changes nothing there. False if macOS did not open it.

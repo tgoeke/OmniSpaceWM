@@ -70,7 +70,7 @@ After the move, both positions are compared again. If they still differ, the mes
 
 While Mission Control, App Exposé or Show Desktop is open, macOS reports other positions for the windows in view. The command then moves nothing and ends with `ERR: 1022`.
 
-Positions are also not compared if at least three windows of several applications, and more than half of all that can be compared, seem to be wrong at once. The message then ends with `ERR: 1015`.
+If at least three windows of several applications, and more than half of all that can be compared, seem to have a wrong position at once, that is probably another view of macOS. They are then named, but not treated as lost, and there is also a message with `ERR: 1015`.
 
 The following windows are not moved:
 
@@ -96,7 +96,7 @@ A run usually takes a few seconds. Changes that you make during this time have t
 | You resize a window | Its size may be changed again |
 | You minimize or hide a window | It may be skipped |
 | You open an application | Its windows are not checked. Run the command again |
-| You open Mission Control, App Exposé or Show Desktop | No further window is moved until you close it. Run the command again |
+| You open Mission Control, App Exposé or Show Desktop | No further window is moved until you close it, unless macOS is too slow to report it. Run the command again |
 | You connect, disconnect or rearrange a display | The command stops moving windows. Run it again |
 
 ## Troubleshooting

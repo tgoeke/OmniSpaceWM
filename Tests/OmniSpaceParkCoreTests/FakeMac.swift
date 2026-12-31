@@ -134,6 +134,8 @@ final class FakeMac: Mac {
         var checked: [String] = []
         var requestsBeforeCheck: [Int] = []
         var displaysChanged = false
+        /// Nil while they are as they were at the start.
+        var newFrames: [CGRect]?
         var displaysChangeBack = false
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
@@ -279,6 +281,10 @@ final class FakeMac: Mac {
     func forbid(_ application: Application) { state.withLock { _ = $0.forbidden.insert(application.pid) } }
     func giveOnlyOneList() { state.withLock { $0.givesOnlyOneList = true } }
     func changeDisplays() { state.withLock { $0.displaysChanged = true } }
+    func changeDisplays(to frames: [CGRect]) {
+        state.withLock { ($0.displaysChanged, $0.newFrames) = (true, frames) }
+    }
+    func displayFrames() -> [CGRect]? { state.withLock(\.newFrames) ?? displays.map(\.frame) }
     /// They are back as they were after the first check.
     func changeDisplaysForAMoment() {
         state.withLock {
@@ -290,6 +296,7 @@ final class FakeMac: Mac {
     var requests: [Request] { state.withLock { $0.requests } }
     var hiddenReads: Int { state.withLock { $0.hiddenReads } }
     var listReads: Int { state.withLock { $0.listReads } }
+    var missionControlReads: Int { state.withLock { $0.missionControlReads } }
     var frames: [CGRect] { state.withLock { $0.windows.map(\.frame) } }
 
     func isRunning(_ application: Application) -> Bool {
@@ -388,13 +395,14 @@ final class FakeMac: Mac {
         }
         defer { change?(self, reads) }
         func window(_ layer: Int, _ frame: CGRect) -> ListedWindow { ListedWindow(number: 1, pid: 670, layer: layer, alpha: 1, frame: frame) }
-        let always = displays.map { window(-2_147_483_624, $0.frame) }
+        let frames = displayFrames() ?? []
+        let always = frames.map { window(-2_147_483_624, $0) }
         return switch now {
         case .closed, .anotherView: always
         case .notKnown: nil
         case .open:
-            displays.map { window(19, $0.frame) } + [window(17, rect(1938, 1756, 66, 82))]
-                + displays.map { window(14, rect($0.frame.minX, $0.frame.minY, $0.frame.width, 96)) } + always
+            frames.map { window(19, $0) } + [window(17, rect(1938, 1756, 66, 82))]
+                + frames.map { window(14, rect($0.minX, $0.minY, $0.width, 96)) } + always
         }
     }
 

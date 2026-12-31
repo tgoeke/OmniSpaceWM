@@ -241,6 +241,8 @@ sleep 3; .build/release/gather-windows --dry-run; echo "Exit status $?"
 
 Close Mission Control after a few seconds. Expect the message with `ERR: 1022` and exit status `2`. App Exposé and Show Desktop give the same message.
 
+Then run it once more and open nothing. If it ends with `ERR: 1015` every time, the command may not be able to tell whether Mission Control is open.
+
 `window-positions` takes the name or the bundle ID of any open application. For each of its windows, it prints the position from macOS and the one from the application. It moves nothing and prints no titles. The exit status is `0` if all positions agree, `1` if those of a window in view that is not fullscreen are more than 10 points apart, and otherwise `2` if something could not be read, or if the application does not report a window in view.
 
 ## Check Another Command

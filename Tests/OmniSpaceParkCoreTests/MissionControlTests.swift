@@ -1,4 +1,5 @@
 import CoreGraphics
+import Dispatch
 import Foundation
 import OmniSpaceParkSettings
 import Testing
@@ -44,15 +45,16 @@ import Testing
     private func window(_ layer: Int, _ frame: CGRect) -> ListedWindow { ListedWindow(number: 1, pid: 670, layer: layer, alpha: 1, frame: frame) }
 
     @Test func onlyAWindowOverAWholeDisplayIsASign() {
+        let frames = Self.four.map(\.frame)
         let closed = Self.four.map { window(-2_147_483_624, $0.frame) }
-        #expect(!closed.showMissionControl(on: Self.four) && ![ListedWindow]().showMissionControl(on: Self.four))
+        #expect(!closed.showMissionControl(on: frames) && ![ListedWindow]().showMissionControl(on: frames))
         // Mission Control and App Exposé have the first layer, and Show Desktop the second one.
         for layer in [19, 18] {
-            for display in Self.four { #expect((closed + [window(layer, display.frame)]).showMissionControl(on: Self.four)) }
+            for display in Self.four { #expect((closed + [window(layer, display.frame)]).showMissionControl(on: frames)) }
         }
         // Its small windows, a window of the ordinary layer, and one beside the displays.
         for other in [window(17, rect(4117, 241, 95, 82)), window(14, rect(0, 0, 3360, 96)), window(0, center.frame), window(19, rect(9000, 0, 3360, 1890))] {
-            #expect(!(closed + [other]).showMissionControl(on: Self.four))
+            #expect(!(closed + [other]).showMissionControl(on: frames))
         }
     }
 
@@ -144,8 +146,8 @@ import Testing
             // Asked once at the start, twice for the first list and once before the move.
             if closesAgain { mac.afterMissionControlRead { mac, read in if read == 4 { mac.set(.closed) } } }
             let report = try gather(arguments, on: mac)
-            #expect(report.lines.last == notChecked && !report.text.contains("invisible") && report.status == 1, "\(report.text)")
-            #expect(mac.requests.isEmpty)
+            // It was out of reach from the start, so nobody says that it is now.
+            #expect(report.lines == [notChecked] && report.status == 1 && mac.requests.isEmpty, "\(report.text)")
         }
     }
 
@@ -164,15 +166,115 @@ import Testing
         #expect(second.lines == ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104", notChecked], "\(second.text)")
     }
 
+    /// Asked once at the start, twice for the first list, and then before each move.
+    @Test(arguments: [[], ["--all"]]) func itIsAskedAgainAfterOneMissingAnswer(arguments: [String]) throws {
+        let mac = FakeMac(displays: Self.four)
+        for _ in 0..<3 { mac.add(notes, arguments.isEmpty ? lost : inView) }
+        mac.afterMissionControlRead { mac, read in
+            if read == 3 { mac.set(.notKnown) }
+            if read == 4 { mac.set(.open) }
+        }
+        let report = try gather(arguments, on: mac)
+        #expect(mac.requests.count == 1 && report.lines.first == "Moved one window to the main display:", "\(report.text)")
+        #expect(report.lines.last == notChecked && report.status == 1)
+    }
+
+    /// The other windows do not wait for a late answer. But once it is there, the next one is asked for.
+    @Test(arguments: [false, true]) func aLateAnswerHoldsUpOnlyOneWindow(comesDuringTheRun: Bool) throws {
+        var limits = Limits(Settings())
+        (limits.settle, limits.request) = (.zero, .milliseconds(100))
+        let mac = FakeMac(displays: Self.four, lookTakes: 0.05)
+        for _ in 0..<3 { mac.add(notes, lost) }
+        let isThere = DispatchSemaphore(value: 0)
+        mac.afterMissionControlRead { mac, read in
+            guard read == 4 else { return }
+            _ = isThere.wait(timeout: .now() + 5)
+            if comesDuringTheRun { mac.set(.open) }
+        }
+        if comesDuringTheRun { mac.afterFirstMove { _ in isThere.signal() } }
+        let report = try gather(on: mac, limits: limits)
+        isThere.signal()
+        #expect(mac.requests.count == (comesDuringTheRun ? 1 : 3), "\(report.text)")
+        // Twice more for the last list.
+        if !comesDuringTheRun { #expect(mac.missionControlReads == 6 && report.status == 0) }
+    }
+
+    /// No old display lies inside the new one.
+    @Test func itIsAlsoSeenAfterADisplayGotSmaller() throws {
+        let laptop = Display(vendor: 5, product: 5, isMain: true, frame: rect(0, 0, 2056, 1329), usable: rect(0, 38, 2056, 1291))
+        let smaller = rect(0, 0, 1728, 1117)
+        func laptopMac() -> FakeMac {
+            let mac = FakeMac(displays: [laptop])
+            mac.add(safari, rect(100, 100, 900, 700))
+            return mac
+        }
+        let atStart = laptopMac()
+        atStart.changeDisplays(to: [smaller])
+        atStart.set(.open)
+        #expect(try gather(["--dry-run"], on: atStart).lines == [isOpen])
+        let later = laptopMac()
+        later.add(notes, rect(2055, 200, 800, 600))
+        later.afterFirstMove {
+            $0.changeDisplays(to: [smaller])
+            $0.set(.open)
+        }
+        let report = try gather(on: later)
+        #expect(!report.text.contains("invisible") && report.lines.last == notChecked && report.status == 1, "\(report.text)")
+    }
+
+    /// Many never answer. Only one that has a window can have lost it.
+    @Test(arguments: [FakeMac.MissionControl.open, .notKnown]) func silentHelpersWithoutAWindowAreNotNamed(state: FakeMac.MissionControl) throws {
+        let (helper, menu) = (app(3, "Helper", background: true), app(4, "Menu", background: true))
+        for hasWindow in [false, true] {
+            let mac = FakeMac(displays: Self.four, applications: [notes, helper, menu], behaviors: [3: .frozen, 4: .frozen])
+            mac.add(notes, inView)
+            if hasWindow { mac.add(menu, inView) }
+            mac.afterMissionControlRead { mac, read in
+                if read == 1 { mac.set(state) }
+                if read == 2 { mac.set(.closed) }
+            }
+            let report = try gather(["--dry-run"], on: mac)
+            #expect(report.lines == (hasWindow ? ["One application did not answer (Menu). ERR: 1009"] : []) + [notChecked], "\(report.text)")
+        }
+    }
+
     // MARK: Another view of macOS
 
     /// Nothing shows that it is open, but nearly every window is apart at once.
-    @Test(arguments: [[], ["--dry-run"], ["--all", "--dry-run"]]) func mostWindowsOfSeveralApplicationsAreNotBroken(arguments: [String]) throws {
+    @Test(arguments: [[], ["--dry-run"], ["--all", "--dry-run"]]) func mostWindowsOfSeveralApplicationsAreNotMoved(arguments: [String]) throws {
         let mac = crowd()
         mac.set(.anotherView)
         let report = try gather(arguments, on: mac)
-        #expect(mac.requests.isEmpty && report.status == 1)
-        #expect(!report.text.contains("invisible") && report.lines.last == notChecked, "\(report.text)")
+        #expect(report.status == 1 && report.lines.last == notChecked, "\(report.text)")
+        #expect(mac.requests.isEmpty)
+    }
+
+    /// They can really be invisible too. So they are named, and `--all` moves those on other displays as always.
+    @Test func manyWindowsThatAreApartAreNamed() throws {
+        func broken(_ place: CGRect) -> FakeMac {
+            let mac = FakeMac(displays: Self.four)
+            for application in [notes, notes, safari] { mac.change(mac.add(application, place)) { $0.listedAside = CGVector(dx: -900, dy: 0) } }
+            return mac
+        }
+        let real = broken(inView)
+        #expect(try gather(on: real).lines == [
+            "3 application windows (Notes, Safari) may still be invisible. "
+                + "Click each application in the Dock, then choose Window > Center in the menu bar. ERR: 1021", notChecked,
+        ])
+        #expect(real.requests.isEmpty)
+        let names = ["2 application windows (Notes) may be invisible. MSG: 1105", "One application window (Safari) may be invisible. MSG: 1105"]
+        #expect(try gather(["--dry-run"], on: broken(inView)).lines == names + [notChecked])
+        #expect(try gather(["--dry-run", "--all"], on: broken(inView)).lines == [
+            "Would move 3 windows to the main display:", "  Notes: 2", "  Safari: 1", "MSG: 1103",
+        ] + names + [notChecked])
+        let all = broken(inView)
+        #expect(try gather(["--all"], on: all).lines == [
+            "Moved 3 windows to the main display:", "  Notes: 2", "  Safari: 1", "MSG: 1104", notChecked,
+        ])
+        // One that macOS lists out of reach has no second message.
+        let outside = FakeMac(displays: Self.four)
+        for application in [notes, notes, safari] { outside.change(outside.add(application, inView)) { $0.listedAside = CGVector(dx: 3000, dy: 0) } }
+        #expect(try gather(["--dry-run"], on: outside).lines == names + [notChecked])
     }
 
     @Test func aLostWindowIsStillRescuedInAnotherView() throws {

@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import CVirtualDisplay
 import Dispatch
@@ -16,6 +17,15 @@ import Testing
         #expect(CVirtualDisplayMissingParts() == [])
         #expect(canNumberAccessibilityWindows)
         #expect(OpenWindows() != nil)
+    }
+
+    /// Without the process that shows Mission Control, every run says that it could not check some windows. The Dock runs only
+    /// if somebody is logged in.
+    @Test(.enabled(if: !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").isEmpty))
+    @MainActor func thisMacOSSaysWhetherMissionControlIsOpen() {
+        let mac = RunningMac(request: Settings().time(.rescueRequest))
+        #expect(mac.windowsOfMissionControl()?.isEmpty == false)
+        #expect(mac.displayFrames()?.isEmpty == false)
     }
 
     @Test func onlyOneErrorMeansThatTheTerminalMayNotAsk() {

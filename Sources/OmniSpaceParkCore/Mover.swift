@@ -38,9 +38,10 @@ final class Mover: Sendable {
     private let deadline: Instant
     private let settle: Duration
     private let listing: @Sendable (Int) -> Listing
-    /// Nil if macOS does not say.
-    private let isMissionControlOpen: @Sendable () -> Bool?
-    private let isMacOSSilent = Mutex(false)
+    /// For macOS to say whether Mission Control is open.
+    private let request: Duration
+    /// The windows for which macOS has not said that yet, and whether the answer is late.
+    private let questions = Mutex<[Int: Bool]>([:])
     private let landings = Mutex<[Int: Landing]>([:])
     private let forbiddenOnes = Mutex<Set<Application>>([])
     /// Those that the terminal may not control any more.
@@ -55,7 +56,7 @@ final class Mover: Sendable {
 
     init(
         mac: any Mac, changes: DisplayChanges, displays: [Display], target: Display, all: Bool, deadline: Instant,
-        settle: Duration, listing: @escaping @Sendable (Int) -> Listing, isMissionControlOpen: @escaping @Sendable () -> Bool?
+        settle: Duration, listing: @escaping @Sendable (Int) -> Listing, request: Duration
     ) {
         self.mac = mac
         self.changes = changes
@@ -65,7 +66,7 @@ final class Mover: Sendable {
         self.deadline = deadline
         self.settle = settle
         self.listing = listing
-        self.isMissionControlOpen = isMissionControlOpen
+        self.request = request
     }
 
     /// A window without a landing could not be checked after its move.
@@ -154,7 +155,7 @@ final class Mover: Sendable {
             note(.skipped(choice), for: move)
             return nil
         }
-        guard mayMove(needsOnePlace: needsOnePlace) else {
+        guard mayMove(move, needsOnePlace: needsOnePlace) else {
             note(.notCompared, for: move)
             return nil
         }
@@ -171,12 +172,18 @@ final class Mover: Sendable {
     }
 
     /// Not while Mission Control is open. Without an answer, only a window that is to be moved because of the place that its
-    /// application reports. For those, macOS is then not asked again, so that the other windows do not wait too.
-    private func mayMove(needsOnePlace: Bool) -> Bool {
-        if needsOnePlace, isMacOSSilent.withLock({ $0 }) { return true }
-        let isOpen = isMissionControlOpen()
-        if isOpen == nil { isMacOSSilent.withLock { $0 = true } }
-        return isOpen.map { !$0 } ?? needsOnePlace
+    /// application reports. While an answer is late, those do not wait for another one.
+    private func mayMove(_ move: Move, needsOnePlace: Bool) -> Bool {
+        if needsOnePlace, questions.withLock({ $0.values.contains(true) }) { return true }
+        let id = move.window.id
+        questions.withLock { $0[id] = false }
+        let answer = runTogether([id], until: min(deadline, .now + request)) { _ in
+            let isOpen = self.mac.isMissionControlOpen
+            self.questions.withLock { $0[id] = nil }
+            return isOpen
+        }[id]
+        if answer == nil { questions.withLock { if $0[id] != nil { $0[id] = true } } }
+        return (answer ?? nil).map { !$0 } ?? needsOnePlace
     }
 
     private func move(_ move: Move) throws {
