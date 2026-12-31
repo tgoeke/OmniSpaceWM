@@ -31,6 +31,8 @@ public final class RunningMac: Mac {
     private let readList: @Sendable (CGWindowListOption) -> [NSDictionary]?
     /// The process that shows Mission Control is found by its bundle ID, because its name can be another one in other languages.
     private let findMissionControl: @Sendable () -> Set<Int32>
+    /// The first ones that were found. If they are others later, macOS can have closed the view, and its lists do not count any more.
+    private let missionControl: Mutex<(pids: Set<Int32>, haveChanged: Bool)>
 
     @MainActor
     public convenience init(request: Duration) {
@@ -38,6 +40,7 @@ public final class RunningMac: Mac {
             request: request, readList: { CGWindowListCopyWindowInfo($0, kCGNullWindowID) as? [NSDictionary] },
             findMissionControl: {
                 Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").map(\.processIdentifier))
+                    .filter(Starts.isAlive)
             })
     }
 
@@ -50,6 +53,7 @@ public final class RunningMac: Mac {
         self.request = request
         self.readList = readList
         self.findMissionControl = findMissionControl
+        missionControl = Mutex((findMissionControl(), false))
         // Without a running NSApplication, AppKit leaves out the menu bars of all displays but the main one.
         NSApplication.shared.setActivationPolicy(.prohibited)
         terminalPid = Self.findTerminal()?.processIdentifier
@@ -230,9 +234,20 @@ public final class RunningMac: Mac {
     public func isMissionControlOpen() -> Bool? { snapshot(.optionOnScreenOnly)?.isMissionControlOpen }
 
     private func snapshot(_ option: CGWindowListOption) -> WindowSnapshot<(window: ListedWindow, isOnScreen: Bool)>? {
-        let pids = findMissionControl()
+        let before = missionControl.withLock { $0.pids }
         // With the desktop, because it can own the windows of this process.
-        return list(option).map { Self.snapshot($0, missionControl: pids) }
+        guard let list = list(option) else { return nil }
+        // Only after the list, so that it shows if the process ended before that.
+        let now = findMissionControl()
+        let haveChanged = missionControl.withLock { known in
+            if known.pids.isEmpty { known.pids = now }
+            if !before.isEmpty, now != before { known.haveChanged = true }
+            return known.haveChanged
+        }
+        // Nor does this list count if the process was not known before it.
+        var snapshot = Self.snapshot(list, missionControl: before.union(now))
+        if haveChanged || before.isEmpty { snapshot.isMissionControlOpen = nil }
+        return snapshot
     }
 
     /// One list of macOS, which includes the desktop.

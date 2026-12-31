@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import OmniSpaceParkCore
 import OmniSpaceParkSettings
+import Synchronization
 import Testing
 
 @testable import OmniSpaceParkMac
@@ -74,6 +75,48 @@ import Testing
         let open = RunningMac(request: request) { _ in Self.missionControl } findMissionControl: { [Self.windowManager] }
         let closed = RunningMac(request: request) { _ in Self.closed } findMissionControl: { [Self.windowManager] }
         #expect(open.isMissionControlOpen() == true && closed.isMissionControlOpen() == false)
+    }
+
+    /// The first answer is from the start of the run. Each of the others comes after a list.
+    @Test(arguments: [
+        // It stays, changes for good, changes once, is missing once, and is missing only at the start.
+        ([[670], [670], [670]], [false, false]), ([[670], [670], [671], [671]], [false, nil, nil]),
+        ([[670], [671], [670], [670]], [nil, nil, nil]), ([[670], [670], [], [670]], [false, nil, nil]),
+        ([[670], [670, 671], [670]], [nil, nil]), ([[], [670], [670], [670]], [nil, false, false]),
+        ([[], [], [670], [670], [671], [671]], [nil, nil, false, nil, nil]),
+    ] as [([Set<Int32>], [Bool?])]) @MainActor func onceTheProcessIsAnotherOneNobodyKnows(answers: [Set<Int32>], isOpen: [Bool?]) {
+        let rest = Mutex(answers)
+        let mac = RunningMac(request: Settings().time(.rescueRequest)) { _ in Self.closed } findMissionControl: {
+            rest.withLock { $0.removeFirst() }
+        }
+        #expect(isOpen.map { _ in mac.isMissionControlOpen() } == isOpen)
+    }
+
+    /// The old process still has its windows in the list, and the new one has some already.
+    @Test @MainActor func theWindowsOfBothProcessesAreLeftOut() {
+        let rest = Mutex<[Set<Int32>]>([[Self.windowManager], [671]])
+        let frame = (100, 100, 900, 700)
+        let mac = RunningMac(request: Settings().time(.rescueRequest)) { _ in
+            [Self.windowManager, 671, Self.browser].flatMap { Self.entries($0, 0, [frame]) }
+        } findMissionControl: { rest.withLock { $0.removeFirst() } }
+        let snapshot = mac.onScreenWindows()
+        #expect(snapshot?.windows.map(\.pid) == [Self.browser] && snapshot?.isMissionControlOpen == nil)
+    }
+
+    /// A program without a window that is started and ended here. macOS still knows it until its result was read.
+    @Test func aProcessThatHasEndedIsNotAlive() throws {
+        var pid: pid_t = 0
+        let arguments: [UnsafeMutablePointer<CChar>?] = [strdup("/bin/sleep"), strdup("60"), nil]
+        defer { for argument in arguments { free(argument) } }
+        try #require(posix_spawn(&pid, "/bin/sleep", nil, nil, arguments, nil) == 0)
+        #expect(Starts.isAlive(pid) && Starts.isAlive(getpid()))
+        kill(pid, SIGKILL)
+        var information = siginfo_t()
+        // Waits for the end, but leaves the result.
+        #expect(waitid(P_PID, id_t(pid), &information, WEXITED | WNOWAIT) == 0)
+        #expect(kill(pid, 0) == 0 && !Starts.isAlive(pid))
+        var status: Int32 = 0
+        #expect(waitpid(pid, &status, 0) == pid && !Starts.isAlive(pid))
     }
 
     /// A dialog is on layer 3 or 8, also beyond every display.
