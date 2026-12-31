@@ -5,7 +5,7 @@ import Testing
 
 @testable import OmniSpaceParkCore
 
-/// The numbers are those of the acceptance criteria in story S1.02.
+/// The numbers are those of the acceptance criteria.
 @Suite struct GatherTests {
     @Test func c1_bringsBackAWindowPastAnEdge() throws {
         let mac = FakeMac()

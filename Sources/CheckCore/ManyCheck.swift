@@ -2,7 +2,7 @@ import CoreGraphics
 import OmniSpaceParkSettings
 import TestAppCore
 
-/// The numbers are those of the acceptance criteria in story S1.09. The crash, 4, is made by hand, and only with
+/// The numbers are those of the acceptance criteria. The crash, 4, is made by hand, and only with
 /// `--keep-open`. 7 is about the order of the runs.
 enum ManyCriterion: Int, Judged {
     case open = 1, rescue, hide, crash, leave, memory

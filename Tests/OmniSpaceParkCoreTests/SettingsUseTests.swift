@@ -6,7 +6,7 @@ import Testing
 @testable import OmniSpaceParkCore
 
 /// What `parktest` and `gather-windows` do with the settings. The numbers are those of the acceptance
-/// criteria in story S1.08.
+/// criteria.
 @MainActor
 @Suite final class SettingsUseTests {
     private let mac = FakeParkingMac()

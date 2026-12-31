@@ -6,7 +6,7 @@ import Testing
 
 @testable import OmniSpaceParkMac
 
-/// The criteria are those of story S1.10. Everything is written to a temporary folder.
+/// The numbers are those of the acceptance criteria. Everything is written to a temporary folder.
 @Suite final class LogFileTests {
     private let root = FileManager.default.temporaryDirectory.appending(path: "ospark-log-\(UUID())")
     private var folder: LogFolder { LogFolder(path: root.path + "/Library/Logs/omnispacewm/ospark") }

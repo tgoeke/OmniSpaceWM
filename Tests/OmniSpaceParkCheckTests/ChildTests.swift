@@ -100,7 +100,7 @@ import Testing
     }
 }
 
-/// Stand-ins for `parktest`, and other small programs. The numbers are those of story S1.09.
+/// Stand-ins for `parktest`, and other small programs. The numbers are those of the acceptance criteria.
 @MainActor @Suite final class ManyWindowsTests {
     private let shell = URL(filePath: "/bin/sh")
     /// The scripts and the tests wait for files in it, and not for a time, which a slow Mac could need for itself.

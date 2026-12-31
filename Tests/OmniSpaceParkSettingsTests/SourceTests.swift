@@ -141,7 +141,7 @@ import Testing
 
     // MARK: The logs
 
-    /// The logs of story S1.10 depend on these lines, and no test can run them, because they reach real windows.
+    /// The logs depend on these lines, and no test can run them, because they reach real windows.
     @Test func bothProgramsUseTheLoggedMac() throws {
         func program(_ name: String) throws -> String {
             let source = try #require(try sources().first { $0.name == name + "/main.swift" })
