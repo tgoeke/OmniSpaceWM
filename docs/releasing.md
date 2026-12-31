@@ -102,7 +102,7 @@ Work in a checkout of the branch `ospark`. If you pushed from another folder, ru
 6. **It signs** the program and the package, and compares the result with the built package, as the next section says. Then it has Apple notarize it, and attaches Apple's answer. Each step accepts only the file with the checksum that the step before gave.
 7. **It asks macOS** about the finished file, and GitHub about the check once more.
 8. **It makes the draft** with the package, its checksum, the notes and the commit, and reads the file back.
-9. **It deletes the private folder,** also after a failure or Ctrl-C. Only if everything but the draft is done, the signed package stays, with its checksum and commit, in `~/Library/Application Support/works.summitcode.omnispacewm/release`. The next start uploads it if both are the same and it has your certificate.
+9. **It deletes the private folder,** also after a failure or Ctrl-C. Once Apple's answer is attached, the signed package stays until the draft is made, with its checksum and commit, in `~/Library/Application Support/works.summitcode.omnispacewm/release`. If both are the same and it has your certificate, the next start repeats step 7 and uploads it.
 
 **Nothing starts the program before you do.** The tests ran with another build of the same commit, so step 8 above is the first time that the released program runs.
 
@@ -140,13 +140,14 @@ No failure publishes anything. After most of them, correct the cause and start t
 | The package could not be sent to Apple | Apple's answer, if there is one, is above the message. Start again: the version is still free |
 | Apple's answer could not be attached | Apple accepted the package, but its servers were slow. Start again: the version is still free. `STAPLE_TRIES=40` waits about ten minutes instead of five |
 | The package is not the one that was built or signed | Another program changed it. Find out which one before you start again |
-| The package was signed with another certificate | If it was a kept package and you did not choose another certificate since, delete it and find out where it came from. Then start again |
-| The kept package is not from this commit, or not the one that was checked | Delete it and the `.txt` file beside it. If you did not move the tag, find out what changed the file. Then start again |
+| The package was signed with another certificate | If it was a kept package and you did not choose another certificate since, delete it and the `.txt` file beside it, and find out where it came from. Then start again |
+| The kept package is not from this commit, or not the one that was notarized | Delete it and the `.txt` file beside it. If you did not move the tag, find out what changed the file. Then start again |
 | The signature lacks a certificate up to Apple's root | Download **Developer ID - G2** from [Apple PKI](https://www.apple.com/certificateauthority/) and double-click it. Never set a certificate to "Always Trust" |
-| A check after the signing failed, such as "After signing" or "The finished package" | Correct the cause on `ospark`. The version is still free: delete the tag, and set it again when the new commit is green |
+| "The finished package" did not pass a check | If the network was away, start again: the package is kept. Otherwise delete the kept package and the `.txt` file beside it, and do what the next row says |
+| "After signing" something differs | Correct the cause on `ospark`. The version is still free: delete the tag, and set it again when the new commit is green |
 | Apple refused the package | Its log is above the message. Correct the cause, and make a new version |
 | Apple had no result in time | Start again later. It is built, signed and sent again |
-| The signed package is kept | On the Releases page, a draft named `gather-windows` with the version is finished: go on with step 6 above. Otherwise delete a draft named **UNFINISHED**, and start again: only the upload is repeated |
+| The signed package is kept | On the Releases page, a draft named `gather-windows` with the version is finished: go on with step 6 above. Otherwise delete a draft named **UNFINISHED**, and start again: only the last checks and the upload are repeated |
 | The release is not a draft any more | Something published it before it was finished. A published version is never changed: make a new one |
 | There is a draft already | Look at it. If you do not want it, delete it, then start again |
 | The window was closed or the Mac crashed | A folder named `tmp.…` can be left in the folder that `getconf DARWIN_USER_TEMP_DIR` names. It has a copy of the source and the package, and no key |

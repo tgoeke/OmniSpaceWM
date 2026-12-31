@@ -30,18 +30,18 @@ fail() {
 
 sum() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
 
-folder="" kept="" signed="" record="" checked=no
-# The signed package stays if only the upload is missing. Another Ctrl-C does not stop this.
+folder="" kept="" signed="" record="" notarized=no
+# The notarized package stays until the draft is made. Another Ctrl-C does not stop this.
 cleanup() {
     trap '' INT TERM HUP
     [[ -n "$folder" ]] || return 0
-    if [[ "$checked" == yes ]]; then
+    if [[ "$notarized" == yes ]]; then
         if ! { mv -f "$signed" "$kept" && echo "$record" > "$kept.txt"; }; then
             echo "The signed package could not be kept. Look for it here: $folder" >&2
             return
         fi
         echo "The signed package is kept: $kept"
-        echo "To repeat only the upload, run \"make release TAG=$tag\" again."
+        echo "To go on without signing it again, run \"make release TAG=$tag\" again."
     fi
     rm -rf "${folder:?}" || echo "Delete this folder by hand: $folder" >&2
 }
@@ -89,7 +89,7 @@ main() {
     kept="$state/$name"
     record="$GITHUB_REPOSITORY $tag $commit"
     word=sign
-    if [[ -e "$kept.txt" ]]; then
+    if [[ -e "$kept" && -e "$kept.txt" ]]; then
         word=upload
         answer="$(< "$kept.txt")"
         signed_sum="${answer##* }"
@@ -116,7 +116,7 @@ main() {
     if [[ $word == upload ]]; then
         cp "$kept" "$signed"
         [[ "$(sum "$signed")" == "$signed_sum" ]] ||
-            fail "The kept package is not the one that was checked. Delete it and the .txt file beside it, then start again: $kept"
+            fail "The kept package is not the one that was notarized. Delete it and the .txt file beside it, then start again: $kept"
         Scripts/sign-package.sh own-here "$signed" ||
             fail "Nothing was uploaded. If this package is not yours, delete it and the .txt file beside it, then start again: $kept"
     else
@@ -142,13 +142,14 @@ main() {
         Scripts/compare-packages.sh "$built" "$signed"
         { signed_sum="$(Scripts/sign-package.sh notarize-here "$signed" "$signed_sum" 3>&1 >&4)"; } 4>&1
     fi
-    Scripts/check-signed-package.sh "$signed"
+    # From here on, the package is kept. The next start repeats these checks before the upload.
     record+=" $signed_sum"
-    checked=yes
+    notarized=yes
+    Scripts/check-signed-package.sh "$signed"
     # The wait for Apple can be long, and a newer check of the commit can have failed.
     Scripts/check-tested.sh "$commit"
     Scripts/draft-release.sh "$tag" "$commit" "$signed" "$signed_sum"
-    checked=no
+    notarized=no
     rm -f "$kept" "$kept.txt"
     echo "Now test and publish it. See docs/releasing.md."
 }

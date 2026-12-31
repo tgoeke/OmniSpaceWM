@@ -57,8 +57,8 @@ result="$(jq -n --arg tag "$tag" --arg commit "$commit" --arg name "gather-windo
     gh api -X PATCH "$releases/$id" --input - --jq "$state")" ||
     result="$(gh api "$releases/$id" --jq "$state")" ||
     fail "GitHub did not say whether the draft is finished. On the Releases page, one named \"gather-windows $version\" is. Delete one named UNFINISHED, then start again."
-[[ "$result" != *" UNFINISHED"* ]] || fail "The notes were not added. $unfinished"
 [[ "$result" == "true "* ]] || fail "$published"
+[[ "$result" != *" UNFINISHED"* ]] || fail "The notes were not added. $unfinished"
 [[ "$result" == "true $tag "* ]] || fail "The draft \"gather-windows $version\" does not have the tag $tag. Delete it, then start again."
 result="${result#"true $tag "}"
 echo "Made a draft, which only you can see: ${result%% *}"

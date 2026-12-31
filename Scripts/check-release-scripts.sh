@@ -131,7 +131,7 @@ draft=(Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "$sum")
 export GH_TOKEN=write
 repair() {
     rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves" "${FAKE:?}/rewritten" "${FAKE:?}/untagged"
-    rm -f "${FAKE:?}/publishes" "${FAKE:?}/publishes-late" "${FAKE:?}/lost-answer"
+    rm -f "${FAKE:?}/publishes" "${FAKE:?}/publishes-late" "${FAKE:?}/publishes-last" "${FAKE:?}/lost-answer"
     echo "$good" > "$FAKE/tools-v1.2.3"
 }
 reset() {
@@ -198,6 +198,10 @@ reset
 touch "$FAKE/publishes-late"
 stops "is not a draft any more" "${draft[@]}"
 ! grep PATCH "$FAKE/calls" || fail "it changed a published release"
+# Just before the last request, which GitHub then refuses.
+reset
+touch "$FAKE/publishes-last"
+stops "is not a draft any more" "${draft[@]}"
 # The last answer of GitHub gets lost, but the draft is finished.
 reset
 touch "$FAKE/lost-answer"

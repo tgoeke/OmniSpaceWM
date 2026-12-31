@@ -54,6 +54,7 @@ case "$method $url" in
     "GET $base/releases/assets/7") cat "$FAKE/asset"; cat "$FAKE/damage" 2> /dev/null || true ;;
     "GET $base/releases/"*) jq --argjson id "${url##*/}" '.[] | select(.id == $id) + {html_url: "https://example/draft"}' "$all" ;;
     "PATCH $base/releases/"*)
+        [[ ! -e "$FAKE/publishes-last" ]] || { jq '.[-1].draft = false' "$all" | save; exit 1; }
         # Without a tag in the request, a draft loses the one that it has.
         jq --slurpfile new <(cat) --argjson id "${url##*/}" \
             'map(if .id == $id then (if .draft then .tag_name = "untagged-4d66" else . end) + $new[0] else . end)' "$all" | save

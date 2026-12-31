@@ -126,7 +126,8 @@ case "$1 $2" in
     "notarytool info") echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/status")\"}" ;;
     "notarytool log") echo '{"issues": [{"severity": "error", "path": "a.pkg", "message": "reason of Apple"}]}' ;;
     "stapler staple") [[ ! -e "$FAKE/swap-late" ]] || "$FAKE/../bin/swap" ;;
-    "stapler validate") ;;
+    # Without a network.
+    "stapler validate") [[ ! -e "$FAKE/offline" ]] || exit 68 ;;
     *) echo "xcrun $*" >> "$FAKE/unexpected"; exit 1 ;;
 esac
 STAND_IN
@@ -154,6 +155,9 @@ echo make >> "$FAKE/steps"
 [[ ! -e "$FAKE/hang-build" ]] || { touch "$FAKE/waiting"; sleep 60; }
 grep -c $'\r' Installer/release-notes.md > "$FAKE/line-ends" || true
 [[ ! -e "$FAKE/turns-red" ]] || mv "$FAKE/turns-red" "$FAKE/runs"
+[[ ! -e "$FAKE/moves-tag" ]] || mv "$FAKE/moves-tag" "$FAKE/tools-v1.2.3"
+# It goes on after the build, also when the terminal closes.
+[[ ! -e "$FAKE/stays" ]] || { (trap '' HUP; exec sleep 60) < /dev/null > /dev/null 2>&1 & echo $! > "$FAKE/stays"; }
 version="$(< VERSION)"
 folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
@@ -412,6 +416,16 @@ lockf -s -t 0 8
 early "Another release is running"
 exec 8>&-
 
+# A program that the build leaves running does not hold the lock.
+touch "$FAKE/stays"
+try "sign 1.2.3" || fail "it failed: $output"
+left="$(cat "$FAKE/stays")"
+kill -0 "$left" || fail "the program of the build ended too early"
+rm "$FAKE/calls"
+: > "$FAKE/steps"
+early "already has a draft"
+kill "$left"
+
 echo "- Attributes of Git in the home folder change nothing in the package"
 mkdir -p "$HOME/.config/git"
 echo "* text eol=crlf" > "$HOME/.config/git/attributes"
@@ -430,6 +444,8 @@ for tries in 0 08 99999 'limit=1' 'x[0]'; do STAPLE_TRIES="$tries" early "STAPLE
 NOTARY_WAIT=long early "NOTARY_WAIT must be"
 runs failure > "$FAKE/turns-red"
 unsigned "did not pass"
+echo 1111111111111111111111111111111111111111 > "$FAKE/moves-tag"
+unsigned "is on commit 111111111 now"
 for kind in Application Installer; do
     sed -i '' "/$kind/d" "$FAKE/identities"
     unsigned "no valid Developer ID $kind certificate"
@@ -517,10 +533,8 @@ refuses "the code changed"
 ! grep submit "$FAKE/steps" || fail "it sent a package that differs to Apple"
 reset
 echo TEAM000002 > "$FAKE/team"
-refuses "different teams"
-reset
-touch "$FAKE/refuse-install"
-refuses "macOS does not accept it"
+! try "sign 1.2.3" || fail "it went on with different teams"
+[[ "$output" == *"different teams"* ]] && ! grep -v ^GET "$FAKE/calls" || fail "it said: $output, and not: different teams"
 reset
 
 echo "- Ctrl-C ends it at any time, and leaves nothing"
@@ -531,12 +545,12 @@ for moment in build signing apple; do
     reset
 done
 
-echo "- After a failed upload, the signed package is kept, and only the upload is done again"
+echo "- Once Apple's answer is attached, the package is kept, and only the checks and the upload are done again"
 # Usage: goes_on   Deletes the draft, as the owner does, and starts again.
 goes_on() {
     [[ -s "$kept" && "$output" == *"$kept"* ]] || fail "the signed package is not kept: $output"
     [[ "$(jq -r '.[0].name' "$FAKE/releases")" == UNFINISHED* ]] || fail "the draft does not look unfinished"
-    rm -f "${FAKE:?}/broken" "${FAKE:?}/damage" "${FAKE:?}/hang-upload" "${FAKE:?}/waiting"
+    rm -f "${FAKE:?}/broken" "${FAKE:?}/damage" "${FAKE:?}/hang-upload" "${FAKE:?}/waiting" "${FAKE:?}/offline" "${FAKE:?}/refuse-install"
     echo '[]' > "$FAKE/releases"
     : > "$FAKE/steps"
     cp "$kept" "$folder/before"
@@ -558,6 +572,22 @@ runs failure > "$FAKE/red-later"
 runs success > "$FAKE/runs"
 echo '[{"name": "UNFINISHED"}]' > "$FAKE/releases"
 goes_on
+# The last checks fail, also at the second start. Nothing is uploaded until they pass.
+for problem in "offline answer could not be checked" "refuse-install macOS does not accept it"; do
+    touch "$FAKE/${problem%% *}"
+    for answer in sign upload; do
+        ! try "$answer 1.2.3" || fail "it went on, and should have said: ${problem#* }"
+        [[ "$output" == *"${problem#* }"* && -s "$kept" ]] && ! grep -v ^GET "$FAKE/calls" || fail "it said: $output, and not: ${problem#* }"
+    done
+    echo '[{"name": "UNFINISHED"}]' > "$FAKE/releases"
+    goes_on
+done
+# The owner deleted only the package, and not its record.
+mkdir -p "$state"
+echo "owner/tools tools-v1.2.3 $good 0" > "$kept.txt"
+try "sign 1.2.3" || fail "a record without its package: $output"
+[[ "$(ls -A "$state")" == lock ]] || fail "the old record is still there"
+reset
 touch "$FAKE/hang-upload"
 ! try "sign 1.2.3" || fail "a cancelled upload counts as passed"
 # Another package in its place is not published, and one of another commit neither.
@@ -572,7 +602,7 @@ keeps_out() {
     [[ "$output" == *"$1"* ]] && ! grep -v ^GET "$FAKE/calls" || fail "it said: $output, and not: $1"
 }
 echo more >> "$kept"
-keeps_out "is not the one that was checked"
+keeps_out "is not the one that was notarized"
 cp "$folder/right" "$kept"
 sed -i '' "s/$good/${good//[0-9]/0}/" "$kept.txt"
 keeps_out "is not from this commit"

@@ -40,7 +40,7 @@ while IFS= read -r program; do
 done <<< "$programs"
 echo "- The program in it too, with the hardened runtime"
 
-xcrun stapler validate -q "$package" || fail "Apple's answer is not attached to it."
+xcrun stapler validate -q "$package" || fail "Apple's attached answer could not be checked. This needs the network."
 echo "- Apple's answer is attached"
 
 # If the checks of macOS are turned off on this Mac, it accepts everything, but still
