@@ -12,7 +12,7 @@ GitHub's own Macs have an older macOS than the tools need, and often none is fre
 - [Update It](#update-it)
 - [Remove Everything](#remove-everything)
 
-**Releases are built and signed only on GitHub's Macs,** because another company prepared the image of the virtual Mac. A release needs only the result from here: the check of its commit on `ospark` must have passed. A check on another branch does not count, even for the same commit.
+**Releases are never built or signed in the virtual Mac,** because another company prepared its image. The owner [makes them](releasing.md) on their own Mac. A release needs only the result from here: the check of its commit on `ospark` must have passed. A check on another branch does not count, even for the same commit.
 
 ## Run a Check
 
@@ -237,7 +237,7 @@ The two Macs talk through a channel of Tart, not through the network.
 
 **Not tried:** the cleanup after a real crash of the command.
 
-**A green check does not say that Gatekeeper accepts the package,** on GitHub's Mac or here. The package of a check is not signed by a known developer. Only a [release](releasing.md) is, and there GitHub's Mac asks Gatekeeper.
+**A green check does not say that Gatekeeper accepts the package,** on GitHub's Mac or here. The package of a check is not signed by a known developer. Only a [release](releasing.md) is, and there the owner's Mac asks Gatekeeper.
 
 ## What Keeps the Mac Safe
 
@@ -288,7 +288,7 @@ The next push goes to GitHub's Macs again. The check fails there until they have
 
 ## Update It
 
-GitHub gives no job to a runner program that is about two months behind. For a newer one, change `runner_version` and `runner_checksum` in `virtual-mac.sh`. The checksum is on the [release page](https://github.com/actions/runner/releases). For a newer macOS or Xcode, pull the new image, and change `source_image` and `source_digest` too. `"$tart" fqn` with the name of the image shows its checksum. For a newer Xcode, also change its version in `virtual-mac-guest.sh`, `check.yml` and `tools-release.yml`, in every place. If the app moves to it too, do the same in its `app-check.yml`: in `DEVELOPER_DIR`, and in the step that requires this version. Until then, the check of the app fails with the new image.
+GitHub gives no job to a runner program that is about two months behind. For a newer one, change `runner_version` and `runner_checksum` in `virtual-mac.sh`. The checksum is on the [release page](https://github.com/actions/runner/releases). For a newer macOS or Xcode, pull the new image, and change `source_image` and `source_digest` too. `"$tart" fqn` with the name of the image shows its checksum. For a newer Xcode, also change its version in `virtual-mac-guest.sh`, `check.yml`, `tools-release.yml` and `release.sh`, in every place. If the app moves to it too, do the same in its `app-check.yml`: in `DEVELOPER_DIR`, and in the step that requires this version. Until then, the check of the app fails with the new image.
 
 For a newer Softnet, download it, change `softnet_checksum`, and follow [Softnet](#2-softnet) again. That needs no new image.
 

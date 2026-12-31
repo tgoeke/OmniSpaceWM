@@ -55,6 +55,9 @@ documents="$content/gather-windows.pkg/Payload/usr/local/share/doc/gather-window
 cmp LICENSE "$documents/LICENSE" || fail "another license"
 cmp Installer/Instructions.txt "$documents/Instructions.txt" || fail "other instructions"
 
+table="$(xar --dump-toc=- -f "$package")" || fail "the table of the package cannot be read"
+[[ "$table" == *"<name>Payload</name>"* && "$table" != *"<user>"* && "$table" != *"<uid>"* ]] || fail "it names the account that built it"
+
 echo "- A fixed place, and folders that exist stay as they are"
 [[ "$(attribute '//pkg-info/@overwrite-permissions' "$info")" == false ]] || fail "it could change folders that exist"
 [[ "$(attribute '//pkg-info/@identifier' "$info")" == "$id" ]] || fail "another identifier"

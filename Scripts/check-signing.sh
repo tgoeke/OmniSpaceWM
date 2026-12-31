@@ -2,7 +2,8 @@
 # Tries sign-package.sh and compare-packages.sh with certificates made for this test, in a temporary keychain.
 # Run `make check` first, because this takes its package. Nothing here opens a dialog, or uses a key of yours.
 # It signs only the program, because productsign wants a certificate that macOS trusts. Nothing here makes macOS trust one.
-# check.yml does that on a machine that is thrown away, between the other two forms, and `full` then signs the package too.
+# check.yml does that on a machine that is thrown away, between the other two forms, and `full` then signs the package too,
+# also in the way of a release on the owner's Mac.
 # Usage: check-signing.sh [PACKAGE]
 #        check-signing.sh certificates FOLDER                   only makes the certificates, in a new FOLDER
 #        check-signing.sh full MACHINE FOLDER [PACKAGE]         uses a copy of them. Only where throwaway-mac.sh agrees
@@ -43,6 +44,7 @@ all_keychains > "$folder/keychains" || fail "the list of keychains or the defaul
 
 # The certificates: a root, one in between, and two for signing. As with Apple's, each of the first two has its own key,
 # and each names the key above it. The two for signing share a key, because openssl puts only one into a file.
+# Application-2 and Installer-2 have the same names and another key, as after a renewal.
 cat > "$folder/openssl.cnf" <<CONFIG
 [ca]
 default_ca = test
@@ -80,24 +82,26 @@ extendedKeyUsage = critical, 1.2.840.113635.100.4.13
 CONFIG
 ssl() { "$openssl" "$@" < /dev/null > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "openssl $1"; }; }
 name() { echo "/CN=Developer ID $1: Throwaway Test (TEST000000)"; }
-# Usage: certificate KIND SUBJECT KEY ISSUER ISSUER-KEY SERIAL
+# Usage: certificate KIND SUBJECT KEY ISSUER ISSUER-KEY SERIAL [FILE]   FILE is KIND by default.
 certificate() {
     ssl req -new -key "$folder/$3" -subj "$2" -config "$folder/openssl.cnf" -out "$folder/request"
     ssl x509 -req -in "$folder/request" -CA "$folder/$4" -CAkey "$folder/$5" -set_serial "$6" -days 2 \
-        -extfile "$folder/openssl.cnf" -extensions "$1" -out "$folder/$1"
+        -extfile "$folder/openssl.cnf" -extensions "$1" -out "$folder/${7:-$1}"
 }
 if [[ $full == no ]]; then
-    for key in root-key intermediate-key leaf; do ssl genrsa -out "$folder/$key" 2048; done
+    for key in root-key intermediate-key leaf leaf-2; do ssl genrsa -out "$folder/$key" 2048; done
     ssl req -x509 -new -key "$folder/root-key" -days 2 -subj "/CN=Throwaway Root" -config "$folder/openssl.cnf" \
         -extensions root -out "$folder/root"
     certificate intermediate "/CN=Throwaway Intermediate" intermediate-key root root-key 2
     certificate Application "$(name Application)" leaf intermediate intermediate-key 3
     certificate Installer "$(name Installer)" leaf intermediate intermediate-key 4
+    certificate Application "$(name Application)" leaf-2 intermediate intermediate-key 5 Application-2
+    certificate Installer "$(name Installer)" leaf-2 intermediate intermediate-key 6 Installer-2
 else
-    cp "$made"/{root,root-key,intermediate,leaf,Application,Installer} "$folder/" || fail "the certificates are missing"
+    cp "$made"/{root,root-key,intermediate,leaf,leaf-2,Application,Installer,Application-2,Installer-2} "$folder/" || fail "the certificates are missing"
 fi
 # Also on your own Mac, which does not sign with this chain.
-for kind in Application Installer; do ssl verify -CAfile "$folder/root" -untrusted "$folder/intermediate" "$folder/$kind"; done
+for kind in Application Installer Application-2 Installer-2; do ssl verify -CAfile "$folder/root" -untrusted "$folder/intermediate" "$folder/$kind"; done
 if [[ -z "${tested:-}" ]]; then
     echo "Made certificates for the test"
     exit
@@ -108,7 +112,7 @@ if [[ $full == no ]]; then
             -out "$folder/$kind"
     done
 fi
-# Usage: bundle FILE CERTIFICATE ...   The first one must be of the key.
+# Usage: bundle FILE CERTIFICATE ...   The first one must be of the key, which is $of, or leaf.
 password='a "long\ pass'\''word$1'
 bundle() {
     local file="$1" first="$2" others=()
@@ -117,7 +121,7 @@ bundle() {
         cat "$@" > "$folder/others"
         others=(-certfile "$folder/others")
     fi
-    ssl pkcs12 -export -inkey "$folder/leaf" -in "$first" ${others[@]+"${others[@]}"} -out "$file" -passout "pass:$password"
+    ssl pkcs12 -export -inkey "$folder/${of:-leaf}" -in "$first" ${others[@]+"${others[@]}"} -out "$file" -passout "pass:$password"
 }
 both=("$folder/Application" "$folder/Installer")
 [[ $full == no ]] || both+=("$folder/intermediate")
@@ -307,6 +311,59 @@ if [[ $full == yes ]]; then
         [[ "$report" == *"$text"* ]] || { echo "$report" >&2; fail "the signature of the package lacks: $text"; }
     done
     compare "$tested" "$folder/whole.pkg"
+
+    echo "- In the way of a release on the owner's Mac, the chosen certificate signs, beside another one of the same name"
+    # A keychain with both pairs. It takes the place of the login keychain, so it is in the list too. See sign-package.sh.
+    own="$folder/own.keychain-db"
+    word="$("$openssl" rand -hex 16)"
+    keychain() { limited security "$@" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "security $1"; }; }
+    keychain create-keychain -p "$word" "$own"
+    keychain set-keychain-settings "$own"
+    keychain unlock-keychain -p "$word" "$own"
+    # Without the one in between, which macOS refuses to add twice.
+    of=leaf-2 bundle "$folder/second.p12" "$folder/Application-2" "$folder/Installer-2"
+    for file in both second; do
+        keychain import "$folder/$file.p12" -k "$own" -f pkcs12 -P "$password" -T /usr/bin/codesign -T /usr/bin/productsign
+    done
+    keychain set-key-partition-list -S apple-tool:,apple: -s -k "$word" "$own"
+    source Scripts/keychain-list.sh
+    read_keychains "$folder/output" || fail "$problem"
+    keychain list-keychains -d user -s "$own" "${keychains[@]}"
+    limited killall trustd || echo "trustd was not restarted"
+    sleep 2
+
+    # Usage: print FILE   The number that chooses a certificate.
+    print() { "$openssl" x509 -noout -fingerprint -sha1 -in "$folder/$1" | sed 's/.*=//' | tr -d ':'; }
+    # Usage: signs_here SIGNED
+    signs_here() {
+        Scripts/sign-package.sh sign-here "$tested" "$1" "$(shasum -a 256 "$tested" | cut -d ' ' -f 1)" "${machine[0]}" "$own" \
+            3> "$folder/checksum" > "$folder/said" 2>&1 < /dev/null
+    }
+    if signs_here "$folder/unclear.pkg"; then fail "it picked one of two certificates"; fi
+    for text in "several valid Developer ID Application certificates" "$(print Application)" "$(print Application-2)"; do
+        grep -qF "$text" "$folder/said" || { cat "$folder/said" >&2; fail "with two certificates, it did not say: $text"; }
+    done
+    for number in "" -2; do
+        chosen="$folder/chosen$number.pkg"
+        SIGN_APPLICATION="$(print "Application$number")" SIGN_INSTALLER="$(print "Installer$number")" signs_here "$chosen" ||
+            { cat "$folder/said" >&2; fail "it did not sign with the chosen certificates"; }
+        [[ "$(< "$folder/checksum")" == "$(shasum -a 256 "$chosen" | cut -d ' ' -f 1)" ]] || fail "it gave another checksum"
+        compare "$tested" "$chosen"
+        # Which ones signed, from the files themselves.
+        content "$chosen" "$folder/chosen$number"
+        limited codesign -d --extract-certificates="$folder/by$number-" "$folder/chosen$number/gather-windows.pkg/Payload/$program" \
+            2> "$folder/output" || { cat "$folder/output" >&2; fail "the certificates of the program could not be read"; }
+        ssl x509 -in "$folder/Application$number" -outform der -out "$folder/der"
+        cmp "$folder/der" "$folder/by$number-0" || fail "another certificate signed the program"
+        xar --dump-toc="$folder/toc" -f "$chosen"
+        xmllint --xpath 'string((//*[local-name()="X509Certificate"])[1])' "$folder/toc" | tr -d ' \n' | base64 -D > "$folder/in-package"
+        ssl x509 -in "$folder/Installer$number" -outform der -out "$folder/der"
+        cmp "$folder/der" "$folder/in-package" || fail "another certificate signed the package"
+    done
+    # This takes it off the list too.
+    keychain delete-keychain "$own"
+    nothing_left
+
     # Removing it would open a dialog that nobody can answer. Its key is deleted with the folder.
     echo "  The throwaway root stays trusted until this machine is deleted."
 else

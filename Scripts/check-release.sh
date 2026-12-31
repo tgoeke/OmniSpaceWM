@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 tag="$1"
 
 fail() {
-    echo "::error::$1"
+    echo "${GITHUB_ACTIONS:+::error::}$1"
     exit 1
 }
 

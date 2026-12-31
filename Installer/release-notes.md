@@ -23,4 +23,4 @@ SHA-256 of `gather-windows-{{VERSION}}.pkg`:
 
 ## Source
 
-Built by GitHub from commit [{{COMMIT}}](https://github.com/tgoeke/OmniSpaceWM/tree/{{COMMIT}}).
+Built from commit [{{COMMIT}}](https://github.com/tgoeke/OmniSpaceWM/tree/{{COMMIT}}).

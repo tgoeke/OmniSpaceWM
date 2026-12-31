@@ -7,7 +7,7 @@ folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
 
 fail() {
-    echo "::error::After signing: $1"
+    echo "${GITHUB_ACTIONS:+::error::}After signing: $1"
     exit 1
 }
 

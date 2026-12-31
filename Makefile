@@ -7,7 +7,7 @@ SWIFT := xcrun swift
 
 APPS := .build/test-apps
 
-.PHONY: check build test apps package check-signing virtual-mac-check virtual-mac-app-check window-positions live-check-build live-check clean
+.PHONY: check build test apps package check-signing virtual-mac-check virtual-mac-app-check window-positions live-check-build live-check release clean
 
 # Opens and moves no window, and creates no display.
 check: build test apps window-positions live-check-build
@@ -23,6 +23,7 @@ check: build test apps window-positions live-check-build
 	./Scripts/check-skipped-list.sh
 	./Scripts/check-package.sh
 	./Scripts/check-release-scripts.sh
+	./Scripts/check-release-here.sh
 	./Scripts/check-virtual-mac.sh
 	@echo "make check passed"
 
@@ -42,6 +43,10 @@ package:
 # Signs the package of `make check` with certificates made for this test, in a temporary keychain. It takes seconds.
 check-signing:
 	./Scripts/check-signing.sh
+
+# Makes a signed draft release of the tag TAG on this Mac, and asks before. Only for a person. See docs/releasing.md.
+release:
+	@./Scripts/release.sh "$$TAG"
 
 # Does the waiting check of GitHub in a virtual Mac without a window, and deletes it. See docs/virtual-mac.md.
 virtual-mac-check:

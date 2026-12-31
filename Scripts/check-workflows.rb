@@ -28,17 +28,25 @@ jobs = release["jobs"]
 build, sign, draft = jobs.values_at("build", "sign", "draft")
 testing = check["jobs"]["check"]
 secret = ->(part) { part.to_s.include?("secrets") }
-# Where a command is: the number of the step, and the place in it.
+# What a step runs, without comments, so that a command in one does not count. Only for what must be there: GitHub fills in
+# a secret in a comment too.
+code = ->(step) { step["run"].to_s.gsub(/(?<![^\s;&|()])#.*/, "") }
+# Where a script runs a command: at the start of a line, or after a sign such as `|` that is not in quotes. Behind echo, it
+# would only be printed.
+executed = lambda do |script, text|
+  /^(?:(?:[^"\n]|"[^"\n]*")*?[;&|({])? *(?:if |exec )?(?:\.\/Scripts\/)?(#{Regexp.escape(text)})/.match(script)&.begin(1)
+end
+runs = ->(job, text) { job["steps"].index { |step| executed.(code.(step), text) } }
+# The number of the step, and the place in it.
 at = lambda do |job, text|
-  step = job["steps"].index { |one| one["run"].to_s.include?(text) }
-  step && [step, job["steps"][step]["run"].index(text)]
+  step = runs.(job, text)
+  step && [step, executed.(code.(job["steps"][step]), text)]
 end
 ordered = ->(places) { places.each_cons(2).all? { |a, b| (a <=> b) == -1 } }
-runs = ->(job, text) { job["steps"].index { |step| step["run"].to_s.include?(text) } }
 uses = ->(job, name) { job["steps"].select { |step| step["uses"].to_s.start_with?("actions/#{name}@") } }
 
 # YAML reads the word `on` as true.
-wrong("a release starts from something else than a tag tools-v*") unless release[true] == { "push" => { "tags" => ["tools-v*"] } }
+wrong("a release starts from something else than a person") unless release[true] == { "workflow_dispatch" => nil }
 wrong("the checks start from something else") unless check[true] == { "push" => { "branches" => ["**"] } }
 # With the branch in the name, a push never cancels the check of another branch.
 wrong("a push could cancel the check of another branch, or wait behind an older one") unless
@@ -85,7 +93,7 @@ end
   place = job["steps"].index(uses.(job, "checkout")[0])
   wrong("the commit is not read right after the checkout") unless position && position == place + 1 && uses.(job, "checkout").length == 1 &&
     job["steps"][place]["with"] == { "persist-credentials" => false } &&
-    job["steps"][position]["run"].include?('commit="$(git rev-parse HEAD)"') && job["steps"][position]["run"].include?('"$GITHUB_SHA^{commit}"')
+    ['commit="$(git rev-parse HEAD)"', '"$GITHUB_SHA^{commit}"'].all? { |text| code.(job["steps"][position]).include?(text) }
 end
 outputs = build["outputs"].map { |name, value| [name, value[/steps\.(\w+)\.outputs\.#{name} /, 1]] }.to_h
 wrong("the outputs come from other steps") unless outputs == { "version" => "package", "commit" => "source", "checksum" => "package" }
@@ -96,6 +104,10 @@ wrong("a job checks out something else than the built commit") unless [sign, dra
 before = ["check-release.sh", "check-tested.sh", "make package", "check-package-contents.sh"].map { |command| at.(build, command) }
 wrong("a step before the package is kept is missing, or in another order") unless before.all? && ordered.(before) &&
   before.map(&:first).each_cons(2).all? { |a, b| b == a + 1 }
+tagged = build["steps"][before[0][0]]
+wrong("a release can start on a branch") unless tagged["env"]["TAG"] == "${{ github.ref_name }}" &&
+  tagged["run"].lines[0].match?(/\A\[\[ "\$GITHUB_REF_TYPE" == tag \]\] \|\| \{ echo "[^"]+"; exit 1; \}\n\z/) &&
+  tagged["run"].lines[1..-1] == [%(./Scripts/check-release.sh "$TAG"\n)]
 asked = build["steps"][before[1][0]]
 wrong("another commit is asked about") unless asked["env"] == { "GH_TOKEN" => "${{ github.token }}", "COMMIT" => "${{ steps.source.outputs.commit }}" } &&
   asked["run"] == './Scripts/check-tested.sh "$COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"'
@@ -112,10 +124,10 @@ wrong("the release starts what it built") if build.to_s =~ /make (check|test|liv
 
 made, installed = runs.(testing, "make package"), runs.(testing, "sudo installer")
 wrong("the package is not installed right after it was made") unless made && installed == made + 1
-script = testing["steps"][installed]["run"]
+script = code.(testing["steps"][installed])
 wrong("the installed package is not compared with the made one") unless script.scan("shasum -a 256 -c").length == 2 &&
   script.rstrip.end_with?('echo "$CHECKSUM  $package" | shasum -a 256 -c -')
-parts = [script.index("shasum -a 256 -c"), script.index("check-package-contents.sh"), script.index("-pkg \"$package\""), script.rindex("shasum -a 256 -c")]
+parts = [executed.(script, "shasum -a 256 -c"), executed.(script, "check-package-contents.sh"), script.index("-pkg \"$package\""), script.rindex("shasum -a 256 -c")]
 # Whole lines, so that a comment does not count.
 stopped = [
   /\Aif sudo installer -pkg "\$package" -target \/ 2>&1 \| tee "\$said"; then fail "[^"]+"; fi\z/,
@@ -159,7 +171,7 @@ order = [
   ["the keys are not deleted", "sign-package.sh clean"],
   ["the signed package is not compared with the built one", "compare-packages.sh"],
   ["macOS is not asked about the signed package", "check-signed-package.sh"],
-  ["the signed package gets no checksum", "checksum="]
+  ["the signed package gets no checksum", 'echo "checksum=']
 ].map { |text, command| [text, at.(sign, command)] }
 order.each { |text, found| wrong(text) unless found }
 wrong("the steps of the signing are in another order") unless ordered.(order.map(&:last))
@@ -171,7 +183,7 @@ wrong("the check is not asked about again before the signing") unless again["env
   again["run"].lines.map(&:strip) == ['./Scripts/check-release.sh "$TAG"', './Scripts/check-tested.sh "$COMMIT"']
 again = draft["steps"][-2]
 wrong("the check is not asked about again before the draft") unless
-  again["run"] == './Scripts/check-tested.sh "$COMMIT"' && again["env"]["COMMIT"] == built && draft["steps"].last["run"].include?("draft-release.sh")
+  again["run"] == './Scripts/check-tested.sh "$COMMIT"' && again["env"]["COMMIT"] == built && runs.(draft, "draft-release.sh") == draft["steps"].length - 1
 wrong("the keys are not always deleted") unless sign["steps"][0]["id"] == "machine" &&
   sign["steps"][clean]["if"] == "always() && steps.machine.outcome == 'success'"
 others = sign["steps"].each_with_index.reject { |_, index| index == clean }.map(&:first)

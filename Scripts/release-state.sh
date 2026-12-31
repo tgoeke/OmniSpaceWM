@@ -9,7 +9,7 @@ commit="$2"
 branch=ospark
 
 fail() {
-    echo "::error::$1"
+    echo "${GITHUB_ACTIONS:+::error::}$1"
     exit 1
 }
 

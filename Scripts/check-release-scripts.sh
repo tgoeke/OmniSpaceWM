@@ -20,66 +20,8 @@ stops() {
     [[ "$output" == *"$text"* ]] || fail "it said: $output, and not: $text"
 }
 
-# GitHub: a list of releases in a file. Like the real one, it hides drafts from a token that may not write.
 mkdir "$folder/bin" "$FAKE"
-cat > "$folder/bin/gh" <<'GH'
-#!/bin/bash
-set -euo pipefail
-[[ "$1" == api ]]
-shift
-method=GET filter=. input="" url=""
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        -X) method="$2"; shift ;;
-        --jq) filter="$2"; shift ;;
-        --input) input="$2"; shift ;;
-        -H) shift ;;
-        --paginate) ;;
-        *) url="$1" ;;
-    esac
-    shift
-done
-echo "$method $url" >> "$FAKE/calls"
-[[ "$(cat "$FAKE/broken" 2> /dev/null)" != "$method $url" ]] || { echo "HTTP 500" >&2; exit 1; }
-base="repos/$GITHUB_REPOSITORY"
-all="$FAKE/releases"
-save() { cat > "$all.new"; mv "$all.new" "$all"; }
-case "$method $url" in
-    "GET $base/commits/tags/"*)
-        # The tag moves once the draft is there.
-        [[ ! -e "$FAKE/moves" || "$(jq length "$all")" == 0 ]] || echo 1111111111 > "$FAKE/${url##*/}"
-        jq -n --arg sha "$(cat "$FAKE/${url##*/}")" '{$sha}' ;;
-    "GET $base/git/ref/heads/ospark")
-        jq -n --arg sha "$(git -C "$FAKE/../origin" rev-parse --verify refs/heads/ospark)" '{object: {$sha}}' ;;
-    "GET $base/compare/"*"..."*)
-        # Git reads the first name as any branch or tag. The branch is rewritten once the draft is there.
-        place="${url#*/compare/}"
-        if [[ ! -e "$FAKE/rewritten" || "$(jq length "$all")" == 0 ]] &&
-            git -C "$FAKE/../origin" merge-base --is-ancestor "${place#*...}" "${place%%...*}" 2> /dev/null; then
-            echo '{"status": "behind"}'
-        else
-            echo '{"status": "diverged"}'
-        fi ;;
-    "GET $base/actions/workflows/check.yml/runs?head_sha="*"&event=push&branch=ospark&per_page=100") cat "$FAKE/runs" ;;
-    "GET $base/releases?per_page=100")
-        jq --arg token "$GH_TOKEN" 'map(select($token == "write" or (.draft | not)))' "$all" ;;
-    "POST $base/releases")
-        [[ "$GH_TOKEN" == write ]]
-        jq --slurpfile new <(cat) '. + [$new[0] + {id: (length + 1)}]' "$all" | save
-        jq '.[-1] + {upload_url: "https://uploads.example/assets{?name,label}"}' "$all"
-        [[ ! -e "$FAKE/other" ]] || jq '. + [.[-1] + {id: 99}]' "$all" | save ;;
-    "POST https://uploads.example/assets?name="*) cp "$input" "$FAKE/asset"; echo "${url#*=}" > "$FAKE/asset-name"; echo '{"id": 7}' ;;
-    "GET $base/releases/assets/7") cat "$FAKE/asset"; cat "$FAKE/damage" 2> /dev/null || true ;;
-    "PATCH $base/releases/"*)
-        # Without a tag in the request, a draft loses the one that it has.
-        jq --slurpfile new <(cat) --argjson id "${url##*/}" \
-            'map(if .id == $id then (if .draft then .tag_name = "untagged-4d66" else . end) + $new[0] else . end)' "$all" | save
-        [[ ! -e "$FAKE/untagged" ]] || jq 'map(.tag_name = "untagged-4d66")' "$all" | save
-        jq --argjson id "${url##*/}" '.[] | select(.id == $id) + {html_url: "https://example/draft"}' "$all" ;;
-    *) echo "unexpected: $method $url" >&2; exit 1 ;;
-esac > "$FAKE/answer"
-if [[ "$url" == */assets/7 ]]; then cat "$FAKE/answer"; else jq -r "$filter" "$FAKE/answer"; fi
-GH
+cp Scripts/stand-in-gh.sh "$folder/bin/gh"
 chmod +x "$folder/bin/gh"
 export PATH="$folder/bin:$PATH" GH_TOKEN=read
 echo '[]' > "$FAKE/releases"
@@ -189,6 +131,7 @@ draft=(Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "$sum")
 export GH_TOKEN=write
 repair() {
     rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves" "${FAKE:?}/rewritten" "${FAKE:?}/untagged"
+    rm -f "${FAKE:?}/publishes" "${FAKE:?}/publishes-late" "${FAKE:?}/publishes-last" "${FAKE:?}/lost-answer" "${FAKE:?}/exchanges" "${FAKE:?}/edits" "${FAKE:?}/removes"
     echo "$good" > "$FAKE/tools-v1.2.3"
 }
 reset() {
@@ -204,6 +147,13 @@ body="$(one body)"
 [[ "$body" == *"$sum"* && "$body" == *"$good"* && "$body" != *"{{"* ]] || fail "the notes lack something: $body"
 cmp "$package" "$FAKE/asset"
 [[ "$(< "$FAKE/asset-name")" == gather-windows-1.2.3.pkg ]] || fail "the file has another name"
+# Another file in its place, after its checksum was taken.
+reset
+cp "$package" "$folder/right"
+echo "$package" > "$FAKE/exchanges"
+"${draft[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "the package that was checked is not uploaded"; }
+cmp "$folder/right" "$FAKE/asset"
+cp "$folder/right" "$package"
 
 for kind in true false; do
     reset "[{\"id\": 1, \"tag_name\": \"tools-v1.2.3\", \"name\": \"old\", \"draft\": $kind}]"
@@ -246,6 +196,43 @@ unfinished "The notes were not added"
 reset
 touch "$FAKE/untagged"
 stops "does not have the tag tools-v1.2.3. Delete it" "${draft[@]}"
+# Published before or after the upload. Nothing more is sent. In between, only GitHub can refuse the file: the releases of
+# our repository cannot be changed once they are published.
+reset
+touch "$FAKE/publishes"
+stops "is not a draft any more" "${draft[@]}"
+! grep -E 'uploads|PATCH' "$FAKE/calls" || fail "it changed a published release"
+reset
+touch "$FAKE/publishes-late"
+stops "is not a draft any more" "${draft[@]}"
+! grep PATCH "$FAKE/calls" || fail "it changed a published release"
+# Just before the last request, which GitHub then refuses.
+reset
+touch "$FAKE/publishes-last"
+stops "is not a draft any more" "${draft[@]}"
+# Somebody deletes the package from the draft.
+reset
+touch "$FAKE/removes"
+stops "does not have exactly the uploaded package" "${draft[@]}"
+# The last answer of GitHub gets lost, but the draft is finished.
+reset
+touch "$FAKE/lost-answer"
+"${draft[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "a finished draft counts as unfinished"; }
+grep -qF "https://example/draft" "$folder/output" || fail "it does not name the finished draft"
+# The last request gets lost, and somebody changes the draft: only the title, or everything except one thing.
+wanted="$(jq -c '.[0] | {tag_name, target_commitish, name, body, draft, prerelease}' "$FAKE/releases")"
+for change in '{name}' '.name = "gather-windows 1.2.3 "' '.body += "more"' '.prerelease = false' '.tag_name += "0"' \
+    '.assets = []' '.assets = [{id: 8, name: "gather-windows-1.2.3.pkg"}]' '.assets = [{id: 7, name: "other.pkg"}]'; do
+    reset
+    jq "$change" <<< "$wanted" > "$FAKE/edits"
+    stops "Delete it, then start again" "${draft[@]}"
+done
+reset
+echo "$wanted" > "$FAKE/edits"
+"${draft[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "a draft that has everything counts as unfinished"; }
+reset
+echo always > "$FAKE/lost-answer"
+stops "did not say whether the draft is finished" "${draft[@]}"
 
 # With words of the key of the test, which must not count as that key.
 canary="a secret line of the developer $$"
@@ -417,6 +404,8 @@ refused() {
     stops "This Mac is not thrown away" as "$1" "$2" "$pretended/Scripts/throwaway-mac.sh" "$3"
     stops "full is only for" as "$1" "$2" "$signing" full "$3" "$folder/none" "$folder/none"
     stops "GitHub's own machine" as "$1" "$2" "${program[@]}" "$3"
+    # The way of a release on the owner's Mac has a test too, and only there it goes without a person.
+    [[ -z "$3" ]] || stops "This Mac is not thrown away" as "$1" "$2" "${program[0]}" sign-here "$folder/none" "$folder/none.pkg" 0 "$3" "$folder/none"
 }
 for place in "0 none" "0 mark" "1 none" "1 mark"; do
     kind $place
@@ -490,14 +479,19 @@ broken tools-release 's/if: always\(\) .*/if: always()/' "not always deleted"
 broken tools-release 's/id: machine/id: other/' "not always deleted"
 broken tools-release 's/(download-artifact@)[0-9a-f]+/\1v8/' "not fixed to a commit"
 broken tools-release 's/cancel-in-progress: false/cancel-in-progress: true/' "could overlap"
-broken tools-release 's/tools-v\*/*/' "something else than a tag"
+for event in 'push:\n    tags: ["tools-v*"]' 'push:' 'schedule:\n    - cron: "0 0 * * *"' 'workflow_call:'; do
+    broken tools-release "s/^  workflow_dispatch:/&\\n  $event/" "something else than a person"
+    broken tools-release "s/^  workflow_dispatch:/  $event/" "something else than a person"
+done
+broken tools-release '/GITHUB_REF_TYPE/d' "can start on a branch"
+broken tools-release '/GITHUB_REF_TYPE/s/exit 1/true/' "can start on a branch"
 broken tools-release '/CHECKSUM  built/d' "the checksum of the built package is not checked before the signing"
 broken tools-release '/^  sign:/,$s/^( +).*check-release.sh.*/\1true/' "the tag is not checked again"
 broken tools-release '/^  sign:/,/^  draft:/s/^( +).*check-tested.sh.*/\1true/' "the check is not asked about again before the signing"
 broken tools-release '/^  sign:/,/^  draft:/s/^( +)(.*check-tested.sh.*)/\1# \2/' "the check is not asked about again before the signing"
 broken tools-release '/^  sign:/,/^  draft:/s/COMMIT: .*/COMMIT: ${{ github.event.before }}/' "the check is not asked about again before the signing"
 broken tools-release '/^  draft:/,$s/run: .*check-tested.sh.*/run: true/' "the check is not asked about again before the draft"
-broken tools-release '/^  build:/,/^  sign:/s/run: .*check-release.sh.*/run: true/' "a step before the package is kept is missing"
+broken tools-release '/^  build:/,/^  sign:/s/^( +).*check-release.sh.*/\1true/' "a step before the package is kept is missing"
 broken tools-release '/^  build:/,/^  sign:/s/run: .*check-tested.sh.*/run: true/' "a step before the package is kept is missing"
 broken tools-release '/check-package-contents.sh/d' "a step before the package is kept is missing"
 broken tools-release 's/^( +)make package$/\1true/' "a step before the package is kept is missing"
@@ -516,6 +510,14 @@ broken tools-release '/CHECKSUM  \$package/d' "not kept right after it was looke
 broken tools-release 's/retention-days: 7/retention-days: 1/' "kept longer"
 broken tools-release '/compare-packages.sh/d' "is not compared with the built one"
 broken tools-release '/check-signed-package.sh/d' "macOS is not asked"
+# A command in a comment does not count, and neither does one that is only printed.
+for comment in 's/\.\/Scripts/# &/' 's/\.\/Scripts/true # &/' 's/\.\/Scripts/true;# &/' 's/\.\/Scripts/echo &/' 's/\.\/Scripts/echo "a; &/'; do
+    broken tools-release "/compare-packages.sh/$comment" "is not compared with the built one"
+    broken tools-release "/check-signed-package.sh/$comment" "macOS is not asked"
+    broken tools-release "/sign-package.sh clean/$comment" "the keys are not deleted"
+    broken tools-release "/check-package-contents.sh/$comment" "a step before the package is kept is missing"
+    broken check "/check-package-contents.sh/$comment" "the commands of the installation are in another order"
+done
 broken tools-release 's/ref: .*/ref: ospark/' "something else than the built commit"
 broken tools-release 's|path: signed/.*|path: .|' "another file is uploaded"
 broken tools-release 's/retention-days: 1/retention-days: 90/' "kept longer"
@@ -524,6 +526,7 @@ broken tools-release 's/TRUSTD_PAUSE: 2s/TRUSTD_PAUSE: 1m/' "the signing step en
 broken tools-release 's/STAPLE_TRIES: 5/&\n      PRODUCTSIGN: other/' "only for tests"
 broken tools-release '/timeout-minutes: 3$/d' "has no time limit"
 broken tools-release 's/steps.signed.outputs/steps.other.outputs/' "is not that of the signed package"
+broken tools-release '/draft-release.sh/s/\.\/Scripts/echo &/' "the check is not asked about again before the draft"
 swapped="$(sed -n 's/^ *\(.*check-signed-package.sh.*\)/\1/p' .github/workflows/tools-release.yml)"
 broken tools-release "/check-signed-package.sh/d; s|^( +)(./Scripts/compare-packages.sh .*)|\\1$swapped; \\2|" "in another order"
 broken tools-release 's/^    needs: \[build, sign\]/&\n    if: always()/' "go on after a failure"
