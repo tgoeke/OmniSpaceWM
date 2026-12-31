@@ -241,7 +241,8 @@ certificate() { sed -n "/^SHA-1 hash: $1/,/^-----END/p" "$folder/certificates"; 
 is_own() {
     local sum
     sum="$(certificate "$installer" | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':')"
-    [[ -n "$sum" && "$(pkgutil --check-signature "$1" | tr -d ' \n')" == *"SHA256Fingerprint:$sum"* ]] ||
+    limited pkgutil --check-signature "$1" < /dev/null > "$folder/signature" || true
+    [[ -n "$sum" && "$(tr -d ' \n' < "$folder/signature")" == *"SHA256Fingerprint:$sum"* ]] ||
         fail "The package was signed with another certificate."
 }
 # Usage: has_sum FILE CHECKSUM WHAT
