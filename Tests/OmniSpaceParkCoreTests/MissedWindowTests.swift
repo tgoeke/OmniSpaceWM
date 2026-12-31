@@ -235,6 +235,17 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
+    /// Its application says just before the move that it is in reach.
+    @Test func comparesTheTwoPlacesOfAWindowThatWasSkipped() throws {
+        for (aside, end) in [(CGVector.zero, nothingLost), (CGVector(dx: -900, dy: 0), "ERR: 1021")] {
+            let mac = FakeMac()
+            mac.add(notes, lost)
+            mac.afterSecondLook { $0.change(0) { ($0.frame, $0.listedAside) = (inView, aside) } }
+            let report = try gather(on: mac)
+            #expect(report.lines.count == 1 && report.lines[0].hasSuffix(end) && mac.requests.isEmpty, "\(report.text)")
+        }
+    }
+
     /// Calls `check` with a new Mac for each step at which the change can come.
     private func atEachStep(
         _ make: () -> FakeMac, change: @escaping @Sendable (FakeMac) -> Void, check: (FakeMac, Int) throws -> Void

@@ -90,6 +90,7 @@ public struct Gather: Sendable {
                 let id = move.window.id
                 if let landing = landings[id] {
                     if case .skipped(let choice) = landing { findings.count(choice) }
+                    if landing == .skipped(.leave) { seen.skipped.insert(id) }
                     if case .at = landing { seen.landed[id] = move.window.frame }
                     seen.outcomes[id] = landing.outcome(of: move, on: target)
                 } else if !forbidden.contains(move.application) {
@@ -216,13 +217,15 @@ public struct Gather: Sendable {
         var apartDialogs: Set<Int> = []
         /// Those that macOS did not list as open here at the first look, for example because they are on another Space. By `id`.
         var notInView: Set<Int> = []
+        /// Those that were not moved, because they were in reach just before that. By `id`.
+        var skipped: Set<Int> = []
         /// Whether the two places of a window could not be compared, or not for a second time.
         var isAnyNotCompared = false
 
         /// The windows to compare at the end, besides the misplaced ones. `last` is the last list. Usually none, because
         /// a window that was moved counts only if its place there is another one than after the move, or if it is missing in a complete
-        /// list although it was in the first one. Any other one counts only if it is out of reach there: those in `lost`, by `id`.
-        /// A dialog also counts if its two places are apart. It is never moved.
+        /// list although it was in the first one. One that was skipped just before its move always counts. Any other one counts only if
+        /// it is out of reach there: those in `lost`, by `id`. A dialog also counts if its two places are apart. It is never moved.
         func othersToCompare(_ last: [ListedWindow], isComplete: Bool, lost: Set<Int>) -> [MisplacedWindow] {
             let last = Dictionary(last.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
             var others = suspects.filter { restless.contains($0.key) || amongMany.contains($0.key) || notCompared.contains($0.key) }
@@ -234,7 +237,7 @@ public struct Gather: Sendable {
                     guard listed != nil || isMissing else { continue }
                     let places = TwoPlaces(reported: window.frame, listed: listed?.frame ?? window.frame)
                     let isDialog = window.kind == .other && !application.isHidden && listed?.looksReal(as: window) == true
-                    if isMissing || lost.contains(window.id) || (wasMoved || isDialog) && places.areApart {
+                    if isMissing || lost.contains(window.id) || skipped.contains(window.id) || (wasMoved || isDialog) && places.areApart {
                         others[window.id] = MisplacedWindow(
                             application: application, id: window.id, number: number, places: places,
                             kinds: window.kind == .fullscreen ? [.ordinary, .fullscreen] : [.ordinary],
@@ -247,7 +250,9 @@ public struct Gather: Sendable {
         }
 
         /// Whether nothing was wrong with it before the last list.
-        func isNew(_ window: MisplacedWindow) -> Bool { suspects[window.id] == nil && landed[window.id] == nil }
+        func isNew(_ window: MisplacedWindow) -> Bool {
+            suspects[window.id] == nil && landed[window.id] == nil && !skipped.contains(window.id)
+        }
 
         /// Whether nobody knows if the window was moved.
         func isUnsettled(_ window: MisplacedWindow) -> Bool {
