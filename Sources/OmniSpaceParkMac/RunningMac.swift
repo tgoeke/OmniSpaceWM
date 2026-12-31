@@ -220,8 +220,7 @@ public final class RunningMac: Mac {
 
     public func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? {
         guard let open = OpenWindows(), let all = snapshot(.optionAll) else { return nil }
-        // Menu bars and the like are on other layers.
-        let windows = all.windows.filter { !$0.isOnScreen && $0.window.layer == 0 }.map {
+        let windows = all.windows.filter { !$0.isOnScreen }.map {
             OffScreenWindow(window: $0.window, isOpenHere: open.isOpenHere($0.window))
         }
         return WindowSnapshot(windows: windows, isMissionControlOpen: all.isMissionControlOpen)

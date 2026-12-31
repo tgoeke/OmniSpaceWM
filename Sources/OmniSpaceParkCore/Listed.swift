@@ -6,6 +6,8 @@ struct Listed: Sendable {
     /// Those that are missing in `windows` because macOS refused to say whether they are open. Nil if it gave no list of
     /// the windows that are not on the screen.
     var refused: Set<Int>?
+    /// The other ones for which macOS refused. They count only if an application reports them.
+    var doubtful: [ListedWindow] = []
 
     /// Whether macOS said of every window that matters whether it is open.
     var isComplete: Bool { refused?.isEmpty == true }
@@ -32,7 +34,7 @@ struct ListAnswer: Sendable {
     var listed: Listed?
     /// Whether it was open in any of the lists. Nil if macOS did not say so for one of them.
     var isMissionControlOpen: Bool?
-    /// The processes with a window, whatever its place is. Nil without a list.
+    /// The processes with a window, whatever its place is, or with something like a dialog out of reach. Nil without a list.
     var owners: Set<Int32>?
 
     func listing(of number: Int) -> Listing { listed?.listing(of: number) ?? .notKnown }
@@ -44,25 +46,33 @@ extension MacReader {
     func list(until deadline: Instant) -> ListAnswer {
         // The ones that would be out of reach if they are open.
         let pids = Set(applications.filter { !$0.isHidden }.map(\.pid))
-        return list(until: deadline, isEnough: { _ in false }) {
+        return list(until: deadline, isEnough: { _ in false }, mayMatter: { pids.contains($0.pid) && $0.canBeSeen }) {
             pids.contains($0.pid) && $0.looksReal && displays.lose($0.frame)
         }
     }
 
     /// Only for finding these windows. If all are on the screen, nothing else is asked, because the places would get old.
     func list(_ numbers: Set<Int>, until deadline: Instant) -> ListAnswer {
-        list(until: deadline, isEnough: { numbers.isSubset(of: $0.map(\.number)) }) { numbers.contains($0.number) }
+        list(until: deadline, isEnough: { numbers.isSubset(of: $0.map(\.number)) }, mayMatter: { _ in false }) {
+            numbers.contains($0.number)
+        }
     }
 
+    /// `mayMatter`: only if an application reports it.
     private func list(
-        until deadline: Instant, isEnough: ([ListedWindow]) -> Bool, matters: (ListedWindow) -> Bool
+        until deadline: Instant, isEnough: ([ListedWindow]) -> Bool, mayMatter: (ListedWindow) -> Bool,
+        matters: (ListedWindow) -> Bool
     ) -> ListAnswer {
+        // Many background helpers have something on another layer, so only what is out of reach counts there.
+        func owns(_ window: ListedWindow) -> Bool {
+            window.looksReal || window.canBeDialog && displays.lose(window.frame, isOrdinary: false)
+        }
         // Each has its own answer, so that one without an answer does not take the others with it.
         let onScreen = runTogether([0], until: deadline) { _ in onScreenWindows() }[0] ?? nil
         guard let onScreen else { return ListAnswer() }
         var windows = onScreen.windows
         var answer = ListAnswer(
-            isMissionControlOpen: onScreen.isMissionControlOpen, owners: Set(windows.filter(\.looksReal).map(\.pid)))
+            isMissionControlOpen: onScreen.isMissionControlOpen, owners: Set(windows.filter(owns).map(\.pid)))
         guard answer.isMissionControlOpen == false else { return answer }
         answer.listed = Listed(windows: windows, refused: [])
         if isEnough(windows) { return answer }
@@ -75,22 +85,29 @@ extension MacReader {
         func refusedOnes(_ windows: [OffScreenWindow]) -> Set<Int> {
             Set(windows.filter { $0.isOpenHere == nil && matters($0.window) }.map(\.window.number))
         }
+        func doubtfulOnes(_ windows: [OffScreenWindow]) -> [ListedWindow] {
+            windows.filter { $0.isOpenHere == nil && !matters($0.window) && mayMatter($0.window) }.map(\.window)
+        }
         guard let first = offScreen() else {
             answer.listed?.refused = nil
             return answer
         }
-        var refused = refusedOnes(first)
+        var (refused, doubtful) = (refusedOnes(first), doubtfulOnes(first))
         // A window that has just closed is gone now. For any other one, it is not known if it is lost, also if it was
         // not there before.
-        let again = refused.isEmpty ? [] : offScreen()
-        if let again { refused = refusedOnes(again).subtracting(first.filter { $0.isOpenHere != nil }.map(\.window.number)) }
+        let again = refused.isEmpty && doubtful.isEmpty ? [] : offScreen()
+        if let again {
+            let answered = Set(first.filter { $0.isOpenHere != nil }.map(\.window.number))
+            refused = refusedOnes(again).subtracting(answered)
+            doubtful = doubtfulOnes(again).filter { !answered.contains($0.number) }
+        }
         var numbers = Set(windows.map(\.number))
         for other in first + (again ?? [])
         where other.isOpenHere == true && numbers.insert(other.window.number).inserted {
             windows.append(other.window)
         }
-        answer.listed = Listed(windows: windows, refused: refused)
-        answer.owners?.formUnion(windows.filter(\.looksReal).map(\.pid))
+        answer.listed = Listed(windows: windows, refused: refused, doubtful: doubtful)
+        answer.owners?.formUnion(windows.filter(owns).map(\.pid))
         return answer
     }
 }

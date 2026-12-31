@@ -76,6 +76,16 @@ import Testing
         #expect(open.isMissionControlOpen() == true && closed.isMissionControlOpen() == false)
     }
 
+    /// A dialog is on layer 3 or 8, also beyond every display.
+    @Test @MainActor func everyLayerFromZeroUpIsRead() {
+        let mac = RunningMac(request: Settings().time(.rescueRequest)) { _ in
+            [-1, 0, 3, 8, 25].flatMap { Self.entries(Self.browser, $0, [(20_000 + $0, 0, 500, 400)], isOnScreen: false) }
+        } findMissionControl: { [Self.windowManager] }
+        // Nil without a window server.
+        guard let windows = mac.offScreenWindows()?.windows else { return }
+        #expect(windows.map(\.window.layer) == [0, 3, 8, 25])
+    }
+
     /// One display is enough, whatever the others are at that moment.
     @Test func oneCoveredDisplayIsEnough() {
         for display in Self.displays {

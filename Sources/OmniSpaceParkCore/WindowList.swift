@@ -62,8 +62,22 @@ enum Outcome: Sendable {
 }
 
 extension ListedWindow {
-    var looksReal: Bool {
-        layer == 0 && alpha >= 0.1
-            && frame.width >= WindowList.smallest.width && frame.height >= WindowList.smallest.height
+    /// 0 is for ordinary windows, 3 for floating ones and panels, and 8 for modal dialogs.
+    private static let dialogLayers: Set<Int> = [0, 3, 8]
+
+    var canBeSeen: Bool {
+        alpha >= 0.1 && frame.width >= WindowList.smallest.width && frame.height >= WindowList.smallest.height
+    }
+
+    /// For one that no application reports: menu bars, helpers and the like are on other layers.
+    var looksReal: Bool { layer == 0 && canBeSeen }
+
+    /// Whether it can be a dialog or a panel, as far as macOS shows it.
+    var canBeDialog: Bool { Self.dialogLayers.contains(layer) && canBeSeen }
+
+    /// `window` is what its application says about it. One that it calls ordinary can be on any layer, because some stay above
+    /// all others.
+    func looksReal(as window: AppWindow?) -> Bool {
+        window.map { $0.kind == .other ? canBeDialog : layer >= 0 && canBeSeen } ?? looksReal
     }
 }

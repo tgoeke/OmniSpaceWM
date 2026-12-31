@@ -171,10 +171,10 @@ public struct Gather: Sendable {
 
     /// Whether it is out of reach. Nil if this run would not move it. The list of macOS does not say its kind.
     private func wouldMove(
-        _ listed: ListedWindow, _ kind: AppWindow.Kind = .ordinary, of application: Application, on mac: any MacReader
+        _ listed: ListedWindow, as window: AppWindow? = nil, of application: Application, on mac: any MacReader
     ) -> Bool? {
-        guard let target = mac.displays.target, listed.pid == application.pid, listed.looksReal else { return nil }
-        let window = AppWindow(id: 0, kind: kind, frame: listed.frame)
+        guard let target = mac.displays.target, listed.pid == application.pid, listed.looksReal(as: window) else { return nil }
+        let window = AppWindow(id: 0, kind: window?.kind ?? .ordinary, frame: listed.frame)
         let choice = Choice(
             window, inHiddenApplication: application.isHidden, displays: mac.displays, target: target, all: options.all)
         return if case .move(let isLost) = choice { isLost } else { nil }
@@ -188,6 +188,9 @@ public struct Gather: Sendable {
         var known: Set<Int>
         /// The numbers of the open windows that were out of reach at the first look, by at least one of their two places.
         var lost: Set<Int> = []
+        /// The numbers of those that an application reported at the first look. They count on any layer for the whole run, also if it
+        /// no longer reports them.
+        var wereReported: Set<Int> = []
         /// Those that were asked to move. By `id`.
         var requested: Set<Int> = []
         /// The number of each reported window that is in `listed`, by its `id`.
@@ -349,7 +352,8 @@ public struct Gather: Sendable {
             }
         }
         var seen = Seen(reported: reported, listed: listed ?? [], known: Set((listed ?? []).map(\.number)), numbers: numbers)
-        seen.lost = Set((listed ?? []).filter { $0.looksReal && mac.displays.lose($0.frame) }.map(\.number))
+        seen.wereReported = Set(list.reported.filter { $0.looksReal(as: $1) }.map(\.listed.number))
+        seen.lost = Set(list.all.filter { ($0.looksReal || seen.wereReported.contains($0.number)) && mac.displays.lose($0.frame) }.map(\.number))
         for (application, windows) in reported where !application.isHidden {
             seen.lost.formUnion(windows.filter { $0.kind == .ordinary && mac.displays.lose($0.frame) }.compactMap(\.number))
         }
@@ -398,7 +402,7 @@ public struct Gather: Sendable {
     private func hasWindowWithoutNumber(_ reported: [Application: [AppWindow]], in list: WindowList, on mac: any MacReader) -> Bool {
         let matched = Set(list.reported.map(\.window.id))
         return reported.contains { application, windows in
-            let listed = list.unreported.filter { $0.pid == application.pid && $0.looksReal && !mac.displays.lose($0.frame) }
+            let listed = list.unreported.filter { $0.pid == application.pid && $0.canBeDialog && !mac.displays.lose($0.frame) }
             guard !application.isHidden, !listed.isEmpty else { return false }
             return windows.contains { window in
                 guard window.kind == .ordinary, window.number == nil, !matched.contains(window.id), !mac.displays.lose(window.frame)
@@ -414,7 +418,7 @@ public struct Gather: Sendable {
     private func findMisplaced(in list: WindowList, on mac: any MacReader, _ findings: inout Findings, _ seen: inout Seen) {
         let applications = Dictionary(mac.applications.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
         let compared = list.reported.compactMap { listed, window -> MisplacedWindow? in
-            guard window.kind == .ordinary, listed.looksReal, let application = applications[listed.pid], !application.isHidden
+            guard window.kind == .ordinary, listed.looksReal(as: window), let application = applications[listed.pid], !application.isHidden
             else { return nil }
             return MisplacedWindow(
                 application: application, id: window.id, number: listed.number, places: TwoPlaces(reported: window.frame, listed: listed.frame))
@@ -605,10 +609,23 @@ public struct Gather: Sendable {
         func hasLostWindow(_ application: Application) -> Bool {
             !findings.displaysChanged && (windows + oldOnes).contains { wouldMove($0, of: application, on: mac) == true }
         }
+        func hasLostDialog(_ application: Application) -> Bool {
+            !findings.displaysChanged && !application.isHidden && windows.contains {
+                $0.pid == application.pid && $0.canBeDialog && mac.displays.lose($0.frame, isOrdinary: false)
+            }
+        }
         // A silent helper had no window before.
         findings.unchecked += mac.applications.filter {
-            seen.reported[$0] == nil && !findings.unchecked.contains($0) && hasLostWindow($0)
+            seen.reported[$0] == nil && !findings.unchecked.contains($0) && (hasLostWindow($0) || hasLostDialog($0))
         }
+        // An application reports it, but macOS does not say whether it is open.
+        let doubtful = last.listed?.doubtful ?? []
+        let isAnyDoubtful = WindowList(windows + doubtful, reported: seen.reported).reported.contains { listed, window in
+            doubtful.contains(listed) && window.kind != .minimized && listed.looksReal(as: window)
+                && (mac.displays.lose(listed.frame, isOrdinary: window.kind != .other)
+                    || TwoPlaces(reported: window.frame, listed: listed.frame).areApart)
+        }
+        if isAnyDoubtful { seen.isAnyNotCompared = true }
 
         // The questions about an application that did not answer need some of the time.
         let isAnyoneLeft = !findings.unchecked.isEmpty || !findings.forbidden.isEmpty
@@ -722,7 +739,8 @@ public struct Gather: Sendable {
 
         func outcome(of listed: ListedWindow, _ window: AppWindow?, _ application: Application) -> Outcome? {
             let reported = seen.reported[application]
-            let isLost = listed.looksReal && displays.lose(listed.frame, isOrdinary: window.map { $0.kind != .other } ?? (reported == nil))
+            let looksReal = listed.looksReal(as: window) || window == nil && listed.canBeSeen && seen.wereReported.contains(listed.number)
+            let isLost = looksReal && displays.lose(listed.frame, isOrdinary: window.map { $0.kind != .other } ?? (reported == nil))
             let nowLost = seen.lost.contains(listed.number) && window.flatMap { seen.landed[$0.id] } == nil ? Outcome.lostAllAlong : .nowLost
             if let window {
                 // Its two places are apart, and it is counted already.
@@ -747,7 +765,7 @@ public struct Gather: Sendable {
                 return isUncertain ? .lostAllAlong : .notReported
             }
             guard findings.forbidden.contains(application), mac.canNameApplications, !application.canBeAllowed,
-                wouldMove(listed, window?.kind ?? .ordinary, of: application, on: mac) != nil
+                wouldMove(listed, as: window, of: application, on: mac) != nil
             else { return nil }
             return .notReported
         }
