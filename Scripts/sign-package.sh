@@ -7,7 +7,8 @@
 # On the owner's own Mac, for release.sh, with the keys of the login keychain. macOS asks the owner for each use, and nothing
 # in the keychain changes. Only in a terminal window:
 #        sign-package.sh ready-here              whether the certificates and the profile for Apple are there
-#        sign-package.sh sign-here PACKAGE SIGNED
+#        sign-package.sh sign-here PACKAGE SIGNED CHECKSUM   only if PACKAGE has this SHA-256
+#        sign-package.sh own-here SIGNED         whether it is signed with the certificate of the owner
 #        sign-package.sh notarize-here SIGNED
 #
 # MACHINE          `github-hosted` says that GitHub throws this machine away, so the temporary keychain goes on its list of
@@ -25,7 +26,7 @@
 # NOTARY_SUBMIT, NOTARY_WAIT, NOTARY_ANSWER   How long Apple has to take the package, for its result, and for every
 #                  other answer. Default: 10m, 30m, 1m
 # NOTARY_PAUSE     Before it asks for the result again, if the connection failed. Default: 15s
-# STAPLE_TRIES, STAPLE_PAUSE   How often to ask for the answer to attach, and the time between. Default: 5, 15s
+# STAPLE_TRIES, STAPLE_PAUSE   How often to ask for the answer to attach, and the time between. Default: 5, or 20 for …-here, and 15s
 # Only for tests, and refused in the job that signs a release:
 #                  SIGN_WITHOUT_TIMESTAMP=yes, CODESIGN, PRODUCTSIGN, NOTARYTOOL, STAPLER
 set -euo pipefail
@@ -52,6 +53,7 @@ if [[ "${1:-}" == *-here ]]; then
     here=yes
     [[ -z "${GITHUB_ACTIONS:-}" && -t 0 && -t 1 ]] || fail "Run this yourself in a terminal window. It uses your keys."
     SIGNING_LIMIT="${SIGNING_LIMIT:-5m}"
+    STAPLE_TRIES="${STAPLE_TRIES:-20}"
 fi
 if [[ $here == yes || "${GITHUB_JOB:-}" == sign ]]; then
     for name in SIGN_WITHOUT_TIMESTAMP CODESIGN PRODUCTSIGN NOTARYTOOL STAPLER; do
@@ -116,8 +118,8 @@ signature() {
         ! limited "$@" < /dev/null > "$folder/output" 2>&1 || return 0
         without_names
         ! grep -qi "unable to build chain" "$folder/output" || echo "macOS did not find every certificate up to the root."
-        # A person who refused is not asked again.
-        [[ $here == no ]] || return 1
+        # A person who refused is not asked again, but Apple's server for the time is.
+        [[ $here == no ]] || grep -qi "timestamp" "$folder/output" || return 1
         echo "The $try try to sign failed."
         [[ $try == second ]] || background sleep "$signing_pause"
     done
@@ -219,9 +221,16 @@ own_identities() {
 }
 # Usage: certificate SHA-1   Prints it from the list.
 certificate() { sed -n "/^SHA-1 hash: $1/,/^-----END/p" "$folder/certificates"; }
+# Usage: is_own SIGNED   After own_identities.
+is_own() {
+    local sum
+    sum="$(certificate "$installer" | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':')"
+    [[ -n "$sum" && "$(pkgutil --check-signature "$1" | tr -d ' \n')" == *"SHA256Fingerprint:$sum"* ]] ||
+        fail "The package was signed with another certificate."
+}
 
 sign() {
-    local what="$1" package="$2" signed="$3" machine="${4-none}" timestamp=--timestamp
+    local what="$1" package="$2" signed="$3" machine="${4-none}" expected="${5:-}" timestamp=--timestamp
     # The test can also run in our virtual Mac, but a release is signed only on GitHub's own machine.
     { [[ "${GITHUB_JOB:-}" != sign || "$machine" == github-hosted ]] && { [[ "$machine" == none ]] || "$scripts/throwaway-mac.sh" "$machine"; }; } ||
         fail "This needs github-hosted, and GitHub's own machine."
@@ -234,6 +243,10 @@ sign() {
     if [[ $here == yes ]]; then
         own_identities
         refused=" If you clicked Deny or did not answer within $SIGNING_LIMIT, start again."
+        # A copy, because another program could change the file between the look at it and the signing.
+        cp "$package" "$folder/built.pkg"
+        package="$folder/built.pkg"
+        [[ "$(shasum -a 256 "$package" | cut -d ' ' -f 1)" == "$expected" ]] || fail "The package is not the one that was built."
     else
         open_keychain
     fi
@@ -243,6 +256,7 @@ sign() {
     pkgutil --expand "$package" "$folder/product"
     mkdir "$root"
     (cd "$root" && gunzip -c "$parts/Payload" | cpio -idm --quiet)
+    [[ $here == no ]] || echo 'First the program: "codesign" asks for the key of your Developer ID Application certificate.'
     signature "$root/$path" "${CODESIGN:-codesign}" --force --options runtime "$timestamp" \
         --identifier works.summitcode.omnispacewm.gather-windows --keychain "$signing_keychain" --sign "$application" "$attempt" ||
         fail "The program could not be signed.$refused"
@@ -263,19 +277,20 @@ sign() {
         return
     fi
 
+    [[ $here == no ]] || echo 'Then the package: "productsign" asks for the key of your Developer ID Installer certificate.'
     signature "" "${PRODUCTSIGN:-productsign}" "$timestamp" --keychain "$signing_keychain" --sign "$installer" \
         "$folder/unsigned.pkg" "$attempt" || fail "The package could not be signed.$refused"
     # Only a warning for productsign, but macOS can refuse such a package later.
     ! grep -qi "unable to build chain" "$folder/output" || fail "The signature of the package lacks a certificate up to Apple's root."
     if [[ $here == yes ]]; then
         # productsign does not say so if several certificates fit.
-        sum="$(certificate "$installer" | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':')"
-        [[ -n "$sum" && "$(pkgutil --check-signature "$attempt" | tr -d ' \n')" == *"SHA256Fingerprint:$sum"* ]] ||
-            fail "The package was signed with another certificate."
+        is_own "$attempt"
         toc="$(xar --dump-toc=- -f "$attempt")" && [[ "$toc" != *"<user>"* ]] || fail "The signed package names the account of this Mac."
     fi
     mv "$attempt" "$signed"
     echo "Signed the program and the package."
+    [[ $here == no ]] || printf '%s\n' "If macOS asks to use a key from now on, click Deny." \
+        'If it did not ask you at all, "Always Allow" is set. See "The Keys" in docs/releasing.md.'
 }
 
 # Sets the options that say who asks Apple.
@@ -294,12 +309,11 @@ log_in() {
 }
 
 ready() {
-    local answer_limit
-    answer_limit="$(seconds NOTARY_ANSWER 1m)"
     log_in
     own_identities
-    within "$answer_limit" xcrun notarytool history "${login[@]}" --output-format json < /dev/null > "$folder/answer" 2>&1 ||
-        { cat "$folder/answer"; fail "Apple's answer is above. The profile \"${login[1]}\" may be missing or refused. See docs/releasing.md."; }
+    # With the limit for a person, because macOS can ask to unlock the login keychain.
+    limited xcrun notarytool history "${login[@]}" --output-format json < /dev/null > "$folder/answer" 2>&1 ||
+        { cat "$folder/answer"; fail "Apple's answer is above. The profile \"${login[1]}\" may be missing or refused, or the login keychain is locked. See docs/releasing.md."; }
 }
 
 notarize() {
@@ -362,7 +376,9 @@ notarize() {
 }
 
 case "${1:-}" in
-    sign | program | sign-here) sign "$@" ;;
+    sign | program) sign "$@" ;;
+    sign-here) sign "$1" "$2" "$3" none "${4:?}" ;;
+    own-here) start; own_identities; is_own "$2" ;;
     notarize | notarize-here) notarize "$2" ;;
     ready-here) ready ;;
     clean) clean ;;

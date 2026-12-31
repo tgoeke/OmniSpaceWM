@@ -11,8 +11,8 @@ folder="$(mktemp -d)"
 trap 'rm -rf "${folder:?}"' EXIT
 export FAKE="$folder/github" GH_TOKEN=write TERMINAL_LIMIT="${TERMINAL_LIMIT:-60}"
 export RELEASE_REPOSITORY=owner/tools GITHUB_REPOSITORY=other/repository
-export NOTARY_PAUSE=1s STAPLE_PAUSE=1s STAPLE_TRIES=2
-unset GITHUB_ACTIONS GITHUB_JOB RUNNER_ENVIRONMENT SIGN_APPLICATION SIGN_INSTALLER SIGNING_LIMIT NOTARY_PROFILE NOTARY_WAIT
+export NOTARY_PAUSE=1s STAPLE_PAUSE=1s STAPLE_TRIES=2 SIGNING_PAUSE=1s
+unset GITHUB_ACTIONS GITHUB_JOB RUNNER_ENVIRONMENT SIGN_APPLICATION SIGN_INSTALLER SIGNING_LIMIT NOTARY_PROFILE NOTARY_WAIT NOTARY_ANSWER
 unset SIGN_WITHOUT_TIMESTAMP CODESIGN PRODUCTSIGN NOTARYTOOL STAPLER
 
 fail() {
@@ -45,11 +45,20 @@ STAND_IN
 stand_in security <<'STAND_IN'
 keychain=/stand-in/login.keychain-db
 case "$*" in
-    login-keychain) echo "    \"$keychain\"" ;;
+    login-keychain) echo "    \"$keychain\""
+        [[ ! -e "$FAKE/swap-before" ]] || "$FAKE/../bin/swap" ;;
     "find-identity -v -p basic $keychain") cat "$FAKE/identities" ;;
     "find-certificate -a -Z -p $keychain") cat "$FAKE/certificates" ;;
     *) echo "security $*" | tee -a "$FAKE/unexpected" >&2; exit 1 ;;
 esac
+STAND_IN
+# Another program that waits for the built package, and puts its own in its place.
+stand_in swap <<'STAND_IN'
+built="$(find "$FAKE/../tmp" -path '*/.build/package/*.pkg')"
+[[ -z "$built" ]] || cp "$FAKE/../planted.pkg" "$built"
+STAND_IN
+stand_in caffeinate <<'STAND_IN'
+echo "$*" > "$FAKE/awake"
 STAND_IN
 stand_in codesign <<'STAND_IN'
 file="${!#}"
@@ -58,6 +67,12 @@ case " $* " in
         echo "sign program: $*" >> "$FAKE/steps"
         [[ ! -e "$FAKE/hang-signing" ]] || { touch "$FAKE/waiting"; exec sleep 60; }
         [[ ! -e "$FAKE/no-answer" ]] || exec sleep 60
+        [[ ! -e "$FAKE/swap-after" ]] || "$FAKE/../bin/swap"
+        if [[ -e "$FAKE/no-time" ]]; then
+            [[ "$(cat "$FAKE/no-time")" == always ]] || rm "$FAKE/no-time"
+            echo "$file: The timestamp service is not available." >&2
+            exit 1
+        fi
         [[ ! -e "$FAKE/refuse-program" ]] || { echo "$file: errSecInternalComponent" >&2; exit 1; }
         echo signed >> "$file" ;;
     *" --verify "*) grep -q signed "$file" ;;
@@ -93,7 +108,8 @@ id=01234567-89ab-cdef-0123-456789abcdef
 echo "$1 $2: $*" >> "$FAKE/steps"
 [[ "$1" != notarytool || " $* " == *" --keychain-profile $(cat "$FAKE/profile") "* ]] || { echo "No Keychain password item found" >&2; exit 1; }
 case "$1 $2" in
-    "notarytool history") echo '{"history": []}' ;;
+    "notarytool history") [[ ! -e "$FAKE/slow-profile" ]] || sleep 5
+        echo '{"history": []}' ;;
     "notarytool submit") echo "{\"id\": \"$id\"}" ;;
     "notarytool wait") [[ ! -e "$FAKE/hang-apple" ]] || { touch "$FAKE/waiting"; exec sleep 60; }
         echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/status")\"}" ;;
@@ -116,12 +132,14 @@ for script in release sign-package; do
     [[ "$(grep -c "PATH='$bin" "$copy/Scripts/$script.sh")" == 1 && "$(grep -c "PATH=" "$copy/Scripts/$script.sh")" == 1 ]] ||
         fail "$script.sh would not use the stand-ins"
 done
+sed -i '' 's/^allowed="/&FAKE /' "$copy/Scripts/release.sh"
 # A small package with the same parts, instead of a build.
 cat > "$copy/Scripts/make-package.sh" <<'STAND_IN'
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
 echo make >> "$FAKE/steps"
+/usr/bin/env | sed -nE 's/^([A-Za-z_][^=]*)=.*/\1/p' > "$FAKE/variables"
 [[ ! -e "$FAKE/hang-build" ]] || { touch "$FAKE/waiting"; sleep 60; }
 [[ ! -e "$FAKE/turns-red" ]] || mv "$FAKE/turns-red" "$FAKE/runs"
 version="$(< VERSION)"
@@ -147,7 +165,14 @@ STAND_IN
 cat > "$copy/Scripts/compare-packages.sh" <<'STAND_IN'
 #!/bin/bash
 echo compare >> "$FAKE/steps"
-[[ -s "$1" && -s "$2" && ! -e "$FAKE/differs" ]] || { echo "After signing: the code changed."; exit 1; }
+# Like the real one: the signed program is the built one and its signature.
+folder="$(mktemp -d)"
+trap 'rm -rf "$folder"' EXIT
+pkgutil --expand-full "$1" "$folder/built"
+pkgutil --expand-full "$2" "$folder/signed"
+program=gather-windows.pkg/Payload/usr/local/bin/gather-windows
+echo signed >> "$folder/built/$program"
+cmp "$folder/built/$program" "$folder/signed/$program" && [[ ! -e "$FAKE/differs" ]] || { echo "After signing: the code changed."; exit 1; }
 STAND_IN
 in_copy() {
     git -C "$copy" -c user.name=check -c user.email=check@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"
@@ -173,14 +198,15 @@ for program in "/usr/bin/security help" "/usr/bin/codesign --help" "/usr/bin/pro
 done
 
 # Usage: in_terminal ANSWER COMMAND   Runs it in a terminal of its own, types ANSWER at the question, and presses Ctrl-C
-# as soon as $FAKE/waiting is there.
+# as soon as $FAKE/waiting is there. Before the signing, it presses Return, or Ctrl-C after a while if $FAKE/away
+# is there.
 in_terminal() {
     /usr/bin/ruby -rpty -e '
         answer, waiting, limit, *command = ARGV
         # Whatever started this test could have turned Ctrl-C off.
         trap("INT", "DEFAULT")
         said = "".b
-        typed = stopped = false
+        typed = back = stopped = false
         status = nil
         PTY.spawn(*command) do |out, into, pid|
           late = Process.clock_gettime(Process::CLOCK_MONOTONIC) + limit.to_i
@@ -188,6 +214,12 @@ in_terminal() {
             loop do
               said << out.readpartial(4096) if IO.select([out], nil, nil, 0.05)
               into.puts(answer) || typed = true if !typed && said.include?("to go on: ")
+              if !back && said.include?("Press Return")
+                away = File.exist?(File.join(File.dirname(waiting), "away"))
+                sleep 3 if away
+                into.write(away ? "\x03" : "\n")
+                back = true
+              end
               into.write("\x03") && stopped = true if !stopped && File.exist?(waiting)
               next if Process.clock_gettime(Process::CLOCK_MONOTONIC) < late
               Process.kill("KILL", pid)
@@ -260,6 +292,10 @@ early() {
     reset
 }
 reset
+mkdir -p "$folder/planted/usr/local/bin"
+echo "1.2.3 (commit ${good:0:9})"$'\nplanted' > "$folder/planted/usr/local/bin/gather-windows"
+/usr/bin/pkgbuild --quiet --root "$folder/planted" --identifier works.summitcode.test --version 1 "$folder/gather-windows.pkg"
+/usr/bin/productbuild --quiet --package "$folder/gather-windows.pkg" "$folder/planted.pkg"
 
 echo "- One command builds, signs, notarizes and makes a draft, in this order"
 try "sign 1.2.3" || fail "it failed: $output"
@@ -268,6 +304,10 @@ try "sign 1.2.3" || fail "it failed: $output"
 for text in "gather-windows 1.2.3" tools-v1.2.3 "$good" "click Allow, never Always Allow" "https://example/draft"; do
     [[ "$output" == *"$text"* ]] || fail "it does not say $text: $output"
 done
+# Which key macOS asks for, one after the other, and from when on it should not ask any more.
+[[ "$output" == *"Press Return"*'"codesign"'*"Developer ID Application"*'"productsign"'*"Developer ID Installer"*"click Deny"*"Sent to Apple"* ]] ||
+    fail "it does not say which key comes next: $output"
+[[ "$(cat "$FAKE/awake")" == "-i -w "[0-9]* ]] || fail "the Mac could fall asleep"
 [[ "$output" != *"::error"* && "$output" != *Person* ]] || fail "it says too much: $output"
 grep -q "^sign program: .*--options runtime --timestamp .*--sign $a " "$FAKE/steps" || fail "the program was signed with something else"
 grep -q "^sign package: --timestamp .*--sign $b " "$FAKE/steps" || fail "the package was signed with something else"
@@ -291,6 +331,23 @@ done
 GITHUB_ACTIONS=true early "not for a machine of GitHub"
 RUNNER_ENVIRONMENT=github-hosted early "not for a machine of GitHub"
 for answer in "" yes "sign 1.2.4" "sign 1.2.3 "x; do early "Nothing was built or signed" "$answer"; done
+
+echo "- The settings of the shell do not reach the build or the signing"
+reset
+# A function with the name of a program would be used instead of it.
+planted='() { touch "$FAKE/planted"; command "${FUNCNAME[0]}" "$@"; }'
+for name in git gh xcrun codesign shasum; do echo "$name$planted"; done > "$folder/profile"
+cat >> "$folder/profile" <<'END'
+export -f git gh xcrun codesign shasum
+export SWIFT_EXEC=/planted/swiftc SWIFT_FLAGS=-Dplanted CC=/planted/cc DEVELOPER_DIR=/planted
+export GH_HOST=planted.example CODESIGN=/planted/codesign MAKEFLAGS=planted STAPLE_TRIES=3
+END
+output="$(in_terminal "sign 1.2.3" /bin/bash -c 'source "$1"; BASH_ENV="$1" exec "${@:2}"' bash "$folder/profile" \
+    /usr/bin/sandbox-exec -p "$wall" "$copy/Scripts/release.sh" tools-v1.2.3)" || fail "it failed: $output"
+[[ ! -e "$FAKE/planted" ]] || fail "a function of the shell was used"
+! grep -xE 'BASH_ENV|BASH_FUNC.*|SWIFT_EXEC|SWIFT_FLAGS|CC|DEVELOPER_DIR|GH_HOST|CODESIGN|MAKEFLAGS' "$FAKE/variables" || fail "these variables reached the build"
+grep -qx STAPLE_TRIES "$FAKE/variables" || fail "a setting got lost"
+reset
 
 echo "- It stops before the build if the tag, the commit, its check, Xcode or the scripts are not right"
 early "Name the tag" "" ""
@@ -325,6 +382,10 @@ git -C "$copy" reset -q --hard "$good"
 echo "- It stops before the signing if the package or the check changed, or if the certificates or the profile are not clear"
 touch "$FAKE/alter"
 unsigned "is not the one that was built"
+touch "$FAKE/swap-before"
+unsigned "is not the one that was built"
+touch "$FAKE/away"
+unsigned "Press Return"
 runs failure > "$FAKE/turns-red"
 unsigned "did not pass"
 for kind in Application Installer; do
@@ -349,7 +410,13 @@ unsigned 'profile "omnispacewm-notary"'
 echo other > "$FAKE/profile"
 NOTARY_PROFILE=other try "sign 1.2.3" || fail "another profile: $output"
 reset
-CODESIGN=other unsigned "only for tests"
+touch "$FAKE/slow-profile"
+NOTARY_ANSWER=3s try "sign 1.2.3" || fail "a person had too little time to unlock the keychain: $output"
+reset
+export SIGNING_FOLDER="$folder/tmp/signing-keys"
+! output="$(CODESIGN=other in_terminal "" /usr/bin/sandbox-exec -p "$wall" "$copy/Scripts/sign-package.sh" ready-here)" || fail "it took another program"
+[[ "$output" == *"only for tests"* ]] || fail "another program: $output"
+unset SIGNING_FOLDER
 
 echo "- A refused key, a wrong signature and a refusal of Apple end it"
 touch "$FAKE/refuse-program"
@@ -358,6 +425,17 @@ refuses "The program could not be signed"
 reset
 touch "$FAKE/refuse-package"
 refuses "The package could not be signed"
+reset
+echo once > "$FAKE/no-time"
+try "sign 1.2.3" || fail "a short failure of Apple's time server ended it: $output"
+[[ "$(grep -c "^sign program" "$FAKE/steps")" == 2 ]] || fail "it did not try once more"
+reset
+echo always > "$FAKE/no-time"
+refuses "The program could not be signed"
+[[ "$(grep -c ^sign "$FAKE/steps")" == 2 ]] || fail "it did not try twice"
+reset
+touch "$FAKE/swap-after"
+refuses "the code changed"
 reset
 touch "$FAKE/no-answer"
 SIGNING_LIMIT=3s refuses "did not answer within 3s"
@@ -424,6 +502,14 @@ rm "$FAKE/hang-upload" "$FAKE/waiting" "$FAKE/calls"
 echo '[]' > "$FAKE/releases"
 ! try "upload 1.2.3" || fail "it published another package"
 [[ "$output" == *"not from this commit"* ]] && ! grep -v ^GET "$FAKE/calls" || fail "another package: $output"
+# A finished package of somebody else, with the right commit in its text.
+cp "$folder/planted.pkg" "$kept"
+cp "$FAKE/fingerprint" "$folder/fingerprint"
+echo "AA BB" > "$FAKE/fingerprint"
+: > "$FAKE/calls"
+! try "upload 1.2.3" || fail "it uploaded a package with another certificate"
+[[ "$output" == *"another certificate"* ]] && ! grep -v ^GET "$FAKE/calls" || fail "another certificate: $output"
+cp "$folder/fingerprint" "$FAKE/fingerprint"
 cp "$folder/right" "$kept"
 echo '[{"name": "UNFINISHED"}]' > "$FAKE/releases"
 goes_on
