@@ -421,9 +421,10 @@ final class Mover: Sendable {
         return .move(move)
     }
 
-    /// Whether macOS has it in reach although its application does not. A misplaced one that is as wrong as before does not count.
+    /// Whether macOS has it in reach although its application does not. One that is as wrong as at the first look does not count, because then
+    /// nobody brought it back.
     private func isBack(_ places: TwoPlaces, _ move: Move) -> Bool {
-        let isStillWrong = move.isMisplaced && move.suspect.map { places.isAsFarApart(as: $0.places) } == true
+        let isStillWrong = move.suspect.map { places.isAsFarApart(as: $0.places) } == true
         return displays.reach(places.listed) && displays.lose(places.reported) && !isStillWrong
     }
 

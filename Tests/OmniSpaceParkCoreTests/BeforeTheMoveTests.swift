@@ -97,6 +97,35 @@ import Testing
         #expect(mac.requests.count == 1 && report.lines.starts(with: movedOne), "\(report.text)")
     }
 
+    /// Nothing changed since the first look, so nobody brought them back.
+    @Test func windowsThatAreAsWrongAsBeforeAreMoved() throws {
+        let many = FakeMac()
+        for index in 0..<4 {
+            many.change(many.add(index < 2 ? notes : safari, lost.offsetBy(dx: 0, dy: CGFloat(index * 10)))) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+        }
+        let report = try gather(on: many)
+        #expect(many.requests.count == 4 && many.lostOnes.isEmpty && report.text.contains("MSG: 1104"), "\(report.text)")
+        // Its application misses only the second look.
+        let busy = FakeMac()
+        busy.change(busy.add(notes, lost)) { ($0.listedAside, $0.missesLook) = (CGVector(dx: -900, dy: 0), 1) }
+        let other = try gather(on: busy)
+        #expect(busy.requests.count == 1 && busy.lostOnes.isEmpty && other.lines.starts(with: movedOne), "\(other.text)")
+    }
+
+    /// macOS shows it in reach again only in the answer about Mission Control, and its application does not know that yet.
+    @Test(arguments: [0.0, -900]) func aWindowWithTwoPlacesThatComesBackDuringASlowAnswerStays(aside: Double) throws {
+        let mac = FakeMac(applications: [notes], lookTakes: 0.1)
+        mac.change(mac.add(notes, lost)) { $0.listedAside = CGVector(dx: aside == 0 ? 500 : aside, dy: 0) }
+        // After the list for the move, and before the answer that replaces it.
+        mac.atEachStep { mac, _ in
+            mac.change(0) { if $0.looksAgain == 3 { $0.listedAside = CGVector(dx: elsewhere.minX - lost.minX, dy: elsewhere.minY - lost.minY) } }
+        }
+        var limits = Limits(Settings())
+        (limits.settle, limits.secondLook, limits.missionControl) = (.zero, .zero, .milliseconds(20))
+        let report = try gather(on: mac, limits: limits)
+        #expect(mac.requests.isEmpty && mac.missionControlReads == 2 && report.status == 1, "\(report.text)")
+    }
+
     /// Its two places agree again, and 100 points of it are in reach for one of them. Both decide that together.
     @Test func aWindowThatIsBackAtTheLimitOfReachStays() throws {
         for isApart in [true, false] {
