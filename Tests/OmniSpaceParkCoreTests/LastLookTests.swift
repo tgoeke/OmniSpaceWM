@@ -63,6 +63,16 @@ private let farAside = CGVector(dx: 9000, dy: 0)
         #expect(try gather(arguments, on: mac).lines == [nothingLost])
     }
 
+    /// macOS does not say whether the window is open that can be this one.
+    @Test(arguments: [AppWindow.Kind.ordinary, .other], bothRuns) func saysIfMacOSRefusesForAWindowWithoutANumber(kind: AppWindow.Kind, arguments: [String]) throws {
+        for layer in [3, 8] {
+            let mac = FakeMac(givesNumbers: false)
+            mac.change(mac.add(notes, inView, kind: kind, offScreen: .refused, layer: layer)) { $0.listedAside = farAside }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [notChecked] && mac.requests.isEmpty, "\(report.text)")
+        }
+    }
+
     /// The other window of its size belongs to no window in view.
     @Test(arguments: bothRuns) func aMinimizedWindowWithoutANumberIsNoReason(arguments: [String]) throws {
         let mac = FakeMac(applications: [notes], givesNumbers: false)
@@ -191,6 +201,24 @@ private let farAside = CGVector(dx: 9000, dy: 0)
     }
 
     // MARK: Applications that were hidden at the start
+
+    /// macOS says at no look whether the window is open. It is no reason as long as the application is hidden.
+    @Test(arguments: [true, false], bothRuns) func saysIfMacOSRefusesForAWindowOfAnApplicationThatIsShownAgain(givesNumbers: Bool, arguments: [String]) throws {
+        let hidden = app(1, "Notes", hidden: true)
+        let cases: [(frame: CGRect, aside: CGVector, isReported: Bool)] = [
+            (lost, .zero, true), (lost, .zero, false), (inView, farAside, true), (inView, .zero, true),
+        ]
+        for (frame, aside, isReported) in cases {
+            for isShown in [true, false] {
+                let mac = FakeMac(applications: [hidden, safari], givesNumbers: givesNumbers)
+                mac.change(mac.add(hidden, frame, reported: isReported, offScreen: .refused)) { $0.listedAside = aside }
+                if isShown { mac.beforeLastList { $0.show(hidden) } }
+                let isGood = !isShown || frame == inView && aside == .zero
+                let report = try gather(arguments, on: mac)
+                #expect(report.lines.contains(notChecked) == !isGood && report.status == (isGood ? 0 : 1), "\(frame) \(aside) \(isShown): \(report.text)")
+            }
+        }
+    }
 
     @Test(arguments: [true, false], bothRuns) func saysIfAWindowOfAnApplicationThatIsShownAgainIsApart(givesNumbers: Bool, arguments: [String]) throws {
         let hidden = app(1, "Notes", hidden: true)

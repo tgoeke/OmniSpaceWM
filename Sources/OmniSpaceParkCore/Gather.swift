@@ -472,7 +472,7 @@ public struct Gather: Sendable {
             let known = Set(list.reported.map(\.window.id) + WindowList(listed.doubtful, reported: reported).reported.map(\.window.id))
             for (application, windows) in reported {
                 // Without a number, it can be any of its size, because another one can be at its place.
-                let others = list.all.filter { $0.pid == application.pid }
+                let others = (list.all + listed.doubtful).filter { $0.pid == application.pid }
                 seen.notInView.formUnion(windows.filter { window in
                     !known.contains(window.id) && !(window.number == nil && others.contains { $0.looksReal(as: window) && $0.frame.hasSize(of: window.frame) })
                 }.map(\.id))
@@ -794,14 +794,20 @@ public struct Gather: Sendable {
             seen.reported[$0] == nil && !findings.unchecked.contains($0) && (hasLostWindow($0) || hasLostDialog($0))
         }
         if options.dryRun, !findings.displaysChanged { readAgain(on: mac, &seen, &findings) }
-        // An application reports it, but macOS does not say whether it is open.
-        let doubtful = last.listed?.doubtful ?? []
+        // macOS does not say whether these are open. Those of an application that is still hidden do not count.
+        var doubtful = last.listed?.doubtful ?? []
+        let hiddenOnes = mac.applications.filter { application in application.isHidden && doubtful.contains { $0.pid == application.pid } }
+        let areHidden = runTogether(hiddenOnes, until: messageEnd) { (try? mac.isHidden($0)) ?? false }
+        doubtful.removeAll { window in hiddenOnes.contains { $0.pid == window.pid && areHidden[$0] == true } }
+        let isAnyShownAgainLost = doubtful.contains { window in
+            hiddenOnes.contains { $0.pid == window.pid } && window.looksReal && mac.displays.lose(window.frame)
+        }
         let isAnyDoubtful = WindowList(windows + doubtful, reported: seen.reported).reported.contains { listed, window in
             doubtful.contains(listed) && window.kind != .minimized && listed.looksReal(as: window)
                 && (mac.displays.lose(listed.frame, isOrdinary: window.kind != .other)
                     || TwoPlaces(reported: window.frame, listed: listed.frame).areApart)
         }
-        if isAnyDoubtful { seen.isAnyNotCompared = true }
+        if isAnyDoubtful || isAnyShownAgainLost { seen.isAnyNotCompared = true }
 
         // The questions about an application that did not answer need some of the time.
         let isAnyoneLeft = !findings.unchecked.isEmpty || !findings.forbidden.isEmpty
@@ -840,8 +846,8 @@ public struct Gather: Sendable {
             }
             return last == .gone || last == .goneButListed || isGoodFullscreen(window)
         }
-        // Another window can have gone, or can hide where one is.
-        let unknown = windowsWithoutNumber(in: WindowList(windows, reported: seen.reported), seen, on: mac.displays)
+        // Another window can have gone, or can hide where one is. It can also be one for which macOS refuses.
+        let unknown = windowsWithoutNumber(in: WindowList(windows + doubtful, reported: seen.reported), seen, on: mac.displays)
         if !findings.displaysChanged, !unknown.allSatisfy(isSettled) { seen.isAnyNotCompared = true }
         oldOnes.removeAll { old in toCompare.contains { $0.number == old.number } }
         findings.forbidden.formUnion(forbidden)

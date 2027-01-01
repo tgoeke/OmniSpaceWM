@@ -7,7 +7,7 @@ struct Listed: Sendable {
     /// the windows that are not on the screen.
     var refused: Set<Int>?
     /// The other ones for which macOS refused. They count only if an application reports them, or if they can belong to one that was
-    /// opened during the run.
+    /// opened or shown again during the run.
     var doubtful: [ListedWindow] = []
 
     /// Whether macOS said of every window that matters whether it is open.
@@ -48,8 +48,9 @@ extension MacReader {
         // The ones that would be out of reach if they are open.
         let pids = Set(applications.filter { !$0.isHidden }.map(\.pid))
         let known = Set(applications.map(\.pid))
+        // A hidden application can be shown again during the run.
         func mayMatter(_ window: ListedWindow) -> Bool {
-            known.contains(window.pid) ? pids.contains(window.pid) && window.isOpaque : isLostWindowOfNewOwner(window, known)
+            known.contains(window.pid) ? window.isOpaque : isLostWindowOfNewOwner(window, known)
         }
         return list(until: deadline, isEnough: { _ in false }, mayMatter: mayMatter) {
             pids.contains($0.pid) && $0.looksReal && displays.lose($0.frame)
