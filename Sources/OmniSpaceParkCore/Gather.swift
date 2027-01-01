@@ -320,7 +320,7 @@ public struct Gather: Sendable {
         }
 
         /// `now` is what the last look found.
-        mutating func updateDialogs(_ now: [Int: AppWindow]) {
+        mutating func updateKinds(_ now: [Int: AppWindow]) {
             reported = reported.mapValues { windows in
                 windows.map { window in
                     var window = window
@@ -328,6 +328,8 @@ public struct Gather: Sendable {
                     case (_, .other): window.kind = .other
                     // Its place is not known as that of an ordinary window, so it counts like one that was minimized.
                     case (.other, .ordinary): window.kind = .minimized
+                    // It is only judged by its place now.
+                    case (.ordinary, .fullscreen): (window.kind, window.frame) = (.fullscreen, now[window.id]?.frame ?? window.frame)
                     default: break
                     }
                     return window
@@ -786,7 +788,7 @@ public struct Gather: Sendable {
         let toCompare = findings.displaysChanged ? [] : ((options.dryRun ? [] : seen.misplaced) + others).filter { !seen.isUnsettled($0) }
         let (places, now, silentOnes, forbidden) = compareAgain(
             toCompare, &windows, on: mac, until: start + limits.whole - (isAnyoneLeft ? limits.lastLook : .zero))
-        seen.updateDialogs(now)
+        seen.updateKinds(now)
         for case (let id, .goneButListed) in places { seen.takeNumber(from: id) }
         oldOnes.removeAll { old in toCompare.contains { $0.number == old.number } }
         findings.forbidden.formUnion(forbidden)

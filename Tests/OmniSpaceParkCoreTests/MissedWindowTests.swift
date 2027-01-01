@@ -237,6 +237,8 @@ private let farAway = rect(9000, 0, 800, 600)
                 let report = try gather(arguments, on: mac)
                 last = mac.steps
                 if report.status == 0, mac.lostOnes == [0] { missed.append(step) }
+                // It is fullscreen, so its application is not named.
+                if isInView { #expect(!report.text.contains("ERR: 1014"), "step \(step): \(report.text)") }
             }
             #expect(missed.allSatisfy { $0 > last - 3 }, "\(place): \(missed) of \(last)")
         }
