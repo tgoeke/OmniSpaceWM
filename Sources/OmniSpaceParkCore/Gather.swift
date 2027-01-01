@@ -191,21 +191,23 @@ public struct Gather: Sendable {
 
     /// Those with a window that this run would move, as far as the list of macOS shows it: it does not tell dialogs and
     /// fullscreen windows from others. macOS lists the windows without the permission.
-    private func applicationsToAllow(among applications: [Application], _ windows: [ListedWindow], on mac: any MacReader) -> [Application] {
+    private func applicationsToAllow(
+        among applications: [Application], _ windows: [ListedWindow], isHidden: (Application) -> Bool = \.isHidden, on mac: any MacReader
+    ) -> [Application] {
         guard mac.canNameApplications else { return [] }
         return applications.filter { application in
-            application.canBeAllowed && windows.contains { wouldMove($0, of: application, on: mac) != nil }
+            application.canBeAllowed && windows.contains { wouldMove($0, of: application, isHidden(application), on: mac) != nil }
         }
     }
 
     /// Whether it is out of reach. Nil if this run would not move it. The list of macOS does not say its kind.
     private func wouldMove(
-        _ listed: ListedWindow, as window: AppWindow? = nil, of application: Application, on mac: any MacReader
+        _ listed: ListedWindow, as window: AppWindow? = nil, of application: Application, _ isHidden: Bool, on mac: any MacReader
     ) -> Bool? {
         guard let target = mac.displays.target, listed.pid == application.pid, listed.looksReal(as: window) else { return nil }
         let window = AppWindow(id: 0, kind: window?.kind ?? .ordinary, frame: listed.frame)
         let choice = Choice(
-            window, inHiddenApplication: application.isHidden, displays: mac.displays, target: target, all: options.all)
+            window, inHiddenApplication: isHidden, displays: mac.displays, target: target, all: options.all)
         return if case .move(let isLost) = choice { isLost } else { nil }
     }
 
@@ -652,9 +654,11 @@ public struct Gather: Sendable {
             case .listed, .notInView: nil
             }
         }
-        func hasLostWindow(_ application: Application) -> Bool { placed.contains { wouldMove($0, of: application, on: mac) == true } }
+        func hasLostWindow(_ application: Application) -> Bool {
+            placed.contains { wouldMove($0, of: application, evidence.isHidden(application), on: mac) == true }
+        }
         func hasLostDialog(_ application: Application) -> Bool {
-            !application.isHidden && windows.contains {
+            !evidence.isHidden(application) && windows.contains {
                 $0.pid == application.pid && $0.canBeDialog && mac.displays.lose($0.frame, isOrdinary: false)
             }
         }
@@ -670,7 +674,7 @@ public struct Gather: Sendable {
         if haveChanged(changes) { return keepOnlyMoves(seen, &findings) }
         // While Mission Control is open, nobody knows whether a place from before still counts.
         findings.toAllow = applicationsToAllow(
-            among: mac.applications.filter(findings.forbidden.contains), evidence.sawMissionControl ? [] : placed, on: mac)
+            among: mac.applications.filter(findings.forbidden.contains), evidence.sawMissionControl ? [] : placed, isHidden: evidence.isHidden, on: mac)
         findings.sawLostWindow = findings.unchecked.contains(where: hasLostWindow)
         report(evidence, seen, &findings, on: mac)
     }
@@ -1110,7 +1114,7 @@ public struct Gather: Sendable {
             } else if let reported {
                 // An application that did not give all of its windows is named for that.
                 guard isLost, !seen.partly.contains(application), !isHiddenBar(listed) else { return nil }
-                let parents = application.isHidden
+                let parents = evidence.isHidden(application)
                     ? [] : reported.filter { $0.kind != .minimized && displays.lose($0.frame) }.map(\.frame)
                 // Windows parked at the same place are not sheets of each other.
                 let isOverParent = parents.contains { $0.intersects(listed.frame) } && !parents.contains { $0.isClose(to: listed.frame) }
@@ -1124,7 +1128,7 @@ public struct Gather: Sendable {
                 return isUncertain ? .lostAllAlong : .notReported
             }
             guard findings.forbidden.contains(application), mac.canNameApplications, !application.canBeAllowed,
-                wouldMove(listed, as: window, of: application, on: mac) != nil
+                wouldMove(listed, as: window, of: application, evidence.isHidden(application), on: mac) != nil
             else { return nil }
             return .notReported
         }

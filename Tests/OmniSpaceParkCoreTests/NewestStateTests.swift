@@ -94,4 +94,26 @@ private let wasInvisible = "One application window (Notes) may have been invisib
         let report = try gather(["--dry-run"], on: mac)
         #expect(report.lines == ["One application did not answer (Notes). ERR: 1009"], "\(report.text)")
     }
+
+    // MARK: The permission
+
+    /// The terminal may not control it, and somebody shows it before the last list.
+    @Test func anApplicationThatIsShownIsNamedForThePermission() throws {
+        let hidden = app(1, "Notes", hidden: true)
+        let mac = FakeMac(applications: [hidden], behaviors: [1: .forbidden])
+        mac.add(hidden, lost)
+        mac.beforeLastList { $0.show(hidden) }
+        let report = try gather(on: mac, isAtTerminal: true)
+        #expect(report.text.contains("ERR: 1001") && report.text.contains("  Notes") && !report.text.contains("ERR: 1010") && mac.openings == 1, "\(report.text)")
+    }
+
+    /// Nobody can add it to the list of the permission.
+    @Test(arguments: [[], ["--dry-run"]]) func anApplicationWithoutAnIdentifierThatIsShownIsNamed(arguments: [String]) throws {
+        let hidden = Application(pid: 1, name: "Notes", bundleID: nil, isHidden: true, isBackground: false)
+        let mac = FakeMac(applications: [hidden], behaviors: [1: .forbidden])
+        mac.add(hidden, lost)
+        mac.beforeLastList { $0.show(hidden) }
+        let report = try gather(arguments, on: mac)
+        #expect(report.text.contains("ERR: 1011") && report.status == 1, "\(report.text)")
+    }
 }
