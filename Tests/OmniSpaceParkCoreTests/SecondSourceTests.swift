@@ -157,4 +157,29 @@ private let hiddenToolbar = rect(3360, -1120, 1692, 41)
             #expect(report.text.contains("MSG: 1102"), "\(report.text)")
         }
     }
+
+    /// macOS lists it beyond every display, so it is moved. Its application puts it back in reach, and somebody goes to another Space.
+    @Test(arguments: [true, false]) func aWindowThatIsPutBackAndLeavesIsNotMovedAgain(hasLeft: Bool) throws {
+        let mac = FakeMac()
+        mac.add(notes, inView, offScreen: .outsideEveryDisplay)
+        mac.change(0) { ($0.listedAside, $0.staysAside) = (CGVector(dx: 6000, dy: 0), true) }
+        mac.afterFirstMove { $0.change(0) { ($0.frame, $0.offScreen) = (inView, hasLeft ? .otherSpace : .outsideEveryDisplay) } }
+        let report = try gather(on: mac)
+        // The other one is still beyond every display.
+        #expect(mac.requests.count == (hasLeft ? 1 : 2), "\(report.text)")
+        #expect(report.status == 1, "\(report.text)")
+    }
+
+    /// The same if macOS does not say whether it is still on this Space.
+    @Test func aWindowThatIsPutBackIsNotMovedAgainWithoutAnAnswer() throws {
+        let mac = FakeMac()
+        mac.add(notes, inView, offScreen: .outsideEveryDisplay)
+        mac.change(0) { ($0.listedAside, $0.staysAside) = (CGVector(dx: 6000, dy: 0), true) }
+        mac.afterFirstMove {
+            $0.change(0) { $0.frame = inView }
+            $0.loseLists()
+        }
+        let report = try gather(on: mac)
+        #expect(mac.requests.count == 1 && report.lines.contains(notChecked), "\(report.text)")
+    }
 }

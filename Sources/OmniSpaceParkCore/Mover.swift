@@ -468,10 +468,16 @@ final class Mover: Sendable {
             uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
             return false
         }
-        // It was moved only because its two places were apart. Back where it was, it stays if they agree now, or if it left the screen. One
-        // beyond every display is not on the screen either.
-        if move.isMisplaced, !all, !now.hasOrigin(of: move.target), displays.reach(now),
-            place.map({ !TwoPlaces(reported: now, listed: $0).areApart }) ?? (move.suspect.map { displays.reach($0.places.listed) } == true) { return false }
+        // It was moved only because its two places were apart. Back where it was, it stays if they agree now, or if it left the screen.
+        if move.isMisplaced, !all, !now.hasOrigin(of: move.target), displays.reach(now) {
+            switch place.map(Listing.at) ?? listing(for: move) {
+            case .at(let place): if !TwoPlaces(reported: now, listed: place).areApart { return false }
+            case .notInView: return false
+            case .notKnown:
+                uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
+                return false
+            }
+        }
         // Where it was seen before this says nothing any more.
         landings.withLock { $0[move.window.id] = nil }
         uncorrectedOnes.withLock { _ = $0.remove(move.window.id) }
@@ -486,6 +492,12 @@ final class Mover: Sendable {
         }
         try setPosition(move)
         return true
+    }
+
+    /// Also for a window beyond every display, which is not on the screen either.
+    private func listing(for move: Move) -> Listing {
+        guard let number = move.suspect?.number else { return .notKnown }
+        return mac.list([number], until: min(end(of: round(of: move.application)), .now + request)).listing(of: number)
     }
 
     /// `isOpen` is nil if macOS did not say so in time. The age counts from the answer here: if macOS is slow, another one would not be newer,
