@@ -423,14 +423,15 @@ import Testing
         }
     }
 
-    /// The same without its number, so that nobody knows whether it is the window that macOS lists. Then nobody has to quit Notes.
-    @Test(arguments: [false, true]) func aWindowJustWithinReachWithoutANumberIsNotCalledUnreported(isSlow: Bool) throws {
+    /// The same without its number. No other window can be meant, unless there is another one a few points aside. Nobody has to quit Notes for that.
+    @Test(arguments: [false, true], [false, true]) func aWindowJustWithinReachWithoutANumberIsNotCalledUnreported(isSlow: Bool, hasOther: Bool) throws {
         let mac = FakeMac(applications: [notes], givesNumbers: isSlow, numberTakes: isSlow ? 4 : 0)
         mac.change(mac.add(notes, rect(4951, 200, 800, 600))) { $0.listedAside = CGVector(dx: 4, dy: 0) }
+        if hasOther { mac.add(notes, rect(4955, 203, 800, 600), reported: false) }
         var limits = Limits(Settings())
         limits.reading = .seconds(1)
         let report = try gather(on: mac, limits: limits)
-        #expect(report.lines == [notChecked] && mac.requests.isEmpty, "\(report.text)")
+        #expect((hasOther ? report.lines == [notChecked] : report.status == 0) && mac.requests.isEmpty, "\(report.text)")
     }
 
     /// The other dialog closed just before the first list, so its application still gave both.

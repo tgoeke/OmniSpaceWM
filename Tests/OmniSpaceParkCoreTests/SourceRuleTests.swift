@@ -140,6 +140,29 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         #expect(mac.requests.isEmpty && !report.text.contains("MSG: 1104"), "\(report.text)")
     }
 
+    // MARK: When an entry belongs to a window without a number
+
+    /// The same as with a number, as long as the two places and sizes are at most 10 points apart: at the limit of reach, it stays where it is.
+    /// Further apart, nobody knows whose entry it is, so it is moved if its application has it out of reach, and otherwise there is a message.
+    @Test(arguments: [true, false], [[], ["--all"]]) func aFewPointsDecideNothingWithoutANumber(givesNumber: Bool, all: [String]) throws {
+        for (reported, listed) in [-11.0, -10, -4, -2, -1, 0, 1, 2, 4, 10, 11].flatMap({ aside in [4953.0, 4952, 5000].map { ($0, $0 + aside) } }) {
+            for (width, arguments) in [(800.0, all), (805, all), (800, all + ["--dry-run"]), (805, all + ["--dry-run"])] {
+                let mac = FakeMac(givesNumbers: givesNumber)
+                place(mac.add(notes, inView), reported: rect(reported, 200, 800, 600), listed: rect(listed, 200, width, 600), on: mac)
+                let report = try gather(arguments, on: mac)
+                // 100 points must be in reach.
+                let (isReportedLost, isListedLost) = (reported > 4952, listed > 4952)
+                let isApart = abs(listed - reported) > 10
+                let isToMove = !all.isEmpty || isReportedLost && isListedLost || isApart && (isReportedLost || givesNumber)
+                let text = "\(reported) \(listed) \(width) \(arguments): \(report.text)"
+                #expect(report.text.contains(arguments.contains("--dry-run") ? "MSG: 1103" : "MSG: 1104") == isToMove, "\(text)")
+                #expect(mac.requests.isEmpty == (!isToMove || arguments.contains("--dry-run")), "\(text)")
+                if !isToMove, !isApart { #expect(report.lines == [nothingLost], "\(text)") }
+                if !isToMove, isApart, isListedLost { #expect(report.status == 1, "\(text)") }
+            }
+        }
+    }
+
     // MARK: When a dry run drops a window
 
     private enum Start: CaseIterable { case inView, onAnotherSpace }

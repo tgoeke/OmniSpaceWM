@@ -22,11 +22,23 @@ struct WindowList {
                 found[depth] = waiting[window.pid]?.remove(at: index)
             }
         }
+        /// But for a few points, also in width and height.
+        func canBe(_ window: AppWindow, _ entry: ListedWindow) -> Bool {
+            window.number == nil && !known.contains(entry.number) && window.kind != .minimized && entry.looksReal(as: window)
+                && TwoPlaces(reported: window.frame, listed: entry.frame).agree
+        }
         match { $0.number == $1.number }
         // The place is only a guess, so a window with a number never gets another one's.
         match { $0.number == nil && !known.contains($1.number) && $0.kind != .minimized && $0.frame.isClose(to: $1.frame) }
         // No other one covers a display in the same way.
         match { $0.number == nil && !known.contains($1.number) && $0.kind == .fullscreen && TwoPlaces(reported: $0.frame, listed: $1.frame).agree }
+        // A few points aside, only if nothing else can be meant.
+        let left = Dictionary(grouping: listed.indices.filter { found[$0] == nil && waiting[listed[$0].pid]?.isEmpty == false }, by: { listed[$0].pid })
+        for (pid, depths) in left {
+            let pairs = (waiting[pid] ?? []).map { window in (window, depths.filter { canBe(window, listed[$0]) }) }
+            let claims = Dictionary(pairs.flatMap(\.1).map { ($0, 1) }, uniquingKeysWith: +)
+            for (window, depths) in pairs { if depths.count == 1, claims[depths[0]] == 1 { found[depths[0]] = window } }
+        }
         for (depth, window) in listed.enumerated() {
             if let match = found[depth] { self.reported.append((window, match)) } else { unreported.append(window) }
         }
