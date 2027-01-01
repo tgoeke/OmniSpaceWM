@@ -1090,7 +1090,8 @@ public struct Gather: Sendable {
         case .lost(let places): suspect.map { places.areSame(as: $0.places) } ?? isToMove
         case .split(let places, _) where suspect != nil || window.number != nil:
             suspect.map { places.areSame(as: $0.places) } ?? (isToMove && seen.amongMany.contains(window.id) && evidence.steady.contains(window.id))
-        case .good: isToMove && options.all
+        // If any other entry can be its own, the run moves it all the same.
+        case .good: isToMove && (options.all || evidence.uncertain.contains(window.id))
         // The size that its application reports decides.
         case .halfLost: isToMove
         // A transparent one is moved too. Any other one is closed, minimized or hidden, or not an ordinary window.

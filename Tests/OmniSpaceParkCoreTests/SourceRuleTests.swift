@@ -163,6 +163,17 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         }
     }
 
+    /// If another entry can be its own, nobody knows whether it is in reach. The dry run names what the run moves.
+    @Test(arguments: [800.0, 804], [-4.0, 4]) func twoEntriesSettleNothingWithoutANumber(width: Double, other: Double) throws {
+        for (arguments, code) in [([], "MSG: 1104"), (["--dry-run"], "MSG: 1103")] {
+            let mac = FakeMac(givesNumbers: false)
+            place(mac.add(notes, inView), reported: rect(4953, 200, 800, 600), listed: rect(4949, 200, width, 600), on: mac)
+            mac.add(notes, rect(4953 + other, 203, width, 600), reported: false)
+            let report = try gather(arguments, on: mac)
+            #expect(report.text.contains(code) && mac.requests.isEmpty == !arguments.isEmpty, "\(report.text)")
+        }
+    }
+
     // MARK: When a dry run drops a window
 
     private enum Start: CaseIterable { case inView, onAnotherSpace }
