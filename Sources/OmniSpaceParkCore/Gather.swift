@@ -443,13 +443,15 @@ public struct Gather: Sendable {
             seen.lost.formUnion(windows.filter { $0.kind == .ordinary && mac.displays.lose($0.frame) }.compactMap(\.number))
         }
 
-        if let listed = answer.listed, listed.isComplete {
+        if let listed = answer.listed {
             let known = Set(list.reported.map(\.window.id) + WindowList(listed.doubtful, reported: reported).reported.map(\.window.id))
             for (application, windows) in reported {
-                // Without a number, it can be any of its size, because another one can be at its place.
+                // Without a number, it can be any of its size, because another one can be at its place. So macOS must have answered for all.
                 let others = (list.all + listed.doubtful).filter { $0.pid == application.pid }
                 seen.notInView.formUnion(windows.filter { window in
-                    !known.contains(window.id) && !(window.number == nil && others.contains { $0.looksReal(as: window) && $0.frame.hasSize(of: window.frame) })
+                    guard window.number == nil else { return listed.entry(of: window.number) == .notInView }
+                    return listed.isComplete && !known.contains(window.id)
+                        && !others.contains { $0.looksReal(as: window) && $0.frame.hasSize(of: window.frame) }
                 }.map(\.id))
             }
         }

@@ -192,6 +192,17 @@ private let hiddenToolbar = rect(3360, -1120, 1692, 41)
         #expect(report.text.contains("MSG: 1103") && report.text.contains("ERR: 1009"), "\(report.text)")
     }
 
+    /// macOS refuses to say whether the lost window of another application is open. That changes nothing for this one.
+    @Test func aDryRunNamesAWindowOnAnotherSpaceBesideARefusedOne() throws {
+        for (place, all, isReported) in [(lost, [], false), (inView, ["--all"], true)] {
+            let mac = FakeMac()
+            mac.add(notes, place, offScreen: .otherSpace)
+            mac.add(safari, lost, reported: isReported, offScreen: .refused)
+            let report = try gather(all + ["--dry-run"], on: mac)
+            #expect(report.lines.contains("  Notes: 1") && report.text.contains("MSG: 1103") && report.lines.contains(notChecked), "\(report.text)")
+        }
+    }
+
     /// One that leaves during the run is not named, and no more is one that closes or is minimized.
     @Test func aDryRunNamesNoWindowThatHasGone() throws {
         let changes: [(offScreen: FakeMac.OffScreen?, change: @Sendable (inout FakeMac.Window) -> Void)] = [
