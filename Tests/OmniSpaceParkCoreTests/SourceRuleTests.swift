@@ -140,6 +140,32 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         #expect(mac.requests.isEmpty && !report.text.contains("MSG: 1104"), "\(report.text)")
     }
 
+    // MARK: Slow answers
+
+    /// Each answer about a new application comes within the time of one request: first whether it may be controlled, then the list, and then each
+    /// element of it. Not each is a window.
+    @Test(arguments: [0, 2], [0, 0.56]) func eachAnswerOfANewApplicationCounts(others: Int, mayControlTakes: Double) throws {
+        let mac = FakeMac(displays: withDock, mayControlTakes: mayControlTakes)
+        mac.open(new)
+        for _ in 0..<others { mac.change(mac.add(new, elsewhere, kind: .other, listed: false)) { $0.isNoWindow = true } }
+        mac.add(new, behindTheDock, kind: .other)
+        mac.slowDown(by: 0.56) { $0 == new.pid }
+        let report = try gather(on: mac)
+        #expect(report.lines == [nothingLost], "\(report.text)")
+    }
+
+    /// The same for one that was open at the start.
+    @Test func eachAnswerOfAnApplicationCounts() throws {
+        let mac = FakeMac()
+        for _ in 0..<6 { mac.change(mac.add(notes, elsewhere, kind: .other, listed: false)) { $0.isNoWindow = true } }
+        mac.add(notes, elsewhere)
+        mac.slowDown(by: 0.1)
+        var limits = Limits(Settings())
+        (limits.request, limits.reading, limits.settle, limits.secondLook) = (.milliseconds(250), .milliseconds(400), .zero, .zero)
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.lines == [nothingLost], "\(report.text)")
+    }
+
     // MARK: Corrections after a move
 
     /// macOS lists it beyond every display, so it is moved. Its application puts it back where it was, which is almost where it should go, but it is

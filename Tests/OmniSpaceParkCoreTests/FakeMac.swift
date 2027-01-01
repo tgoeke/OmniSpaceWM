@@ -125,6 +125,8 @@ final class FakeMac: Mac {
         var answersOnlyLooks = Int.max
         /// The same for how often only its place can be read.
         var answersOnlyPlaces = Int.max
+        /// Its application has it in its list, but it is no window. That takes an answer too.
+        var isNoWindow = false
         /// Its application can also leave out the number of only some windows.
         var givesNumber = true
         /// Gets no answer when it is read again for this time only.
@@ -460,9 +462,10 @@ final class FakeMac: Mac {
     func slowDown(by time: Double, _ isSlow: @escaping @Sendable (Int32) -> Bool = { _ in true }) {
         slowness.withLock { $0 = Slowness(time: time, isSlow: isSlow) }
     }
-    private func wait(for window: Int) {
+    private func wait(for window: Int) { waitForAnswer(of: state.withLock { $0.windows[window].pid }) }
+    private func waitForAnswer(of pid: Int32) {
         let slowness = slowness.withLock { $0 }
-        if slowness.time > 0, slowness.isSlow(state.withLock { $0.windows[window].pid }) { Thread.sleep(forTimeInterval: slowness.time) }
+        if slowness.time > 0, slowness.isSlow(pid) { Thread.sleep(forTimeInterval: slowness.time) }
     }
 
     func readWindows(of application: Application, while goesOn: () -> Bool, found: (AppWindow) -> Void) throws(NoAnswer) {
@@ -470,7 +473,7 @@ final class FakeMac: Mac {
             guard goesOn() else { throw NoAnswer() }
             state.withLock { $0.windowsRead += 1 }
             wait(for: window.id)
-            found(window)
+            if !windows[window.id].isNoWindow { found(window) }
         }
     }
 
@@ -478,6 +481,7 @@ final class FakeMac: Mac {
         step()
         defer { step() }
         state.withLock { $0.asked.append(application.name) }
+        waitForAnswer(of: application.pid)
         if ended.contains(application.pid) { throw NoAnswer() }
         switch behaviors[application.pid] {
         case .frozen, .silentlyForbidden: throw NoAnswer()

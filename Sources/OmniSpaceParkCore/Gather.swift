@@ -353,20 +353,24 @@ public struct Gather: Sendable {
         let applications = mac.applications
         let end = start + limits.reading
         let read = Shared<[Application: Result<[AppWindow], NoAnswer>]>([:])
-        /// What each application has given so far, and when.
-        let soFar = Shared<[Application: (windows: [AppWindow], at: Instant)]>([:])
+        /// What each application has given so far.
+        let soFar = Shared<[Application: [AppWindow]]>([:])
+        let answeredAt = Shared<[Application: Instant]>([:])
         /// Those that were asked for the number of every window.
         let numbered = Shared<Set<Application>>([])
         let isOver = Shared(false)
         _ = runTogether(
-            applications, until: end, extend: { left in goOn(after: end, for: left, soFar.value.withLock { $0.mapValues(\.at) }) }
+            applications, until: end, extend: { left in goOn(after: end, for: left, answeredAt.value.withLock { $0 }) }
         ) { application in
             func note(_ answer: Result<[AppWindow], NoAnswer>) { read.value.withLock { $0[application] = answer } }
             do throws(NoAnswer) {
-                try mac.readWindows(of: application, while: { !isOver.value.withLock { $0 } }) { window in
-                    soFar.value.withLock { $0[application] = (($0[application]?.windows ?? []) + [window], .now) }
+                // It is asked after each answer, also after one that gives no window.
+                func goesOn() -> Bool {
+                    answeredAt.value.withLock { $0[application] = .now }
+                    return !isOver.value.withLock { $0 }
                 }
-                var windows = soFar.value.withLock { $0[application]?.windows ?? [] }
+                try mac.readWindows(of: application, while: goesOn) { window in soFar.value.withLock { $0[application, default: []].append(window) } }
+                var windows = soFar.value.withLock { $0[application] ?? [] }
                 // A slow application must not lose its windows because of their numbers.
                 note(.success(windows))
                 for index in windows.indices {
@@ -393,7 +397,7 @@ public struct Gather: Sendable {
         let silent = applications.filter { reported[$0] == nil && mac.isRunning($0) }
         // The windows of a slow application that were read in time can still be moved.
         let partly = soFar.value.withLock { soFar in
-            soFar.filter { silent.contains($0.key) && !findings.forbidden.contains($0.key) }.mapValues(\.windows)
+            soFar.filter { silent.contains($0.key) && !findings.forbidden.contains($0.key) }
         }
         // Many background helpers never answer, and have no window to lose.
         findings.unchecked = silent.filter { !$0.isBackground || partly[$0] != nil || answer.owners?.contains($0.pid) ?? true }
@@ -788,8 +792,15 @@ public struct Gather: Sendable {
             } catch { isForbidden = true }
         }
         func isNeeded() -> Bool { !left.isEmpty && !isForbidden && goesOn() }
+        // Before the first request, which then has all of its time.
+        answered()
         do throws(NoAnswer) {
-            try mac.readWindows(of: application, while: isNeeded) { window in
+            // It is asked after each answer, also after one that gives no window.
+            func goesOnReading() -> Bool {
+                answered()
+                return isNeeded()
+            }
+            try mac.readWindows(of: application, while: goesOnReading) { window in
                 answered()
                 reported.append(window)
                 // Probably one of them. The other ones only have to say that they are not.
