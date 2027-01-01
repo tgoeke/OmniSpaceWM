@@ -182,7 +182,10 @@ import Testing
         }
         let report = try gather(on: mac, limits: limits)
         #expect(report.status == 1 && report.lines.contains("ERR: 1008") && !hasAnswered.value.withLock { $0 }, "\(report.text)")
-        while !hasAnswered.value.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.1) }
+        // Without a move, there is no answer either.
+        let end = ContinuousClock.now + .seconds(30)
+        while !hasAnswered.value.withLock({ $0 }), .now < end { Thread.sleep(forTimeInterval: 0.1) }
+        #expect(hasAnswered.value.withLock { $0 })
         Thread.sleep(forTimeInterval: 0.3)
         #expect(mac.requests.count == 1)
     }
