@@ -1023,7 +1023,7 @@ public struct Gather: Sendable {
             named.insert(application)
             if let window { outcomes[window.id] = outcome } else { findings[outcome].append(application) }
         }
-        if isAnyOverlooked(evidence, matches, seen, named, on: displays) { isIncomplete = true }
+        if isAnyOverlooked(evidence, matches, seen, named, outcomes, on: displays) { isIncomplete = true }
         // With `--all`, such a window can still have to go to the main display, even if its two places agree now.
         let mayBeElsewhere = options.all && seen.all.contains { application, window in
             guard seen.notCompared.contains(window.id) else { return false }
@@ -1075,7 +1075,9 @@ public struct Gather: Sendable {
         case .onlyReported(let isSuspicious): isToMove || suspect != nil && isSuspicious && choice == .leave
         case .notRead: true
         // One that was not in view from the start is moved too, wherever it is.
-        case .notInView: seen.notInView.contains(window.id) && (isToMove || choice == nil)
+        case .notInView where seen.notInView.contains(window.id): isToMove || choice == nil
+        // Without a number, that only means that no entry of macOS belongs to it. The move would not know more.
+        case .notInView: window.number == nil && isToMove
         case .onlyListed, .closedButListed, .closedButDoubtful: false
         }
         let wasLost = suspect != nil || mac.displays.lose(window.frame)
@@ -1107,10 +1109,12 @@ public struct Gather: Sendable {
     }
 
     /// Whether something is out of reach that no window explains.
-    private func isAnyOverlooked(_ evidence: Evidence, _ matches: Matches, _ seen: Seen, _ named: Set<Application>, on displays: [Display]) -> Bool {
+    private func isAnyOverlooked(
+        _ evidence: Evidence, _ matches: Matches, _ seen: Seen, _ named: Set<Application>, _ outcomes: [Int: Outcome], on displays: [Display]
+    ) -> Bool {
         // Another window of its size can have the entry of one without a number.
         let isAnyMissed = seen.all.contains { application, window in
-            guard window.number == nil, let state = evidence.states[window.id] else { return false }
+            guard window.number == nil, outcomes[window.id] != .toMove, let state = evidence.states[window.id] else { return false }
             let now = evidence.windows[window.id] ?? nil
             if state == .notInView, !seen.notInView.contains(window.id), let now, displays.lose(now.frame, isOrdinary: now.kind != .other),
                 !evidence.isHidden(application) { return true }

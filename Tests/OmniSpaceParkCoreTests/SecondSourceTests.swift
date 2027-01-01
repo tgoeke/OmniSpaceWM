@@ -203,6 +203,17 @@ private let hiddenToolbar = rect(3360, -1120, 1692, 41)
         }
     }
 
+    /// Without a number, no entry of macOS belongs to it if its place is a few points aside. The run moves it all the same.
+    @Test func aDryRunNamesAWindowWithoutANumberThatIsAFewPointsAside() throws {
+        for arguments in [[], ["--dry-run"]] {
+            let mac = FakeMac(givesNumbers: false)
+            mac.add(notes, lost)
+            mac.change(0) { $0.listedAside = CGVector(dx: 5, dy: 0) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.text.contains(arguments.isEmpty ? "MSG: 1104" : "MSG: 1103") && !report.text.contains("ERR: 1015"), "\(report.text)")
+        }
+    }
+
     /// One that leaves during the run is not named, and no more is one that closes or is minimized.
     @Test func aDryRunNamesNoWindowThatHasGone() throws {
         let changes: [(offScreen: FakeMac.OffScreen?, change: @Sendable (inout FakeMac.Window) -> Void)] = [
