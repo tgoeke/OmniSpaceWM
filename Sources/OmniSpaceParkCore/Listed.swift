@@ -6,7 +6,8 @@ struct Listed: Sendable {
     /// Those that are missing in `windows` because macOS refused to say whether they are open. Nil if it gave no list of
     /// the windows that are not on the screen.
     var refused: Set<Int>?
-    /// The other ones for which macOS refused. They count only if an application reports them.
+    /// The other ones for which macOS refused. They count only if an application reports them, or if they can belong to one that was
+    /// opened during the run.
     var doubtful: [ListedWindow] = []
 
     /// Whether macOS said of every window that matters whether it is open.
@@ -46,9 +47,18 @@ extension MacReader {
     func list(until deadline: Instant) -> ListAnswer {
         // The ones that would be out of reach if they are open.
         let pids = Set(applications.filter { !$0.isHidden }.map(\.pid))
-        return list(until: deadline, isEnough: { _ in false }, mayMatter: { pids.contains($0.pid) && $0.canBeSeen }) {
+        let known = Set(applications.map(\.pid))
+        func mayMatter(_ window: ListedWindow) -> Bool {
+            known.contains(window.pid) ? pids.contains(window.pid) && window.isOpaque : isLostWindowOfNewOwner(window, known)
+        }
+        return list(until: deadline, isEnough: { _ in false }, mayMatter: mayMatter) {
             pids.contains($0.pid) && $0.looksReal && displays.lose($0.frame)
         }
+    }
+
+    /// `known`: the processes of the applications that ran at the start.
+    func isLostWindowOfNewOwner(_ window: ListedWindow, _ known: Set<Int32>) -> Bool {
+        !known.contains(window.pid) && window.looksReal && displays.lose(window.frame, isOrdinary: false)
     }
 
     /// Only for finding these windows. If all are on the screen, nothing else is asked, because the places would get old.
@@ -58,7 +68,7 @@ extension MacReader {
         }
     }
 
-    /// `mayMatter`: only if an application reports it.
+    /// `mayMatter`: only if more is known about it than macOS says.
     private func list(
         until deadline: Instant, isEnough: ([ListedWindow]) -> Bool, mayMatter: (ListedWindow) -> Bool,
         matters: (ListedWindow) -> Bool

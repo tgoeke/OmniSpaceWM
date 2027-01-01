@@ -133,9 +133,11 @@ public struct Gather: Sendable {
         return Report(findings, options: options, targetIsMain: target.isMain)
     }
 
-    /// The run ends before the watchdog, which waits at least this long.
+    /// For the last questions. The run ends before the watchdog, which waits at least this long.
+    private var lastEnd: Instant { min(wholeEnd, .now) + limits.lastLook }
+
     private func haveChanged(_ changes: DisplayChanges) -> Bool {
-        runTogether([0], until: min(wholeEnd, .now) + limits.lastLook) { _ in changes.wereSeen() }[0] ?? true
+        runTogether([0], until: lastEnd) { _ in changes.wereSeen() }[0] ?? true
     }
 
     /// Every place was compared with the old displays. So only what the run did counts.
@@ -813,8 +815,10 @@ public struct Gather: Sendable {
         if findings.displaysChanged || haveChanged(changes) { return keepOnlyMoves(seen, &findings) }
         // An application that was opened meanwhile was not asked for its windows. Those of a background program do not count.
         let known = Set(mac.applications.map(\.pid))
-        let ofOthers = windows.filter { !known.contains($0.pid) && $0.looksReal && mac.displays.lose($0.frame, isOrdinary: false) }
-        if Set(ofOthers.map(\.pid)).contains(where: mac.isApplication) { findings.hasWindowList = false }
+        let newOwners = Array(Set((windows + doubtful).filter { mac.isLostWindowOfNewOwner($0, known) }.map(\.pid)))
+        let areApplications = runTogether(newOwners, until: lastEnd) { mac.isApplication($0) }
+        // Also without an answer in time.
+        if newOwners.contains(where: { areApplications[$0] != false }) { findings.hasWindowList = false }
         // While Mission Control is open, nobody knows whether a place from before still counts.
         let placed = last.isMissionControlOpen == true ? [] : windows + oldOnes
         findings.toAllow = applicationsToAllow(among: mac.applications.filter(findings.forbidden.contains), placed, on: mac)

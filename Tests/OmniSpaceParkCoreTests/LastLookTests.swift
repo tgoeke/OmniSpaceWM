@@ -13,6 +13,37 @@ private let farAside = CGVector(dx: 9000, dy: 0)
 
 /// What comes apart or goes out of reach only late, or is easy to overlook.
 @Suite struct LastLookTests {
+    // MARK: Applications that were opened during the run
+
+    /// macOS says at no look whether the window is open.
+    @Test(arguments: bothRuns) func saysIfMacOSRefusesForAWindowOfANewApplication(arguments: [String]) throws {
+        let new = app(77, "New")
+        for isApplication in [true, false] {
+            let mac = FakeMac()
+            if isApplication { mac.open(new) }
+            mac.add(new, farAway, reported: false, offScreen: .refused)
+            #expect(try gather(arguments, on: mac).lines == [isApplication ? notChecked : nothingLost])
+        }
+    }
+
+    /// macOS does not say in time what kind of program it is. The run must still end before the watchdog.
+    @Test func aMissingAnswerAboutANewApplicationHoldsUpNothing() throws {
+        let mac = FakeMac()
+        defer { mac.thaw() }
+        mac.add(notes, lost)
+        mac.add(app(77, "New"), lost, reported: false)
+        mac.hangWhenAskedForAnApplication()
+        // Otherwise a fault would never end.
+        Thread.detachNewThread {
+            Thread.sleep(forTimeInterval: 12)
+            mac.thaw()
+        }
+        let (limits, start) = (Limits(Settings()), ContinuousClock.now)
+        let report = try gather(on: mac, limits: limits)
+        #expect(.now - start < limits.watchdog)
+        #expect(report.lines == ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104", notChecked], "\(report.text)")
+    }
+
     // MARK: Mission Control
 
     /// The window can be back already, so its application is not to be allowed for that.

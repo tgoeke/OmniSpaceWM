@@ -65,8 +65,10 @@ extension ListedWindow {
     /// 0 is for ordinary windows, 3 for floating ones and panels, and 8 for modal dialogs.
     private static let dialogLayers: Set<Int> = [0, 3, 8]
 
+    var isOpaque: Bool { alpha >= 0.1 }
+
     var canBeSeen: Bool {
-        alpha >= 0.1 && frame.width >= WindowList.smallest.width && frame.height >= WindowList.smallest.height
+        isOpaque && frame.width >= WindowList.smallest.width && frame.height >= WindowList.smallest.height
     }
 
     /// For one that no application reports: menu bars, helpers and the like are on other layers.

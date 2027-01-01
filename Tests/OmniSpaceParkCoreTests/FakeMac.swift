@@ -158,6 +158,7 @@ final class FakeMac: Mac {
         var displaysChangeBack = false
         var displayLooks = 0
         var hangsAtFirstDisplayLook = false
+        var hangsWhenAskedForAnApplication = false
         var windowsRead = 0
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
@@ -370,7 +371,12 @@ final class FakeMac: Mac {
     }
     /// An application that was opened after the start of the run, so it is not in `applications`.
     func open(_ application: Application) { state.withLock { _ = $0.opened.insert(application.pid) } }
-    func isApplication(_ pid: Int32) -> Bool { applications.contains { $0.pid == pid } || state.withLock { $0.opened.contains(pid) } }
+    func isApplication(_ pid: Int32) -> Bool {
+        if state.withLock({ $0.hangsWhenAskedForAnApplication }) { ice.wait() }
+        return applications.contains { $0.pid == pid } || state.withLock { $0.opened.contains(pid) }
+    }
+    /// macOS does not say until `thaw()` whether a process is an application.
+    func hangWhenAskedForAnApplication() { state.withLock { $0.hangsWhenAskedForAnApplication = true } }
     /// Its windows are gone, and it answers no more.
     func quit(_ application: Application) {
         state.withLock { state in
