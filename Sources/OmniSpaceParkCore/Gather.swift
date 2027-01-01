@@ -120,6 +120,7 @@ public struct Gather: Sendable {
             if moves.contains(where: { $0.suspect == nil && landings[$0.window.id] == .notCompared }) { seen.isAnyNotCompared = true }
             // It could be right otherwise.
             if mover.uncorrected.contains(where: { [.stuck, .misfit].contains(seen.outcomes[$0]) }) { seen.isAnyNotCompared = true }
+            seen.notInView.subtract(mover.inView)
             seen.inMotion = mover.inMotion
             seen.requested = mover.changed
         }
@@ -260,20 +261,19 @@ public struct Gather: Sendable {
             }
         }
 
-        /// Whether it was read after its move, and macOS lists it there.
-        func isConfirmed(_ window: AppWindow, by listed: Listed?, on displays: [Display]) -> Bool {
+        /// Whether it was read after its move, and macOS lists it there. `match` is from that place.
+        func isConfirmed(_ window: AppWindow, by match: Matches.Match, on displays: [Display]) -> Bool {
             guard landed[window.id] != nil, suspects[window.id] == nil, displays.reach(window.frame) else { return false }
-            guard window.number != nil else { return listed?.windows.contains { $0.frame.isClose(to: window.frame) } ?? false }
-            guard case .listed(let listed) = listed?.entry(of: window.number) else { return false }
+            guard case .listed(let listed) = match.entry, !match.isUncertain else { return false }
             return displays.reach(listed.frame) && !TwoPlaces(reported: window.frame, listed: listed.frame).areApart
         }
 
-        func past(of window: AppWindow, on displays: [Display]) -> Past {
+        func past(of window: AppWindow, _ evidence: Evidence, on displays: [Display]) -> Past {
             var past = Past(outcome: outcomes[window.id])
             past.landed = landed[window.id].map { ($0, window.frame) }
             past.wasBroughtBack = past.landed != nil && !displays.lose(window.frame)
             past.wasLost = (window.number ?? numbers[window.id]).map(lost.contains) ?? false
-            past.wasInView = !notInView.contains(window.id)
+            past.wasInView = !notInView.contains(window.id) || evidence.wereInView.contains(window.id)
             past.isMisplaced = misplaced.contains { $0.id == window.id }
             past.wasDoubted = suspects[window.id] != nil || skipped.contains(window.id)
             past.wasDialogApart = apartDialogs.contains(window.id)
@@ -719,10 +719,12 @@ public struct Gather: Sendable {
         let usual = usualEnd()
         let firstEnd = max(min(usual, .now + limits.request - extra.used), usual - limits.secondLook - limits.request)
         // Last those that were read after their move, because macOS confirms their place. Then they need no other answer if there is no time.
-        let confirmed = Set(toRead.filter { seen.isConfirmed($0.window, by: listed, on: mac.displays) }.map(\.window.id))
+        let atFirst = evidence.matches(seen.reported, on: mac.displays)
+        let confirmed = Set(toRead.filter { seen.isConfirmed($0.window, by: atFirst[$0.window], on: mac.displays) }.map(\.window.id))
         read(toRead.filter { !confirmed.contains($0.window.id) } + toRead.filter { confirmed.contains($0.window.id) }, &evidence, until: firstEnd, on: mac)
         evidence.unread = Set(toRead.map(\.window.id).filter { evidence.windows[$0] == nil && !confirmed.contains($0) })
         let matches = evidence.matches(seen.reported, on: mac.displays)
+        evidence.wereInView = Set(toRead.map(\.window).filter { if case .listed = matches[$0].entry { true } else { false } }.map(\.id))
         judgePlaces(of: toRead, matches, seen, &evidence, on: mac)
 
         let open = needsSecondLook(toRead, matches, seen, evidence)
@@ -884,16 +886,17 @@ public struct Gather: Sendable {
     private func report(_ evidence: Evidence, _ seen: Seen, _ findings: inout Findings, on mac: any MacReader) {
         let displays = mac.displays
         var outcomes = seen.outcomes
+        let matches = evidence.matches(seen.reported, on: displays)
         var isIncomplete = seen.isAnyNotCompared || evidence.isEntryGone
         for (application, window) in seen.all {
             // Nothing was asked of one that the terminal could not control before.
             if findings.forbidden.contains(application), !evidence.forbidden.union(evidence.silent).contains(application) { continue }
-            var past = seen.past(of: window, on: displays)
+            var past = seen.past(of: window, evidence, on: displays)
             guard !seen.isUnsettled(window) else {
                 if past.isMisplaced { findings.misplaced.append(application) }
                 continue
             }
-            let state = lastState(of: window, in: application, evidence, seen, findings, on: displays)
+            let state = lastState(of: window, in: application, evidence, matches, seen, findings, on: displays)
             // The report leaves out an application that nobody can add to the list of the permission.
             if state == .notRead, evidence.forbidden.contains(application), mac.canNameApplications, !application.canBeAllowed { isIncomplete = true }
             if past.outcome == .toMove, !stillToMove(window, of: application, state, evidence, seen, &findings, on: mac) {
@@ -914,7 +917,6 @@ public struct Gather: Sendable {
             }
         }
 
-        let matches = evidence.matches(seen.reported, on: displays)
         var named: Set<Application> = []
         for (application, window, outcome) in judgeOthers(evidence, matches, seen, findings, on: mac) {
             if outcome == .lostAllAlong {
@@ -928,7 +930,7 @@ public struct Gather: Sendable {
         // With `--all`, such a window can still have to go to the main display, even if its two places agree now.
         let mayBeElsewhere = options.all && seen.all.contains { application, window in
             guard seen.notCompared.contains(window.id) else { return false }
-            return switch lastState(of: window, in: application, evidence, seen, findings, on: displays) {
+            return switch lastState(of: window, in: application, evidence, matches, seen, findings, on: displays) {
             case .away, .notInView, .onlyListed, .closedButListed, .closedButDoubtful: false
             case .good(let place): displays.target.map { !place.isInside($0.usable) } ?? true
             case .lost, .split, .onlyReported, .notRead: true
@@ -939,13 +941,16 @@ public struct Gather: Sendable {
     }
 
     private func lastState(
-        of window: AppWindow, in application: Application, _ evidence: Evidence, _ seen: Seen, _ findings: Findings, on displays: [Display]
+        of window: AppWindow, in application: Application, _ evidence: Evidence, _ matches: Matches, _ seen: Seen, _ findings: Findings,
+        on displays: [Display]
     ) -> LastState {
+        // macOS is sure, whether its application has answered or not.
+        if window.number != nil, evidence.list.listed?.entry(of: window.number) == .notInView, !evidence.isGone(window) { return .notInView }
         if evidence.unread.contains(window.id) { return findings.unchecked.contains(application) ? .notRead : .onlyReported(isSuspicious: true) }
         if let state = evidence.states[window.id] { return state }
         // These were not in the first of the last lists.
         if evidence.isGone(window) { return .away }
-        if seen.isConfirmed(window, by: evidence.list.listed, on: displays) { return .good(window.frame) }
+        if seen.isConfirmed(window, by: matches[window], on: displays) { return .good(window.frame) }
         return evidence.list.listed?.entry(of: window.number) == .notInView ? .notInView : .onlyReported(isSuspicious: false)
     }
 

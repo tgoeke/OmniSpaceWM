@@ -156,6 +156,8 @@ struct Evidence {
     var hidden: [Application: Bool] = [:]
     /// Whether any of the lists was read while Mission Control was open.
     var sawMissionControl = false
+    /// Those that macOS had in view at the first look.
+    var wereInView: Set<Int> = []
     /// Whether the entry of a window without a number went to another one between the two looks.
     var isEntryGone = false
 

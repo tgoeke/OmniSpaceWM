@@ -79,6 +79,10 @@ final class Mover: Sendable {
     /// The windows that were moved, but not corrected after that because of Mission Control.
     var uncorrected: Set<Int> { uncorrectedOnes.withLock { $0 } }
 
+    private let inViewOnes = Mutex<Set<Int>>([])
+    /// The windows that macOS had on the screen at any time.
+    var inView: Set<Int> { inViewOnes.withLock { $0 } }
+
     private let inMotionOnes = Mutex<Set<Int>>([])
     /// The windows whose two places were apart only because something was moving them, whether they were moved or not.
     var inMotion: Set<Int> { inMotionOnes.withLock { $0 } }
@@ -305,6 +309,7 @@ final class Mover: Sendable {
                 return .no
             }
             isClosed = answer.isMissionControlOpen == false
+            if case .at = answer.listing(of: suspect.number) { inViewOnes.withLock { _ = $0.insert(move.window.id) } }
             let look = Look(now, answer.listing(of: suspect.number))
             let isInMotion = if move.isMisplaced, case .apart(_, let places) = look { !places.areSame(as: suspect.places) } else { false }
             if isInMotion { inMotionOnes.withLock { _ = $0.insert(move.window.id) } }
@@ -346,6 +351,7 @@ final class Mover: Sendable {
             let answer = runTogether([0], until: answerEnd(for: move.application, isMacOSSilent)) { [mac] _ -> (isOpen: Bool?, place: CGRect?) in
                 number.map(mac.isMissionControlOpen(besides:)) ?? (mac.isMissionControlOpen(), nil)
             }[0]
+            if answer?.place != nil { inViewOnes.withLock { _ = $0.insert(move.window.id) } }
             if answer == nil {
                 if mayWait { return .later }
                 isMacOSSilent = true
