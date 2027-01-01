@@ -10,16 +10,16 @@ final class Shared<Value: Sendable>: Sendable {
 }
 
 /// How much longer than usual a run takes, because a slow application still answers. All later limits move by the same time.
-public final class ExtraTime: Sendable {
+final class ExtraTime: Sendable {
     private let most: Duration
     private let taken = Mutex(Duration.zero)
 
-    public init(_ limits: Limits) { most = limits.extraTime }
+    init(_ limits: Limits) { most = limits.extraTime }
 
-    public var used: Duration { taken.withLock { $0 } }
+    var used: Duration { taken.withLock { $0 } }
 
     /// Waits until `usual`, and then for as long as is used until then.
-    public func wait(until usual: ContinuousClock.Instant) {
+    func wait(until usual: Instant) {
         while case let rest = usual + used - .now, rest > .zero { Thread.sleep(forTimeInterval: rest.inSeconds) }
     }
 

@@ -45,25 +45,23 @@ public struct Gather: Sendable {
     let options: GatherOptions
     let limits: Limits
     let start: ContinuousClock.Instant
-    private let extra: ExtraTime
-    private let mayBeSaved: Bool
+    let extra: ExtraTime
     private let isAtTerminal: Bool
 
-    /// `mayBeSaved`: whether `parktest` may still need its saved positions. `isAtTerminal`: whether somebody sees
-    /// the list of the permission if it opens. `extra`: for whoever ends a run that takes too long.
-    public init(
-        _ options: GatherOptions, limits: Limits, start: ContinuousClock.Instant, mayBeSaved: Bool = false,
-        isAtTerminal: Bool = false, extra: ExtraTime? = nil
-    ) {
+    /// `isAtTerminal`: whether somebody sees the list of the permission if it opens.
+    public init(_ options: GatherOptions, limits: Limits, start: ContinuousClock.Instant, isAtTerminal: Bool = false) {
         self.options = options
         self.limits = limits
         self.start = start
-        self.mayBeSaved = mayBeSaved
         self.isAtTerminal = isAtTerminal
-        self.extra = extra ?? ExtraTime(limits)
+        extra = ExtraTime(limits)
     }
 
-    public func run(on mac: any Mac) -> Report {
+    /// For whoever ends a run in which macOS itself does not answer. Waits longer while a slow application still answers.
+    public func waitForWatchdog() { extra.wait(until: start + limits.watchdog) }
+
+    /// `mayBeSaved`: whether `parktest` may still need its saved positions.
+    public func run(mayBeSaved: Bool = false, on mac: any Mac) -> Report {
         // Without an answer, the run goes on. A late start must not skip this.
         if mac.isMissionControlOpen(until: .now + limits.request) == true { return .missionControlIsOpen }
         let changes = DisplayChanges(mac)

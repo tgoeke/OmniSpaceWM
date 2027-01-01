@@ -682,9 +682,9 @@ let inView = rect(3500, 100, 900, 700)
 /// Usable, on the main display.
 let elsewhere = rect(500, 300, 900, 700)
 
-func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, mayBeSaved: Bool = false, isAtTerminal: Bool = false, extra: ExtraTime? = nil) throws -> Report {
+func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, mayBeSaved: Bool = false, isAtTerminal: Bool = false) throws -> Report {
     var quick = Limits(Settings())
     quick.settle = .zero
     quick.secondLook = .zero
-    return Gather(try GatherOptions(arguments), limits: limits ?? quick, start: .now, mayBeSaved: mayBeSaved, isAtTerminal: isAtTerminal, extra: extra).run(on: mac)
+    return Gather(try GatherOptions(arguments), limits: limits ?? quick, start: .now, isAtTerminal: isAtTerminal).run(mayBeSaved: mayBeSaved, on: mac)
 }

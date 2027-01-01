@@ -89,9 +89,9 @@ import Testing
         defer { mac.thaw() }
         add(1, to: mac)
         mac.add(safari, lost)
-        let extra = ExtraTime(limits)
-        let report = try gather(on: mac, limits: limits, extra: extra)
-        #expect(extra.used == .zero && report.lines.contains("  Notes: 1") && report.status == 1, "\(report.text)")
+        let run = Gather(GatherOptions(), limits: limits, start: .now)
+        let report = run.run(on: mac)
+        #expect(run.extra.used == .zero && report.lines.contains("  Notes: 1") && report.status == 1, "\(report.text)")
     }
 
     // MARK: No answer from macOS about Mission Control
@@ -155,15 +155,15 @@ import Testing
     @Test func theWatchdogWaitsForAnExtendedRun() throws {
         let mac = slowMac(milliseconds: 40)
         let (limits, start) = (limits, ContinuousClock.now)
-        let extra = ExtraTime(limits)
+        let run = Gather(GatherOptions(), limits: limits, start: start)
         let ended = Shared<Duration?>(nil)
         Thread.detachNewThread {
-            extra.wait(until: start + limits.watchdog)
+            run.waitForWatchdog()
             ended.value.withLock { $0 = .now - start }
         }
-        _ = try gather(on: mac, limits: limits, extra: extra)
+        _ = run.run(on: mac)
         #expect(.now - start > limits.watchdog && ended.value.withLock { $0 } == nil)
-        Thread.sleep(forTimeInterval: (start + limits.watchdog + extra.used - .now).inSeconds + 0.2)
+        Thread.sleep(forTimeInterval: (start + limits.watchdog + run.extra.used - .now).inSeconds + 0.2)
         #expect(ended.value.withLock { $0 } != nil)
     }
 
