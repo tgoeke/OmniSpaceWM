@@ -110,6 +110,26 @@ import Testing
         #expect(report.text.contains("ERR: 1001") && report.status == 1 && forbidden.requests.isEmpty, "\(report.text)")
     }
 
+    /// It is opened while a slow application answers for the last time before the move.
+    @Test(arguments: [false, true], [0.05, 0.3]) func nothingIsMovedIfMissionControlOpensDuringASlowAnswer(isApart: Bool, pause: Double) throws {
+        let mac = FakeMac(applications: [notes], lookTakes: 0.6)
+        mac.change(mac.add(notes, isApart ? inView : lost)) { if isApart { $0.listedAside = CGVector(dx: -900, dy: 0) } }
+        let open = { @Sendable (mac: FakeMac) in
+            Thread.detachNewThread {
+                Thread.sleep(forTimeInterval: pause)
+                mac.set(.open)
+            }
+        }
+        // The two places of the other one are asked for with a list.
+        if isApart {
+            mac.beforeLastList { if $0.listReads == 2 { open($0) } }
+        } else {
+            mac.afterMissionControlRead { mac, read in if read == 2 { open(mac) } }
+        }
+        let report = try gather(on: mac)
+        #expect(mac.requests.isEmpty && report.lines.contains(notChecked) && report.status == 1, "\(report.text)")
+    }
+
     // MARK: Late answers about Mission Control
 
     private var patient: Limits {

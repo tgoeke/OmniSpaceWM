@@ -329,7 +329,8 @@ final class Mover: Sendable {
         }
         /// Where macOS lists it.
         var place: CGRect?
-        if !isClosed {
+        /// Nil if nothing speaks against the move.
+        func askForMissionControl() -> Start? {
             let number = move.window.number
             let answer = runTogether([0], until: answerEnd(for: move.application)) { [mac] _ -> (isOpen: Bool?, place: CGRect?) in
                 number.map(mac.isMissionControlOpen(besides:)) ?? (mac.isMissionControlOpen(), nil)
@@ -344,8 +345,11 @@ final class Mover: Sendable {
                 return .no
             }
             isClosed = answer?.isOpen == false
-            if isClosed { place = answer?.place }
+            place = isClosed ? answer?.place : nil
+            return nil
         }
+        if !isClosed, let stop = askForMissionControl() { return stop }
+        let answeredAt = Instant.now
         // That can take long, and somebody can have moved the window meanwhile.
         do {
             guard let newer = try ask(move.application, look) else {
@@ -371,6 +375,8 @@ final class Mover: Sendable {
         } catch let error as NoAnswer where !error.isForbidden && (isLost || move.isMisplaced && isClosed) {
             // The first answer has to do.
         }
+        // A slow application leaves enough time to open it.
+        if .now - answeredAt > missionControl, let stop = askForMissionControl() { return stop }
         // macOS can know before the application that somebody has just brought it back. A suspect was compared already.
         if move.suspect == nil, let place, displays.reach(place), TwoPlaces(reported: now.frame, listed: place).areApart {
             note(.notCompared, for: move)
