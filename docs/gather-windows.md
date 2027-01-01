@@ -55,7 +55,7 @@ Windows of applications that you have not allowed are not moved. If macOS shows 
 
 ## Which Windows Are Moved
 
-A window is lost if none of your displays shows at least 100x100 points of it. Extended displays such as Sidecar or AirPlay count too. For a window that is narrower or shorter than that, its full width or height must be visible. Areas behind the menu bar and the Dock do not count as visible. If the positions from macOS and the application differ by up to 10 points, it is enough that one of them is within reach.
+A window is lost if none of your displays shows at least 100x100 points of it. Extended displays such as Sidecar or AirPlay count too. For a window that is narrower or shorter than that, its full width or height must be visible. Areas behind the menu bar and the Dock do not count as visible. If the positions from macOS and the application differ by up to 10 points, it is enough that one of them is within reach. If they report different sizes, the one from the application counts.
 
 A window can also be invisible although macOS lists it within reach. Then macOS and the application can report different positions for it. A window on a visible Space is treated as lost if the two are more than 10 points apart, and still the same half a second later. The command names its application:
 
@@ -78,7 +78,7 @@ The following windows are not moved:
 | --- | --- |
 | Minimized or hidden | Skipped and counted |
 | Fullscreen | Skipped and counted. If one is lost, or only one of its two positions is out of reach, the command ends with `ERR: 1015` |
-| With two different sizes from its application and macOS, and in reach with only one of them | Not moved without `--all`. The command ends with `ERR: 1015` |
+| Out of reach only with the size that macOS reports, if its application reports another one | Not moved without `--all`. The command ends with `ERR: 1015` |
 | Dialogs and panels | Reported if they are lost, or if their two positions differ |
 | Of an application that you open during the run | If an ordinary one may be lost, the command ends with `ERR: 1015`. Run it again |
 | Partly behind the Dock or under the menu bar, and opened or shown only during the run | If it is lost, or the application does not say in time what it is, the command ends with `ERR: 1015`. Run it again |

@@ -13,6 +13,10 @@ struct TwoPlaces: Equatable, Sendable {
 
     var haveOtherSizes: Bool { hypot(reported.width - listed.width, reported.height - listed.height) > Self.largestOffset }
 
+    /// Whether they differ by a few points at most. Then one of them in reach is enough, because otherwise a point more or less at the limit
+    /// would decide.
+    var agree: Bool { !areApart && !haveOtherSizes }
+
     /// Whether the window is as wrong as before, even if it has moved.
     func isAsFarApart(as earlier: TwoPlaces) -> Bool {
         func offset(_ places: TwoPlaces) -> CGVector {

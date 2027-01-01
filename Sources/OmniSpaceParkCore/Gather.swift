@@ -481,9 +481,9 @@ public struct Gather: Sendable {
                 let choice = misplaced.contains(window.id) ? .move(isLost: true) : Choice(
                     window, inHiddenApplication: application.isHidden, displays: mac.displays, target: target,
                     all: options.all)
-                // Its two places agree, and one of them in reach is enough. Otherwise a point more or less at the limit would decide.
+                // One of its two places in reach is enough if they agree.
                 if choice == .move(isLost: true), !options.all, seen.suspects[window.id] == nil, let place = places[window.id],
-                    mac.displays.reach(place), !TwoPlaces(reported: window.frame, listed: place).areApart { continue }
+                    mac.displays.reach(place), TwoPlaces(reported: window.frame, listed: place).agree { continue }
                 if case .move(let isLost) = choice {
                     if isLost { findings.lost += 1 }
                     chosen.append((application, window))
@@ -1065,7 +1065,9 @@ public struct Gather: Sendable {
         case _ where choice.map { !$0.mayMove } ?? false: false
         case .lost(let places): suspect.map { places.areSame(as: $0.places) } ?? isToMove
         case .split(let places, _): suspect.map { places.areSame(as: $0.places) } ?? (isToMove && seen.amongMany.contains(window.id) && evidence.steady.contains(window.id))
-        case .good, .halfLost: isToMove && options.all
+        case .good: isToMove && options.all
+        // The size that its application reports decides.
+        case .halfLost: isToMove
         case .onlyReported(let isSuspicious): isToMove || suspect != nil && isSuspicious && choice == .leave
         case .notRead: true
         // One that was not in view from the start is moved too, wherever it is.

@@ -77,14 +77,34 @@ private let hiddenToolbar = rect(3360, -1120, 1692, 41)
 
     // MARK: Two sizes
 
-    /// It is in reach only with the size of one of them. Both agree where it is.
-    @Test(arguments: [true, false], bothRuns) func aWindowThatIsInReachWithOneOfTwoSizesIsSaid(isListedLost: Bool, arguments: [String]) throws {
-        let (wide, narrow) = (CGSize(width: 950, height: 600), CGSize(width: 400, height: 600))
+    /// Both agree where it is, but it is in reach only with the size that its application reports.
+    @Test(arguments: bothRuns) func aWindowThatIsLostOnlyWithTheSizeOfMacOSIsSaid(arguments: [String]) throws {
         let mac = FakeMac()
-        mac.add(notes, CGRect(origin: CGPoint(x: -650, y: 300), size: isListedLost ? wide : narrow))
-        mac.change(0) { $0.listedSize = isListedLost ? narrow : wide }
+        mac.add(notes, rect(-650, 300, 950, 600))
+        mac.change(0) { $0.listedSize = CGSize(width: 400, height: 600) }
         let report = try gather(arguments, on: mac)
         #expect(report.lines == [notChecked] && mac.requests.isEmpty, "\(report.text)")
+    }
+
+    /// The other way round, it is moved.
+    @Test func aWindowThatIsLostWithTheSizeOfItsApplicationIsMoved() throws {
+        for (arguments, lines) in [([], movedOne), (["--dry-run"], wouldMoveOne), (["--all"], movedOne), (["--all", "--dry-run"], wouldMoveOne)] {
+            let mac = FakeMac()
+            mac.add(notes, rect(-650, 300, 700, 600))
+            mac.change(0) { $0.listedSize = CGSize(width: 950, height: 600) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == lines && mac.requests.isEmpty == arguments.contains("--dry-run"), "\(arguments): \(report.text)")
+        }
+    }
+
+    /// Its two places were apart at the first look. They agree before its move, but the sizes do not.
+    @Test func aWindowWhoseSizesStillDifferIsMoved() throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(-650, 300, 700, 600))
+        mac.change(0) { ($0.listedSize, $0.listedAside) = (CGSize(width: 950, height: 600), CGVector(dx: 300, dy: 0)) }
+        mac.afterSecondLook { $0.change(0) { $0.listedAside = .zero } }
+        let report = try gather(on: mac)
+        #expect(mac.requests.count == 1 && report.text.contains("MSG: 1104"), "\(report.text)")
     }
 
     /// The same number of points decides as for two places. Two sizes that are both in reach say nothing.
