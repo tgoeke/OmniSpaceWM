@@ -98,7 +98,7 @@ extension MacReader {
 
     /// If it is an ordinary window. Partly behind the Dock, for example, it can also be a bar.
     func canBeLost(_ window: ListedWindow) -> Bool {
-        window.looksReal && displays.lose(window.frame) && !displays.haveUnderMenuBar(window.frame)
+        window.looksReal && displays.lose(window.frame) && !displays.areMenuBar(window.frame)
     }
 
     /// Only for finding these windows. If all are on the screen, nothing else is asked, because the places would get old.

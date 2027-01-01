@@ -81,6 +81,8 @@ import Testing
         let (known, unknown) = (mac.isMissionControlOpen(besides: 1900), mac.isMissionControlOpen(besides: 1))
         #expect(known.isOpen == false && known.place == CGRect(x: 100, y: 200, width: 900, height: 700))
         #expect(unknown.isOpen == false && unknown.place == nil)
+        let start = mac.windowsAtTheStart()
+        #expect(start?.isMissionControlOpen == false && start?.windows.contains { $0.number == 1900 } == true)
     }
 
     /// The first answer is from the start of the run. Each of the others comes after a list.

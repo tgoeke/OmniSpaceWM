@@ -251,6 +251,8 @@ public final class RunningMac: Mac {
 
     public func isMissionControlOpen() -> Bool? { snapshot(.optionOnScreenOnly)?.isMissionControlOpen }
 
+    public func windowsAtTheStart() -> WindowSnapshot<ListedWindow>? { onScreenWindows() }
+
     public func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) {
         let snapshot = snapshot(.optionOnScreenOnly)
         return (snapshot?.isMissionControlOpen, snapshot?.windows.first { $0.window.number == window }?.window.frame)

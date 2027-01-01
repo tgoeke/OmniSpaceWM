@@ -163,6 +163,7 @@ private final class ForbiddingMac: Mac {
     func onScreenWindows() -> WindowSnapshot<ListedWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
     func allWindows() -> WindowSnapshot<KnownWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
     func isMissionControlOpen() -> Bool? { false }
+    func windowsAtTheStart() -> WindowSnapshot<ListedWindow>? { onScreenWindows() }
     func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) { (false, nil) }
     func displaysHaveChanged() -> Bool { false }
     func openPermissionList() -> Bool {

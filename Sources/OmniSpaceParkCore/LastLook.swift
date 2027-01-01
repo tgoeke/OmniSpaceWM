@@ -27,8 +27,8 @@ struct Matches {
                 let place = places[window.id]
                 let others = list.unreported.filter { other in
                     guard other.looksReal(as: window), other.frame.hasSize(of: window.frame) else { return false }
-                    // The report names these anyway.
-                    if other.looksReal, lose(other.frame), listed.windows.contains(other) { return false }
+                    // The report names these anyway, whatever they are.
+                    if other.looksReal, displays.lose(other.frame, isOrdinary: false), listed.windows.contains(other) { return false }
                     // Another window at its place can hide where this one is.
                     return place == nil || !lose(window.frame) && TwoPlaces(reported: window.frame, listed: other.frame).areApart
                 }
@@ -44,7 +44,7 @@ struct Matches {
     /// Whether an entry of its size is out of reach, and no window that is still open accounts for it.
     func isOneLeftOver(for window: AppWindow, of application: Application) -> Bool {
         list(of: application).unreported.contains {
-            $0.looksReal(as: window) && $0.frame.hasSize(of: window.frame) && displays.lose($0.frame, isOrdinary: false)
+            $0.looksReal(as: window) && $0.frame.hasSize(of: window.frame) && displays.lose($0.frame, isOrdinary: window.kind != .other)
         }
     }
 
@@ -77,12 +77,15 @@ enum LastState: Equatable, Sendable {
     /// Its application was asked and gave no answer, which the report says.
     case notRead
 
-    /// `window` is nil if its application says that it is closed.
-    init(_ window: AppWindow?, _ entry: Entry, inHiddenApplication isHidden: Bool, on displays: [Display], isHiddenBar: (TwoPlaces) -> Bool) {
+    /// `window` is nil if its application says that it is closed. `lastKind` is what it was before that.
+    init(
+        _ window: AppWindow?, lastKind: AppWindow.Kind, _ entry: Entry, inHiddenApplication isHidden: Bool, on displays: [Display],
+        isHiddenBar: (TwoPlaces) -> Bool
+    ) {
         guard let window else {
             self = switch entry {
             case .listed: .closedButListed
-            case .doubtful(let listed) where displays.lose(listed.frame, isOrdinary: false): .closedButDoubtful
+            case .doubtful(let listed) where displays.lose(listed.frame, isOrdinary: lastKind != .other): .closedButDoubtful
             default: .away
             }
             return
@@ -139,6 +142,8 @@ struct Evidence {
     var list = ListAnswer()
     /// What the applications said at last. Nil for a closed window. There is no entry for one without an answer.
     var windows: [Int: AppWindow?] = [:]
+    /// What each was when its application last had it, also of a closed one.
+    private var kinds: [Int: AppWindow.Kind] = [:]
     /// Each from the last look at the window.
     var states: [Int: LastState] = [:]
     /// Those for which another entry of macOS can be meant.
@@ -160,6 +165,13 @@ struct Evidence {
     var wereInView: Set<Int> = []
     /// Whether the entry of a window without a number went to another one between the two looks.
     var isEntryGone = false
+
+    mutating func add(_ answers: [Int: AppWindow?]) {
+        windows.merge(answers) { $1 }
+        kinds.merge(answers.compactMapValues { $0?.kind }) { $1 }
+    }
+
+    func lastKind(of window: AppWindow) -> AppWindow.Kind { kinds[window.id] ?? window.kind }
 
     /// Whether its application calls it closed or minimized.
     func isGone(_ window: AppWindow) -> Bool {
@@ -200,7 +212,7 @@ struct Evidence {
         guard var now = windows[window.id] else { return nil }
         now?.number = window.number
         let fullscreen = (reported[application] ?? []).compactMap { windows[$0.id] ?? $0 }.filter { $0.kind == .fullscreen }
-        return LastState(now, matches[now ?? window].entry, inHiddenApplication: isHidden(application), on: displays) { places in
+        return LastState(now, lastKind: lastKind(of: window), matches[now ?? window].entry, inHiddenApplication: isHidden(application), on: displays) { places in
             fullscreen.contains { displays.hide(places, of: $0.frame) }
         }
     }

@@ -16,8 +16,8 @@ import Testing
         ListedWindow(number: 1000, pid: 1, layer: layer, alpha: 1, frame: frame)
     }
 
-    private func state(_ window: AppWindow?, _ entry: Entry, isHidden: Bool = false, isBar: Bool = false) -> LastState {
-        LastState(window, entry, inHiddenApplication: isHidden, on: desk) { _ in isBar }
+    private func state(_ window: AppWindow?, _ entry: Entry, lastKind: AppWindow.Kind = .ordinary, isHidden: Bool = false, isBar: Bool = false) -> LastState {
+        LastState(window, lastKind: window?.kind ?? lastKind, entry, inHiddenApplication: isHidden, on: desk) { _ in isBar }
     }
 
     private func places(_ reported: CGRect, _ listed: CGRect) -> TwoPlaces { TwoPlaces(reported: reported, listed: listed) }
@@ -28,6 +28,12 @@ import Testing
         #expect(state(nil, .listed(listed(inView))) == .closedButListed)
         #expect(state(nil, .doubtful(listed(Self.far))) == .closedButDoubtful)
         for entry in [Entry.doubtful(listed(inView)), .notInView, .notKnown] { #expect(state(nil, entry) == .away) }
+        // Behind the Dock, what it was before decides.
+        for (kind, isLost) in [(AppWindow.Kind.ordinary, true), (.minimized, true), (.other, false)] {
+            let state = LastState(
+                nil, lastKind: kind, .doubtful(listed(behindTheDock)), inHiddenApplication: false, on: [centerWithDock]) { _ in false }
+            #expect(state == (isLost ? .closedButDoubtful : .away))
+        }
     }
 
     @Test func aMinimizedOrHiddenWindow() {

@@ -29,6 +29,7 @@ struct InventedMac: Mac {
     func onScreenWindows() -> WindowSnapshot<ListedWindow>? { nil }
     func allWindows() -> WindowSnapshot<KnownWindow>? { nil }
     func isMissionControlOpen() -> Bool? { nil }
+    func windowsAtTheStart() -> WindowSnapshot<ListedWindow>? { nil }
     func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) { (nil, nil) }
     func displaysHaveChanged() -> Bool { false }
     func openPermissionList() -> Bool { false }

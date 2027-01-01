@@ -494,11 +494,11 @@ private let farAway = rect(9000, 0, 800, 600)
             let report = try gather(arguments, on: mac)
             #expect(report.lines == [notChecked] && report.status == 1)
         }
-        // In reach, under the menu bar, on another layer, transparent, or on another Space.
+        // In reach, a menu bar, on another layer, transparent, or on another Space.
         let good = FakeMac()
         good.open(new)
         good.add(new, inView, reported: false)
-        good.add(new, rect(500, 0, 400, 25), reported: false)
+        good.add(new, rect(0, 0, 3360, 25), reported: false)
         good.add(new, lost, reported: false, layer: 25)
         good.add(new, lost, reported: false, alpha: 0)
         good.add(new, lost, reported: false, offScreen: .otherSpace)

@@ -79,8 +79,8 @@ The following windows are not moved:
 | Minimized or hidden | Skipped and counted |
 | Fullscreen | Skipped and counted. If one is lost, or only one of its two positions is out of reach, the command ends with `ERR: 1015` |
 | Dialogs and panels | Reported if they are lost, or if their two positions differ |
-| Of an application that you open during the run | If an ordinary one is lost, the command ends with `ERR: 1015`. Run it again |
-| Partly behind the Dock, and opened or shown only during the run | If it is lost, or the application does not say in time what it is, the command ends with `ERR: 1015`. Run it again |
+| Of an application that you open during the run | If an ordinary one may be lost, the command ends with `ERR: 1015`. Run it again |
+| Partly behind the Dock or under the menu bar, and opened or shown only during the run | If it is lost, or the application does not say in time what it is, the command ends with `ERR: 1015`. Run it again |
 | On a Space that is not visible | Not checked. Switch to that Space and run the command again |
 
 ## Window Placement
@@ -98,7 +98,7 @@ A run usually takes a few seconds, and up to about 40 if an application with man
 | You move a window | It normally stays where you put it |
 | You resize a window | Its size may be changed again |
 | You minimize or hide a window | It may be skipped |
-| You open an application | Its windows are not checked. If one is lost, the command ends with `ERR: 1015`. Run it again |
+| You open an application | Its windows are not moved. If one may be lost, the command ends with `ERR: 1015`. Run it again |
 | You open Mission Control, App Exposé or Show Desktop | No further window is moved until you close it, unless macOS is too slow to report it. If a window could then not be checked, moved or corrected in time, the command ends with `ERR: 1022` or `ERR: 1015`. Run it again |
 | You connect, disconnect or rearrange a display | The command stops moving windows, and names only those that it has already moved or tried to move. Run it again |
 
@@ -123,7 +123,7 @@ An invisible window with two different positions was seen once. Moving such a wi
 
 Some applications keep a window out of view on purpose. `gather-windows` cannot detect this and may move such a window. A panel that is mostly past the edge of a display, such as a small floating video that you pushed there, is not moved, but every run reports it with `ERR: 1013`.
 
-A display that is connected but dark counts as visible. A lost dialog, or a lost window that its application does not report, is not named if it is transparent or smaller than 40x20 points.
+A display that is connected but dark counts as visible. A lost dialog, or a lost window that its application does not report, is not named if it is transparent or smaller than 40x20 points. Neither is one partly behind the Dock or under the menu bar that was there when the run started, because many applications keep a helper window there.
 
 ## Related Pages
 

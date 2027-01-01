@@ -146,6 +146,8 @@ public protocol MacReader: Sendable {
     func allWindows() -> WindowSnapshot<KnownWindow>?
     /// For when no places are needed. Nil if macOS does not say.
     func isMissionControlOpen() -> Bool?
+    /// The same, with the windows on the screen in the same list. For the start, before any application is read.
+    func windowsAtTheStart() -> WindowSnapshot<ListedWindow>?
     /// The same, with the place of one window in the same list, by its number there. Nil if it is not on the screen.
     func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?)
     /// Whether a display was connected, disconnected or moved since `displays` was read, or meanwhile.

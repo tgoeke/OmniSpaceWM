@@ -68,11 +68,13 @@ extension [Display] {
         !reach(window) && (isOrdinary || !contains { !$0.isParking && window.isInside($0.frame) })
     }
 
-    /// Whether it lies wholly under a menu bar. No ordinary window is that low.
-    func haveUnderMenuBar(_ window: CGRect) -> Bool {
+    /// Whether it has the place and shape of a menu bar: in the top left corner of a display, no higher than the menu bar there, and as
+    /// wide as a display. After a change, macOS can still have one with the width of another display. No ordinary window is like that.
+    func areMenuBar(_ window: CGRect) -> Bool {
         contains { display in
-            let (whole, usable) = (display.frame, display.usable)
-            return !display.isParking && window.isInside(CGRect(x: whole.minX, y: whole.minY, width: whole.width, height: usable.minY - whole.minY))
+            let corner = CGRect(origin: display.frame.origin, size: window.size)
+            return !display.isParking && window.isClose(to: corner) && window.maxY <= display.usable.minY + 1
+                && contains { abs($0.frame.width - window.width) <= 2 }
         }
     }
 
