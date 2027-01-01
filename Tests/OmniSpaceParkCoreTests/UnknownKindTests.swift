@@ -39,13 +39,25 @@ private let wellInView = rect(500, 300, 440, 100)
         #expect(report.lines == [notChecked], "\(report.text)")
     }
 
-    /// It opens exactly where a bar without a number is. Each of the two can be in front.
-    @Test(arguments: [true, false], bothRuns) func aWindowAtThePlaceOfABarWithoutANumberIsSaid(isInFront: Bool, arguments: [String]) throws {
+    /// It opens exactly where a bar without a number is, or was there from the start. Each of the two can be in front.
+    @Test(arguments: [(true, true), (true, false), (false, true), (false, false)], bothRuns) func aWindowAtThePlaceOfABarWithoutANumberIsSaid(
+        _ order: (isInFront: Bool, isThere: Bool), arguments: [String]
+    ) throws {
         let mac = FakeMac(displays: withDock, applications: [notes], givesNumbers: false)
-        for isBar in isInFront ? [false, true] : [true, false] {
-            let window = mac.add(notes, behindTheDock, kind: isBar ? .other : .ordinary, reported: isBar, listed: isBar)
+        for isBar in order.isInFront ? [false, true] : [true, false] {
+            let window = mac.add(notes, behindTheDock, kind: isBar ? .other : .ordinary, reported: isBar, listed: isBar || order.isThere)
             if !isBar { mac.beforeLastList { $0.change(window) { $0.isListed = true } } }
         }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [notChecked], "\(report.text)")
+    }
+
+    /// The same if its application reports it. Then only the entry of the bar is left over.
+    @Test(arguments: [0, 8], bothRuns) func aReportedWindowAtThePlaceOfABarIsSaid(layer: Int, arguments: [String]) throws {
+        let mac = FakeMac(displays: withDock, applications: [notes])
+        let window = mac.add(notes, behindTheDock, reported: false, listed: false)
+        mac.change(mac.add(notes, behindTheDock, kind: .other, layer: layer)) { $0.givesNumber = false }
+        mac.beforeLastList { $0.change(window) { ($0.isListed, $0.isReported) = (true, true) } }
         let report = try gather(arguments, on: mac)
         #expect(report.lines == [notChecked], "\(report.text)")
     }
@@ -187,6 +199,16 @@ private let wellInView = rect(500, 300, 440, 100)
         mac.atEachStep { mac, _ in if mac.windows[0].looksAgain == 1 { mac.quit(notes) } }
         let report = try gather(on: mac)
         #expect(report.lines == [nothingLost], "\(report.text)")
+    }
+
+    /// The same for a new application that gives no answer.
+    @Test(arguments: [true, false]) func aNewApplicationThatHasQuitIsNotSaid(hasQuit: Bool) throws {
+        let mac = FakeMac(displays: withDock, behaviors: [new.pid: .frozen])
+        mac.open(new)
+        mac.add(new, behindTheDock)
+        mac.atEachStep { mac, _ in if hasQuit, mac.asked.contains(new.name) { mac.quit(new) } }
+        let report = try gather(on: mac)
+        #expect(report.lines == [hasQuit ? nothingLost : notChecked], "\(report.text)")
     }
 
     // MARK: The last known kind

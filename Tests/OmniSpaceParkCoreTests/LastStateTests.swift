@@ -117,6 +117,7 @@ import Testing
         for (outcome, frame, expected) in [
             (Outcome.misfit, asked, Outcome.moved), (.moved, large, .misfit), (.misfit, large, .misfit), (.stuck, asked, .moved),
             (.moved, large.offsetBy(dx: 300, dy: 0), .moved), (.moved, rect(0, 30, 800, 500), .moved), (.misfit, rect(0, 30, 800, 500), .misfit),
+            (.misfit, asked.offsetBy(dx: 0, dy: 300), .moved), (.stuck, asked.offsetBy(dx: 0, dy: 300), .stuck), (.stuck, rect(0, 30, 800, 500), .misfit),
         ] {
             var past = Past(outcome: outcome, landed: (lost, asked), wasBroughtBack: true, wasLost: true)
             past.target = (asked, mainArea)
@@ -213,6 +214,12 @@ import Testing
         #expect(good[windows[0]].entry == .listed(ListedWindow(number: 1, pid: notes.pid, layer: 0, alpha: 1, frame: inView)))
         let (uncertain, both) = matches([inView, inView], [inView, elsewhere])
         #expect(both.allSatisfy { uncertain[$0].isUncertain } && uncertain.uncertainNumbers == [1])
+        // Behind the Dock, it says so too.
+        let bar = AppWindow(id: 0, kind: .other, frame: rect(500, 300, 440, 100))
+        let hidden = ListedWindow(number: 0, pid: notes.pid, layer: 0, alpha: 1, frame: behindTheDock)
+        #expect(Matches([notes: [bar]], in: Listed(windows: [hidden], refused: []), on: [centerWithDock])[bar].isUncertain)
+        // The entry of a closed window belongs to no other one.
+        #expect(Matches([notes: [bar]], closed: [0], in: Listed(windows: [hidden], refused: []), on: [centerWithDock])[bar].entry == .notInView)
         // Another size is another window.
         let (other, one) = matches([inView], [rect(500, 300, 200, 100)])
         #expect(other[one[0]].entry == .notInView && !other[one[0]].isUncertain)

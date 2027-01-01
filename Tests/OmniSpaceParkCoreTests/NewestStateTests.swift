@@ -128,6 +128,28 @@ private let wasInvisible = "One application window (Notes) may have been invisib
         #expect(report.text.contains("ERR: 1001") && report.text.contains("  Notes") && !report.text.contains("ERR: 1010") && mac.openings == 1, "\(report.text)")
     }
 
+    /// It is a background program that does not answer, so nobody would miss it while it is hidden.
+    @Test(arguments: [0, 3]) func aSilentHelperThatIsShownIsNamed(layer: Int) throws {
+        // Behind the Dock, only an ordinary window is lost.
+        let hidden = app(1, "Notes", hidden: true, background: true)
+        let mac = FakeMac(displays: [centerWithDock, right], applications: [hidden], behaviors: [1: .frozen])
+        mac.add(hidden, layer == 0 ? behindTheDock : lost, layer: layer)
+        mac.beforeLastList { $0.show(hidden) }
+        let report = try gather(on: mac)
+        #expect(report.text.contains("ERR: 1009"), "\(report.text)")
+    }
+
+    /// It has a sheet, which follows its window.
+    @Test func aSheetOfAnApplicationThatIsShownIsNamed() throws {
+        let hidden = app(1, "Notes", hidden: true)
+        let mac = FakeMac(applications: [hidden])
+        mac.add(hidden, lost)
+        mac.add(hidden, lost.insetBy(dx: 50, dy: 50), reported: false)
+        mac.beforeLastList { $0.show(hidden) }
+        let report = try gather(on: mac)
+        #expect(report.text.contains("ERR: 1014") && report.text.contains("ERR: 1012"), "\(report.text)")
+    }
+
     /// Nobody can add it to the list of the permission.
     @Test(arguments: [[], ["--dry-run"]]) func anApplicationWithoutAnIdentifierThatIsShownIsNamed(arguments: [String]) throws {
         let hidden = Application(pid: 1, name: "Notes", bundleID: nil, isHidden: true, isBackground: false)
