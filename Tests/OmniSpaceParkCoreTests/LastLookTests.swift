@@ -91,6 +91,19 @@ private let farAside = CGVector(dx: 9000, dy: 0)
 
     // MARK: The last list
 
+    /// The list of those on the screen still had it in reach.
+    @Test(arguments: [AppWindow.Kind.ordinary, .other], bothRuns) func theNewerOfTwoListsCounts(kind: AppWindow.Kind, arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, inView, kind: kind)
+        let reads = Shared(0)
+        mac.duringOffScreenList { mac in
+            let read = reads.value.withLock { $0 += 1; return $0 }
+            if read == 2 { mac.change(0) { $0.frame = lost } }
+        }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines.count == 1 && report.lines[0].hasSuffix(kind == .other ? "ERR: 1013" : "ERR: 1014"), "\(report.text)")
+    }
+
     /// Both places were the same at first, and both are in reach.
     @Test(arguments: bothRuns) func saysIfAnOrdinaryWindowComesApart(arguments: [String]) throws {
         for givesNumbers in [true, false] {

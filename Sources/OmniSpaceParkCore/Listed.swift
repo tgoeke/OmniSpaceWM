@@ -111,11 +111,15 @@ extension MacReader {
             refused = refusedOnes(again).subtracting(answered)
             doubtful = doubtfulOnes(again).filter { !answered.contains($0.number) }
         }
-        var numbers = Set(windows.map(\.number))
-        // Also those that came onto the screen only after the first list.
-        for other in first + (again ?? [])
-        where other.isOpenHere == true && numbers.insert(other.window.number).inserted {
-            windows.append(other.window)
+        // Each keeps its depth, and has its newest place. Also those that came onto the screen only after the first list.
+        var depths = Dictionary(windows.enumerated().map { ($1.number, $0) }, uniquingKeysWith: { first, _ in first })
+        for other in first + (again ?? []) where other.isOpenHere == true {
+            if let depth = depths[other.window.number] {
+                windows[depth] = other.window
+            } else {
+                depths[other.window.number] = windows.count
+                windows.append(other.window)
+            }
         }
         answer.listed = Listed(windows: windows, refused: refused, doubtful: doubtful)
         answer.owners?.formUnion(windows.filter(owns).map(\.pid))
