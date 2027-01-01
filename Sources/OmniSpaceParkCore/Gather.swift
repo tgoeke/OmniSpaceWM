@@ -1068,7 +1068,8 @@ public struct Gather: Sendable {
         // It is fullscreen or a dialog now, for example.
         case _ where choice.map { !$0.mayMove } ?? false: false
         case .lost(let places): suspect.map { places.areSame(as: $0.places) } ?? isToMove
-        case .split(let places, _): suspect.map { places.areSame(as: $0.places) } ?? (isToMove && seen.amongMany.contains(window.id) && evidence.steady.contains(window.id))
+        case .split(let places, _) where suspect != nil || window.number != nil:
+            suspect.map { places.areSame(as: $0.places) } ?? (isToMove && seen.amongMany.contains(window.id) && evidence.steady.contains(window.id))
         case .good: isToMove && options.all
         // The size that its application reports decides.
         case .halfLost: isToMove
@@ -1078,8 +1079,8 @@ public struct Gather: Sendable {
         case .notRead: true
         // One that was not in view from the start is moved too, wherever it is.
         case .notInView where seen.notInView.contains(window.id): isToMove || choice == nil
-        // Without a number, that only means that no entry of macOS belongs to it. The move would not know more.
-        case .notInView: window.number == nil && isToMove
+        // Without a number, nobody knows which entry of macOS belongs to it, and the run moves it all the same.
+        case .split, .notInView: window.number == nil && isToMove
         case .onlyListed, .closedButListed, .closedButDoubtful: false
         }
         let wasLost = suspect != nil || mac.displays.lose(window.frame)

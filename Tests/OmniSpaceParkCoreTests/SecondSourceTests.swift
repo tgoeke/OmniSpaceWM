@@ -203,14 +203,15 @@ private let hiddenToolbar = rect(3360, -1120, 1692, 41)
         }
     }
 
-    /// Without a number, no entry of macOS belongs to it if its place is a few points aside. The run moves it all the same.
-    @Test func aDryRunNamesAWindowWithoutANumberThatIsAFewPointsAside() throws {
-        for arguments in [[], ["--dry-run"]] {
+    /// Without a number, no entry of macOS belongs to it if its place is another one. The run moves it all the same.
+    @Test(arguments: [5.0, -900], [[], ["--all"]]) func aDryRunNamesAWindowWithoutANumberWithAnotherPlace(aside: Double, all: [String]) throws {
+        for (arguments, text) in [(all, "MSG: 1104"), (all + ["--dry-run"], "MSG: 1103")] {
             let mac = FakeMac(givesNumbers: false)
             mac.add(notes, lost)
-            mac.change(0) { $0.listedAside = CGVector(dx: 5, dy: 0) }
+            mac.change(0) { $0.listedAside = CGVector(dx: aside, dy: 0) }
             let report = try gather(arguments, on: mac)
-            #expect(report.text.contains(arguments.isEmpty ? "MSG: 1104" : "MSG: 1103") && !report.text.contains("ERR: 1015"), "\(report.text)")
+            // Within reach, macOS could have any window there.
+            #expect(report.text.contains(text) && report.text.contains("ERR: 1015") == (aside == -900 && arguments.contains("--dry-run")), "\(report.text)")
         }
     }
 
