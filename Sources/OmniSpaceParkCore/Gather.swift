@@ -1018,7 +1018,7 @@ public struct Gather: Sendable {
             return switch lastState(of: window, in: application, evidence, matches, seen, findings, on: displays) {
             case .away, .notInView, .onlyListed, .closedButListed, .closedButDoubtful: false
             case .good(let place): displays.target.map { !place.isInside($0.usable) } ?? true
-            case .lost, .split, .onlyReported, .notRead: true
+            case .lost, .split, .halfLost, .onlyReported, .notRead: true
             }
         }
         if isIncomplete || mayBeElsewhere { findings.hasWindowList = false }
@@ -1055,7 +1055,7 @@ public struct Gather: Sendable {
         case _ where choice.map { !$0.mayMove } ?? false: false
         case .lost(let places): suspect.map { places.areSame(as: $0.places) } ?? isToMove
         case .split(let places, _): suspect.map { places.areSame(as: $0.places) } ?? (isToMove && seen.amongMany.contains(window.id) && evidence.steady.contains(window.id))
-        case .good: isToMove && options.all
+        case .good, .halfLost: isToMove && options.all
         case .onlyReported(let isSuspicious): isToMove || suspect != nil && isSuspicious && choice == .leave
         case .notRead: true
         case .away, .notInView, .onlyListed, .closedButListed, .closedButDoubtful: false

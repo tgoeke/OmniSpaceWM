@@ -142,7 +142,9 @@ final class FakeMac: Mac {
         var staysAside = false
         /// How far it moves each time that it is read again.
         var movesOn = CGVector.zero
-        var listed: CGRect { frame.offsetBy(dx: listedAside.dx, dy: listedAside.dy) }
+        /// Nil if macOS has the size that its application reports.
+        var listedSize: CGSize?
+        var listed: CGRect { CGRect(origin: CGPoint(x: frame.minX + listedAside.dx, y: frame.minY + listedAside.dy), size: listedSize ?? frame.size) }
         /// Where macOS lists it while Mission Control is open. Nil for the usual place: smaller, and further down on the right.
         var inMissionControl: CGRect?
         /// Whether macOS then no longer lists it as on the screen, as App Exposé does with the windows of other applications.

@@ -8,6 +8,8 @@ import Testing
 private let bothRuns = [[], ["--dry-run"]]
 private let nothingLost = "No windows out of reach on the visible Spaces. MSG: 1101"
 private let notChecked = "Some windows could not be checked. Run the command again. ERR: 1015"
+private let wouldMoveOne = ["Would move one window to the main display:", "  Notes: 1", "MSG: 1103"]
+private let movedOne = ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104"]
 private let new = app(77, "New")
 private let withDock = [centerWithDock, right]
 /// Hidden past the top edge of the right display.
@@ -71,5 +73,51 @@ private let hiddenToolbar = rect(3360, -1120, 1692, 41)
         mac.add(new, right.frame, kind: .fullscreen)
         mac.add(new, hiddenToolbar, offScreen: .outsideEveryDisplay)
         #expect(try gather(arguments, on: mac).lines == [notChecked])
+    }
+
+    // MARK: Two sizes
+
+    /// It is in reach only with the size of one of them. Both agree where it is.
+    @Test(arguments: [true, false], bothRuns) func aWindowThatIsInReachWithOneOfTwoSizesIsSaid(isListedLost: Bool, arguments: [String]) throws {
+        let (wide, narrow) = (CGSize(width: 950, height: 600), CGSize(width: 400, height: 600))
+        let mac = FakeMac()
+        mac.add(notes, CGRect(origin: CGPoint(x: -650, y: 300), size: isListedLost ? wide : narrow))
+        mac.change(0) { $0.listedSize = isListedLost ? narrow : wide }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [notChecked] && mac.requests.isEmpty, "\(report.text)")
+    }
+
+    /// The same number of points decides as for two places. Two sizes that are both in reach say nothing.
+    @Test(arguments: bothRuns) func twoSizesThatDecideNothingAreNoReason(arguments: [String]) throws {
+        for (frame, listedWidth) in [(rect(-650, 300, 754, 600), 746.0), (rect(-650, 300, 746, 600), 754), (rect(500, 300, 900, 600), 400)] {
+            let mac = FakeMac()
+            mac.add(notes, frame)
+            mac.change(0) { $0.listedSize = CGSize(width: listedWidth, height: 600) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [nothingLost] && mac.requests.isEmpty, "\(frame): \(report.text)")
+        }
+    }
+
+    /// Somebody makes it wider, and macOS knows that a moment later.
+    @Test(arguments: bothRuns) func aWindowThatIsResizedIsNoReason(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(-650, 300, 950, 600))
+        mac.beforeLastList { mac in
+            let isFirst = mac.listReads == 1
+            mac.change(0) { $0.listedSize = isFirst ? CGSize(width: 400, height: 600) : nil }
+        }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [nothingLost] && mac.listReads == 3, "\(report.text)")
+    }
+
+    /// With `--all`, it is moved, and a dry run says so.
+    @Test func aWindowWithTwoSizesIsMovedWithAll() throws {
+        for arguments in [["--all"], ["--all", "--dry-run"]] {
+            let mac = FakeMac()
+            mac.add(notes, rect(-650, 300, 950, 600))
+            mac.change(0) { $0.listedSize = CGSize(width: 400, height: 600) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == (arguments.count == 1 ? movedOne : wouldMoveOne), "\(report.text)")
+        }
     }
 }

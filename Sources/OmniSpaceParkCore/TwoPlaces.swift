@@ -11,6 +11,8 @@ struct TwoPlaces: Equatable, Sendable {
 
     var areApart: Bool { hypot(reported.minX - listed.minX, reported.minY - listed.minY) > Self.largestOffset }
 
+    var haveOtherSizes: Bool { hypot(reported.width - listed.width, reported.height - listed.height) > Self.largestOffset }
+
     /// Whether the window is as wrong as before, even if it has moved.
     func isAsFarApart(as earlier: TwoPlaces) -> Bool {
         func offset(_ places: TwoPlaces) -> CGVector {

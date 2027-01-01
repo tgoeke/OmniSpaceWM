@@ -64,6 +64,8 @@ enum LastState: Equatable, Sendable {
     case lost(TwoPlaces)
     /// They are apart, and at least one of them is in reach. `isLost`: whether the other one is not.
     case split(TwoPlaces, isLost: Bool)
+    /// Both agree where it is, but it is in reach with the size of only one of them. The place is that of macOS.
+    case halfLost(CGRect)
     /// Closed, minimized or hidden, or nothing that anybody can see.
     case away
     /// On another Space, or behind another tab.
@@ -114,6 +116,8 @@ enum LastState: Equatable, Sendable {
             // macOS can list a fullscreen window in reach a little aside, for example while its size changes.
             } else if places.areApart, window.kind != .fullscreen || isReportedLost || isListedLost {
                 .split(places, isLost: isReportedLost || isListedLost)
+            } else if isReportedLost != isListedLost, places.haveOtherSizes {
+                .halfLost(places.listed)
             } else {
                 // A point more or less at the limit decides nothing.
                 .good(places.listed)
@@ -124,7 +128,7 @@ enum LastState: Equatable, Sendable {
     /// Whether only a second look can settle it.
     var isOpen: Bool {
         switch self {
-        case .split, .onlyListed, .closedButListed, .closedButDoubtful: true
+        case .split, .halfLost, .onlyListed, .closedButListed, .closedButDoubtful: true
         default: false
         }
     }
@@ -132,7 +136,7 @@ enum LastState: Equatable, Sendable {
     /// Whether the report has to say something because of it.
     var isBad: Bool {
         switch self {
-        case .lost, .split(_, isLost: true), .onlyListed(isLost: true), .closedButDoubtful, .onlyReported(isSuspicious: true): true
+        case .lost, .split(_, isLost: true), .halfLost, .onlyListed(isLost: true), .closedButDoubtful, .onlyReported(isSuspicious: true): true
         default: false
         }
     }
@@ -261,13 +265,14 @@ struct Verdict: Equatable, Sendable {
         /// Whether nobody knows if a misplaced one is right now.
         var isUnknown = false
         switch state {
-        case .good(let place):
+        case .good(let place), .halfLost(let place):
             if let newest = Self.outcome(at: [place, window.frame], past) {
                 outcome = newest
             // Its application took it back. At any other place in reach, somebody can have taken it there.
             } else if let landed = past.landed, TwoPlaces(reported: landed.after, listed: place).areApart {
                 if place.isClose(to: landed.before) { outcome = .stuck } else if outcome == .stuck, !past.wasBroughtBack { outcome = nil }
             }
+            if case .halfLost = state { isIncomplete = outcome != .toMove }
         // It is not moved, whatever it was before, so the report only says that something was not checked.
         case .lost where window.kind == .fullscreen, .split where window.kind == .fullscreen: isIncomplete = true
         case .lost(let places) where past.isMisplaced && past.landed != nil && places.areApart: outcome = .wrongPosition

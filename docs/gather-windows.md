@@ -78,6 +78,7 @@ The following windows are not moved:
 | --- | --- |
 | Minimized or hidden | Skipped and counted |
 | Fullscreen | Skipped and counted. If one is lost, or only one of its two positions is out of reach, the command ends with `ERR: 1015` |
+| With two different sizes from its application and macOS, and in reach with only one of them | Not moved without `--all`. The command ends with `ERR: 1015` |
 | Dialogs and panels | Reported if they are lost, or if their two positions differ |
 | Of an application that you open during the run | If an ordinary one may be lost, the command ends with `ERR: 1015`. Run it again |
 | Partly behind the Dock or under the menu bar, and opened or shown only during the run | If it is lost, or the application does not say in time what it is, the command ends with `ERR: 1015`. Run it again |
