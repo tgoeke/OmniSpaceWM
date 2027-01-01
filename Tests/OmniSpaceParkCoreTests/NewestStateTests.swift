@@ -39,6 +39,27 @@ private let wasInvisible = "One application window (Notes) may have been invisib
         #expect(mac.requests.count == 1, "\(report.text)")
     }
 
+    /// The first request does nothing, or is undone, and its two places are still apart. macOS does not list one beyond every display.
+    @Test(arguments: [-900, 300, 9000]) func aWindowThatIsStillWrongIsMovedOnceMore(offset: Double) throws {
+        for isTooHigh in [true, false] {
+            let mac = FakeMac(behaviors: isTooHigh ? [1: .refusesUntilItFits] : [:])
+            let place = isTooHigh ? rect(3400, 0, 1600, 2400) : inView
+            mac.change(mac.add(notes, place, offScreen: offset == 9000 ? .outsideEveryDisplay : nil)) { $0.listedAside = CGVector(dx: offset, dy: 0) }
+            if !isTooHigh { mac.afterFirstMove { $0.change(0) { ($0.frame, $0.listedAside) = (place, CGVector(dx: offset, dy: 0)) } } }
+            let report = try gather(on: mac)
+            #expect(report.lines == movedOne + [wasInvisible] && mac.requests.count == (isTooHigh ? 3 : 2), "\(isTooHigh): \(report.text)")
+            #expect(mac.frames == [isTooHigh ? rect(0, 30, 1600, 1860) : rect(0, 30, 900, 700)])
+        }
+    }
+
+    /// It is where it was sent, and its two places agree, but it became smaller on the way.
+    @Test func aWindowThatShrinksOnItsMoveGetsItsSizeBack() throws {
+        let mac = FakeMac(behaviors: [1: .shrinksWhenMoved])
+        mac.change(mac.add(notes, inView)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+        let report = try gather(on: mac)
+        #expect(report.lines == movedOne + [wasInvisible] && mac.frames == [rect(0, 30, 900, 700)], "\(report.text) \(mac.frames)")
+    }
+
     /// With `--all`, it belongs on the main display.
     @Test func withAllAWindowThatIsPutBackIsMovedOnceMore() throws {
         let mac = FakeMac(behaviors: [1: .movesBackAtOnce])

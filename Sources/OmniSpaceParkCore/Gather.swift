@@ -415,9 +415,9 @@ public struct Gather: Sendable {
         for (application, windows) in reported {
             // Without a number, a window can have any entry of its size.
             let unnumbered = windows.filter { $0.number == nil || guessed.contains($0.id) }
-            seen.helpers.formUnion(before.filter { listed in
-                listed.pid == application.pid && !unnumbered.contains { $0.frame.hasSize(of: listed.frame) }
-            }.map(\.number))
+            for listed in before where listed.pid == application.pid && !unnumbered.contains(where: { $0.frame.hasSize(of: listed.frame) }) {
+                seen.helpers.insert(listed.number)
+            }
         }
         for (application, windows) in reported {
             // Without a number, it can be any of its size, because another one can be at its place.

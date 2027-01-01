@@ -469,9 +469,10 @@ final class Mover: Sendable {
             uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
             return false
         }
-        // It was moved only because its two places were apart. Back where it was, it stays if both are in reach now, or if it left the screen.
+        // It was moved only because its two places were apart. Back where it was, it stays if they agree now, or if it left the screen. One
+        // beyond every display is not on the screen either.
         if move.isMisplaced, !all, !now.hasOrigin(of: move.target), displays.reach(now),
-            (place ?? move.suspect?.places.listed).map(displays.reach) == true { return false }
+            place.map({ !TwoPlaces(reported: now, listed: $0).areApart }) ?? (move.suspect.map { displays.reach($0.places.listed) } == true) { return false }
         // Where it was seen before this says nothing any more.
         landings.withLock { $0[move.window.id] = nil }
         uncorrectedOnes.withLock { _ = $0.remove(move.window.id) }
