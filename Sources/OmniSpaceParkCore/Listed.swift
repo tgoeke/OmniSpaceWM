@@ -93,35 +93,31 @@ extension MacReader {
             if snapshot.isMissionControlOpen != false { answer.isMissionControlOpen = snapshot.isMissionControlOpen }
             return snapshot.isMissionControlOpen == false ? snapshot.windows : nil
         }
-        func refusedOnes(_ windows: [KnownWindow]) -> Set<Int> {
-            Set(windows.filter { $0.isOpenHere == nil && matters($0.window) }.map(\.window.number))
-        }
-        func doubtfulOnes(_ windows: [KnownWindow]) -> [ListedWindow] {
-            windows.filter { $0.isOpenHere == nil && !matters($0.window) && mayMatter($0.window) }.map(\.window)
+        func areDoubtful(_ windows: [KnownWindow]) -> Bool {
+            windows.contains { $0.isOpenHere == nil && (matters($0.window) || mayMatter($0.window)) }
         }
         guard let first = known() else {
             answer.listed?.refused = nil
             return answer
         }
-        var (refused, doubtful) = (refusedOnes(first), doubtfulOnes(first))
-        // A window that has just closed is gone now. For any other one, it is not known if it is lost, also if it was
-        // not there before.
-        let again = refused.isEmpty && doubtful.isEmpty ? [] : known()
-        if let again {
-            let answered = Set(first.filter { $0.isOpenHere != nil }.map(\.window.number))
-            refused = refusedOnes(again).subtracting(answered)
-            doubtful = doubtfulOnes(again).filter { !answered.contains($0.number) }
-        }
-        // Each keeps its depth, and has its newest place. Also those that came onto the screen only after the first list.
-        var depths = Dictionary(windows.enumerated().map { ($1.number, $0) }, uniquingKeysWith: { first, _ in first })
-        for other in first + (again ?? []) where other.isOpenHere == true {
-            if let depth = depths[other.window.number] {
-                windows[depth] = other.window
-            } else {
-                depths[other.window.number] = windows.count
-                windows.append(other.window)
+        // A window that has just closed is gone at the second question. The newest answer decides where each one is, and whether it is open.
+        let newest = areDoubtful(first) ? known() ?? first : first
+        /// Where each one was when macOS last said that it is open.
+        var places = Dictionary(windows.map { ($0.number, $0.frame) }, uniquingKeysWith: { first, _ in first })
+        for other in first where other.isOpenHere == true { places[other.window.number] = other.window.frame }
+        let closed = Set(first.filter { $0.isOpenHere == false }.map(\.window.number))
+        var open: [Int: ListedWindow] = [:]
+        var (refused, doubtful): (Set<Int>, [ListedWindow]) = ([], [])
+        for (window, isOpen) in newest.map({ ($0.window, $0.isOpenHere) }) {
+            let place = places[window.number]
+            if isOpen == true || isOpen == nil && place == window.frame {
+                open[window.number] = window
+            } else if isOpen == nil, place != nil || !closed.contains(window.number) {
+                if matters(window) { refused.insert(window.number) } else if mayMatter(window) { doubtful.append(window) }
             }
         }
+        // Each keeps its depth. Those that came onto the screen only after the first list are last.
+        windows = windows.compactMap { open.removeValue(forKey: $0.number) } + newest.compactMap { open.removeValue(forKey: $0.window.number) }
         answer.listed = Listed(windows: windows, refused: refused, doubtful: doubtful)
         answer.owners?.formUnion(windows.filter(owns).map(\.pid))
         return answer

@@ -410,7 +410,7 @@ import Testing
     func leavesItAloneOnAnotherSpaceEvenIfItsApplicationWasSilent(frame: CGRect, aside: CGVector, offScreen: FakeMac.OffScreen) throws {
         for arguments in [["--all"], ["--dry-run", "--all"]] {
             let mac = mac(frame, aside)
-            mac.beforeMoving { $0.change(0) { ($0.isListed, $0.offScreen, $0.answersOnlyLooks) = (false, offScreen, 0) } }
+            mac.afterFirstLook { $0.change(0) { ($0.isListed, $0.offScreen, $0.answersOnlyLooks) = (false, offScreen, 0) } }
             mac.afterSecondLook { $0.change(0) { $0.answersOnlyLooks = .max } }
             let report = try gather(arguments, on: mac)
             #expect(mac.requests.isEmpty && report.status == 1)
@@ -567,7 +567,7 @@ import Testing
     /// The application finds it in reach, but macOS does not say where it is.
     @Test(arguments: [[], ["--dry-run"]]) func usesTheNewPlaceEvenIfItCannotBeCompared(arguments: [String]) throws {
         let mac = mac(lost, CGVector(dx: -2000, dy: 0))
-        mac.beforeMoving {
+        mac.afterFirstLook {
             $0.change(0) { ($0.frame, $0.listedAside, $0.isListed, $0.offScreen) = (elsewhere, .zero, false, .refused) }
         }
         let report = try gather(arguments, on: mac)
