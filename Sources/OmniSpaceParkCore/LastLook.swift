@@ -172,10 +172,12 @@ struct Evidence {
     var uncertain: Set<Int> = []
     /// Those whose two places were the same at both looks.
     var steady: Set<Int> = []
-    /// Those for which an answer was needed, but did not come in time.
+    /// Those for which an answer was needed, but did not come in time, or that were apart in the only one.
     var unread: Set<Int> = []
     /// Those that were asked in vain.
     var silent: Set<Application> = []
+    /// Those of them for which the question has ended. The other ones can still be busy with it.
+    var unanswered: Set<Application> = []
     var forbidden: Set<Application> = []
     /// The newest answer, if there was a question.
     var hidden: [Application: Bool] = [:]

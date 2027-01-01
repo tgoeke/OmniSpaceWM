@@ -148,7 +148,7 @@ public enum Setting: String, CaseIterable, Sendable {
         case .rescueWhole:
             Definition(8, 1.5...25, "From the start until the end")
         case .rescuePauseBeforeSecondLook:
-            Definition(0.5, 0.05...5, "Before the second look at a window for which its application and macOS report different positions")
+            Definition(0.5, 0.05...5, "Before the second look at a window for which its application and macOS report different positions, or for which its application gave no answer near the end")
         case .rescuePauseBeforeLastLook:
             Definition(0.4, 0.05...5, "Before the last look at moved windows, because some go back a moment later")
         case .rescueLastWindowList:

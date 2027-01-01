@@ -413,6 +413,45 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(report.lines == movedOne, "\(report.text)")
     }
 
+    /// It is only busy for a moment, and answers the next question.
+    @Test(arguments: [1, 6], bothRuns) func oneLateAnswerIsNoReason(count: Int, arguments: [String]) throws {
+        for givesNumbers in [true, false] {
+            let mac = FakeMac(givesNumbers: givesNumbers)
+            for index in 0..<count { mac.add(notes, rect(CGFloat(100 + 300 * index), 200, 700, 500)) }
+            mac.change(0) { $0.missesLook = 1 }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [nothingLost] && mac.windows.map(\.looksAgain) == [2] + Array(repeating: 1, count: count - 1), "\(report.text)")
+        }
+    }
+
+    /// Nobody knows after one answer whether it stays like that.
+    @Test(arguments: bothRuns) func aLateAnswerHidesNoWindowWithTwoPlaces(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, inView)
+        mac.change(0) { $0.missesLook = 1 }
+        mac.beforeLastList { $0.change(0) { $0.listedAside = CGVector(dx: -900, dy: 0) } }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [notChecked], "\(report.text)")
+    }
+
+    @Test(arguments: bothRuns) func twoLateAnswersAreNamed(arguments: [String]) throws {
+        let mac = FakeMac(behaviors: [1: .givesNoAnswerWhenReadAgain])
+        for index in 0..<3 { mac.add(notes, inView.offsetBy(dx: CGFloat(index), dy: 0)) }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [notes1009] && mac.looksAgain == 2, "\(report.text)")
+    }
+
+    /// It misses one question and then freezes. There must still be time to ask macOS whether that is because of the permission.
+    @Test(arguments: bothRuns) func anApplicationThatFreezesAtTheLastQuestionIsStillChecked(arguments: [String]) throws {
+        let mac = FakeMac()
+        defer { mac.thaw() }
+        mac.add(notes, inView)
+        mac.change(0) { $0.missesLook = 1 }
+        mac.beforeLastList { if $0.listReads == 2 { $0.freeze(notes) } }
+        let report = try gather(arguments, on: mac, limits: shortLimits)
+        #expect(report.lines == [notes1009] && mac.looksAgain == 2 && mac.checked == ["Notes"], "\(report.text)")
+    }
+
     /// There is time for only some of them. The good one was not read after the moves, so it comes first.
     @Test func aWindowThatWasNotMovedIsReadBeforeTheMovedOnes() throws {
         let mac = FakeMac()

@@ -669,7 +669,8 @@ public struct Gather: Sendable {
         let toRead = windowsThatCount(in: listed, seen, findings)
         // The questions about an application that did not answer need some of the time.
         let isAnyoneLeft = !findings.unchecked.isEmpty || !findings.forbidden.isEmpty
-        let usual = start + limits.whole - (isAnyoneLeft ? limits.lastLook : .zero)
+        func usualEnd() -> Instant { start + limits.whole - (isAnyoneLeft || !evidence.silent.isEmpty ? limits.lastLook : .zero) }
+        let usual = usualEnd()
         let firstEnd = max(min(usual, .now + limits.request - extra.used), usual - limits.secondLook - limits.request)
         // Last those that were read after their move, because macOS confirms their place. Then they need no other answer if there is no time.
         let confirmed = Set(toRead.filter { seen.isConfirmed($0.window, by: listed, on: mac.displays) }.map(\.window.id))
@@ -679,7 +680,7 @@ public struct Gather: Sendable {
         judgePlaces(of: toRead, matches, seen, &evidence, on: mac)
 
         let open = needsSecondLook(toRead, matches, seen, evidence)
-        if !open.isEmpty { lookTwice(at: open, seen, findings, &evidence, until: usual, on: mac) }
+        if !open.isEmpty { lookTwice(at: open, seen, findings, &evidence, until: usualEnd(), on: mac) }
         // Nobody is silent whose windows needed no answer.
         evidence.silent.formIntersection(seen.all.filter { evidence.unread.contains($0.window.id) }.map(\.application))
         return evidence
@@ -717,10 +718,12 @@ public struct Gather: Sendable {
         }
     }
 
-    /// In an ordinary run, there are none.
+    /// In an ordinary run, there are none. An application that gave no answer can have been busy only for a moment.
     private func needsSecondLook(_ windows: [Reported], _ matches: Matches, _ seen: Seen, _ evidence: Evidence) -> [Reported] {
         func isOpen(_ application: Application, _ window: AppWindow) -> Bool {
-            guard let state = evidence.states[window.id] else { return false }
+            guard let state = evidence.states[window.id] else {
+                return evidence.unread.contains(window.id) && evidence.unanswered.contains(application)
+            }
             if state.isOpen { return true }
             guard window.number == nil else { return false }
             // Another window can have taken its entry, or macOS still has it from a moment before.
@@ -748,12 +751,19 @@ public struct Gather: Sendable {
         let new = windowsThatCount(in: evidence.list.listed, seen, findings).filter { _, window in
             window.number != nil && evidence.list.listed?.entry(of: window.number).window != nil && first?.entry(of: window.number).window == nil
         }
+        let newOnes = Set(new.map(\.window.id))
         let open = open + new.filter { !ids.contains($0.window.id) }
         let answered = read(open, &evidence, until: usual, on: mac)
-        evidence.unread.formUnion(open.map(\.window.id).filter { !answered.contains($0) })
+        let unanswered = open.filter { !answered.contains($0.window.id) }
+        evidence.unread = evidence.unread.subtracting(answered).union(unanswered.map(\.window.id))
+        evidence.silent.subtract(Set(open.map(\.application)).subtracting(unanswered.map(\.application)))
         judgePlaces(of: open.filter { answered.contains($0.window.id) }, evidence.matches(seen.reported, on: mac.displays), seen, &evidence, on: mac)
         for (_, window) in open where answered.contains(window.id) {
-            guard case .split(let first, _) = before[window.id] else { continue }
+            guard case .split(let first, _) = before[window.id] else {
+                // One answer does not say whether it is only moving. One that has just come back usually is.
+                if before[window.id] == nil, !newOnes.contains(window.id), case .split = evidence.states[window.id] { evidence.unread.insert(window.id) }
+                continue
+            }
             switch evidence.states[window.id] {
             // Without its number, it can be another entry each time. Then only its application can say that it moves.
             case .split(let second, _) where evidence.uncertain.contains(window.id):
@@ -798,7 +808,7 @@ public struct Gather: Sendable {
                 for (_, window) in windows { answered[window.id] = .some(nil) }
             } else if errors[application] != nil || isInTime && answeredAt.value.withLock({ $0[application] }) == nil {
                 evidence.silent.insert(application)
-                if error.isForbidden { evidence.forbidden.insert(application) }
+                if error.isForbidden { evidence.forbidden.insert(application) } else if errors[application] != nil { evidence.unanswered.insert(application) }
             }
         }
         evidence.windows.merge(answered) { $1 }

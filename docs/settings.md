@@ -84,7 +84,7 @@ Times that depend on each other are checked together. The output says which one 
 | `rescue.reading` | 4 s | 0.5 to 20 s | From the start until the windows of every application are read |
 | `rescue.moving` | 7.5 s | 1 to 24 s | From the start until the last window is moved |
 | `rescue.whole` | 8 s | 1.5 to 25 s | From the start until the end |
-| `rescue.pauseBeforeSecondLook` | 0.5 s | 0.05 to 5 s | Before the second look at a window for which its application and macOS report different positions |
+| `rescue.pauseBeforeSecondLook` | 0.5 s | 0.05 to 5 s | Before the second look at a window for which its application and macOS report different positions, or for which its application gave no answer near the end |
 | `rescue.pauseBeforeLastLook` | 0.4 s | 0.05 to 5 s | Before the last look at moved windows, because some go back a moment later |
 | `rescue.lastWindowList` | 0.5 s | 0.1 to 5 s | The least time for a window list from macOS, even if the rest is used up |
 | `rescue.missionControlAnswer` | 0.1 s | 0.01 to 1 s | For macOS to say whether Mission Control is open, in the second half of the time for moves |
