@@ -90,4 +90,15 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         let report = try gather(arguments, on: mac)
         #expect(report.status == 0, "\(report.text)")
     }
+
+    // MARK: Many windows
+
+    /// The time grows with their number, and not with its square. That would take minutes with numbers. It is a few seconds, also on a busy Mac.
+    @Test(arguments: [true, false]) func manyWindowsTakeNoLongTime(givesNumbers: Bool) throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: givesNumbers)
+        for index in 0..<3000 { mac.add(notes, rect(CGFloat(100 + index % 60 * 20), CGFloat(100 + index / 60 * 10), 700, 500)) }
+        let start = ContinuousClock.now
+        #expect(try gather(on: mac).lines == [nothingLost])
+        #expect(ContinuousClock.now - start < .seconds(100))
+    }
 }

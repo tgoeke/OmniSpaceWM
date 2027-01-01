@@ -2,12 +2,23 @@ import CoreGraphics
 
 /// The windows that macOS lists.
 struct Listed: Sendable {
-    var windows: [ListedWindow]
+    let windows: [ListedWindow]
     /// Those of `doubtful` that matter, whatever an application says. Nil if macOS gave no list of the windows that are not on the
     /// screen, or if it did not say at each question that Mission Control was closed.
     var refused: Set<Int>?
     /// Those that are missing in `windows` because macOS refused to say whether they are open, with their newest places.
-    var doubtful: [ListedWindow] = []
+    let doubtful: [ListedWindow]
+    /// Every step asks for some number, and there can be thousands of windows.
+    private let byNumber: [Int: Entry]
+
+    init(windows: [ListedWindow], refused: Set<Int>?, doubtful: [ListedWindow] = []) {
+        (self.windows, self.refused, self.doubtful) = (windows, refused, doubtful)
+        byNumber = Self.byNumber(windows, doubtful)
+    }
+
+    private static func byNumber(_ windows: [ListedWindow], _ doubtful: [ListedWindow]) -> [Int: Entry] {
+        Dictionary(windows.map { ($0.number, .listed($0)) } + doubtful.map { ($0.number, .doubtful($0)) }, uniquingKeysWith: { first, _ in first })
+    }
 
     /// Whether macOS said of every window that matters whether it is open.
     var isComplete: Bool { refused?.isEmpty == true }
@@ -24,15 +35,12 @@ struct Listed: Sendable {
     /// `number` is nil for a window that belongs to no entry, as far as is known.
     func entry(of number: Int?) -> Entry {
         guard let number else { return isComplete ? .notInView : .notKnown }
-        if let window = windows.first(where: { $0.number == number }) { return .listed(window) }
-        if let window = doubtful.first(where: { $0.number == number }) { return .doubtful(window) }
-        return refused == nil ? .notKnown : .notInView
+        return byNumber[number] ?? (refused == nil ? .notKnown : .notInView)
     }
 
     /// Those of one application, by their numbers.
     func entries(of application: Application) -> [Int: Entry] {
-        let all = windows.map { ($0, Entry.listed($0)) } + doubtful.map { ($0, .doubtful($0)) }
-        return Dictionary(all.filter { $0.0.pid == application.pid }.map { ($0.0.number, $0.1) }, uniquingKeysWith: { first, _ in first })
+        Self.byNumber(windows.filter { $0.pid == application.pid }, doubtful.filter { $0.pid == application.pid })
     }
 }
 
