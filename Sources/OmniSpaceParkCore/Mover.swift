@@ -196,7 +196,8 @@ final class Mover: Sendable {
             while let next = queue.waiting.first, !isAnyAsked || .now < lastStart {
                 queue.waiting.removeFirst()
                 do {
-                    let mayWait = !queue.isMacOSSilent && !queue.late.contains(next.window.id)
+                    // If all of the time went by like that, no window would be moved, and there would be no other round.
+                    let mayWait = !queue.isMacOSSilent && !queue.late.contains(next.window.id) && .now < lastStart
                     switch try startAgain(next, inHiddenApplication: isHidden, mayWait: mayWait, &queue.isMacOSSilent) {
                     case .move(let move):
                         isAnyAsked = true
@@ -332,7 +333,7 @@ final class Mover: Sendable {
         /// Nil if nothing speaks against the move.
         func askForMissionControl() -> Start? {
             let number = move.window.number
-            let answer = runTogether([0], until: answerEnd(for: move.application)) { [mac] _ -> (isOpen: Bool?, place: CGRect?) in
+            let answer = runTogether([0], until: answerEnd(for: move.application, isMacOSSilent)) { [mac] _ -> (isOpen: Bool?, place: CGRect?) in
                 number.map(mac.isMissionControlOpen(besides:)) ?? (mac.isMissionControlOpen(), nil)
             }[0]
             if answer == nil {
@@ -397,10 +398,10 @@ final class Mover: Sendable {
     /// The rest of the time is for reading the windows after their moves.
     private func end(of round: Round) -> Instant { round.deadline - settle }
 
-    /// For macOS to say whether Mission Control is open. After half of the time, no window waits long for it.
-    private func answerEnd(for application: Application) -> Instant {
+    /// For macOS to say whether Mission Control is open. After half of the time, or if it was too late before, no window waits long for it.
+    private func answerEnd(for application: Application, _ isMacOSSilent: Bool = false) -> Instant {
         let round = round(of: application)
-        let half = round.start + (round.deadline - round.start) / 2
+        let half = isMacOSSilent ? round.start : round.start + (round.deadline - round.start) / 2
         return min(round.deadline, max(min(half, .now + request), .now + missionControl))
     }
 

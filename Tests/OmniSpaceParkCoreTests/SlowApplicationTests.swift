@@ -94,6 +94,19 @@ import Testing
         #expect(extra.used == .zero && report.lines.contains("  Notes: 1") && report.status == 1, "\(report.text)")
     }
 
+    // MARK: No answer from macOS about Mission Control
+
+    /// Each answer comes too late. The time must be enough for all windows, and a slow application needs the extra time more.
+    @Test(arguments: [(30, 0.75), (60, 2.5)]) func manyLostWindowsAreMovedWithoutAnAnswer(count: Int, extraTime: Double) throws {
+        let mac = FakeMac()
+        add(count, to: mac)
+        mac.afterMissionControlRead { _, read in if read > 1 { Thread.sleep(forTimeInterval: 0.4) } }
+        var limits = limits
+        limits.extraTime = .seconds(extraTime)
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.lines == ["Moved \(count) windows to the main display:", "  Notes: \(count)", "MSG: 1104"], "\(report.text)")
+    }
+
     // MARK: Reading
 
     /// 90 windows cannot be read in the usual time.
