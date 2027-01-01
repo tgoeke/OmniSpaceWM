@@ -140,9 +140,8 @@ private final class ForbiddingMac: Mac {
         return try RunningMac.window(answer, inHiddenApplication: false).map { AppWindow(id: 0, kind: $0.kind, frame: $0.frame) }
     }
 
-    func windows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) -> [AppWindow] {
-        guard let window = try read(at: .list) else { return [] }
-        return [window]
+    func readWindows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) {
+        if let window = try read(at: .list) { found(window) }
     }
     func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? { try read(at: .lookBeforeMoving) }
     func frame(of window: Int) throws(NoAnswer) -> CGRect? { try read(at: .lookAfterMoving)?.frame }

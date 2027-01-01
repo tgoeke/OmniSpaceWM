@@ -31,6 +31,7 @@ public final class RunningMac: Mac {
     private let readList: @Sendable (CGWindowListOption) -> [NSDictionary]?
     /// The process that shows Mission Control is found by its bundle ID, because its name can be another one in other languages.
     private let findMissionControl: @Sendable () -> Set<Int32>
+    private let readArrangement: @Sendable () -> [CGDirectDisplayID: CGRect]?
     /// The first ones that were found. If they are others later, macOS can have closed the view, and its lists do not count any more.
     private let missionControl: Mutex<(pids: Set<Int32>, haveChanged: Bool)>
 
@@ -39,29 +40,30 @@ public final class RunningMac: Mac {
         self.init(
             request: request, readList: { CGWindowListCopyWindowInfo($0, kCGNullWindowID) as? [NSDictionary] },
             findMissionControl: {
-                Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").map(\.processIdentifier))
-                    .filter(Starts.isAlive)
+                Starts.alive(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").map(\.processIdentifier))
             })
     }
 
-    /// The tests give a recorded list.
+    /// The tests give a recorded list, and can say which displays CoreGraphics has.
     @MainActor
     init(
         request: Duration, readList: @escaping @Sendable (CGWindowListOption) -> [NSDictionary]?,
-        findMissionControl: @escaping @Sendable () -> Set<Int32>
+        findMissionControl: @escaping @Sendable () -> Set<Int32>,
+        readArrangement: @escaping @Sendable () -> [CGDirectDisplayID: CGRect]? = RunningMac.readArrangement
     ) {
         self.request = request
         self.readList = readList
         self.findMissionControl = findMissionControl
+        self.readArrangement = readArrangement
         missionControl = Mutex((findMissionControl(), false))
         // Without a running NSApplication, AppKit leaves out the menu bars of all displays but the main one.
         NSApplication.shared.setActivationPolicy(.prohibited)
         terminalPid = Self.findTerminal()?.processIdentifier
         _ = Self.listening
         earlierChanges = Self.changesOfDisplays.withLock { $0 }
-        let before = Self.readArrangement()
+        let before = readArrangement()
         let read = Self.readDisplays()
-        let after = Self.readArrangement()
+        let after = readArrangement()
         displays = Self.displays(before, after, read)
         arrangement = Self.arrangement(before, after, read)
         applications = NSWorkspace.shared.runningApplications
@@ -125,16 +127,16 @@ public final class RunningMac: Mac {
 
     // MARK: Reading windows
 
-    public func windows(of application: Application) throws(NoAnswer) -> [AppWindow] { try windows(of: application) { _ in } }
-
-    public func windows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) -> [AppWindow] {
+    public func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         var windows: [AppWindow] = []
-        for reference in try references(of: application) {
-            guard let window = try window(reference, of: application) else { continue }
-            windows.append(window)
-            found(window)
-        }
+        try readWindows(of: application) { windows.append($0) }
         return windows
+    }
+
+    public func readWindows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) {
+        for reference in try references(of: application) {
+            if let window = try window(reference, of: application) { found(window) }
+        }
     }
 
     /// Asks only the application for the list, and none of the windows in it.
@@ -392,7 +394,7 @@ public final class RunningMac: Mac {
 
     /// The main thread must run its run loop meanwhile, because macOS reports changes there.
     public func displaysHaveChanged() -> Bool {
-        arrangement == nil || Self.changesOfDisplays.withLock { $0 } != earlierChanges || Self.readArrangement() != arrangement
+        arrangement == nil || Self.changesOfDisplays.withLock { $0 } != earlierChanges || readArrangement() != arrangement
     }
 
     /// Those that macOS announced. Between two looks, a display can go and come back.
@@ -403,7 +405,7 @@ public final class RunningMac: Mac {
     static func displaysWereAnnounced() { changesOfDisplays.withLock { $0 += 1 } }
 
     /// Straight from CoreGraphics, because the list in AppKit can be late. The main display is at 0, 0.
-    private static func readArrangement() -> [CGDirectDisplayID: CGRect]? {
+    @Sendable static func readArrangement() -> [CGDirectDisplayID: CGRect]? {
         var ids = [CGDirectDisplayID](repeating: 0, count: 32)
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success else { return nil }

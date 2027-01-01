@@ -80,6 +80,14 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(try gather(arguments, on: good).lines.contains(notChecked))
     }
 
+    /// Another window was just closing, so macOS is asked twice. It answers for the dialog only the first time.
+    @Test func oneAnswerForAWindowIsEnough() throws {
+        let mac = FakeMac()
+        mac.add(notes, farAway, kind: .other, offScreen: .openButRefusedAtLook(3), layer: 3)
+        mac.add(notes, farAway, reported: false, offScreen: .refusedAtLook(2))
+        #expect(try gather(["--dry-run"], on: mac).lines == [lostDialog])
+    }
+
     /// A menu bar application that does not answer is named only if something of it is out of reach.
     @Test(arguments: [3, 8]) func namesASilentHelperWithALostDialog(layer: Int) throws {
         let helper = app(4, "Helper", background: true)

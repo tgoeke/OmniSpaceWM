@@ -24,6 +24,8 @@ enum Starts {
         return Int32(entry.p_stat) != SZOMB && entry.p_flag & P_WEXIT == 0
     }
 
+    static func alive(_ pids: [Int32]) -> Set<Int32> { Set(pids.filter(isAlive)) }
+
     /// Nil if there is no such process.
     private static func entry(of pid: Int32) throws(NoAnswer) -> extern_proc? {
         var query = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]

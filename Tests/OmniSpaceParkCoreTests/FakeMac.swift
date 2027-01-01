@@ -382,13 +382,11 @@ final class FakeMac: Mac {
         if time > 0, isSlow(state.withLock { $0.windows[window].pid }) { Thread.sleep(forTimeInterval: time) }
     }
 
-    func windows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) -> [AppWindow] {
-        let windows = try readWindows(of: application)
-        for window in windows {
+    func readWindows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) {
+        for window in try readWindows(of: application) {
             wait(for: window.id)
             found(window)
         }
-        return windows
     }
 
     private func readWindows(of application: Application) throws(NoAnswer) -> [AppWindow] {

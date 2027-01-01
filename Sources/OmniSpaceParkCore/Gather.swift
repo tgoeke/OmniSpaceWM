@@ -383,9 +383,10 @@ public struct Gather: Sendable {
         ) { application in
             func note(_ answer: Result<[AppWindow], NoAnswer>) { read.value.withLock { $0[application] = answer } }
             do throws(NoAnswer) {
-                var windows = try mac.windows(of: application) { window in
+                try mac.readWindows(of: application) { window in
                     soFar.value.withLock { $0[application] = (($0[application]?.windows ?? []) + [window], .now) }
                 }
+                var windows = soFar.value.withLock { $0[application]?.windows ?? [] }
                 // A slow application must not lose its windows because of their numbers.
                 note(.success(windows))
                 for index in windows.indices {

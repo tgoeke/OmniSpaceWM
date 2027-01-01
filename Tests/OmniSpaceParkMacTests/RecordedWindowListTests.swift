@@ -120,7 +120,7 @@ import Testing
         var information = siginfo_t()
         // Waits for the end, but leaves the result.
         #expect(waitid(P_PID, id_t(pid), &information, WEXITED | WNOWAIT) == 0)
-        #expect(kill(pid, 0) == 0 && !Starts.isAlive(pid))
+        #expect(kill(pid, 0) == 0 && Starts.alive([pid, getpid()]) == [getpid()])
         var status: Int32 = 0
         #expect(waitpid(pid, &status, 0) == pid && !Starts.isAlive(pid))
     }
@@ -199,6 +199,12 @@ import Testing
             #expect(RunningMac.arrangement(before, after, read) == nil)
         }
         #expect(RunningMac.displays([1: frame], [1: frame], read) == [read[0].display])
+    }
+
+    /// While they sleep, AppKit can still have old ones.
+    @Test @MainActor func withoutDisplaysInCoreGraphicsThereAreNone() {
+        let mac = RunningMac(request: Settings().time(.rescueRequest), readList: { _ in [] }, findMissionControl: { [] }, readArrangement: { [:] })
+        #expect(mac.displays == [])
     }
 
     /// Between two looks, a display can go and come back.

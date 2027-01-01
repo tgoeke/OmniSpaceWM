@@ -131,7 +131,7 @@ public protocol MacReader: Sendable {
     /// Asks again, because `applications` was read at the start.
     func isHidden(_ application: Application) throws(NoAnswer) -> Bool
     /// Front to back. `found` gets each one as soon as it is read, so that a slow application does not lose all of them.
-    func windows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) -> [AppWindow]
+    func readWindows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer)
     /// Reads the window again. Nil if it has closed.
     func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow?
     /// The number of a window in the CoreGraphics list. Nil if it is not known. The application is asked, so
