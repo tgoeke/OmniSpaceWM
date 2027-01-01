@@ -759,16 +759,22 @@ public struct Gather: Sendable {
                 if case .split = state { return true }
                 return state.isBad
             }
+            let numbers = Set(reported.compactMap(\.number))
+            let entries = (listed.windows + listed.doubtful).filter { $0.pid == pid && !numbers.contains($0.number) }
+            func isAt(_ own: AppWindow, _ entry: ListedWindow) -> Bool { !TwoPlaces(reported: own.frame, listed: entry.frame).areApart }
+            let withoutNumber = reported.filter { $0.number == nil }
+            /// The ordinary ones that have no entry at their place. Any other one can be theirs.
+            let withoutEntry = withoutNumber.filter { own in own.kind == .ordinary && !entries.contains { isAt(own, $0) } }
             let isLost = windows.contains { window in
                 if let own = reported.first(where: { $0.number == window.number }) { return isBad(window, as: own) }
                 if isToolbar(window, of: fullscreen) { return false }
-                // Without its number, it can be any one of its size, and each of those needs an entry of its own.
-                let numbers = Set(reported.compactMap(\.number))
-                let sameSize = reported.filter { $0.number == nil && $0.frame.hasSize(of: window.frame) }
+                // Without its number, it can be any one of its size. If there is none, one at its place has another size.
+                let candidates = [withoutNumber.filter { $0.frame.hasSize(of: window.frame) }, withoutNumber.filter { isAt($0, window) }, withoutEntry]
+                    .first { !$0.isEmpty } ?? []
                 // What a new application does not report belongs there, as for the others at the start. One without any window can still be starting.
-                if known[pid] == nil, !reported.isEmpty, sameSize.isEmpty, !mac.displays.lose(window.frame, isOrdinary: false) { return false }
-                let entries = (listed.windows + listed.doubtful).filter { $0.pid == pid && !numbers.contains($0.number) && $0.frame.hasSize(of: window.frame) }
-                return sameSize.count < entries.count || sameSize.contains { isBad(window, as: $0) }
+                if known[pid] == nil, !reported.isEmpty, candidates.isEmpty, !mac.displays.lose(window.frame, isOrdinary: false) { return false }
+                // Each of its size needs an entry of its own.
+                return candidates.count < entries.count { $0.frame.hasSize(of: window.frame) } || candidates.contains { isBad(window, as: $0) }
             }
             return isLost && mac.isRunning(application)
         }

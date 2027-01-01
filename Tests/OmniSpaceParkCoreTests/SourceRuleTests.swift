@@ -140,6 +140,35 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         #expect(mac.requests.isEmpty && !report.text.contains("MSG: 1104"), "\(report.text)")
     }
 
+    // MARK: When an entry of a new application is a helper
+
+    /// One that no window without a number can have: each ordinary one has an entry of its own. Otherwise it can be that one, and is lost.
+    @Test(arguments: bothRuns) func anEntryIsNoHelperIfItCanBeAWindowWithoutANumber(arguments: [String]) throws {
+        let wider = rect(500, 1790, 480, 100)
+        let cases: [(windows: [(AppWindow.Kind, CGRect, CGRect?)], isSaid: Bool)] = [
+            // The same place, and another size.
+            ([(.ordinary, behindTheDock, wider)], true), ([(.ordinary, wider, behindTheDock)], true), ([(.ordinary, behindTheDock, behindTheDock)], true),
+            // Two sizes, of which only one is in reach.
+            ([(.ordinary, rect(500, 1690, 440, 200), rect(500, 1690, 440, 110))], false), ([(.ordinary, rect(500, 5, 440, 160), rect(500, 5, 440, 115))], true),
+            // A bar of its application, and one that it does not report.
+            ([(.other, behindTheDock, wider)], false), ([(.ordinary, elsewhere, elsewhere), (.other, wider, behindTheDock)], false),
+            // Another size and another place.
+            ([(.ordinary, elsewhere, behindTheDock)], true), ([(.ordinary, elsewhere, elsewhere), (.ordinary, inView, behindTheDock)], true),
+            // Two entries at its place. It can have only one of them.
+            ([(.ordinary, elsewhere, elsewhere), (.ordinary, behindTheDock, wider), (.other, rect(500, 1790, 300, 100), nil)], true),
+        ]
+        for (index, (windows, isSaid)) in cases.enumerated() {
+            let mac = FakeMac(displays: withDock, givesNumbers: false)
+            mac.open(new)
+            for (kind, reported, listed) in windows {
+                let window = mac.add(new, reported, kind: kind, reported: listed != nil)
+                place(window, reported: reported, listed: listed ?? reported, on: mac)
+            }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [isSaid ? notChecked : nothingLost], "\(index): \(report.text)")
+        }
+    }
+
     // MARK: Slow answers
 
     /// Each answer about a new application comes within the time of one request: first whether it may be controlled, then the list, and then each
