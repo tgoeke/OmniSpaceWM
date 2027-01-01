@@ -55,7 +55,7 @@ Windows of applications that you have not allowed are not moved. If macOS shows 
 
 ## Which Windows Are Moved
 
-A window is lost if none of your displays shows at least 100x100 points of it. Extended displays such as Sidecar or AirPlay count too. For a window that is narrower or shorter than that, its full width or height must be visible. Areas behind the menu bar and the Dock do not count as visible.
+A window is lost if none of your displays shows at least 100x100 points of it. Extended displays such as Sidecar or AirPlay count too. For a window that is narrower or shorter than that, its full width or height must be visible. Areas behind the menu bar and the Dock do not count as visible. If the positions from macOS and the application differ by up to 10 points, it is enough that one of them is within reach.
 
 A window can also be invisible although macOS lists it within reach. Then macOS and the application can report different positions for it. A window on a visible Space is treated as lost if the two are more than 10 points apart, and still the same half a second later. The command names its application:
 
@@ -116,7 +116,7 @@ A run usually takes a few seconds, and up to about 40 if an application with man
 
 `gather-windows` relies on what macOS and each application report about their windows. If this information is wrong or missing, a lost window may not be found.
 
-If a window goes out of reach during the run, but only its application reports the new position and macOS still lists the old one, this run may not notice it. Run the command again.
+A window that goes out of reach after the last look is not found by that run. The same applies to a window that is opened during the run, if only its application reports that it is out of reach. Run the command again.
 
 An invisible window with two different positions was seen once. Moving such a window has been tested only with simulated windows, so it is not known whether that makes a real one visible again. The comparison of the two positions has not been tested with Stage Manager.
 
