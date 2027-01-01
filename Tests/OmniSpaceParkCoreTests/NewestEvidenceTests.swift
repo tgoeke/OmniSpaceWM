@@ -33,6 +33,14 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
+    /// Neither has a number, so nothing can be compared just before a move.
+    @Test(arguments: bothRuns) func twoAtTheSamePlaceAtTheLimitStay(arguments: [String]) throws {
+        let mac = FakeMac(givesNumbers: false)
+        for _ in 0..<2 { mac.change(mac.add(notes, rect(4953, 200, 800, 600))) { $0.listedAside = CGVector(dx: -1, dy: 0) } }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [nothingLost] && mac.requests.isEmpty, "\(report.text)")
+    }
+
     @Test(arguments: atTheLimit) func allWindowsIncludeOneAtTheLimit(place: (x: Double, aside: Double)) throws {
         let mac = FakeMac()
         mac.change(mac.add(notes, rect(place.x, 200, 800, 600))) { $0.listedAside = CGVector(dx: place.aside, dy: 0) }

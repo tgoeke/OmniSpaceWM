@@ -442,12 +442,16 @@ public struct Gather: Sendable {
         findMisplaced(in: list, on: mac, &findings, &seen)
         let misplaced = Set(seen.misplaced.map(\.id))
 
+        let places = Dictionary(list.reported.map { ($1.id, $0.frame) }, uniquingKeysWith: { first, _ in first })
         var chosen: [(application: Application, window: AppWindow)] = []
         for application in applications {
             for window in seen.reported[application] ?? [] where !seen.leftOut.contains(window.id) {
                 let choice = misplaced.contains(window.id) ? .move(isLost: true) : Choice(
                     window, inHiddenApplication: application.isHidden, displays: mac.displays, target: target,
                     all: options.all)
+                // Its two places agree, and one of them in reach is enough. Otherwise a point more or less at the limit would decide.
+                if choice == .move(isLost: true), !options.all, seen.suspects[window.id] == nil, let place = places[window.id],
+                    mac.displays.reach(place), !TwoPlaces(reported: window.frame, listed: place).areApart { continue }
                 if case .move(let isLost) = choice {
                     if isLost { findings.lost += 1 }
                     chosen.append((application, window))
