@@ -312,6 +312,8 @@ struct Verdict: Equatable, Sendable {
         let isThere = frames.allSatisfy { $0.hasOrigin(of: place) }
         if isThere || past.outcome == .misfit, frames.allSatisfy({ $0.fits(place, in: area) }) { return .moved }
         guard isThere, !frames.contains(where: { $0.fits(place, in: area) }) else { return nil }
+        // Somebody can have changed its size since, and it is still wholly in view.
+        if past.outcome == .moved, frames.allSatisfy({ $0.isInside(area) }) { return nil }
         return frames.contains { $0.isClose(to: landed.before) } ? .stuck : .misfit
     }
 }

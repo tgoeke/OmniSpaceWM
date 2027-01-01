@@ -116,7 +116,7 @@ import Testing
         let (asked, large) = (rect(0, 30, 3360, 600), rect(0, 30, 4000, 600))
         for (outcome, frame, expected) in [
             (Outcome.misfit, asked, Outcome.moved), (.moved, large, .misfit), (.misfit, large, .misfit), (.stuck, asked, .moved),
-            (.moved, large.offsetBy(dx: 300, dy: 0), .moved),
+            (.moved, large.offsetBy(dx: 300, dy: 0), .moved), (.moved, rect(0, 30, 800, 500), .moved), (.misfit, rect(0, 30, 800, 500), .misfit),
         ] {
             var past = Past(outcome: outcome, landed: (lost, asked), wasBroughtBack: true, wasLost: true)
             past.target = (asked, mainArea)

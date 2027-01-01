@@ -150,6 +150,15 @@ private let wasInvisible = "One application window (Notes) may have been invisib
         #expect(isRightAtTheEnd ? isMoved : report.text.contains("ERR: 1006") && !report.text.contains("MSG: 1104"), "\(report.text)")
     }
 
+    /// Somebody changes its size after its move. It is still wholly in view.
+    @Test(arguments: [CGSize(width: 700, height: 500), CGSize(width: 1000, height: 700)]) func aMovedWindowThatIsResizedInViewKeepsItsMessage(size: CGSize) throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.beforeLastList { $0.change(0) { $0.frame.size = size } }
+        let report = try gather(on: mac)
+        #expect(report.lines == movedOne, "\(report.text)")
+    }
+
     /// Somebody drags it, partly past the edge.
     @Test func aMovedWindowThatIsDraggedKeepsItsMessage() throws {
         let mac = FakeMac()
