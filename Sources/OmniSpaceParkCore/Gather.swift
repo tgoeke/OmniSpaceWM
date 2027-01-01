@@ -86,7 +86,7 @@ public struct Gather: Sendable {
         if !options.force, !managers.isEmpty { return .areRunning(managers) }
         guard let target = mac.displays.target else { return .noDisplay }
 
-        guard let first = look(at: mac, target: target, before: before?.windows ?? []) else { return .missionControlIsOpen }
+        guard let first = look(at: mac, target: target, before: before?.windows) else { return .missionControlIsOpen }
         var (findings, seen) = (first.findings, first.seen)
         let moves = first.moves
         if !options.dryRun {
@@ -343,8 +343,9 @@ public struct Gather: Sendable {
         }
     }
 
-    /// Nil if Mission Control was opened meanwhile. Nothing was moved then. `before` is from before the applications are read.
-    private func look(at mac: any MacReader, target: Display, before: [ListedWindow]) -> (findings: Findings, moves: [Move], seen: Seen)? {
+    /// Nil if Mission Control was opened meanwhile. Nothing was moved then. `before` is from before the applications are read, if macOS answered
+    /// in time.
+    private func look(at mac: any MacReader, target: Display, before: [ListedWindow]?) -> (findings: Findings, moves: [Move], seen: Seen)? {
         let applications = mac.applications
         let end = start + limits.reading
         let read = Shared<[Application: Result<[AppWindow], NoAnswer>]>([:])
@@ -415,7 +416,8 @@ public struct Gather: Sendable {
         for (application, windows) in reported {
             // Without a number, a window can have any entry of its size.
             let unnumbered = windows.filter { $0.number == nil || guessed.contains($0.id) }
-            for listed in before where listed.pid == application.pid && !unnumbered.contains(where: { $0.frame.hasSize(of: listed.frame) }) {
+            // The first list has to do if there is none from before.
+            for listed in before ?? list.all where listed.pid == application.pid && !unnumbered.contains(where: { $0.frame.hasSize(of: listed.frame) }) {
                 seen.helpers.insert(listed.number)
             }
         }
