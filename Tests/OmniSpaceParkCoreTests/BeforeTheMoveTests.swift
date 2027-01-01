@@ -179,6 +179,32 @@ import Testing
 
     // MARK: Late answers about Mission Control
 
+    /// The answer is from before it opened.
+    @Test func aSlowAnswerAboutMissionControlIsOld() throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.afterMissionControlRead { mac, read in
+            guard read == 2 else { return }
+            mac.set(.open)
+            Thread.sleep(forTimeInterval: 0.35)
+        }
+        let report = try gather(on: mac)
+        #expect(mac.requests.isEmpty && report.lines == [notChecked], "\(report.text)")
+    }
+
+    /// The question is repeated once for each window at most. If that took too long, later ones would not be moved.
+    @Test func slowAnswersAboutMissionControlHoldUpNoWindow() throws {
+        for (count, time) in [(3, 0.35), (20, 0.15)] {
+            let mac = FakeMac()
+            for index in 0..<count { mac.add(notes, lost.offsetBy(dx: 0, dy: CGFloat(index * 10))) }
+            mac.afterMissionControlRead { _, read in if read > 1 { Thread.sleep(forTimeInterval: time) } }
+            let report = try gather(on: mac)
+            #expect(report.lines == ["Moved \(count) windows to the main display:", "  Notes: \(count)", "MSG: 1104"], "\(report.text)")
+            // One is at the start of the run. On a busy Mac, an answer can come too late and is asked for again.
+            #expect(mac.missionControlReads <= 1 + 3 * count)
+        }
+    }
+
     private var patient: Limits {
         var limits = Limits(Settings())
         (limits.settle, limits.secondLook, limits.request) = (.zero, .zero, .milliseconds(300))

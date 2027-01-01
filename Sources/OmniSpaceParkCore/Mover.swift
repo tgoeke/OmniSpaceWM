@@ -295,6 +295,8 @@ final class Mover: Sendable {
         var choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
         var isLost = choice == .move(isLost: true)
         var isClosed = false
+        /// When macOS was asked whether Mission Control is open. Its answer can be as old as that.
+        var askedAt = Instant.now
         if let suspect = move.suspect, choice.mayMove {
             // macOS can have caught up since the second look, or the window can have gone to another Space.
             let answer = mac.list([suspect.number], until: min(end(of: round(of: move.application)), .now + request))
@@ -335,6 +337,7 @@ final class Mover: Sendable {
             // The end of the round says nothing about macOS.
             guard .now < round(of: move.application).deadline else { throw TooLate() }
             let number = move.window.number
+            let start = Instant.now
             let answer = runTogether([0], until: answerEnd(for: move.application, isMacOSSilent)) { [mac] _ -> (isOpen: Bool?, place: CGRect?) in
                 number.map(mac.isMissionControlOpen(besides:)) ?? (mac.isMissionControlOpen(), nil)
             }[0]
@@ -348,11 +351,12 @@ final class Mover: Sendable {
                 return .no
             }
             isClosed = answer?.isOpen == false
+            // A question without an answer is not repeated for that.
+            askedAt = isClosed ? start : .now
             place = isClosed ? answer?.place : nil
             return nil
         }
         if !isClosed, let stop = try askForMissionControl() { return stop }
-        let answeredAt = Instant.now
         // That can take long, and somebody can have moved the window meanwhile.
         do {
             guard let newer = try ask(move.application, look) else {
@@ -379,7 +383,7 @@ final class Mover: Sendable {
             // The first answer has to do.
         }
         // A slow application leaves enough time to open it.
-        if .now - answeredAt > missionControl, let stop = try askForMissionControl() { return stop }
+        if .now - askedAt > missionControl, let stop = try askForMissionControl() { return stop }
         if let place {
             let places = TwoPlaces(reported: now.frame, listed: place)
             // macOS can know before the application that somebody has just brought it back. A suspect was compared already.
