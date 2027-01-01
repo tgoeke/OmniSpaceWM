@@ -166,6 +166,7 @@ final class FakeMac: Mac {
         var beforeLastList: (@Sendable (FakeMac) -> Void)?
         var afterSecondLook: (@Sendable (FakeMac) -> Void)?
         var duringOffScreenList: (@Sendable (FakeMac) -> Void)?
+        var afterFirstLook: (@Sendable (FakeMac) -> Void)?
         var missionControl = MissionControl.closed
         var missionControlReads = 0
         var requestsWhileOpen: [Request] = []
@@ -292,6 +293,8 @@ final class FakeMac: Mac {
     func afterSecondLook(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterSecondLook = change } }
     /// Runs each time that macOS is asked for the windows that are not on the screen.
     func duringOffScreenList(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.duringOffScreenList = change } }
+    /// Runs once, after macOS first gave all windows.
+    func afterFirstLook(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterFirstLook = change } }
     /// Runs each time after macOS was asked only whether Mission Control is open, with the number of the time.
     func afterMissionControlRead(_ change: @escaping @Sendable (FakeMac, Int) -> Void) {
         state.withLock { $0.duringMissionControlRead = change }
@@ -361,6 +364,10 @@ final class FakeMac: Mac {
     /// How many windows the applications were asked for at the start.
     var windowsRead: Int { state.withLock { $0.windowsRead } }
     var listReads: Int { state.withLock { $0.listReads } }
+    /// How often macOS was asked for all windows.
+    var offScreenReads: Int { state.withLock { $0.offScreenReads } }
+    /// How often the applications were asked for a window again.
+    var looksAgain: Int { windows.reduce(0) { $0 + $1.looksAgain } }
     var missionControlReads: Int { state.withLock { $0.missionControlReads } }
     var frames: [CGRect] { state.withLock { $0.windows.map(\.frame) } }
 
@@ -384,13 +391,18 @@ final class FakeMac: Mac {
     }
 
     /// How long each answer of an application takes, besides the other times. `isSlow` gets the process number.
-    private let answerTakes = Mutex<(time: Double, isSlow: @Sendable (Int32) -> Bool)>((0, { _ in true }))
+    private let slowness = Mutex(Slowness())
+    /// Not a tuple: each use of the lock would wrap the closure once more, and to free a long chain of them overflows the stack.
+    private struct Slowness {
+        var time = 0.0
+        var isSlow: @Sendable (Int32) -> Bool = { _ in true }
+    }
     func slowDown(by time: Double, _ isSlow: @escaping @Sendable (Int32) -> Bool = { _ in true }) {
-        answerTakes.withLock { $0 = (time, isSlow) }
+        slowness.withLock { $0 = Slowness(time: time, isSlow: isSlow) }
     }
     private func wait(for window: Int) {
-        let (time, isSlow) = answerTakes.withLock { $0 }
-        if time > 0, isSlow(state.withLock { $0.windows[window].pid }) { Thread.sleep(forTimeInterval: time) }
+        let slowness = slowness.withLock { $0 }
+        if slowness.time > 0, slowness.isSlow(state.withLock { $0.windows[window].pid }) { Thread.sleep(forTimeInterval: slowness.time) }
     }
 
     func readWindows(of application: Application, while goesOn: () -> Bool, found: (AppWindow) -> Void) throws(NoAnswer) {
@@ -466,6 +478,13 @@ final class FakeMac: Mac {
         guard givesOffScreenList else { return nil }
         step()
         defer { step() }
+        defer {
+            let change = state.withLock { state in
+                defer { state.afterFirstLook = nil }
+                return state.afterFirstLook
+            }
+            change?(self)
+        }
         state.withLock { $0.duringOffScreenList }?(self)
         if offScreenListTakes > 0 { Thread.sleep(forTimeInterval: offScreenListTakes) }
         return state.withLock { state in
