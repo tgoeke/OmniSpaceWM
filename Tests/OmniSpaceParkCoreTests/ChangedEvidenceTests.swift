@@ -113,6 +113,31 @@ private let new = app(77, "New")
         #expect(report.lines.contains(notChecked) && report.status == 1, "\(report.text)")
     }
 
+    // MARK: Fullscreen
+
+    /// Its two places were apart at the start, and it was moved because of that.
+    @Test func aMovedWindowThatIsFullscreenIsNotNamedForItsPlace() throws {
+        for (reported, listed) in [(0.0, 9000.0), (9000, 0), (9000, 7000)] {
+            let mac = FakeMac()
+            mac.change(mac.add(notes, inView)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+            mac.beforeLastList { mac in
+                guard !mac.requests.isEmpty else { return }
+                mac.change(0) { ($0.kind, $0.frame, $0.listedAside) = (.fullscreen, right.frame.offsetBy(dx: reported, dy: 0), CGVector(dx: listed - reported, dy: 0)) }
+            }
+            let report = try gather(on: mac)
+            #expect(mac.requests.count == 1 && !report.text.contains("ERR: 1021") && report.lines.contains(notChecked), "\(report.text)")
+        }
+    }
+
+    /// The same places as at the start, but it can no longer be moved.
+    @Test func aDryRunDoesNotWantToMoveAFullscreenWindow() throws {
+        let mac = FakeMac()
+        mac.change(mac.add(notes, lost)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+        mac.beforeLastList { if $0.listReads == 2 { $0.change(0) { $0.kind = .fullscreen } } }
+        let report = try gather(["--dry-run"], on: mac)
+        #expect(!report.text.contains("MSG: 1103") && !report.text.contains("ERR: 1021") && report.lines.contains(notChecked), "\(report.text)")
+    }
+
     // MARK: Applications that were opened during the run
 
     /// Only 20 points of it are above the Dock.

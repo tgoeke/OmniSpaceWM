@@ -118,6 +118,9 @@ import Testing
         var past = misplaced
         (past.outcome, past.landed) = (.stuck, (lost, lost))
         expect(verdict(.lost(places(lost, Self.far)), past), .wrongPosition)
+        // It is fullscreen now, so none of that helps.
+        expect(verdict(.lost(places(lost, Self.far)), past, kind: .fullscreen), .stuck, isIncomplete: true, .before)
+        expect(verdict(.split(places(right.frame, Self.far), isLost: true), past, kind: .fullscreen), .stuck, isIncomplete: true, .before)
     }
 
     @Test func aWindowThatIsApartTwice() {

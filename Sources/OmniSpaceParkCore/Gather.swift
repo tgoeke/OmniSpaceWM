@@ -943,6 +943,8 @@ public struct Gather: Sendable {
         }
         let isToMove = if case .move = choice { true } else { false }
         let isStill = switch state {
+        // It is fullscreen or a dialog now, for example.
+        case _ where choice.map { !$0.mayMove } ?? false: false
         case .lost(let places): suspect.map { places.areSame(as: $0.places) } ?? isToMove
         case .split(let places, _): suspect.map { places.areSame(as: $0.places) } ?? (isToMove && seen.amongMany.contains(window.id) && evidence.steady.contains(window.id))
         case .good: isToMove && options.all
