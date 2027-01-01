@@ -11,6 +11,15 @@ struct TwoPlaces: Equatable, Sendable {
 
     var areApart: Bool { hypot(reported.minX - listed.minX, reported.minY - listed.minY) > Self.largestOffset }
 
+    /// Whether the window is as wrong as before, even if it has moved.
+    func isAsFarApart(as earlier: TwoPlaces) -> Bool {
+        func offset(_ places: TwoPlaces) -> CGVector {
+            CGVector(dx: places.reported.minX - places.listed.minX, dy: places.reported.minY - places.listed.minY)
+        }
+        let (now, then) = (offset(self), offset(earlier))
+        return hypot(now.dx - then.dx, now.dy - then.dy) <= Self.largestOffset
+    }
+
     /// False while the window is being moved, because one place can then be newer than the other. Each source gives the
     /// same numbers for a window that stands still, so even a fraction of a point is a move.
     func areSame(as earlier: TwoPlaces) -> Bool {

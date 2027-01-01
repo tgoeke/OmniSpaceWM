@@ -79,6 +79,35 @@ import Testing
         #expect(report.lines == [notChecked] && report.status == 1 && mac.requests.isEmpty, "\(report.text)")
     }
 
+    /// Both places were out of reach. Its application does not know yet that it is back.
+    @Test func aWindowThatMacOSShowsAgainIsNotMoved() throws {
+        let mac = FakeMac()
+        mac.change(mac.add(notes, lost)) { $0.listedAside = CGVector(dx: 500, dy: 0) }
+        mac.afterSecondLook { $0.change(0) { $0.listedAside = CGVector(dx: elsewhere.minX - lost.minX, dy: 0) } }
+        let report = try gather(on: mac)
+        #expect(mac.requests.isEmpty && report.status == 1, "\(report.text)")
+    }
+
+    /// It is as wrong as before, so macOS does not show that somebody brought it back.
+    @Test func aMisplacedWindowThatMovedIsStillMoved() throws {
+        let mac = FakeMac()
+        mac.change(mac.add(notes, lost)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+        mac.afterSecondLook { $0.change(0) { $0.frame = lost.offsetBy(dx: 0, dy: 50) } }
+        let report = try gather(on: mac)
+        #expect(mac.requests.count == 1 && report.lines.starts(with: movedOne), "\(report.text)")
+    }
+
+    /// Its two places agree again, and 100 points of it are in reach for one of them. Both decide that together.
+    @Test func aWindowThatIsBackAtTheLimitOfReachStays() throws {
+        for isApart in [true, false] {
+            let mac = FakeMac()
+            mac.change(mac.add(notes, lost)) { if isApart { $0.listedAside = CGVector(dx: 500, dy: 0) } }
+            mac.afterSecondLook { $0.change(0) { ($0.frame.origin.x, $0.listedAside) = (4953, CGVector(dx: -1, dy: 0)) } }
+            let report = try gather(on: mac)
+            #expect(mac.requests.isEmpty && report.status == 0, "\(report.text)")
+        }
+    }
+
     /// It is looked at again after the answer about Mission Control.
     @Test func theSecondAnswerDecides() throws {
         let cases: [(change: @Sendable (inout FakeMac.Window) -> Void, lines: [String], requests: Int)] = [

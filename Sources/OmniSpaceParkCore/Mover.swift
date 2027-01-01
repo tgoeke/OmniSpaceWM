@@ -315,6 +315,11 @@ final class Mover: Sendable {
             case .notCompared where !isLost || !displays.lose(suspect.places.reported):
                 note(.notCompared, for: move)
                 return .no
+            // macOS shows that it is back, and its application may not know that yet.
+            case .apart(_, let places) where isBack(places, move):
+                note(.notCompared, for: move)
+                return .no
+            case .agrees(_, let place) where !all && displays.reach(place): choice = .leave
             // Any other choice needs only the place that the application reports.
             case _ where choice != .leave: break
             case .apart where move.isMisplaced:
@@ -386,9 +391,14 @@ final class Mover: Sendable {
         if .now - askedAt > missionControl, let stop = try askForMissionControl() { return stop }
         if let place {
             let places = TwoPlaces(reported: now.frame, listed: place)
-            // macOS can know before the application that somebody has just brought it back. A suspect was compared already.
-            if move.suspect == nil, displays.reach(place), places.areApart {
+            // macOS can know before the application that somebody has just brought it back.
+            if places.areApart, move.suspect == nil ? displays.reach(place) : isBack(places, move) {
                 note(.notCompared, for: move)
+                return .no
+            }
+            // If they agree, one of them in reach is enough. Otherwise a point more or less at the limit would decide.
+            if isLost, !all, !places.areApart, displays.reach(place) {
+                note(.skipped(.leave), for: move)
                 return .no
             }
             // This answer is newer than the one that the window was compared with.
@@ -409,6 +419,12 @@ final class Mover: Sendable {
         }
         move.window = now
         return .move(move)
+    }
+
+    /// Whether macOS has it in reach although its application does not. A misplaced one that is as wrong as before does not count.
+    private func isBack(_ places: TwoPlaces, _ move: Move) -> Bool {
+        let isStillWrong = move.isMisplaced && move.suspect.map { places.isAsFarApart(as: $0.places) } == true
+        return displays.reach(places.listed) && displays.lose(places.reported) && !isStillWrong
     }
 
     /// The rest of the time is for reading the windows after their moves.
