@@ -5,6 +5,7 @@ import Testing
 
 private let notChecked = "Some windows could not be checked. Run the command again. ERR: 1015"
 private let movedOne = ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104"]
+private let wasInvisible = "One application window (Notes) may have been invisible. MSG: 1105"
 
 /// After a move, only newer evidence about the window itself counts, and the report uses the newest state.
 @Suite struct NewestStateTests {
@@ -16,6 +17,34 @@ private let movedOne = ["Moved one window to the main display:", "  Notes: 1", "
             mac.change(other) { ($0.listedAside, $0.movesOn) = isFirst ? (CGVector(dx: 40, dy: 0), CGVector(dx: 1, dy: 0)) : (.zero, .zero) }
             change(mac, isFirst)
         }
+    }
+
+    // MARK: Another move
+
+    /// Only its two places were the reason. Its application puts it back at once, and then they agree.
+    @Test func aWindowThatIsRightAgainIsNotMovedOnceMore() throws {
+        let mac = FakeMac(behaviors: [1: .movesBackAtOnce])
+        mac.change(mac.add(notes, inView)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+        let report = try gather(on: mac)
+        #expect(mac.requests.count == 1 && mac.frames == [inView], "\(report.text)")
+        #expect(report.lines == ["Could not move one window:", "  Notes: 1", "ERR: 1007", wasInvisible], "\(report.text)")
+    }
+
+    /// Somebody minimizes it just after that. It keeps its place, as its application says.
+    @Test func aWindowThatLeavesTheScreenAfterItsMoveIsNotMovedOnceMore() throws {
+        let mac = FakeMac(behaviors: [1: .movesBackAtOnce])
+        mac.change(mac.add(notes, inView)) { $0.listedAside = CGVector(dx: 40, dy: 0) }
+        mac.afterFirstMove { $0.change(0) { $0.kind = .minimized } }
+        let report = try gather(on: mac)
+        #expect(mac.requests.count == 1, "\(report.text)")
+    }
+
+    /// With `--all`, it belongs on the main display.
+    @Test func withAllAWindowThatIsPutBackIsMovedOnceMore() throws {
+        let mac = FakeMac(behaviors: [1: .movesBackAtOnce])
+        mac.change(mac.add(notes, inView)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+        let report = try gather(["--all"], on: mac)
+        #expect(mac.requests.count == 2 && report.text.contains("ERR: 1007"), "\(report.text)")
     }
 
     // MARK: A window that left

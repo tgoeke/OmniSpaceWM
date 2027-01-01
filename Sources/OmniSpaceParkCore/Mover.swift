@@ -343,15 +343,11 @@ final class Mover: Sendable {
         /// Where macOS lists it.
         var place: CGRect?
         /// Nil if nothing speaks against the move.
-        func askForMissionControl() throws -> Start? {
+        func askOnceMore() throws -> Start? {
             // The end of the round says nothing about macOS.
             guard .now < round(of: move.application).deadline else { throw TooLate() }
-            let number = move.window.number
             let start = Instant.now
-            let answer = runTogether([0], until: answerEnd(for: move.application, isMacOSSilent)) { [mac] _ -> (isOpen: Bool?, place: CGRect?) in
-                number.map(mac.isMissionControlOpen(besides:)) ?? (mac.isMissionControlOpen(), nil)
-            }[0]
-            if answer?.place != nil { inViewOnes.withLock { _ = $0.insert(move.window.id) } }
+            let answer = askForMissionControl(besides: move, until: answerEnd(for: move.application, isMacOSSilent))
             if answer == nil {
                 if mayWait { return .later }
                 isMacOSSilent = true
@@ -367,7 +363,7 @@ final class Mover: Sendable {
             place = isClosed ? answer?.place : nil
             return nil
         }
-        if !isClosed, let stop = try askForMissionControl() { return stop }
+        if !isClosed, let stop = try askOnceMore() { return stop }
         // That can take long, and somebody can have moved the window meanwhile.
         do {
             guard let newer = try ask(move.application, look) else {
@@ -394,7 +390,7 @@ final class Mover: Sendable {
             // The first answer has to do.
         }
         // A slow application leaves enough time to open it.
-        if isOld(askedAt), let stop = try askForMissionControl() { return stop }
+        if isOld(askedAt), let stop = try askOnceMore() { return stop }
         if let place {
             let places = TwoPlaces(reported: now.frame, listed: place)
             // macOS can know before the application that somebody has just brought it back.
@@ -464,15 +460,18 @@ final class Mover: Sendable {
 
     /// False if it did nothing.
     private func correct(_ move: Move, if isWrong: (CGRect) -> Bool) throws -> Bool {
-        var (isOpen, answeredAt) = askAboutMissionControl(for: move)
+        var (isOpen, place, answeredAt) = askAboutMissionControl(for: move)
         // The answer can take long, and the owner can have moved the window meanwhile.
         guard let now = try confirm(move), isWrong(now) else { return false }
-        if isOld(answeredAt) { (isOpen, answeredAt) = askAboutMissionControl(for: move) }
+        if isOld(answeredAt) { (isOpen, place, answeredAt) = askAboutMissionControl(for: move) }
         // Without an answer, only a window that is still out of reach is corrected.
         guard isOpen.map({ !$0 }) ?? displays.lose(now) else {
             uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
             return false
         }
+        // It was moved only because its two places were apart. Back where it was, it stays if both are in reach now, or if it left the screen.
+        if move.isMisplaced, !all, !now.hasOrigin(of: move.target), displays.reach(now),
+            (place ?? move.suspect?.places.listed).map(displays.reach) == true { return false }
         // Where it was seen before this says nothing any more.
         landings.withLock { $0[move.window.id] = nil }
         uncorrectedOnes.withLock { _ = $0.remove(move.window.id) }
@@ -489,10 +488,21 @@ final class Mover: Sendable {
         return true
     }
 
-    /// Nil if macOS did not say so in time. The age counts from the answer here: if macOS is slow, another one would not be newer, and the
-    /// questions would take the time for the other corrections.
-    private func askAboutMissionControl(for move: Move) -> (isOpen: Bool?, answeredAt: Instant) {
-        (mac.isMissionControlOpen(until: answerEnd(for: move.application)), .now)
+    /// `isOpen` is nil if macOS did not say so in time. The age counts from the answer here: if macOS is slow, another one would not be newer,
+    /// and the questions would take the time for the other corrections.
+    private func askAboutMissionControl(for move: Move) -> (isOpen: Bool?, place: CGRect?, answeredAt: Instant) {
+        let answer = askForMissionControl(besides: move, until: answerEnd(for: move.application))
+        return (answer?.isOpen, answer?.isOpen == false ? answer?.place : nil, .now)
+    }
+
+    /// With the place of the window in the same list, if its number is known. Nil if there was no answer in time.
+    private func askForMissionControl(besides move: Move, until deadline: Instant) -> (isOpen: Bool?, place: CGRect?)? {
+        let number = move.window.number ?? move.suspect?.number
+        let answer = runTogether([0], until: deadline) { [mac] _ -> (isOpen: Bool?, place: CGRect?) in
+            number.map(mac.isMissionControlOpen(besides:)) ?? (mac.isMissionControlOpen(), nil)
+        }[0]
+        if answer?.place != nil { inViewOnes.withLock { _ = $0.insert(move.window.id) } }
+        return answer
     }
 
     private func setPosition(_ move: Move) throws {
