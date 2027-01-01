@@ -78,8 +78,8 @@ extension ListedWindow {
     var canBeDialog: Bool { Self.dialogLayers.contains(layer) && canBeSeen }
 
     /// `window` is what its application says about it. One that it calls ordinary can be on any layer, because some stay above
-    /// all others.
+    /// all others, and of any size.
     func looksReal(as window: AppWindow?) -> Bool {
-        window.map { $0.kind == .other ? canBeDialog : layer >= 0 && canBeSeen } ?? looksReal
+        window.map { $0.kind == .other ? canBeDialog : layer >= 0 && isOpaque } ?? looksReal
     }
 }

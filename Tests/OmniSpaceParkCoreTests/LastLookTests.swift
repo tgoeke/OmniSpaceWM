@@ -13,6 +13,118 @@ private let farAside = CGVector(dx: 9000, dy: 0)
 
 /// What comes apart or goes out of reach only late, or is easy to overlook.
 @Suite struct LastLookTests {
+    // MARK: Windows without a number
+
+    /// macOS lists it out of reach, on the layer of a panel.
+    @Test(arguments: [AppWindow.Kind.ordinary, .other], bothRuns) func saysIfAPanelWithoutANumberIsOutOfReach(kind: AppWindow.Kind, arguments: [String]) throws {
+        for hasOther in [false, true] {
+            let mac = FakeMac(givesNumbers: false)
+            mac.change(mac.add(notes, inView, kind: kind, offScreen: .outsideEveryDisplay, layer: 3)) { $0.listedAside = farAside }
+            // That one is at the place that the application reports.
+            if hasOther { mac.add(notes, inView, reported: false) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines.last == notChecked && mac.requests.isEmpty && (hasOther || report.lines.count == 1), "\(report.text)")
+        }
+    }
+
+    @Test(arguments: bothRuns) func saysIfOnePlaceOfAFullscreenWindowWithoutANumberIsOutOfReach(arguments: [String]) throws {
+        for (reported, aside, status) in [(6000.0, -6000.0, Int32(1)), (0, 6000, 1), (0, -20, 0)] {
+            let mac = FakeMac(applications: [notes], givesNumbers: false)
+            mac.change(mac.add(notes, right.frame.offsetBy(dx: reported, dy: 0), kind: .fullscreen)) { $0.listedAside = CGVector(dx: aside, dy: 0) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == status && report.lines.contains(notChecked) == (status == 1), "\(report.text)")
+        }
+    }
+
+    /// A toolbar that hides past the edge at one of its two places.
+    @Test(arguments: bothRuns) func isSilentAboutTheBarOfAFullscreenWindowWithoutANumber(arguments: [String]) throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: false)
+        mac.add(notes, right.frame, kind: .fullscreen)
+        let bar = rect(right.frame.minX, right.frame.minY, right.frame.width, 41)
+        mac.change(mac.add(notes, bar, kind: .other, layer: 3)) { $0.listedAside = CGVector(dx: 0, dy: -41) }
+        #expect(try gather(arguments, on: mac).status == 0)
+    }
+
+    /// Two at one place, so neither has a number.
+    @Test(arguments: bothRuns) func saysIfAWindowWithoutANumberComesApart(arguments: [String]) throws {
+        for frame in [inView, rect(3500, 100, 38, 300)] {
+            let mac = FakeMac(applications: [notes], givesNumbers: false)
+            for _ in 0..<2 { mac.add(notes, frame) }
+            mac.beforeLastList { $0.change(0) { $0.listedAside = CGVector(dx: -900, dy: 0) } }
+            #expect(try gather(arguments, on: mac).lines == [notChecked])
+        }
+    }
+
+    @Test(arguments: bothRuns) func aWindowWithoutANumberThatSomebodyMovedIsNoReason(arguments: [String]) throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: false)
+        for _ in 0..<2 { mac.add(notes, inView) }
+        // The first one in the list has the place of the first one that is reported.
+        mac.beforeMoving { $0.change(1) { $0.frame = elsewhere } }
+        #expect(try gather(arguments, on: mac).lines == [nothingLost])
+    }
+
+    // MARK: Small windows
+
+    /// Its application calls it ordinary, so its size does not matter.
+    @Test(arguments: [rect(3500, 100, 38, 300), rect(3500, 100, 300, 15)], [0, 3]) func comparesASmallOrdinaryWindow(frame: CGRect, layer: Int) throws {
+        for (aside, offScreen) in [(farAside, .outsideEveryDisplay), (CGVector(dx: -900, dy: 0), nil)] as [(CGVector, FakeMac.OffScreen?)] {
+            let mac = FakeMac()
+            mac.change(mac.add(notes, frame, offScreen: offScreen, layer: layer)) { $0.listedAside = aside }
+            #expect(try gather(["--dry-run"], on: mac).lines.contains("MSG: 1103"))
+            #expect(try gather(on: mac).lines.first == "Moved one window to the main display:")
+        }
+        let unknown = FakeMac(givesNumbers: false)
+        unknown.change(unknown.add(notes, frame, offScreen: .outsideEveryDisplay, layer: layer)) { $0.listedAside = farAside }
+        #expect(try gather(on: unknown).lines == [notChecked])
+        let refused = FakeMac()
+        refused.change(refused.add(notes, frame, offScreen: .refused, layer: layer)) { $0.listedAside = farAside }
+        #expect(try gather(on: refused).lines == [notChecked])
+    }
+
+    @Test func isSilentAboutOtherSmallWindows() throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(9000, 0, 38, 300), reported: false, offScreen: .outsideEveryDisplay)
+        mac.add(notes, rect(9000, 0, 1, 1), kind: .other, offScreen: .outsideEveryDisplay)
+        mac.add(notes, rect(3500, 100, 38, 300))
+        #expect(try gather(on: mac).lines == [nothingLost])
+    }
+
+    // MARK: The last list
+
+    /// Both places were the same at first, and both are in reach.
+    @Test(arguments: bothRuns) func saysIfAnOrdinaryWindowComesApart(arguments: [String]) throws {
+        for givesNumbers in [true, false] {
+            let mac = FakeMac(givesNumbers: givesNumbers)
+            mac.add(notes, inView)
+            mac.beforeLastList { $0.change(0) { $0.listedAside = CGVector(dx: -900, dy: 0) } }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [notChecked] && mac.requests.isEmpty, "\(report.text)")
+        }
+    }
+
+    /// Somebody moved it, drags it, or closed it.
+    @Test(arguments: bothRuns) func isSilentAboutAGoodWindowThatMoved(arguments: [String]) throws {
+        let changes: [@Sendable (inout FakeMac.Window) -> Void] = [
+            { $0.frame = elsewhere }, { ($0.listedAside, $0.movesOn) = (CGVector(dx: 40, dy: 0), CGVector(dx: 1, dy: 0)) }, { $0.isClosed = true },
+        ]
+        for change in changes {
+            let mac = FakeMac()
+            mac.add(notes, inView)
+            mac.beforeLastList { if $0.listReads == 1 { $0.change(0, change) } }
+            #expect(try gather(arguments, on: mac).lines == [nothingLost])
+        }
+    }
+
+    /// An ordinary run asks no application again.
+    @Test(arguments: bothRuns) func goodWindowsAreNotReadAgain(arguments: [String]) throws {
+        let mac = FakeMac()
+        for index in 0..<20 { mac.add(notes, inView.offsetBy(dx: CGFloat(index), dy: 0)) }
+        #expect(try gather(arguments, on: mac).lines == [nothingLost])
+        let looks = Shared(0)
+        for window in 0..<20 { mac.change(window) { window in looks.value.withLock { $0 += window.looksAgain } } }
+        #expect(looks.value.withLock { $0 } == 0 && mac.listReads == 2)
+    }
+
     // MARK: Applications that were opened during the run
 
     /// macOS says at no look whether the window is open.

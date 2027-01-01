@@ -250,10 +250,10 @@ public struct Gather: Sendable {
         var isAnyNotCompared = false
 
         /// The windows to compare at the end, besides the misplaced ones. `last` is the last list. Usually none, because
-        /// a window that was moved counts only if its place there is another one than after the move, or if it is missing in a complete
-        /// list although it was in the first one. One that was skipped just before its move, or changed, always counts. Any other one counts only if
-        /// it is out of reach there: those in `lost`, by `id`. A dialog also counts if its two places are apart, and a fullscreen window if
-        /// one of them is out of reach too, or any window of an application that was hidden at the start. None of these is ever moved.
+        /// a window counts only if its place there is another one than its application reported at last, and a fullscreen one only if one
+        /// of them is out of reach too. One that was moved also counts if it is missing in a complete list although it was in the first one.
+        /// One that was skipped just before its move, or changed, always counts, and so does one that is out of reach there: those in
+        /// `lost`, by `id`. None of these is moved then.
         func othersToCompare(_ last: [ListedWindow], isComplete: Bool, lost: Set<Int>, on displays: [Display]) -> [MisplacedWindow] {
             let last = Dictionary(last.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
             var others = suspects.filter { restless.contains($0.key) || amongMany.contains($0.key) || notCompared.contains($0.key) }
@@ -268,8 +268,8 @@ public struct Gather: Sendable {
                     case _ where listed?.looksReal(as: window) != true: false
                     case .other: !isHiddenBar(places, of: application, on: displays)
                     case .fullscreen: displays.lose(places.reported) || displays.lose(places.listed)
-                    // It was hidden at the start, so nobody compared the places. It is not hidden any more if macOS lists its windows.
-                    case .ordinary: application.isHidden
+                    // They can have come apart since the first look. Something was said already about one that could not be compared then.
+                    case .ordinary: suspects[window.id] == nil
                     case .minimized: false
                     }
                     if isMissing || lost.contains(window.id) || skipped.union(changed).contains(window.id) || (wasMoved || mayBeInvisible) && places.areApart {
@@ -343,6 +343,14 @@ public struct Gather: Sendable {
                 guard let index = windows.firstIndex(where: { $0.id == id }) else { continue }
                 reported[application]?[index].number = nil
                 reported[application]?[index].kind = .minimized
+            }
+        }
+
+        /// For one that macOS lists where its application says that it is now.
+        mutating func give(_ number: Int, to id: Int) {
+            guessed.remove(id)
+            for (application, windows) in reported {
+                if let index = windows.firstIndex(where: { $0.id == id }) { reported[application]?[index].number = number }
             }
         }
 
@@ -445,11 +453,12 @@ public struct Gather: Sendable {
         seen.guessed = guessed
         seen.partly = Set(partly.keys)
         for (application, windows) in reported {
-            // Without a number, it can be any of those at its place.
+            // Without a number, it can be any of its size, because another one can be at its place.
             seen.wereReported.formUnion(list.all.filter { listed in
                 listed.pid == application.pid && windows.contains { window in
-                    let isSame = window.number.map { $0 == listed.number }
-                        ?? (window.kind != .minimized && window.frame.isClose(to: listed.frame))
+                    let number = guessed.contains(window.id) ? nil : window.number
+                    let isSame = number.map { $0 == listed.number }
+                        ?? (window.kind != .minimized && window.frame.hasSize(of: listed.frame))
                     return isSame && listed.looksReal(as: window)
                 }
             }.map(\.number))
@@ -462,10 +471,10 @@ public struct Gather: Sendable {
         if let listed = answer.listed, listed.isComplete {
             let known = Set(list.reported.map(\.window.id) + WindowList(listed.doubtful, reported: reported).reported.map(\.window.id))
             for (application, windows) in reported {
-                // Without a number, it can be one that macOS lists at another place.
-                let others = list.unreported.filter { $0.pid == application.pid && $0.canBeDialog }
+                // Without a number, it can be any of its size, because another one can be at its place.
+                let others = list.all.filter { $0.pid == application.pid }
                 seen.notInView.formUnion(windows.filter { window in
-                    !known.contains(window.id) && !(window.number == nil && others.contains { $0.frame.hasSize(of: window.frame) })
+                    !known.contains(window.id) && !(window.number == nil && others.contains { $0.looksReal(as: window) && $0.frame.hasSize(of: window.frame) })
                 }.map(\.id))
             }
         }
@@ -484,7 +493,7 @@ public struct Gather: Sendable {
                 && windows.contains { ($0.number == nil || guessed.contains($0.id)) && [.ordinary, .other].contains($0.kind) }
                 && list.unreported.contains { $0.pid == application.pid && $0.canBeDialog && !mac.displays.lose($0.frame) }
         }
-        if isAnyWithoutNumber || hasWindowWithoutNumber(complete, in: list, on: mac) { seen.isAnyNotCompared = true }
+        if isAnyWithoutNumber { seen.isAnyNotCompared = true }
         findMisplaced(in: list, on: mac, &findings, &seen)
         let misplaced = Set(seen.misplaced.map(\.id))
 
@@ -516,20 +525,33 @@ public struct Gather: Sendable {
         return (findings, moves, seen)
     }
 
-    /// Whether the two places of a window can be apart without anyone noticing: its application does not give its number,
+    /// The windows whose two places can be apart without anyone noticing: their application does not give their number,
     /// and macOS lists a window of the application at the same size that nothing else explains. One of another size is
-    /// another window, such as a helper. An ordinary one that is out of reach is found anyway.
-    private func hasWindowWithoutNumber(_ reported: [Application: [AppWindow]], in list: WindowList, on mac: any MacReader) -> Bool {
-        let matched = Set(list.reported.map(\.window.id))
-        return reported.contains { application, windows in
-            let listed = list.unreported.filter { $0.pid == application.pid && $0.canBeDialog && !mac.displays.lose($0.frame) }
-            guard !application.isHidden, !listed.isEmpty else { return false }
-            return windows.contains { window in
-                guard window.kind == .other || window.kind == .ordinary && !mac.displays.lose(window.frame),
-                    window.number == nil, !matched.contains(window.id)
-                else { return false }
-                let sameSize = listed.filter { $0.frame.hasSize(of: window.frame) }
-                return !sameSize.isEmpty && sameSize.allSatisfy { TwoPlaces(reported: window.frame, listed: $0.frame).areApart }
+    /// another window, such as a helper. An ordinary one that is out of reach is found anyway. Each comes with a listed window
+    /// that it can be, if possible with one of its own. One that macOS did not list as open here at first can still be somewhere else.
+    private func windowsWithoutNumber(in list: WindowList, _ seen: Seen, on displays: [Display]) -> [MisplacedWindow] {
+        // One that was read only partly is named for that.
+        seen.reported.filter { !seen.partly.contains($0.key) }.flatMap { application, windows -> [MisplacedWindow] in
+            // `judge` names the others.
+            let listed = list.unreported.filter { $0.pid == application.pid && !($0.looksReal && displays.lose($0.frame, isOrdinary: false)) }
+            guard !listed.isEmpty else { return [] }
+            var taken: Set<Int> = []
+            return windows.compactMap { window in
+                guard window.number == nil || seen.guessed.contains(window.id), window.kind != .minimized, !seen.notInView.contains(window.id),
+                    window.kind != .ordinary || !displays.lose(window.frame)
+                else { return nil }
+                // Also if another window is at its place, because that can hide where this one is.
+                let others = listed.filter { $0.looksReal(as: window) && $0.frame.hasSize(of: window.frame) }
+                guard let other = others.first(where: { !taken.contains($0.number) }) ?? others.first else { return nil }
+                let places = TwoPlaces(reported: window.frame, listed: other.frame)
+                let mayBeInvisible = switch window.kind {
+                case .other: !seen.isHiddenBar(places, of: application, on: displays)
+                case .fullscreen: displays.lose(places.reported) || displays.lose(places.listed)
+                case .ordinary, .minimized: true
+                }
+                guard mayBeInvisible, others.allSatisfy({ TwoPlaces(reported: window.frame, listed: $0.frame).areApart }) else { return nil }
+                taken.insert(other.number)
+                return MisplacedWindow(application: application, id: window.id, number: other.number, places: places, isNumberGuessed: true)
             }
         }
     }
@@ -782,14 +804,30 @@ public struct Gather: Sendable {
         let lost = Set(judge(windows, seen, findings, on: mac).compactMap { _, window, outcome in
             [.nowLost, .lostAllAlong, .dialog].contains(outcome) ? window?.id : nil
         })
-        let others = seen.othersToCompare(windows, isComplete: findings.hasWindowList, lost: lost, on: mac.displays)
-        let dialogs = Set(seen.reported.values.joined().filter { $0.kind == .other }.map(\.id))
+        let numbered = seen.othersToCompare(windows, isComplete: findings.hasWindowList, lost: lost, on: mac.displays)
+        let found = Set((seen.misplaced + numbered).map(\.id))
+        let list = WindowList(windows, reported: seen.reported)
+        let atTheirPlace = Set(list.reported.map(\.window.id))
+        let withoutNumber = windowsWithoutNumber(in: list, seen, on: mac.displays).filter { !found.union(atTheirPlace).contains($0.id) }
+        let others = numbered + withoutNumber
+        let movable = Set(seen.reported.values.joined().filter { $0.kind == .other || $0.kind == .ordinary }.map(\.id))
         // Nobody knows where the unsettled ones are, and the report says so.
         let toCompare = findings.displaysChanged ? [] : ((options.dryRun ? [] : seen.misplaced) + others).filter { !seen.isUnsettled($0) }
         let (places, now, silentOnes, forbidden) = compareAgain(
             toCompare, &windows, on: mac, until: start + limits.whole - (isAnyoneLeft ? limits.lastLook : .zero))
         seen.updateKinds(now)
         for case (let id, .goneButListed) in places { seen.takeNumber(from: id) }
+        for window in withoutNumber { if case .agrees = places[window.id] { seen.give(window.number, to: window.id) } }
+        for window in others where window.isNumberGuessed && places[window.id] == .gone { seen.takeNumber(from: window.id) }
+        // The number was probably that of another window, which then can be one that no application reports.
+        let wrongGuesses = numbered.filter { $0.isNumberGuessed && places[$0.id] == .stillApart && seen.landed[$0.id] == nil }.map(\.id)
+        for id in wrongGuesses { seen.takeNumber(from: id) }
+        /// Those for which nobody knows whether it is the same window in both places.
+        let unclear = Set(withoutNumber.map(\.id) + wrongGuesses)
+        // Another window can have gone, or can hide where one is.
+        if !findings.displaysChanged, !windowsWithoutNumber(in: WindowList(windows, reported: seen.reported), seen, on: mac.displays).isEmpty {
+            seen.isAnyNotCompared = true
+        }
         oldOnes.removeAll { old in toCompare.contains { $0.number == old.number } }
         findings.forbidden.formUnion(forbidden)
         findings.unchecked += silentOnes.filter { !findings.unchecked.contains($0) }
@@ -870,9 +908,9 @@ public struct Gather: Sendable {
             case .stillApart where seen.apartDialogs.contains(window.id):
                 if !lostNow.contains(window.id) { outcomes[window.id] = .wrongPosition }
             // Somebody is dragging it, so it can be seen.
-            case .inMotion where dialogs.contains(window.id) && !lost.contains(window.id): break
+            case .inMotion where seen.isNew(window) && !window.isNumberGuessed && movable.contains(window.id) && !lost.contains(window.id): break
             // It is named already, or its application says that it is in reach. That can be a view of macOS.
-            case .stillApart where seen.isNew(window), .inMotion where seen.isNew(window):
+            case .stillApart where seen.isNew(window) || unclear.contains(window.id), .inMotion where seen.isNew(window):
                 if !lostNow.contains(window.id) { findings.hasWindowList = false }
             // It was not to be moved, so another run is needed for that.
             case .stillApart where options.dryRun: findings.hasWindowList = false
@@ -895,11 +933,8 @@ public struct Gather: Sendable {
             default: true
             }
         }
-        // One without a number that was out of reach could not be compared before its move either.
-        let landed = seen.reported.mapValues { $0.filter { seen.landed[$0.id] != nil } }
-        let isAnyWithoutNumber = hasWindowWithoutNumber(landed, in: WindowList(windows, reported: seen.reported), on: mac)
         let isAnyMissing = missing.contains { hidden[$0] != true }
-        if seen.isAnyNotCompared || mayBeElsewhere || isAnyWithoutNumber || isAnyMissing { findings.hasWindowList = false }
+        if seen.isAnyNotCompared || mayBeElsewhere || isAnyMissing { findings.hasWindowList = false }
         findings.add(outcomes, of: seen.reported)
     }
 
@@ -989,7 +1024,7 @@ public struct Gather: Sendable {
 
         func outcome(of listed: ListedWindow, _ window: AppWindow?, _ application: Application) -> Outcome? {
             let reported = seen.reported[application]
-            let looksReal = listed.looksReal(as: window) || window == nil && listed.canBeSeen && seen.wereReported.contains(listed.number)
+            let looksReal = listed.looksReal(as: window) || window == nil && listed.isOpaque && seen.wereReported.contains(listed.number)
             let isLost = looksReal && displays.lose(listed.frame, isOrdinary: window.map { $0.kind != .other } ?? (reported == nil))
             let nowLost = seen.lost.contains(listed.number) && window.flatMap { seen.landed[$0.id] } == nil ? Outcome.lostAllAlong : .nowLost
             if let window {
