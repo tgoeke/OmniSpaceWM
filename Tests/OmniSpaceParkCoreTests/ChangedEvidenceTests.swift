@@ -351,9 +351,9 @@ private let new = app(77, "New")
         }
     }
 
-    /// It is asked only if the terminal may control it, and only until the run ends.
+    /// It is asked only if the terminal may control it, and not for longer than one request takes.
     @Test func aNewApplicationWithoutAnAnswerHoldsUpNothing() throws {
-        for behavior in [FakeMac.Behavior.silentlyForbidden, .frozen, .neverAnswers, .normal] {
+        for behavior in [FakeMac.Behavior.silentlyForbidden, .frozen, .neverAnswers] {
             let mac = FakeMac(displays: [centerWithDock, right], behaviors: [new.pid: behavior])
             defer { mac.thaw() }
             mac.open(new)

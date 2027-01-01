@@ -182,4 +182,34 @@ private let hiddenToolbar = rect(3360, -1120, 1692, 41)
         let report = try gather(on: mac)
         #expect(mac.requests.count == 1 && report.lines.contains(notChecked), "\(report.text)")
     }
+
+    // MARK: Slow answers
+
+    /// Each answer comes within the time of one request, but not all of them within that of the last list.
+    @Test(arguments: bothRuns) func aNewApplicationThatAnswersSlowlyIsHeard(arguments: [String]) throws {
+        for (kind, line) in [(AppWindow.Kind.other, nothingLost), (.ordinary, notChecked)] {
+            let mac = FakeMac(displays: withDock)
+            mac.open(new)
+            mac.add(new, behindTheDock, kind: kind)
+            mac.slowDown(by: 0.28) { $0 == new.pid }
+            #expect(try gather(arguments, on: mac).lines == [line])
+        }
+    }
+
+    /// It goes on answering, but the run ends in time.
+    @Test func aSlowNewApplicationDoesNotHoldUpTheEnd() throws {
+        let mac = FakeMac(displays: withDock)
+        mac.open(new)
+        for _ in 0..<50 { mac.add(new, behindTheDock, kind: .other) }
+        mac.slowDown(by: 0.05) { $0 == new.pid }
+        var limits = Limits(Settings())
+        (limits.settle, limits.secondLook, limits.request, limits.whole) = (.zero, .zero, .milliseconds(300), .seconds(2))
+        let start = ContinuousClock.now
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.lines == [notChecked] && .now - start < limits.whole, "\(report.text)")
+        let count = mac.windowsRead
+        #expect(count > 10)
+        Thread.sleep(forTimeInterval: 0.3)
+        #expect(mac.windowsRead <= count + 1)
+    }
 }

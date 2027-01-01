@@ -166,9 +166,13 @@ public struct Gather: Sendable {
     /// `answers` has the moment of the last one.
     private func goOn(after usual: Instant, for left: Set<Application>, _ answers: [Application: Instant]) -> Instant? {
         let now = Instant.now
-        guard left.contains(where: { application in answers[application].map { $0 + limits.request > now } ?? false }) else { return nil }
+        guard isAnyAnswering(left, answers) else { return nil }
         let end = extra.extend(usual, to: now + limits.request)
         return end > now ? end : nil
+    }
+
+    private func isAnyAnswering<Key: Hashable>(_ left: Set<Key>, _ answers: [Key: Instant]) -> Bool {
+        left.contains { answers[$0].map { $0 + limits.request > .now } ?? false }
     }
 
     /// Nil also if the disk is too slow, because windows can have moved already and the result must say so.
@@ -720,11 +724,17 @@ public struct Gather: Sendable {
                 && !mac.displays.lose(window.frame, isOrdinary: false) && !isToolbar(window, of: fullscreenOnes(of: window.pid, in: list))
         }
         let windows = Dictionary(grouping: ofNewOnes + others, by: \.pid)
-        let end = lastEnd
         let isOver = Shared(false)
         defer { isOver.value.withLock { $0 = true } }
-        @Sendable func goesOn() -> Bool { .now < end && !isOver.value.withLock { $0 } }
-        let areLost = runTogether(Array(windows.keys), until: end) { pid in
+        @Sendable func goesOn() -> Bool { !isOver.value.withLock { $0 } }
+        let answeredAt = Shared<[Int32: Instant]>([:])
+        /// The questions after this one need some of the time.
+        func goOn(for left: Set<Int32>) -> Instant? {
+            guard isAnyAnswering(left, answeredAt.value.withLock { $0 }) else { return nil }
+            let end = min(wholeEnd - limits.lastLook, .now + limits.request)
+            return end > .now ? end : nil
+        }
+        let areLost = runTogether(Array(windows.keys), until: lastAnswer, extend: goOn) { pid in
             guard var application = known[pid] ?? mac.application(pid) else { return false }
             application.isHidden = evidence.isHidden(application)
             let windows = windows[pid] ?? []
@@ -737,7 +747,8 @@ public struct Gather: Sendable {
             // quit meanwhile, its windows are gone.
             guard windows.allSatisfy(canBelongThere), goesOn(),
                 known[pid] != nil || !mac.canNameApplications || mac.mayControl(application) == true, goesOn(),
-                let reported = ask(application, for: windows + parents, while: goesOn, on: mac)
+                let reported = ask(
+                    application, for: windows + parents, while: goesOn, answered: { answeredAt.value.withLock { $0[pid] = .now } }, on: mac)
             else { return mac.isRunning(application) }
             let fullscreen = fullscreenOnes(of: pid, in: WindowList(listed.windows, reported: [application: reported]))
             func isBad(_ window: ListedWindow, as reported: AppWindow) -> Bool {
@@ -764,7 +775,7 @@ public struct Gather: Sendable {
     /// What an application says about these windows, and about some others. It is asked for no other one once it has given all of their
     /// numbers, because a slow one can have many. Nil if it gave no answer, or not in time.
     private func ask(
-        _ application: Application, for windows: [ListedWindow], while goesOn: () -> Bool, on mac: any MacReader
+        _ application: Application, for windows: [ListedWindow], while goesOn: () -> Bool, answered: () -> Void, on mac: any MacReader
     ) -> [AppWindow]? {
         var left = Set(windows.map(\.number))
         var reported: [AppWindow] = []
@@ -772,6 +783,7 @@ public struct Gather: Sendable {
         func readNumber(at index: Int) {
             do throws(NoAnswer) {
                 reported[index].number = try mac.number(of: reported[index].id)
+                answered()
                 hasNumber.insert(index)
                 if let number = reported[index].number { left.remove(number) }
             } catch { isForbidden = true }
@@ -779,6 +791,7 @@ public struct Gather: Sendable {
         func isNeeded() -> Bool { !left.isEmpty && !isForbidden && goesOn() }
         do throws(NoAnswer) {
             try mac.readWindows(of: application, while: isNeeded) { window in
+                answered()
                 reported.append(window)
                 // Probably one of them. The other ones only have to say that they are not.
                 if windows.contains(where: { $0.frame.hasSize(of: window.frame) }), isNeeded() { readNumber(at: reported.count - 1) }
