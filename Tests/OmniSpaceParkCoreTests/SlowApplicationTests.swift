@@ -122,6 +122,18 @@ import Testing
         #expect(report.lines.contains("  Notes: 90") && !report.text.contains("ERR"), "\(report.text)")
     }
 
+    /// Nothing is asked once the result is known, also if the application would still answer for many windows.
+    @Test(arguments: [[], ["--dry-run"]]) func nothingIsReadAfterTheEndOfTheRun(arguments: [String]) throws {
+        var limits = limits
+        (limits.reading, limits.moving, limits.whole, limits.extraTime) = (.milliseconds(100), .milliseconds(200), .milliseconds(300), .milliseconds(1))
+        let mac = slowMac(milliseconds: 100)
+        #expect(try gather(arguments, on: mac, limits: limits).status == 1)
+        // One can be on its way.
+        let count = mac.windowsRead
+        Thread.sleep(forTimeInterval: 0.3)
+        #expect(count < 80 && mac.windowsRead <= count + 1)
+    }
+
     /// Those that were read are moved. The others are not called unknown to their application.
     @Test func whatWasReadInTimeIsMoved() throws {
         let (mac, limits) = slowToRead(extraTime: .milliseconds(100))
@@ -130,6 +142,7 @@ import Testing
         #expect(moved > 0 && moved <= movedOnes(mac) && moved + late < 90 && report.status == 1, "\(report.text)")
         #expect(report.lines.contains("One application did not answer (Notes). ERR: 1009") && !report.text.contains("ERR: 1011"), "\(report.text)")
         expectNoLateRequest(mac)
+        #expect(mac.windowsRead < 90)
     }
 
     /// There was no time to ask for every number. Another window is where the application reports this one, which then has the number of

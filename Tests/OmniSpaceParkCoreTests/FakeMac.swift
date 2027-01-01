@@ -158,6 +158,7 @@ final class FakeMac: Mac {
         var displaysChangeBack = false
         var displayLooks = 0
         var hangsAtFirstDisplayLook = false
+        var windowsRead = 0
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
         var beforeLastList: (@Sendable (FakeMac) -> Void)?
@@ -358,6 +359,8 @@ final class FakeMac: Mac {
     /// Those that came while Mission Control was open.
     var requestsWhileOpen: [Request] { state.withLock { $0.requestsWhileOpen } }
     var hiddenReads: Int { state.withLock { $0.hiddenReads } }
+    /// How many windows the applications were asked for at the start.
+    var windowsRead: Int { state.withLock { $0.windowsRead } }
     var listReads: Int { state.withLock { $0.listReads } }
     var missionControlReads: Int { state.withLock { $0.missionControlReads } }
     var frames: [CGRect] { state.withLock { $0.windows.map(\.frame) } }
@@ -386,8 +389,10 @@ final class FakeMac: Mac {
         if time > 0, isSlow(state.withLock { $0.windows[window].pid }) { Thread.sleep(forTimeInterval: time) }
     }
 
-    func readWindows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) {
+    func readWindows(of application: Application, while goesOn: () -> Bool, found: (AppWindow) -> Void) throws(NoAnswer) {
         for window in try readWindows(of: application) {
+            guard goesOn() else { throw NoAnswer() }
+            state.withLock { $0.windowsRead += 1 }
             wait(for: window.id)
             found(window)
         }

@@ -74,8 +74,8 @@ public final class LoggedMac: Mac {
         return found
     }
 
-    public func readWindows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) {
-        try mac.readWindows(of: application) { window in
+    public func readWindows(of application: Application, while goesOn: () -> Bool, found: (AppWindow) -> Void) throws(NoAnswer) {
+        try mac.readWindows(of: application, while: goesOn) { window in
             state.withLock { state in
                 state.windows[window.id] = LoggedWindow(
                     id: window.id, number: window.number, application: application.name, pid: application.pid)

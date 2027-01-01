@@ -135,12 +135,13 @@ public final class RunningMac: Mac {
 
     public func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         var windows: [AppWindow] = []
-        try readWindows(of: application) { windows.append($0) }
+        try readWindows(of: application, while: { true }) { windows.append($0) }
         return windows
     }
 
-    public func readWindows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) {
+    public func readWindows(of application: Application, while goesOn: () -> Bool, found: (AppWindow) -> Void) throws(NoAnswer) {
         for reference in try references(of: application) {
+            guard goesOn() else { throw NoAnswer() }
             if let window = try window(reference, of: application) { found(window) }
         }
     }

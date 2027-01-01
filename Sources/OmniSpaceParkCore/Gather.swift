@@ -380,25 +380,27 @@ public struct Gather: Sendable {
         let soFar = Shared<[Application: (windows: [AppWindow], at: Instant)]>([:])
         /// Those that were asked for the number of every window.
         let numbered = Shared<Set<Application>>([])
+        let isOver = Shared(false)
         _ = runTogether(
             applications, until: end, extend: { left in goOn(after: end, for: left, soFar.value.withLock { $0.mapValues(\.at) }) }
         ) { application in
             func note(_ answer: Result<[AppWindow], NoAnswer>) { read.value.withLock { $0[application] = answer } }
             do throws(NoAnswer) {
-                try mac.readWindows(of: application) { window in
+                try mac.readWindows(of: application, while: { !isOver.value.withLock { $0 } }) { window in
                     soFar.value.withLock { $0[application] = (($0[application]?.windows ?? []) + [window], .now) }
                 }
                 var windows = soFar.value.withLock { $0[application]?.windows ?? [] }
                 // A slow application must not lose its windows because of their numbers.
                 note(.success(windows))
                 for index in windows.indices {
-                    guard .now < end else { return }
+                    guard .now < end, !isOver.value.withLock({ $0 }) else { return }
                     windows[index].number = try mac.number(of: windows[index].id)
                     note(.success(windows))
                 }
                 numbered.value.withLock { _ = $0.insert(application) }
             } catch { note(.failure(error)) }
         }
+        isOver.value.withLock { $0 = true }
         // First these, because a slow application can still add to both. `answers` then has all of their numbers.
         let allNumbered = numbered.value.withLock { $0 }
         let answers = read.value.withLock { $0 }
