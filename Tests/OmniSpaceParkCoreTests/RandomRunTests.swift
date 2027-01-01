@@ -323,6 +323,14 @@ private struct Opening: Sendable {
                 if !isReported { hasUnreportedBar = true }
                 text += ", a bar at \(place.minY) \(isReported ? "" : "not ")reported\(opening?.window == bar ? " opened at step \(opening?.step ?? 0)" : "")"
             }
+            // Every fullscreen window has a toolbar past the top edge. Each can be shown at any time.
+            let toolbar = right.frame.origin
+            let height: CGFloat = [41, 87, 115].randomElement(using: &random) ?? 41
+            var toolbars: [Int: Int] = [:]
+            for window in mac.windows where window.kind == .fullscreen {
+                let place = rect(toolbar.x, toolbar.y - height, right.frame.width, height)
+                toolbars[window.id] = mac.add(window.pid == notes.pid ? notes : safari, place, reported: false, offScreen: .outsideEveryDisplay)
+            }
             opening?.prepare(mac)
             var changes: [(step: Int, window: Int, name: String, change: @Sendable (FakeMac) -> Void)] = []
             for _ in 0..<Int.random(in: 1...3, using: &random) {
@@ -337,13 +345,22 @@ private struct Opening: Sendable {
                     ("is fullscreen", { $0.change(window) { ($0.kind, $0.frame) = (.fullscreen, right.frame) } }),
                     ("is hidden", { $0.hide(owner) }), ("is shown", { $0.show(owner) }), ("quits", { $0.quit(owner) }),
                 ]
-                guard let use = uses.randomElement(using: &random) else { continue }
+                let showsToolbar = ("shows its toolbar", { @Sendable [toolbars] (mac: FakeMac) in
+                    if let bar = toolbars[window] { mac.change(bar) { ($0.frame.origin, $0.isListed, $0.offScreen) = (toolbar, true, nil) } }
+                })
+                guard let use = (uses + (toolbars[window] == nil ? [] : [showsToolbar, showsToolbar])).randomElement(using: &random) else { continue }
                 changes.append((step, window, use.name, use.change))
                 text += ", \(window) \(use.name) at step \(step)"
             }
-            mac.atEachStep { [changes, opening] mac, step in
+            mac.atEachStep { [changes, opening, toolbars] mac, step in
                 if step == opening?.step { opening?.open(mac) }
                 for change in changes where change.step == step { change.change(mac) }
+                for (window, bar) in toolbars {
+                    let window = mac.windows[window]
+                    let hasBar = window.kind == .fullscreen && window.frame == right.frame && window.isListed && !window.isClosed
+                        && (try? mac.isHidden(window.pid == notes.pid ? notes : safari)) == false
+                    if !hasBar { mac.change(bar) { ($0.isListed, $0.offScreen) = (false, .otherSpace) } }
+                }
             }
             let arguments = Bool.random(using: &random) ? [] : ["--dry-run"]
             let report = try gather(arguments, on: mac)
@@ -353,7 +370,13 @@ private struct Opening: Sendable {
             }
             // Nobody knows such a bar that comes into view during the run. And without numbers, a window that leaves can be any other one.
             let isBarShown = hasUnreportedBar && changes.contains { $0.name == "is hidden" } && changes.contains { $0.name == "is shown" }
-            let isSilent = report.status == 0 || (isReadWhileItMoves || isBarShown || !mac.givesNumbers && !changes.isEmpty) && report.text.hasPrefix("Some windows could not be checked.")
+            let windows = mac.windows
+            // The bar is in the last list, but its window is no longer fullscreen when it is read a moment later. With a number, a closed or
+            // minimized window causes a second look.
+            let hasLeftItsToolbar = changes.contains { change in
+                toolbars.keys.contains { windows[$0].pid == windows[change.window].pid } && change.step > mac.firstOfTheLastListsAt && (!mac.givesNumbers || ["is moved", "is restored"].contains(change.name))
+            }
+            let isSilent = report.status == 0 || hasLeftItsToolbar || (isReadWhileItMoves || isBarShown || !mac.givesNumbers && !changes.isEmpty) && report.text.hasPrefix("Some windows could not be checked.")
             #expect(mac.requests.isEmpty && isSilent, "\(text) \(arguments): \(report.text)")
         }
     }

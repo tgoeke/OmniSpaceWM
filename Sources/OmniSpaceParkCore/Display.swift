@@ -123,6 +123,12 @@ extension CGRect {
         abs(width - other.width) <= 2 && abs(height - other.height) <= 2
     }
 
+    /// Whether it is a title bar or toolbar of this fullscreen window, as `[Display].hide` says, but in view at its top edge.
+    func isBarInView(of fullscreen: CGRect) -> Bool {
+        height <= Reach.largestBarHeight && spans(fullscreen) && !hasSize(of: fullscreen) && isInside(fullscreen)
+            && minY <= fullscreen.minY + Reach.largestBarHeight
+    }
+
     fileprivate func spans(_ other: CGRect) -> Bool { abs(minX - other.minX) <= 2 && abs(width - other.width) <= 2 }
 
     /// Wholly on the usable area at the size that was asked for. Some applications round a size, for example

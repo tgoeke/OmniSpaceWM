@@ -88,6 +88,72 @@ private let wellInView = rect(500, 300, 440, 100)
         }
     }
 
+    // MARK: Toolbars of fullscreen windows
+
+    /// It comes into view when the pointer is at the top edge. Its application does not report it, and can be slow.
+    @Test(arguments: [41.0, 87, 115], bothRuns) func aToolbarThatIsShownIsNoReason(height: Double, arguments: [String]) throws {
+        for step in 1...16 {
+            for isSlow in step == 8 ? [false, true] : [false] {
+                let mac = FakeMac(displays: withDock)
+                mac.add(notes, right.frame, kind: .fullscreen)
+                let bar = mac.add(notes, rect(3360, -1079 - height, 1692, height), reported: false, offScreen: .outsideEveryDisplay)
+                if isSlow { for _ in 0..<20 { mac.add(notes, wellInView, kind: .minimized) } }
+                mac.atEachStep { mac, now in
+                    guard now == step else { return }
+                    mac.change(bar) { ($0.frame.origin.y, $0.isListed, $0.offScreen) = (-1079, true, nil) }
+                    if isSlow { mac.slowDown(by: 0.03) }
+                }
+                let report = try gather(arguments, on: mac)
+                #expect(report.status == 0, "\(step): \(report.text)")
+            }
+        }
+    }
+
+    /// Somebody goes to the Space of a fullscreen window. Its application did not report it before that.
+    @Test(arguments: bothRuns) func aToolbarOnAnotherSpaceIsNoReason(arguments: [String]) throws {
+        let mac = FakeMac(displays: withDock)
+        mac.add(notes, wellInView)
+        let fullscreen = mac.add(notes, right.frame, kind: .fullscreen, reported: false, listed: false)
+        let bar = mac.add(notes, rect(3360, -1079, 1692, 87), reported: false, listed: false)
+        mac.beforeLastList { mac in
+            mac.change(fullscreen) { ($0.isListed, $0.isReported) = (true, true) }
+            mac.change(bar) { $0.isListed = true }
+        }
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 0, "\(report.text)")
+    }
+
+    /// The same if a window becomes fullscreen, at any time.
+    @Test(arguments: bothRuns) func aToolbarOfANewFullscreenWindowIsNoReason(arguments: [String]) throws {
+        for step in 1...16 {
+            let mac = FakeMac(displays: withDock)
+            mac.add(notes, wellInView)
+            let bar = mac.add(notes, rect(3360, -1079, 1692, 87), reported: false, listed: false)
+            mac.atEachStep { mac, now in
+                guard now == step else { return }
+                mac.change(0) { ($0.kind, $0.frame) = (.fullscreen, right.frame) }
+                mac.change(bar) { $0.isListed = true }
+            }
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 0, "\(step): \(report.text)")
+        }
+    }
+
+    /// As wide as the fullscreen window, and at its top edge. Any other one can be lost.
+    @Test(arguments: [underTheMenuBar.offsetBy(dx: 3000, dy: -1079), rect(3360, 1888, 1692, 41)]) func anotherWindowIsNoToolbar(place: CGRect) throws {
+        let side = Display(vendor: 2, product: 2, isMain: false, frame: right.frame, usable: rect(3360, -1049, 1692, 2900))
+        let mac = FakeMac(displays: [centerWithDock, side])
+        mac.add(notes, right.frame, kind: .fullscreen)
+        let window = mac.add(notes, place, reported: false, listed: false)
+        mac.beforeLastList { $0.change(window) { $0.isListed = true } }
+        #expect(try gather(on: mac).text.contains("ERR: 1015"))
+    }
+
+    /// A small one can be fullscreen for its application.
+    @Test func aFullscreenWindowIsNotItsOwnToolbar() {
+        #expect(!underTheMenuBar.isBarInView(of: underTheMenuBar) && underTheMenuBar.isBarInView(of: underTheMenuBar.union(wellInView.offsetBy(dx: 200, dy: 0))))
+    }
+
     /// It opens after its application was read, and before the first list.
     @Test(arguments: [behindTheDock, underTheMenuBar], bothRuns) func aWindowThatOpensBeforeTheFirstListIsSaid(place: CGRect, arguments: [String]) throws {
         for (isReported, kind, isSaid) in [(true, AppWindow.Kind.ordinary, true), (false, .ordinary, true), (true, .other, false)] {

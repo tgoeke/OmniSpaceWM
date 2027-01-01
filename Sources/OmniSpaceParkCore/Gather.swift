@@ -700,7 +700,8 @@ public struct Gather: Sendable {
         let ofNewOnes = (listed.windows + listed.doubtful).filter { mac.isLostWindowOfNewOwner($0, Set(known.keys)) }
         let kinds = seen.lastKinds(evidence)
         // The report names any other one that is out of reach. An application that did not give all of its windows is named for that.
-        let list = WindowList(listed.windows, reported: evidence.newest(seen.reported), known: Set(kinds.keys))
+        let newest = evidence.newest(seen.reported)
+        let list = WindowList(listed.windows, reported: newest, known: Set(kinds.keys))
         // One that was found by its place can hide another one of its size.
         let guesses = list.reported.filter { listed, window in
             window.number == nil && list.unreported.contains { $0.pid == listed.pid && $0.frame.hasSize(of: listed.frame) }
@@ -708,7 +709,11 @@ public struct Gather: Sendable {
         let others = (list.unreported + guesses.map(\.listed)).filter { window in
             guard let application = known[window.pid], seen.reported[application] != nil, !findings.unchecked.contains(application) else { return false }
             return kinds[window.number] == nil && !(seen.helpers[window.number].map(mac.canBeLost) ?? false) && mac.canBeLost(window)
-                && !mac.displays.lose(window.frame, isOrdinary: false)
+                && !mac.displays.lose(window.frame, isOrdinary: false) && !isToolbar(window, of: newest[application] ?? [])
+        }
+        /// Somebody can show it with the pointer.
+        @Sendable func isToolbar(_ window: ListedWindow, of reported: [AppWindow]) -> Bool {
+            reported.contains { $0.kind == .fullscreen && window.frame.isBarInView(of: $0.frame) }
         }
         let windows = Dictionary(grouping: ofNewOnes + others, by: \.pid)
         let end = lastEnd
@@ -733,6 +738,7 @@ public struct Gather: Sendable {
             }
             let isLost = windows.contains { window in
                 if let own = reported.first(where: { $0.number == window.number }) { return isBad(window, as: own) }
+                if isToolbar(window, of: reported) { return false }
                 // Without its number, it can be any one of its size, and each of those needs an entry of its own.
                 let numbers = Set(reported.compactMap(\.number))
                 let sameSize = reported.filter { $0.number == nil && $0.frame.hasSize(of: window.frame) }
