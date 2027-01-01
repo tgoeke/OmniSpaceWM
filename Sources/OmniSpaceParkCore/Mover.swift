@@ -467,10 +467,11 @@ final class Mover: Sendable {
             uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
             return false
         }
-        // It was moved only because its two places were apart. Back where it was, it stays if they agree now, or if it left the screen.
-        if move.isMisplaced, !all, !now.hasOrigin(of: move.target), displays.reach(now) {
+        // It was moved only because its two places were apart. It stays as it is if it left the screen, or if it is back where it was and they
+        // agree now. That can be close to where it should go.
+        if move.isMisplaced, !all, displays.reach(now) {
             switch place.map(Listing.at) ?? listing(for: move) {
-            case .at(let place): if !TwoPlaces(reported: now, listed: place).areApart { return false }
+            case .at(let place): if !now.hasOrigin(of: move.target), !TwoPlaces(reported: now, listed: place).areApart { return false }
             case .notInView: return false
             case .notKnown:
                 uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }

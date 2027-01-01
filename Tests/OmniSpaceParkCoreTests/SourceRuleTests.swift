@@ -140,6 +140,31 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         #expect(mac.requests.isEmpty && !report.text.contains("MSG: 1104"), "\(report.text)")
     }
 
+    // MARK: Corrections after a move
+
+    /// macOS lists it beyond every display, so it is moved. Its application puts it back where it was, which is almost where it should go, but it is
+    /// too wide there. If it has left for another Space meanwhile, it is left alone.
+    @Test(arguments: [true, false]) func aWindowThatHasLeftIsNotResized(hasLeft: Bool) throws {
+        for origin in [CGPoint(x: 1, y: 30), CGPoint(x: 300, y: 300)] {
+            let wide = CGRect(origin: origin, size: CGSize(width: 3500, height: 700))
+            let mac = FakeMac()
+            mac.add(notes, wide, offScreen: .outsideEveryDisplay)
+            mac.change(0) { ($0.listedAside, $0.staysAside) = (CGVector(dx: 6000, dy: 0), true) }
+            mac.afterFirstMove { $0.change(0) { ($0.frame, $0.offScreen) = (wide, hasLeft ? .otherSpace : .outsideEveryDisplay) } }
+            let report = try gather(on: mac)
+            #expect((mac.requests.count == 1) == hasLeft && report.status == 1, "\(origin): \(mac.requests) \(report.text)")
+        }
+    }
+
+    /// One that is where it should go gets its size, also if its two places agree now.
+    @Test func aWindowAtItsPlaceIsStillResized() throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(300, 300, 3500, 700))
+        mac.change(0) { $0.listedAside = CGVector(dx: 900, dy: 0) }
+        let report = try gather(on: mac)
+        #expect(mac.requests.contains { if case .size = $0 { true } else { false } } && report.text.contains("MSG: 1104"), "\(mac.requests) \(report.text)")
+    }
+
     // MARK: Many windows
 
     /// The time grows with their number, and not with its square. That would take minutes with numbers. It is a few seconds, also on a busy Mac.
