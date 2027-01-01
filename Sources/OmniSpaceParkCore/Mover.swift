@@ -380,10 +380,20 @@ final class Mover: Sendable {
         }
         // A slow application leaves enough time to open it.
         if .now - answeredAt > missionControl, let stop = try askForMissionControl() { return stop }
-        // macOS can know before the application that somebody has just brought it back. A suspect was compared already.
-        if move.suspect == nil, let place, displays.reach(place), TwoPlaces(reported: now.frame, listed: place).areApart {
-            note(.notCompared, for: move)
-            return .no
+        if let place {
+            let places = TwoPlaces(reported: now.frame, listed: place)
+            // macOS can know before the application that somebody has just brought it back. A suspect was compared already.
+            if move.suspect == nil, displays.reach(place), places.areApart {
+                note(.notCompared, for: move)
+                return .no
+            }
+            // This answer is newer than the one that the window was compared with.
+            let isInReach = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all) == .leave
+            if move.isMisplaced, isInReach, let suspect = move.suspect, !places.areApart || !places.areSame(as: suspect.places) {
+                if places.areApart { inMotionOnes.withLock { _ = $0.insert(move.window.id) } }
+                note(places.areApart ? .inMotion : .skipped(.leave), for: move)
+                return .no
+            }
         }
         var move = move
         if !now.frame.hasSize(of: move.window.frame) {

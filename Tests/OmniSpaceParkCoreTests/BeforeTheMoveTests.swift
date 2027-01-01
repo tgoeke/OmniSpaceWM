@@ -10,6 +10,8 @@ import Testing
     private let nothingLost = "No windows out of reach on the visible Spaces. MSG: 1101"
     private let notChecked = "Some windows could not be checked. Run the command again. ERR: 1015"
     private let displaysChanged = "The displays may have changed. Run the command again. ERR: 1005"
+    private let stillInvisible = "One application window (Notes) may still be invisible. "
+        + "Click Notes in the Dock, then choose Window > Center in the menu bar. ERR: 1021"
     private let movedOne = ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104"]
 
     /// Runs with a change at each step, and gives the steps after which the first window was asked to move.
@@ -138,6 +140,20 @@ import Testing
             if mac.hiddenReads == 1, mac.listReads == 3 { mac.change(0) { ($0.frame, $0.listedAside) = (elsewhere, .zero) } }
         }
         #expect(try gather(on: mac).lines == [nothingLost] && mac.requests.isEmpty)
+    }
+
+    /// macOS agrees with its slow application again when it is asked for the last time before the move, or lists the window somewhere else.
+    @Test func aWindowWhoseTwoPlacesAgreeJustBeforeItsMoveStays() throws {
+        for aside in [CGVector.zero, CGVector(dx: -600, dy: 0)] {
+            let mac = FakeMac(applications: [notes], lookTakes: 0.1)
+            mac.change(mac.add(notes, inView)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+            mac.atEachStep { mac, _ in mac.change(0) { if $0.looksAgain == 3 { $0.listedAside = aside } } }
+            var limits = Limits(Settings())
+            (limits.settle, limits.secondLook, limits.missionControl) = (.zero, .zero, .milliseconds(20))
+            let report = try gather(on: mac, limits: limits)
+            #expect(mac.requests.isEmpty && mac.frames[0] == inView && mac.missionControlReads == 2, "\(report.text)")
+            #expect(report.lines == [aside == .zero ? "One application window (Notes) may have been invisible. MSG: 1105" : stillInvisible], "\(report.text)")
+        }
     }
 
     /// macOS cannot say whether Mission Control is open. So only a lost window is moved, and it is none any more.
