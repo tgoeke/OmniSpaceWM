@@ -126,6 +126,22 @@ Some applications keep a window out of view on purpose. `gather-windows` cannot 
 
 A display that is connected but dark counts as visible. A lost dialog, or a lost window that its application does not report, is not named if it is transparent or smaller than 40x20 points. Neither is one partly behind the Dock or under the menu bar that was there when the run started, or that belongs to an application that you open during the run, because many applications keep a helper window there.
 
+These cases are known in version 0.1.6, and corrections are planned for the next version. All are rare or uncommon.
+
+A lost window can be missed without a message if:
+
+- it is partly under the menu bar, and its application gives no window number and reports another height than macOS. Running the command again does not help
+- it opens during the run, and its size and position are those of a menu bar or of the toolbar of a fullscreen window
+- it opens behind the Dock during the run, after macOS took more than a second to list the windows
+- it was moved, and then appears and leaves again within a fraction of a second
+
+Other cases:
+
+- A lost window that comes back by itself within about a second of its first move is moved again, to the main display.
+- `ERR: 1011` can advise you to quit and reopen an application although running the command again is enough. This happens if a window opens out of reach in the first seconds of the run.
+- `ERR: 1001` can leave out an application that you show while the command starts.
+- If a display drops out for a moment while macOS does not respond, the command may not notice it.
+
 ## Related Pages
 
 - [Settings](settings.md#rescue-gather-windows): time limits and defaults
