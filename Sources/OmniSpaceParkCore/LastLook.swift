@@ -171,7 +171,7 @@ struct Evidence {
     /// One without a number can have any entry of its application.
     func hasChanged(_ window: AppWindow, of application: Application, since earlier: Evidence) -> Bool {
         guard let newest = list.listed else { return false }
-        guard let before = earlier.list.listed, isHidden(application) == earlier.isHidden(application) else { return true }
+        guard let before = earlier.list.listed else { return true }
         guard window.number == nil else { return newest.entry(of: window.number) != before.entry(of: window.number) }
         return newest.entries(of: application) != before.entries(of: application)
     }

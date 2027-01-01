@@ -800,7 +800,6 @@ public struct Gather: Sendable {
         let unanswered = again.filter { !answered.contains($0.window.id) }
         evidence.unread = evidence.unread.subtracting(answered).union(unanswered.map(\.window.id))
         evidence.silent.subtract(Set(again.map(\.application)).subtracting(unanswered.map(\.application)))
-        for (_, window) in unanswered { evidence.states[window.id] = nil }
         // Without another list, the first one still counts for the others.
         let toJudge = evidence.list.listed == nil ? again : all
         judgePlaces(of: toJudge.filter { !evidence.unread.contains($0.window.id) }, evidence.matches(seen.reported, on: mac.displays), seen, &evidence, on: mac)
