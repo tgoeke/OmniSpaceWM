@@ -252,24 +252,24 @@ private let farAside = CGVector(dx: 9000, dy: 0)
         #expect(try gather(arguments, on: mac).lines.contains(notChecked))
     }
 
-    /// Its application reports it out of reach only after it was read, and macOS still lists it where it was. Finding that would take
-    /// another request for every window. The next run finds it.
-    @Test func theNextRunFindsAWindowOfWhichOnlyItsApplicationKnowsThatItMoved() throws {
+    /// Its application reports it out of reach only after it was read, and macOS still lists it where it was. The next run moves it.
+    @Test func saysIfOnlyTheApplicationKnowsThatAWindowMoved() throws {
         let mac = FakeMac()
         mac.add(notes, inView)
         mac.beforeMoving { $0.change(0) { ($0.frame, $0.listedAside) = (lost, CGVector(dx: inView.minX - lost.minX, dy: inView.minY - lost.minY)) } }
-        #expect(try gather(on: mac).lines == [nothingLost])
+        #expect(try gather(on: mac).lines == [notChecked] && mac.requests.isEmpty)
         #expect(try gather(on: mac).lines.first == "Moved one window to the main display:" && mac.lostOnes.isEmpty)
     }
 
-    /// An ordinary run asks no application again.
-    @Test(arguments: bothRuns) func goodWindowsAreNotReadAgain(arguments: [String]) throws {
+    /// An ordinary run asks once more for each window, and waits for nothing.
+    @Test(arguments: bothRuns) func goodWindowsAreReadOnceMore(arguments: [String]) throws {
         let mac = FakeMac()
-        for index in 0..<20 { mac.add(notes, inView.offsetBy(dx: CGFloat(index), dy: 0)) }
-        #expect(try gather(arguments, on: mac).lines == [nothingLost])
-        let looks = Shared(0)
-        for window in 0..<20 { mac.change(window) { window in looks.value.withLock { $0 += window.looksAgain } } }
-        #expect(looks.value.withLock { $0 } == 0 && mac.listReads == 2)
+        for index in 0..<20 { mac.add(index % 2 == 0 ? notes : safari, inView.offsetBy(dx: CGFloat(index), dy: 0)) }
+        var limits = Limits(Settings())
+        (limits.secondLook, limits.settle) = (.seconds(3), .seconds(3))
+        let start = ContinuousClock.now
+        #expect(try gather(arguments, on: mac, limits: limits).lines == [nothingLost])
+        #expect(mac.windows.allSatisfy { $0.looksAgain == 1 } && mac.listReads == 2 && .now - start < .seconds(3))
     }
 
     // MARK: Applications that were hidden at the start

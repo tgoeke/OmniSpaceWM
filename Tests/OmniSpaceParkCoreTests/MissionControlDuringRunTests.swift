@@ -369,14 +369,15 @@ import Testing
         #expect(!report.text.contains("Notes") && report.lines.contains(notChecked), "\(report.text)")
     }
 
-    /// If both say so, it is named.
-    @Test func aWindowOfAnyKindThatIsReallyLostIsNamed() throws {
-        for (kind, text) in [(AppWindow.Kind.minimized, "ERR: 1014"), (.fullscreen, "ERR: 1014"), (.other, "ERR: 1013")] {
+    /// If both say so, it is named. A fullscreen one is not, because it can only be one that was not checked.
+    @Test func aWindowThatIsReallyLostIsNamedUnlessItIsFullscreen() throws {
+        for (kind, text) in [(AppWindow.Kind.minimized, "ERR: 1014"), (.fullscreen, notChecked), (.other, "ERR: 1013")] {
             let mac = FakeMac()
             mac.add(notes, elsewhere, kind: kind)
             mac.beforeLastList { $0.change(0) { $0.frame = lost; if kind == .minimized { $0.kind = .ordinary } } }
             let report = try gather(on: mac)
-            #expect(report.text.contains("(Notes)") && report.text.contains(text) && !report.lines.contains(notChecked), "\(report.text)")
+            let isNamed = kind != .fullscreen
+            #expect(report.text.contains(text) && report.text.contains("(Notes)") == isNamed && report.lines.contains(notChecked) != isNamed, "\(report.text)")
         }
     }
 

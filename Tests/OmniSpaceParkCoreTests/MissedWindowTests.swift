@@ -163,18 +163,22 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
-    /// The list after that question is lost too, so nobody knows whether the window or another one is still there.
+    /// The list after that question is lost too, so nobody knows whether the window or another one is still there. Unless macOS gave all
+    /// windows after it was minimized.
     @Test(arguments: bothRuns, [true, false]) func withoutAListAClosedWindowIsNotCalledGone(arguments: [String], givesNumbers: Bool) throws {
+        let reads = Shared(0)
         try atEachStep {
             let mac = FakeMac(applications: [notes], givesNumbers: givesNumbers)
             mac.add(notes, lost)
             return mac
-        } change: {
-            $0.change(0) { if givesNumbers { $0.isClosedForApplication = true } else { $0.kind = .minimized } }
-            $0.loseLists()
+        } change: { mac in
+            mac.change(0) { if givesNumbers { $0.isClosedForApplication = true } else { $0.kind = .minimized } }
+            mac.loseLists()
+            reads.value.withLock { $0 = mac.offScreenReads }
         } check: { mac, step in
             let report = try gather(arguments, on: mac)
-            #expect(report.status == 1 || mac.frames[0] != lost, "step \(step): \(report.text)")
+            let isKnown = !givesNumbers && reads.value.withLock { $0 } == 1 && mac.offScreenReads == 2
+            #expect(report.status == 1 || mac.frames[0] != lost || isKnown, "step \(step): \(report.text)")
         }
     }
 
@@ -437,14 +441,15 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(try gather(["--dry-run"], on: mac).lines == ["Could not move one application window (Notes). Quit and reopen the application. ERR: 1011"])
     }
 
-    /// It is lost at another place, or only by one of its two places.
+    /// It is lost at another place, or its two places are apart in another way.
     @Test func aDryRunComparesAChangedWindowAgain() throws {
-        for (frame, aside) in [(lost.offsetBy(dx: 0, dy: 300), CGVector.zero), (inView, CGVector(dx: -900, dy: 0))] {
+        let nowLost = "One application window (Notes) is now out of reach. Run the command again. ERR: 1014"
+        for (frame, aside, line) in [(lost.offsetBy(dx: 0, dy: 300), CGVector.zero, nowLost), (inView, CGVector(dx: -900, dy: 0), notChecked)] {
             let mac = FakeMac()
             mac.change(mac.add(notes, elsewhere)) { $0.listedAside = CGVector(dx: 700, dy: 0) }
             mac.beforeLastList { if $0.listReads == 2 { $0.change(0) { ($0.frame, $0.listedAside) = (frame, aside) } } }
             let report = try gather(["--dry-run"], on: mac)
-            #expect(report.status == 1 && !report.lines.contains("MSG: 1103") && report.lines.last == notChecked, "\(report.text)")
+            #expect(report.status == 1 && !report.lines.contains("MSG: 1103") && report.lines.last == line, "\(report.text)")
         }
     }
 

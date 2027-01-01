@@ -34,12 +34,11 @@ enum Look: Sendable {
     case agrees(AppWindow, listed: CGRect)
     case apart(AppWindow, TwoPlaces)
     /// Minimized, or of another kind that is not to be compared.
-    case notOrdinary(AppWindow, Listing)
+    case notOrdinary(AppWindow)
     /// On another Space, or behind another tab. The place that its application reports means nothing then.
     case notInView
-    /// As its application says, or because that has quit. macOS can still list its number: just after it closed, or because the number
-    /// belongs to another window.
-    case closed(Listing)
+    /// As its application says, or because that has quit.
+    case closed
     /// Only its application said where it is.
     case notCompared(AppWindow)
     /// There was no time to ask its application. Nil if there was none for a look at all.
@@ -47,9 +46,9 @@ enum Look: Sendable {
     /// From its application. macOS can still have said where the window is.
     case noAnswer(isForbidden: Bool, Listing)
 
-    init(_ window: AppWindow, _ listing: Listing, kinds: Set<AppWindow.Kind> = [.ordinary]) {
+    init(_ window: AppWindow, _ listing: Listing) {
         self = switch listing {
-        case _ where !kinds.contains(window.kind): .notOrdinary(window, listing)
+        case _ where window.kind != .ordinary: .notOrdinary(window)
         case .notInView: .notInView
         case .notKnown: .notCompared(window)
         case .at(let place):
@@ -66,8 +65,4 @@ struct MisplacedWindow: Sendable {
     /// In the list of macOS.
     var number: Int
     var places: TwoPlaces
-    /// Its places are compared only while it is of one of these.
-    var kinds: Set<AppWindow.Kind> = [.ordinary]
-    /// Whether its number was only found by its place.
-    var isNumberGuessed = false
 }
