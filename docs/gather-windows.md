@@ -79,7 +79,8 @@ The following windows are not moved:
 | Minimized or hidden | Skipped and counted |
 | Fullscreen | Skipped and counted. If one is lost, or only one of its two positions is out of reach, the command ends with `ERR: 1015` |
 | Dialogs and panels | Reported if they are lost, or if their two positions differ |
-| Of an application that you open during the run | If an ordinary one is lost, the command ends with `ERR: 1015`. The same applies to any window partly behind the Dock if the application does not say in time what it is. Run it again |
+| Of an application that you open during the run | If an ordinary one is lost, the command ends with `ERR: 1015`. Run it again |
+| Partly behind the Dock, and opened or shown only during the run | If it is lost, or the application does not say in time what it is, the command ends with `ERR: 1015`. Run it again |
 | On a Space that is not visible | Not checked. Switch to that Space and run the command again |
 
 ## Window Placement
@@ -116,7 +117,7 @@ A run usually takes a few seconds, and up to about 40 if an application with man
 
 `gather-windows` relies on what macOS and each application report about their windows. If this information is wrong or missing, a lost window may not be found.
 
-A window that goes out of reach after the last look is not found by that run. The same applies to a window that is opened during the run, if only its application reports that it is out of reach. Run the command again.
+A window that goes out of reach after the last look is not found by that run. The same applies to a dialog or panel that is opened during the run, and to any window that is opened during the run if only its application reports that it is out of reach. Run the command again.
 
 An invisible window with two different positions was seen once. Moving such a window has been tested only with simulated windows, so it is not known whether that makes a real one visible again. The comparison of the two positions has not been tested with Stage Manager.
 

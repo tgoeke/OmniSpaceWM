@@ -234,6 +234,28 @@ private let new = app(77, "New")
         }
     }
 
+    /// One that was running already opens it, or it was on another Space. Nobody asked about it before.
+    @Test(arguments: [FakeMac.OffScreen.tab, .otherSpace], bothRuns) func aNewWindowBehindTheDockIsSaid(from place: FakeMac.OffScreen, arguments: [String]) throws {
+        for (isReported, kind, isSaid) in [(true, AppWindow.Kind.ordinary, true), (false, .ordinary, true), (true, .other, false)] {
+            for givesNumbers in [true, false] {
+                let mac = FakeMac(displays: [withDock, right], givesNumbers: givesNumbers)
+                mac.add(notes, rect(300, 300, 800, 600))
+                let new = mac.add(notes, behindTheDock, kind: kind, reported: false, offScreen: place)
+                mac.beforeLastList { $0.change(new) { ($0.isListed, $0.isReported, $0.offScreen) = (true, isReported, nil) } }
+                let report = try gather(arguments, on: mac)
+                #expect(report.lines == [isSaid ? notChecked : nothingLost], "\(isReported) \(kind) \(givesNumbers): \(report.text)")
+            }
+        }
+    }
+
+    /// Only its application could say what it is, and nobody asks for one that was there from the start.
+    @Test(arguments: bothRuns) func anOldWindowBehindTheDockCausesNoQuestion(arguments: [String]) throws {
+        let mac = FakeMac(displays: [withDock, right])
+        mac.add(notes, behindTheDock, reported: false)
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [nothingLost] && mac.asked.sorted() == ["Notes", "Safari"], "\(report.text)")
+    }
+
     /// Every application has one, as wide as the display. macOS may not say whether it is open.
     @Test(arguments: bothRuns) func theMenuBarOfANewApplicationIsNoReason(arguments: [String]) throws {
         for offScreen in [nil, FakeMac.OffScreen.refused, .tab] {
