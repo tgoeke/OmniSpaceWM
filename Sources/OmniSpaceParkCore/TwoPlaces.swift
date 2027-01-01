@@ -8,6 +8,8 @@ struct TwoPlaces: Equatable, Sendable {
 
     /// In points. Rounding causes about one.
     private static let largestOffset: CGFloat = 10
+    /// Between two windows, if each of them is that far off.
+    static let largestBarOffset = 2 * largestOffset
 
     var areApart: Bool { hypot(reported.minX - listed.minX, reported.minY - listed.minY) > Self.largestOffset }
 
@@ -16,6 +18,9 @@ struct TwoPlaces: Equatable, Sendable {
     /// Whether they differ by a few points at most. Then one of them in reach is enough, because otherwise a point more or less at the limit
     /// would decide.
     var agree: Bool { !areApart && !haveOtherSizes }
+
+    /// That of macOS, and that of the application too if they differ only by that.
+    var forMacOS: [CGRect] { agree ? [listed, reported] : [listed] }
 
     /// Whether the window is as wrong as before, even if it has moved.
     func isAsFarApart(as earlier: TwoPlaces) -> Bool {

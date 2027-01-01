@@ -712,18 +712,15 @@ public struct Gather: Sendable {
         let guesses = list.reported.filter { listed, window in
             window.number == nil && list.unreported.contains { $0.pid == listed.pid && $0.frame.hasSize(of: listed.frame) }
         }
-        /// Only those in view. One on another Space has no toolbar here.
-        @Sendable func fullscreenOnes(of pid: Int32, in list: WindowList) -> [CGRect] {
-            list.reported.filter { $0.pid == pid && $1.kind == .fullscreen }.map(\.window.frame)
+        /// Somebody can show it with the pointer. Otherwise it is hidden past the top edge. Only macOS says where it is.
+        @Sendable func isToolbar(_ window: ListedWindow, of fullscreen: [TwoPlaces]) -> Bool {
+            fullscreen.flatMap(\.forMacOS).contains { window.frame.isBarInView(of: $0) || mac.displays.hide(window.frame, of: $0) }
         }
-        /// Somebody can show it with the pointer. Otherwise it is hidden past the top edge.
-        @Sendable func isToolbar(_ window: ListedWindow, of fullscreen: [CGRect]) -> Bool {
-            fullscreen.contains { window.frame.isBarInView(of: $0) || mac.displays.hide(window.frame, of: $0) }
-        }
+        let fullscreen = list.fullscreen
         let others = (list.unreported + guesses.map(\.listed)).filter { window in
             guard let application = known[window.pid], seen.reported[application] != nil, !findings.unchecked.contains(application) else { return false }
             return kinds[window.number] == nil && !(seen.helpers[window.number].map(mac.canBeLost) ?? false) && mac.canBeLost(window)
-                && !mac.displays.lose(window.frame, isOrdinary: false) && !isToolbar(window, of: fullscreenOnes(of: window.pid, in: list))
+                && !mac.displays.lose(window.frame, isOrdinary: false) && !isToolbar(window, of: fullscreen[window.pid] ?? [])
         }
         let windows = Dictionary(grouping: ofNewOnes + others, by: \.pid)
         let isOver = Shared(false)
@@ -741,7 +738,9 @@ public struct Gather: Sendable {
             application.isHidden = evidence.isHidden(application)
             let windows = windows[pid] ?? []
             /// Those that have a hidden toolbar among `windows`, if they are fullscreen.
-            let parents = listed.windows.filter { parent in parent.pid == pid && windows.contains { mac.displays.hide($0.frame, of: parent.frame) } }
+            let parents = listed.windows.filter { parent in
+                parent.pid == pid && windows.contains { mac.displays.hide($0.frame, of: parent.frame, slack: TwoPlaces.largestBarOffset) }
+            }
             // Only its application knows whether one that is partly behind the Dock, for example, is a bar that belongs there. If it has
             // quit meanwhile, its windows are gone.
             guard !parents.isEmpty || windows.allSatisfy({ !mac.displays.lose($0.frame, isOrdinary: false) }), goesOn(),
@@ -749,7 +748,7 @@ public struct Gather: Sendable {
                 let reported = ask(
                     application, for: windows + parents, while: goesOn, answered: { answeredAt.value.withLock { $0[pid] = .now } }, on: mac)
             else { return mac.isRunning(application) }
-            let fullscreen = fullscreenOnes(of: pid, in: WindowList(listed.windows, reported: [application: reported]))
+            let fullscreen = WindowList(listed.windows, reported: [application: reported]).fullscreen[pid] ?? []
             func isBad(_ window: ListedWindow, as reported: AppWindow) -> Bool {
                 let state = LastState(
                     reported, lastKind: reported.kind, .listed(window), inHiddenApplication: application.isHidden, on: mac.displays
@@ -858,7 +857,7 @@ public struct Gather: Sendable {
 
     private func judgePlaces(of windows: [Reported], _ matches: Matches, _ seen: Seen, _ evidence: inout Evidence, on mac: any MacReader) {
         for (application, window) in windows {
-            guard let state = evidence.state(of: window, in: application, seen.reported, matches, on: mac.displays) else { continue }
+            guard let state = evidence.state(of: window, in: application, matches, on: mac.displays) else { continue }
             evidence.states[window.id] = state
             if matches[window].isUncertain { evidence.uncertain.insert(window.id) } else { evidence.uncertain.remove(window.id) }
         }
@@ -1106,7 +1105,7 @@ public struct Gather: Sendable {
         }
         let unread = Set(seen.all.filter { evidence.unread.contains($0.window.id) }.compactMap(\.window.number))
         let windows = (evidence.list.listed?.windows ?? []).filter { !matches.uncertainNumbers.contains($0.number) && !unread.contains($0.number) }
-        return judge(windows, now, seen.lastKinds(evidence), evidence, findings, on: mac).filter { _, window, _ in
+        return judge(windows, now, seen.lastKinds(evidence), evidence, findings, matches.fullscreen, on: mac).filter { _, window, _ in
             window.map { evidence.windows[$0.id] == nil && !evidence.unread.contains($0.id) } ?? true
         }
     }
@@ -1131,16 +1130,18 @@ public struct Gather: Sendable {
     }
 
     /// What there is to say about the listed windows, besides the outcomes in `seen`. One with an outcome gets another only
-    /// if it was in reach after it, and is lost now.
+    /// if it was in reach after it, and is lost now. `fullscreen`: those of `Matches`, if it is not enough to look for them in `windows`.
     private func judge(
-        _ windows: [ListedWindow], _ seen: Seen, _ kinds: [Int: AppWindow.Kind], _ evidence: Evidence, _ findings: Findings, on mac: any MacReader
+        _ windows: [ListedWindow], _ seen: Seen, _ kinds: [Int: AppWindow.Kind], _ evidence: Evidence, _ findings: Findings,
+        _ fullscreen: [Int32: [TwoPlaces]]? = nil, on mac: any MacReader
     ) -> [(Application, AppWindow?, Outcome)] {
         let displays = mac.displays
         let applications = Dictionary(mac.applications.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
         let list = WindowList(windows, reported: seen.reported, known: Set(kinds.keys))
 
+        let fullscreen = fullscreen ?? list.fullscreen
         func isHiddenBar(_ listed: ListedWindow) -> Bool {
-            list.reported.contains { $1.kind == .fullscreen && $0.pid == listed.pid && displays.hide(listed.frame, of: $0.frame) }
+            fullscreen[listed.pid]?.flatMap(\.forMacOS).contains { displays.hide(listed.frame, of: $0) } ?? false
         }
 
         func outcome(of listed: ListedWindow, _ window: AppWindow?, _ application: Application) -> Outcome? {

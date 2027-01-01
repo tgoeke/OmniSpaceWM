@@ -25,12 +25,21 @@ struct WindowList {
         match { $0.number == $1.number }
         // The place is only a guess, so a window with a number never gets another one's.
         match { $0.number == nil && !known.contains($1.number) && $0.kind != .minimized && $0.frame.isClose(to: $1.frame) }
+        // No other one covers a display in the same way.
+        match { $0.number == nil && !known.contains($1.number) && $0.kind == .fullscreen && TwoPlaces(reported: $0.frame, listed: $1.frame).agree }
         for (depth, window) in listed.enumerated() {
             if let match = found[depth] { self.reported.append((window, match)) } else { unreported.append(window) }
         }
     }
 
     var all: [ListedWindow] { reported.map(\.listed) + unreported }
+
+    /// The fullscreen windows by process, for their toolbars. Only those in the list, because one on another Space has no toolbar here.
+    var fullscreen: [Int32: [TwoPlaces]] {
+        reported.reduce(into: [:]) { all, next in
+            if next.window.kind == .fullscreen { all[next.listed.pid, default: []].append(TwoPlaces(reported: next.window.frame, listed: next.listed.frame)) }
+        }
+    }
 
     var depths: [Int: Int] {
         Dictionary(reported.enumerated().map { ($1.window.id, $0) }, uniquingKeysWith: { first, _ in first })

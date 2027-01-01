@@ -16,11 +16,15 @@ struct Matches {
     private var byPlace: [Int: Match] = [:]
     /// The numbers of the entries that were left over.
     private(set) var uncertainNumbers: Set<Int> = []
+    /// Those in view, as in `WindowList`. Another entry of the size of one without a number changes nothing if it is at its place.
+    private(set) var fullscreen: [Int32: [TwoPlaces]] = [:]
 
     /// `windows` is what the applications said at last, without the closed ones.
     init(_ windows: [Application: [AppWindow]], closed: Set<Int> = [], in listed: Listed?, on displays: [Display]) {
         (self.windows, self.closed, self.listed, self.displays) = (windows, closed, listed, displays)
         guard let listed else { return }
+        let haveFullscreen = windows.filter { $0.value.contains { $0.kind == .fullscreen } }
+        if !haveFullscreen.isEmpty { fullscreen = WindowList(listed.windows.filter { !closed.contains($0.number) }, reported: haveFullscreen).fullscreen }
         for (application, windows) in windows where windows.contains(where: { $0.number == nil }) {
             let list = list(of: application)
             let places = Dictionary(list.reported.map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -213,16 +217,11 @@ struct Evidence {
     }
 
     /// By the newest list. Nil without an answer of its application.
-    func state(
-        of window: AppWindow, in application: Application, _ reported: [Application: [AppWindow]], _ matches: Matches, on displays: [Display]
-    ) -> LastState? {
+    func state(of window: AppWindow, in application: Application, _ matches: Matches, on displays: [Display]) -> LastState? {
         guard var now = windows[window.id] else { return nil }
         now?.number = window.number
-        // One on another Space has no bar here.
-        let inView = (reported[application] ?? []).filter { if case .listed = matches[$0].entry { true } else { false } }
-        let fullscreen = inView.compactMap { windows[$0.id] ?? $0 }.filter { $0.kind == .fullscreen }
         return LastState(now, lastKind: lastKind(of: window), matches[now ?? window].entry, inHiddenApplication: isHidden(application), on: displays) { places in
-            fullscreen.contains { displays.hide(places, of: $0.frame) }
+            matches.fullscreen[application.pid]?.contains { displays.hide(places, of: $0) } ?? false
         }
     }
 }
