@@ -95,6 +95,15 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
+    /// macOS did not list it at the start, and its layer alone says nothing.
+    @Test(arguments: bothRuns) func aRestoredWindowThatIsCalledClosedIsNotForgotten(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, lost, kind: .minimized, layer: 8)
+        mac.beforeLastList { $0.change(0) { ($0.kind, $0.isClosedForApplication) = (.ordinary, true) } }
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 1, "\(report.text)")
+    }
+
     /// Its application is not named, whatever the window was before.
     @Test(arguments: [AppWindow.Kind.fullscreen, .other, .ordinary], bothRuns) func aFullscreenWindowGoesOutOfReach(kind: AppWindow.Kind, arguments: [String]) throws {
         let mac = FakeMac()

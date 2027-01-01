@@ -406,6 +406,8 @@ public struct Gather: Sendable {
                 }
             }.map(\.number))
         }
+        // Also those that macOS did not list then, such as a minimized one.
+        seen.wereReported.formUnion(reported.values.joined().filter { !guessed.contains($0.id) }.compactMap(\.number))
         seen.lost = Set(list.all.filter { ($0.looksReal || seen.wereReported.contains($0.number)) && mac.displays.lose($0.frame) }.map(\.number))
         for (application, windows) in reported where !application.isHidden {
             seen.lost.formUnion(windows.filter { $0.kind == .ordinary && mac.displays.lose($0.frame) }.compactMap(\.number))
