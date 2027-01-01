@@ -269,14 +269,10 @@ private let new = app(77, "New")
 
     // MARK: Applications that were opened during the run
 
-    /// Only 20 points of it are above the Dock.
-    private let behindTheDock = rect(500, 1870 - 80, 440, 100)
-    private let withDock = Display(vendor: 1, product: 1, isMain: true, frame: rect(0, 0, 3360, 1890), usable: rect(0, 30, 3360, 1780))
-
     @Test(arguments: bothRuns) func aWindowOfANewApplicationBehindTheDockIsSaid(arguments: [String]) throws {
         for (isReported, kind, isSaid) in [(true, AppWindow.Kind.ordinary, true), (false, .ordinary, true), (true, .other, false)] {
             for offScreen in [nil, FakeMac.OffScreen.refused] {
-                let mac = FakeMac(displays: [withDock, right])
+                let mac = FakeMac(displays: [centerWithDock, right])
                 mac.open(new)
                 mac.add(new, behindTheDock, kind: kind, reported: isReported, offScreen: offScreen)
                 let report = try gather(arguments, on: mac)
@@ -287,7 +283,7 @@ private let new = app(77, "New")
 
     /// Both places of the bar are within a display.
     @Test(arguments: bothRuns) func aBarOfANewApplicationWithTwoPlacesIsSaid(arguments: [String]) throws {
-        let mac = FakeMac(displays: [withDock, right])
+        let mac = FakeMac(displays: [centerWithDock, right])
         mac.open(new)
         mac.change(mac.add(new, behindTheDock, kind: .other)) { $0.listedAside = CGVector(dx: 400, dy: 0) }
         #expect(try gather(arguments, on: mac).lines == [notChecked])
@@ -297,7 +293,7 @@ private let new = app(77, "New")
     @Test(arguments: [FakeMac.OffScreen.tab, .otherSpace], bothRuns) func aNewWindowBehindTheDockIsSaid(from place: FakeMac.OffScreen, arguments: [String]) throws {
         for (isReported, kind, isSaid) in [(true, AppWindow.Kind.ordinary, true), (false, .ordinary, true), (true, .other, false)] {
             for givesNumbers in [true, false] {
-                let mac = FakeMac(displays: [withDock, right], givesNumbers: givesNumbers)
+                let mac = FakeMac(displays: [centerWithDock, right], givesNumbers: givesNumbers)
                 mac.add(notes, rect(300, 300, 800, 600))
                 let new = mac.add(notes, behindTheDock, kind: kind, reported: false, offScreen: place)
                 mac.beforeLastList { $0.change(new) { ($0.isListed, $0.isReported, $0.offScreen) = (true, isReported, nil) } }
@@ -313,7 +309,7 @@ private let new = app(77, "New")
             (FakeMac.Behavior.normal, lost, "One application window (Notes) is now out of reach. Run the command again. ERR: 1014"),
             (.givesNoAnswerWhenReadAgain, behindTheDock, "One application did not answer (Notes). ERR: 1009"),
         ] {
-            let mac = FakeMac(displays: [withDock, right], behaviors: [1: behavior])
+            let mac = FakeMac(displays: [centerWithDock, right], behaviors: [1: behavior])
             mac.add(notes, rect(300, 300, 800, 600))
             let new = mac.add(notes, frame, reported: false, offScreen: .tab)
             mac.beforeLastList { $0.change(new) { ($0.isListed, $0.offScreen) = (true, nil) } }
@@ -326,7 +322,7 @@ private let new = app(77, "New")
     @Test(arguments: bothRuns) func aNewBarOfAnApplicationThatIsShownIsCompared(arguments: [String]) throws {
         let hidden = app(1, "Notes", hidden: true)
         for (aside, isSaid) in [(400.0, true), (0, false)] {
-            let mac = FakeMac(displays: [withDock, right], applications: [hidden])
+            let mac = FakeMac(displays: [centerWithDock, right], applications: [hidden])
             mac.add(hidden, behindTheDock, kind: .other, reported: false)
             mac.beforeLastList {
                 $0.show(hidden)
@@ -339,7 +335,7 @@ private let new = app(77, "New")
 
     /// Only its application could say what it is, and nobody asks for one that was there from the start.
     @Test(arguments: bothRuns) func anOldWindowBehindTheDockCausesNoQuestion(arguments: [String]) throws {
-        let mac = FakeMac(displays: [withDock, right])
+        let mac = FakeMac(displays: [centerWithDock, right])
         mac.add(notes, behindTheDock, reported: false)
         let report = try gather(arguments, on: mac)
         #expect(report.lines == [nothingLost] && mac.asked.sorted() == ["Notes", "Safari"], "\(report.text)")
@@ -358,7 +354,7 @@ private let new = app(77, "New")
     /// It is asked only if the terminal may control it, and only until the run ends.
     @Test func aNewApplicationWithoutAnAnswerHoldsUpNothing() throws {
         for behavior in [FakeMac.Behavior.silentlyForbidden, .frozen, .neverAnswers, .normal] {
-            let mac = FakeMac(displays: [withDock, right], behaviors: [new.pid: behavior])
+            let mac = FakeMac(displays: [centerWithDock, right], behaviors: [new.pid: behavior])
             defer { mac.thaw() }
             mac.open(new)
             for _ in 0..<50 { mac.add(new, behindTheDock, kind: .other) }

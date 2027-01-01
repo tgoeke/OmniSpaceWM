@@ -34,6 +34,8 @@ final class FakeMac: Mac {
         case ignoresMovesThenForbidden
         /// Is back where it was at the next look but one.
         case movesBack
+        /// Is back where it was as soon as it is moved. Then macOS agrees with its application.
+        case movesBackAtOnce
         /// Is back where it was 20 milliseconds after each move.
         case movesBackLater
         /// Is back where it was at the next look but one, which gets no answer.
@@ -123,11 +125,17 @@ final class FakeMac: Mac {
         var answersOnlyLooks = Int.max
         /// The same for how often only its place can be read.
         var answersOnlyPlaces = Int.max
+        /// Its application can also leave out the number of only some windows.
+        var givesNumber = true
         /// Gets no answer when it is read again for this time only.
         var missesLook: Int?
         var looksAgain = 0
         /// The step at which its application was last asked for it.
         var lookedAt = 0
+        /// What its application last said that it is.
+        var lastKind: AppWindow.Kind?
+        /// The same when it was asked only for the place.
+        var placedAt = 0
         /// How far from `frame`, which its application reports, macOS lists it.
         var listedAside = CGVector.zero
         /// Otherwise both agree after a move.
@@ -163,10 +171,14 @@ final class FakeMac: Mac {
         var hangsWhenAskedForAnApplication = false
         var windowsRead = 0
         var asked: [String] = []
-        var secondListAt = Int.max
+        /// The first list of the last look, or the newest answer for it if macOS was asked once more, and the last one.
+        var lastLists: (first: [KnownWindow], last: [KnownWindow]) = ([], [])
+        var firstOfTheLastListsAt = Int.max
         var lastListAt = 0
-        /// What macOS said at the last two of them.
-        var lastLists: [[KnownWindow]] = []
+        var isLastLook = false
+        var hasLookedForTheLastTime = false
+        var missionControlReadAt = 0
+        var needlessMoves: [(window: Int, readAt: Int)] = []
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
         var afterSizeChange: (@Sendable (FakeMac) -> Void)?
@@ -186,6 +198,20 @@ final class FakeMac: Mac {
         var forbidden: Set<Int32> = []
         var haveQuit: Set<Int32> = []
         var opened: [Int32: Application] = [:]
+
+        var onScreen: [ListedWindow] {
+            let isShrunken = [.open, .anotherView].contains(missionControl)
+            let hidden = Set(applications.filter(\.isHidden).map(\.pid))
+            return windows
+                .filter { !(isShrunken && $0.leavesTheScreen) }
+                .filter { $0.isListed && !$0.isClosed && $0.kind != .minimized && !hidden.contains($0.pid) }
+                .filter { listReads <= 1 || !goesAwayAfterFirstList.contains($0.id) }
+                .map {
+                    ListedWindow(
+                        number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha,
+                        frame: isShrunken ? $0.listedInMissionControl : $0.listed)
+                }
+        }
 
         mutating func note(_ request: Request) {
             requests.append(request)
@@ -331,15 +357,23 @@ final class FakeMac: Mac {
         }
     }
     var windows: [Window] { state.withLock { $0.windows } }
-    /// The step at which macOS was asked for all windows the second time. The last list comes then or later.
-    var secondListAt: Int { state.withLock { $0.secondListAt } }
-    /// The same for the last time. That list decided.
+    /// The lists of macOS and the answers from now on decide.
+    func startLastLook() { state.withLock { $0.isLastLook = true } }
+    /// The step at which macOS gave the first of these lists. No window was read before that.
+    var firstOfTheLastListsAt: Int { state.withLock { $0.firstOfTheLastListsAt } }
+    /// The same for the last one.
     var lastListAt: Int { state.withLock { $0.lastListAt } }
-    /// Whether macOS said something else about the window in the list before that one.
+    /// Whether macOS said something else about the window in the last list than in the first of these.
     func hasChangedInTheLastList(_ window: Int) -> Bool {
-        let entries = state.withLock { $0.lastLists }.map { $0.first { $0.window.number == window + 1000 } }
-        return entries.count == 2 && entries[0] != entries[1]
+        let (first, last) = state.withLock { $0.lastLists }
+        // If macOS refuses to say whether it is open, that changes nothing where it is listed.
+        func entry(_ list: [KnownWindow]) -> KnownWindow? {
+            list.first { $0.window.number == window + 1000 }.map { KnownWindow(window: $0.window, isOpenHere: $0.isOpenHere ?? true) }
+        }
+        return entry(first) != entry(last)
     }
+    /// The windows that were sent elsewhere although both places agreed and were in reach, and the step until which the run could see that.
+    var needlessMoves: [(window: Int, readAt: Int)] { state.withLock { $0.needlessMoves } }
     var steps: Int { state.withLock { $0.steps } }
     func set(_ missionControl: MissionControl) { state.withLock { $0.missionControl = missionControl } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
@@ -451,15 +485,16 @@ final class FakeMac: Mac {
         default: break
         }
         return state.withLock { state in
-            state.windows.filter { $0.pid == application.pid && $0.isReported }
-                .map { AppWindow(id: $0.id, kind: $0.kind, frame: $0.frame) }
+            let ids = state.windows.filter { $0.pid == application.pid && $0.isReported }.map(\.id)
+            for id in ids { state.windows[id].lastKind = state.windows[id].kind }
+            return ids.map { state.windows[$0] }.map { AppWindow(id: $0.id, kind: $0.kind, frame: $0.frame) }
         }
     }
 
     func number(of window: Int) -> Int? {
         wait(for: window)
         if numberTakes > 0 { Thread.sleep(forTimeInterval: numberTakes) }
-        return givesNumbers ? window + 1000 : nil
+        return givesNumbers && windows[window].givesNumber ? window + 1000 : nil
     }
 
     func onScreenWindows() -> WindowSnapshot<ListedWindow>? {
@@ -482,18 +517,7 @@ final class FakeMac: Mac {
         }
         return state.withLock { state in
             state.listReads += 1
-            let isShrunken = [.open, .anotherView].contains(state.missionControl)
-            let hidden = Set(state.applications.filter(\.isHidden).map(\.pid))
-            let windows = state.windows
-                .filter { !(isShrunken && $0.leavesTheScreen) }
-                .filter { $0.isListed && !$0.isClosed && $0.kind != .minimized && !hidden.contains($0.pid) }
-                .filter { state.listReads == 1 || !state.goesAwayAfterFirstList.contains($0.id) }
-                .map {
-                    ListedWindow(
-                        number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha,
-                        frame: isShrunken ? $0.listedInMissionControl : $0.listed)
-                }
-            return WindowSnapshot(windows: windows, isMissionControlOpen: state.missionControl.answer)
+            return WindowSnapshot(windows: state.onScreen, isMissionControlOpen: state.missionControl.answer)
         }
     }
 
@@ -512,7 +536,6 @@ final class FakeMac: Mac {
         if offScreenListTakes > 0 { Thread.sleep(forTimeInterval: offScreenListTakes) }
         return state.withLock { state in
             state.offScreenReads += 1
-            if state.offScreenReads == 2 { state.secondListAt = state.steps }
             state.lastListAt = state.steps
             let look = state.offScreenReads
             let isFirst = look == 1
@@ -536,7 +559,8 @@ final class FakeMac: Mac {
                     frame: isShrunken ? $0.listedInMissionControl : $0.listed)
                 return KnownWindow(window: window, isOpenHere: isOpen)
             }
-            state.lastLists = state.lastLists.suffix(1) + [windows]
+            state.lastLists.last = windows
+            if state.isLastLook, !state.hasLookedForTheLastTime { (state.lastLists.first, state.firstOfTheLastListsAt) = (windows, state.steps) }
             return WindowSnapshot(windows: windows, isMissionControlOpen: state.missionControl.answer)
         }
     }
@@ -544,19 +568,23 @@ final class FakeMac: Mac {
     func isMissionControlOpen() -> Bool? { isMissionControlOpen(besides: 0).isOpen }
 
     func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) {
+        let snapshot = readMissionControl()
+        return (snapshot.isMissionControlOpen, snapshot.windows.first { $0.number == window }?.frame)
+    }
+
+    func windowsAtTheStart() -> WindowSnapshot<ListedWindow>? { readMissionControl() }
+
+    private func readMissionControl() -> WindowSnapshot<ListedWindow> {
         step()
         defer { step() }
-        let (isOpen, place, reads, change) = state.withLock { state in
+        let (snapshot, reads, change) = state.withLock { state in
             state.missionControlReads += 1
-            let isShrunken = [.open, .anotherView].contains(state.missionControl)
-            let found = state.windows.first {
-                $0.id + 1000 == window && $0.isListed && !$0.isClosed && $0.kind != .minimized && !(isShrunken && $0.leavesTheScreen)
-            }
-            let place = isShrunken ? found?.listedInMissionControl : found?.listed
-            return (state.missionControl.answer, place, state.missionControlReads, state.duringMissionControlRead)
+            state.missionControlReadAt = state.steps
+            let snapshot = WindowSnapshot(windows: state.onScreen, isMissionControlOpen: state.missionControl.answer)
+            return (snapshot, state.missionControlReads, state.duringMissionControlRead)
         }
         defer { change?(self, reads) }
-        return (isOpen, place)
+        return snapshot
     }
 
     var openings: Int { state.withLock { $0.openings } }
@@ -601,6 +629,7 @@ final class FakeMac: Mac {
             state.windows[window].answersOnlyLooks -= 1
             state.windows[window].looksAgain += 1
             state.windows[window].lookedAt = state.steps
+            if state.isLastLook { state.hasLookedForTheLastTime = true }
             return state.windows[window].answersOnlyLooks >= 0 && state.windows[window].looksAgain != state.windows[window].missesLook
         }
         guard isAnswered else { throw NoAnswer() }
@@ -615,6 +644,7 @@ final class FakeMac: Mac {
         return state.withLock { state in
             state.windows[window].frame.origin.x += state.windows[window].movesOn.dx
             state.windows[window].frame.origin.y += state.windows[window].movesOn.dy
+            if !state.windows[window].isClosed, !state.windows[window].isClosedForApplication { state.windows[window].lastKind = state.windows[window].kind }
             let found = state.windows[window]
             return found.isClosed || found.isClosedForApplication ? nil : AppWindow(id: window, kind: found.kind, frame: found.frame)
         }
@@ -626,6 +656,7 @@ final class FakeMac: Mac {
         defer { step() }
         let frame = state.withLock { state -> Result<CGRect?, NoAnswer> in
             state.windows[window].looks += 1
+            state.windows[window].placedAt = state.steps
             let looks = state.windows[window].looks
             if looks > state.windows[window].answersOnlyPlaces { return .failure(NoAnswer()) }
             switch behavior(of: state.windows[window]) {
@@ -661,6 +692,11 @@ final class FakeMac: Mac {
         wait(for: window)
         let behavior = state.withLock { state in
             state.note(.position(window, position))
+            let found = state.windows[window]
+            let isRight = displays.reach(found.frame) && displays.reach(found.listed) && !TwoPlaces(reported: found.frame, listed: found.listed).areApart
+            if isRight, found.isListed, found.kind == .ordinary, found.frame.origin != position {
+                state.needlessMoves.append((window, min(state.missionControlReadAt, max(found.lookedAt, found.placedAt))))
+            }
             return self.behavior(of: state.windows[window])
         }
         if behavior == .stuckWhenMoved { ice.wait() }
@@ -689,7 +725,7 @@ final class FakeMac: Mac {
             state.windows[window].wasMoved = true
             state.windows[window].movedAt = .now
             if !state.windows[window].staysAside { state.windows[window].listedAside = .zero }
-            state.windows[window].frame.origin = position
+            if behavior != .movesBackAtOnce { state.windows[window].frame.origin = position }
         }
         if behavior == .movesWithoutAnswer { throw NoAnswer() }
     }
@@ -733,6 +769,9 @@ let parking = Display(
     vendor: ParkingDisplay.vendor, product: ParkingDisplay.product, isMain: false,
     frame: rect(5052, 1929, 1920, 3900), usable: rect(5052, 1959, 1920, 3870))
 let desk = [center, right]
+let centerWithDock = Display(vendor: 1, product: 1, isMain: true, frame: center.frame, usable: rect(0, 30, 3360, 1780))
+/// Only 20 points of it are above the Dock of that display.
+let behindTheDock = rect(500, 1790, 440, 100)
 
 /// Almost entirely past the right edge of the desk.
 let lost = rect(5051, 200, 800, 600)
@@ -744,5 +783,7 @@ func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, 
     var quick = Limits(Settings())
     quick.settle = .zero
     quick.secondLook = .zero
-    return Gather(try GatherOptions(arguments), limits: limits ?? quick, start: .now, isAtTerminal: isAtTerminal).run(mayBeSaved: mayBeSaved, on: mac)
+    var run = Gather(try GatherOptions(arguments), limits: limits ?? quick, start: .now, isAtTerminal: isAtTerminal)
+    run.beforeLastLook = { mac.startLastLook() }
+    return run.run(mayBeSaved: mayBeSaved, on: mac)
 }

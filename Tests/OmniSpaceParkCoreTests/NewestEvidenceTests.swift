@@ -338,7 +338,7 @@ private let farAway = rect(9000, 0, 800, 600)
         for (index, change) in changes.enumerated() {
             let mac = FakeMac()
             mac.add(notes, inView)
-            mac.atEachStep { mac, step in if step - 1 == mac.secondListAt { change(mac) } }
+            mac.atEachStep { mac, step in if step - 1 == mac.firstOfTheLastListsAt { change(mac) } }
             let report = try gather(arguments, on: mac)
             #expect(report.status == 0 && mac.requests.isEmpty, "\(index): \(report.text)")
         }

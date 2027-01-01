@@ -47,6 +47,8 @@ public struct Gather: Sendable {
     let start: ContinuousClock.Instant
     let extra: ExtraTime
     private let isAtTerminal: Bool
+    /// For a test that must know which list of macOS is the first one that decides.
+    var beforeLastLook: @Sendable () -> Void = {}
 
     /// `isAtTerminal`: whether somebody sees the list of the permission if it opens.
     public init(_ options: GatherOptions, limits: Limits, start: ContinuousClock.Instant, isAtTerminal: Bool = false) {
@@ -121,6 +123,7 @@ public struct Gather: Sendable {
             seen.inMotion = mover.inMotion
             seen.requested = mover.changed
         }
+        beforeLastLook()
         lookAgain(at: mac, changes, seen, &findings)
         findings.mayBeSaved = mayBeSaved
         if !findings.forbidden.isEmpty {

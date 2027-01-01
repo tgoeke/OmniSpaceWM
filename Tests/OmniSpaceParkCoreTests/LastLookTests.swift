@@ -101,7 +101,7 @@ private let farAside = CGVector(dx: 9000, dy: 0)
         mac.add(notes, elsewhere, reported: false)
         mac.beforeLastList { $0.change(0) { $0.listedAside = CGVector(dx: -900, dy: 0) } }
         // Just after the last list.
-        mac.atEachStep { mac, step in if step - 1 == mac.secondListAt { mac.change(0) { $0.isClosed = true } } }
+        mac.atEachStep { mac, step in if step - 1 == mac.firstOfTheLastListsAt { mac.change(0) { $0.isClosed = true } } }
         #expect(try gather(arguments, on: mac).lines == [nothingLost])
     }
 

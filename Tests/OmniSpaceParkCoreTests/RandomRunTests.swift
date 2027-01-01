@@ -77,7 +77,7 @@ private let farAway = rect(9000, 0, 800, 600)
         let isSeen = mac.hasChangedInTheLastList(window.id)
         guard own.allSatisfy({ $0.step <= mac.lastListAt && (isSeen || $0.step < window.lookedAt) }) else { return false }
         // Somebody moves it between the last two looks, so it can be seen.
-        return window.listedAside == .zero || !own.contains { $0.change.isMove && $0.step > mac.secondListAt }
+        return window.listedAside == .zero || !own.contains { $0.change.isMove && $0.step > mac.firstOfTheLastListsAt }
     }
 
     /// Whether the report has to say something because of it.
@@ -222,7 +222,7 @@ private let farAway = rect(9000, 0, 800, 600)
             let arguments = Bool.random(using: &random) ? [] : ["--dry-run"]
             let report = try gather(arguments, on: mac)
             guard let window = mac.windows.first, isJudged(window, changes, on: mac) else { continue }
-            text += " \(arguments), lists at \(mac.secondListAt) and \(mac.lastListAt), read at \(window.lookedAt): \(report.text)"
+            text += " \(arguments), lists at \(mac.firstOfTheLastListsAt) and \(mac.lastListAt), read at \(window.lookedAt): \(report.text)"
             if isMissed(window, on: mac) { #expect(report.status != 0, "\(text)") }
             if isRight(window, changes, on: mac), !report.text.contains("ERR: 1015") { #expect(mentions(of: notes, in: report) == 0, "\(text)") }
         }
@@ -264,7 +264,7 @@ private let farAway = rect(9000, 0, 800, 600)
             let arguments = Bool.random(using: &random) ? [] : ["--dry-run"]
             let report = try gather(arguments, on: mac)
             let isReadWhileItMoves = changes.contains { back in
-                ["is restored", "comes back", "is shown"].contains(back.name) && back.step > mac.secondListAt
+                ["is restored", "comes back", "is shown"].contains(back.name) && back.step > mac.firstOfTheLastListsAt
                     && changes.contains { ["is moved", "is fullscreen"].contains($0.name) && $0.window == back.window && $0.step >= mac.lastListAt }
             }
             let isSilent = report.status == 0 || isReadWhileItMoves && report.text.hasPrefix("Some windows could not be checked.")
