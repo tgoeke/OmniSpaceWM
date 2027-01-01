@@ -77,9 +77,9 @@ The following windows are not moved:
 | Window | Behavior |
 | --- | --- |
 | Minimized or hidden | Skipped and counted |
-| Fullscreen | Skipped and counted. If one is lost, the command ends with `ERR: 1015` |
+| Fullscreen | Skipped and counted. If one is lost, or only one of its two positions is out of reach, the command ends with `ERR: 1015` |
 | Dialogs and panels | Reported if they are lost, or if their two positions differ |
-| Of a background program | If one is lost, the command ends with `ERR: 1015` |
+| Of a program that macOS does not count as an application | If an ordinary one is lost, the command ends with `ERR: 1015`. Windows of menu bar applications are moved |
 | On a Space that is not visible | Not checked. Switch to that Space and run the command again |
 
 ## Window Placement
@@ -108,7 +108,7 @@ A run usually takes a few seconds, and up to about 40 if an application with man
 | Problem | Solution |
 | --- | --- |
 | The application does not respond | Wait until it responds, then run the command again. If it stays frozen, [force it to quit and reopen it](message-codes.md#before-you-quit-an-application). Work that is not saved is lost |
-| Not all windows were moved in time | Run the command again. If the application is slow every time, raise `rescue.extraTime` in the [settings](settings.md#which-limits-must-i-change-together) |
+| Not all windows were moved in time | Run the command again. If the application is slow every time, raise `rescue.extraTime` in the [settings](settings.md#which-limits-must-i-change-together). If there is also a message with `ERR: 1009`, raise `rescue.request` too |
 | The application moves its window away again | [Quit and reopen the application](message-codes.md#before-you-quit-an-application) |
 | A lost window is not found | Click the application in the Dock, then choose **Window > Center** in the menu bar. If that does not help, [quit and reopen the application](message-codes.md#before-you-quit-an-application) |
 
@@ -118,9 +118,9 @@ A run usually takes a few seconds, and up to about 40 if an application with man
 
 An invisible window with two different positions was seen once. Moving such a window has been tested only with simulated windows, so it is not known whether that makes a real one visible again. The comparison of the two positions has not been tested with Stage Manager.
 
-Some applications keep a window out of view on purpose. `gather-windows` cannot detect this and may move such a window.
+Some applications keep a window out of view on purpose. `gather-windows` cannot detect this and may move such a window. A panel that is mostly past the edge of a display, such as a small floating video that you pushed there, is not moved, but every run reports it with `ERR: 1013`.
 
-A display that is connected but dark counts as visible. Windows that are transparent or smaller than 40x20 points are not reported.
+A display that is connected but dark counts as visible. A lost dialog, or a lost window that its application does not report, is not named if it is transparent or smaller than 40x20 points.
 
 ## Related Pages
 
