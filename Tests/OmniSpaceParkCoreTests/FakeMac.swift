@@ -160,6 +160,7 @@ final class FakeMac: Mac {
         var hangsAtFirstDisplayLook = false
         var hangsWhenAskedForAnApplication = false
         var windowsRead = 0
+        var secondListAt = Int.max
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
         var beforeLastList: (@Sendable (FakeMac) -> Void)?
@@ -313,12 +314,9 @@ final class FakeMac: Mac {
             }.map(\.id)
         }
     }
-    /// Those whose two places are apart, and that are neither closed nor minimized.
-    var apartOnes: [Int] {
-        state.withLock { state in
-            state.windows.filter { !$0.isClosed && $0.kind != .minimized && $0.listedAside != .zero }.map(\.id)
-        }
-    }
+    var windows: [Window] { state.withLock { $0.windows } }
+    /// The step at which macOS was asked for all windows the second time. The last list comes then or later.
+    var secondListAt: Int { state.withLock { $0.secondListAt } }
     var steps: Int { state.withLock { $0.steps } }
     func set(_ missionControl: MissionControl) { state.withLock { $0.missionControl = missionControl } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
@@ -472,6 +470,7 @@ final class FakeMac: Mac {
         if offScreenListTakes > 0 { Thread.sleep(forTimeInterval: offScreenListTakes) }
         return state.withLock { state in
             state.offScreenReads += 1
+            if state.offScreenReads == 2 { state.secondListAt = state.steps }
             let look = state.offScreenReads
             let isFirst = look == 1
             let hidden = Set(state.applications.filter(\.isHidden).map(\.pid))
