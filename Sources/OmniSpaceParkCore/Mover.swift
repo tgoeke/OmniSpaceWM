@@ -309,7 +309,6 @@ final class Mover: Sendable {
                 return .no
             }
             isClosed = answer.isMissionControlOpen == false
-            if case .at = answer.listing(of: suspect.number) { inViewOnes.withLock { _ = $0.insert(move.window.id) } }
             let look = Look(now, answer.listing(of: suspect.number))
             let isInMotion = if move.isMisplaced, case .apart(_, let places) = look { !places.areSame(as: suspect.places) } else { false }
             if isInMotion { inMotionOnes.withLock { _ = $0.insert(move.window.id) } }
