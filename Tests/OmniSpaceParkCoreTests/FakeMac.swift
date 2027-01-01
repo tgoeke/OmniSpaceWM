@@ -162,6 +162,7 @@ final class FakeMac: Mac {
         var hangsAtFirstDisplayLook = false
         var hangsWhenAskedForAnApplication = false
         var windowsRead = 0
+        var asked: [String] = []
         var secondListAt = Int.max
         var lastListAt = 0
         /// What macOS said at the last two of them.
@@ -382,6 +383,8 @@ final class FakeMac: Mac {
     var hiddenReads: Int { state.withLock { $0.hiddenReads } }
     /// How many windows the applications were asked for at the start.
     var windowsRead: Int { state.withLock { $0.windowsRead } }
+    /// The applications that were asked for all of their windows, also in vain.
+    var asked: [String] { state.withLock { $0.asked } }
     var listReads: Int { state.withLock { $0.listReads } }
     /// How often macOS was asked for all windows.
     var offScreenReads: Int { state.withLock { $0.offScreenReads } }
@@ -436,6 +439,7 @@ final class FakeMac: Mac {
     private func readWindows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         step()
         defer { step() }
+        state.withLock { $0.asked.append(application.name) }
         if ended.contains(application.pid) { throw NoAnswer() }
         switch behaviors[application.pid] {
         case .frozen, .silentlyForbidden: throw NoAnswer()

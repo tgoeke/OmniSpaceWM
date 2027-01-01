@@ -242,7 +242,7 @@ private let new = app(77, "New")
             let (limits, start) = (Limits(Settings()), ContinuousClock.now)
             let report = try gather(on: mac, limits: limits)
             #expect(report.lines == [notChecked] && .now - start < .seconds(3), "\(report.text)")
-            if behavior == .silentlyForbidden { #expect(mac.windowsRead == 0) }
+            #expect(mac.asked.contains("New") == (behavior != .silentlyForbidden))
             let count = mac.windowsRead
             Thread.sleep(forTimeInterval: 0.2)
             #expect(mac.windowsRead <= count + 1)
