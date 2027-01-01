@@ -145,6 +145,17 @@ import Testing
         #expect(mac.windowsRead < 90)
     }
 
+    /// The list of macOS has more windows of their size than were read. The application is named for that, and nothing else is said.
+    @Test(arguments: [[], ["--dry-run"]]) func windowsWithoutANumberThatWereNotReadAreNoOtherReason(arguments: [String]) throws {
+        let mac = FakeMac(givesNumbers: false)
+        mac.slowDown(by: 0.05)
+        for index in 0..<90 { mac.add(notes, inView.offsetBy(dx: 0, dy: CGFloat(index * 15))) }
+        var limits = limits
+        (limits.reading, limits.extraTime) = (.milliseconds(400), .milliseconds(100))
+        let report = try gather(arguments, on: mac, limits: limits)
+        #expect(report.lines == ["One application did not answer (Notes). ERR: 1009"] && mac.windowsRead < 90, "\(report.text)")
+    }
+
     /// There was no time to ask for every number. Another window is where the application reports this one, which then has the number of
     /// that one as a guess if it is not reported itself.
     @Test(arguments: [true, false], [0, 0.3]) func withoutTimeForTheNumbersAHiddenWindowIsNoSuccess(isReported: Bool, listTakes: Double) throws {

@@ -63,6 +63,16 @@ private let farAside = CGVector(dx: 9000, dy: 0)
         #expect(try gather(arguments, on: mac).lines == [nothingLost])
     }
 
+    /// Nobody can say which of the two it is. So this comes at every run, although nothing may be lost.
+    @Test(arguments: [0, 3], bothRuns) func saysIfAnotherWindowOfTheSizeOfOneWithoutANumberIsNotReported(layer: Int, arguments: [String]) throws {
+        for givesNumbers in [true, false] {
+            let mac = FakeMac(givesNumbers: givesNumbers)
+            mac.add(notes, inView)
+            mac.add(notes, elsewhere, reported: false, layer: layer)
+            for _ in 0..<2 { #expect(try gather(arguments, on: mac).lines == [givesNumbers ? nothingLost : notChecked]) }
+        }
+    }
+
     /// macOS does not say whether the window is open that can be this one.
     @Test(arguments: [AppWindow.Kind.ordinary, .other], bothRuns) func saysIfMacOSRefusesForAWindowWithoutANumber(kind: AppWindow.Kind, arguments: [String]) throws {
         for layer in [3, 8] {
@@ -71,6 +81,58 @@ private let farAside = CGVector(dx: 9000, dy: 0)
             let report = try gather(arguments, on: mac)
             #expect(report.lines == [notChecked] && mac.requests.isEmpty, "\(report.text)")
         }
+    }
+
+    /// Each of them gets another window of the list.
+    @Test(arguments: bothRuns) func twoWindowsWithoutANumberThatSomebodyMovedAreNoReason(arguments: [String]) throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: false)
+        for _ in 0..<2 { mac.add(notes, inView) }
+        mac.beforeLastList { mac in
+            mac.change(0) { $0.frame = elsewhere }
+            mac.change(1) { $0.frame = elsewhere.offsetBy(dx: 300, dy: 0) }
+        }
+        #expect(try gather(arguments, on: mac).lines == [nothingLost])
+    }
+
+    /// The other window of its size was no reason before, so it is none once this one has closed.
+    @Test(arguments: bothRuns) func aWindowWithAGuessedNumberThatClosesIsNoReason(arguments: [String]) throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: false)
+        mac.add(notes, inView)
+        mac.add(notes, elsewhere, reported: false)
+        mac.beforeLastList { $0.change(0) { $0.listedAside = CGVector(dx: -900, dy: 0) } }
+        // Just after the last list.
+        mac.atEachStep { mac, step in if step - 1 == mac.secondListAt { mac.change(0) { $0.isClosed = true } } }
+        #expect(try gather(arguments, on: mac).lines == [nothingLost])
+    }
+
+    /// Its application says that it moves. That says nothing about the one in the list, which can be another one.
+    @Test(arguments: [AppWindow.Kind.ordinary, .other], bothRuns) func saysIfAMovingWindowWithoutANumberIsOutOfReach(kind: AppWindow.Kind, arguments: [String]) throws {
+        let mac = FakeMac(givesNumbers: false)
+        mac.change(mac.add(notes, inView, kind: kind, offScreen: .outsideEveryDisplay, layer: 3)) {
+            ($0.listedAside, $0.movesOn) = (farAside, CGVector(dx: 1, dy: 0))
+        }
+        #expect(try gather(arguments, on: mac).lines == [notChecked])
+    }
+
+    /// macOS listed it at the place of a window on another Space. After its move, it is on that Space too.
+    @Test func saysIfAMovedWindowWithoutANumberIsMissing() throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: false)
+        mac.add(notes, inView, offScreen: .otherSpace)
+        let frame = CGRect(origin: lost.origin, size: inView.size)
+        mac.change(mac.add(notes, frame)) { $0.listedAside = CGVector(dx: inView.minX - frame.minX, dy: inView.minY - frame.minY) }
+        mac.afterFirstMove { $0.change(1) { ($0.isListed, $0.offScreen) = (false, .otherSpace) } }
+        let report = try gather(on: mac)
+        #expect(report.lines == ["Moved one window to the main display:", "  Notes: 1", "MSG: 1104", notChecked], "\(report.text)")
+    }
+
+    /// Another window is at its place, so its number can be that of the panel.
+    @Test(arguments: bothRuns) func saysIfAPanelWithoutANumberIsNoLongerReported(arguments: [String]) throws {
+        let mac = FakeMac(givesNumbers: false)
+        mac.change(mac.add(notes, inView, offScreen: .outsideEveryDisplay, layer: 3)) { $0.listedAside = farAside }
+        mac.add(notes, inView, reported: false)
+        mac.beforeLastList { $0.change(0) { $0.isClosedForApplication = true } }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines.first?.hasSuffix("ERR: 1011") == true && report.status == 1, "\(report.text)")
     }
 
     /// The other window of its size belongs to no window in view.
