@@ -634,15 +634,10 @@ public struct Gather: Sendable {
         }
         findForbidden(&findings, on: mac)
         readMovedOnesThatLeft(seen, &evidence, on: mac)
+        if let listed = evidence.list.listed, hasNewApplicationLostWindow(in: listed, on: mac) { findings.hasWindowList = false }
 
         // All of this took time.
         if haveChanged(changes) { return keepOnlyMoves(seen, &findings) }
-        // An application that was opened meanwhile was not asked for its windows. Those of a background program do not count.
-        let known = Set(mac.applications.map(\.pid))
-        let newOwners = Array(Set((windows + (evidence.list.listed?.doubtful ?? [])).filter { mac.isLostWindowOfNewOwner($0, known) }.map(\.pid)))
-        let areApplications = runTogether(newOwners, until: lastEnd) { mac.isApplication($0) }
-        // Also without an answer in time.
-        if newOwners.contains(where: { areApplications[$0] != false }) { findings.hasWindowList = false }
         // While Mission Control is open, nobody knows whether a place from before still counts.
         findings.toAllow = applicationsToAllow(
             among: mac.applications.filter(findings.forbidden.contains), evidence.sawMissionControl ? [] : placed, on: mac)
@@ -656,6 +651,40 @@ public struct Gather: Sendable {
         let silent = findings.unchecked.filter { !findings.forbidden.contains($0) }
         let mayControl = runTogether(Array(Set(silent)), until: messageEnd) { mac.mayControl($0) }
         findings.forbidden.formUnion(silent.filter { (mayControl[$0] ?? nil) == false })
+    }
+
+    /// For the applications that were opened meanwhile, which were not asked for their windows. Those of a background program do not count.
+    /// True also if nobody can say so in time.
+    private func hasNewApplicationLostWindow(in listed: Listed, on mac: any MacReader) -> Bool {
+        let known = Set(mac.applications.map(\.pid))
+        let windows = Dictionary(grouping: (listed.windows + listed.doubtful).filter { mac.isLostWindowOfNewOwner($0, known) }, by: \.pid)
+        let end = lastEnd
+        let isOver = Shared(false)
+        defer { isOver.value.withLock { $0 = true } }
+        @Sendable func goesOn() -> Bool { .now < end && !isOver.value.withLock { $0 } }
+        let areLost = runTogether(Array(windows.keys), until: end) { pid in
+            guard let application = mac.application(pid) else { return false }
+            let windows = windows[pid] ?? []
+            // Only its application knows whether one that is partly behind the Dock, for example, is a bar that belongs there.
+            guard windows.allSatisfy({ !mac.displays.lose($0.frame, isOrdinary: false) }), goesOn(),
+                !mac.canNameApplications || mac.mayControl(application) == true, goesOn()
+            else { return true }
+            var reported: [AppWindow] = []
+            do throws(NoAnswer) {
+                try mac.readWindows(of: application, while: goesOn) { reported.append($0) }
+                for index in reported.indices {
+                    guard goesOn() else { return true }
+                    reported[index].number = try mac.number(of: reported[index].id)
+                }
+            } catch { return true }
+            let list = WindowList(windows, reported: [application: reported])
+            return !list.unreported.isEmpty || list.reported.contains { window, reported in
+                let state = LastState(reported, .listed(window), inHiddenApplication: application.isHidden, on: mac.displays) { _ in false }
+                if case .split = state { return true }
+                return state.isBad
+            }
+        }
+        return windows.keys.contains { areLost[$0] != false }
     }
 
     private typealias Reported = (application: Application, window: AppWindow)

@@ -66,4 +66,50 @@ private let new = app(77, "New")
         #expect(mac.requestsWhileOpen.isEmpty && mac.requests.count == (isAfterTheSize ? 2 : 1), "\(report.text)")
         #expect(report.lines.contains(notChecked) && report.status == 1, "\(report.text)")
     }
+
+    // MARK: Applications that were opened during the run
+
+    /// Only 20 points of it are above the Dock.
+    private let behindTheDock = rect(500, 1870 - 80, 440, 100)
+    private let withDock = Display(vendor: 1, product: 1, isMain: true, frame: rect(0, 0, 3360, 1890), usable: rect(0, 30, 3360, 1780))
+
+    @Test(arguments: bothRuns) func aWindowOfANewApplicationBehindTheDockIsSaid(arguments: [String]) throws {
+        for (isReported, kind, isSaid) in [(true, AppWindow.Kind.ordinary, true), (false, .ordinary, true), (true, .other, false)] {
+            for offScreen in [nil, FakeMac.OffScreen.refused] {
+                let mac = FakeMac(displays: [withDock, right])
+                mac.open(new)
+                mac.add(new, behindTheDock, kind: kind, reported: isReported, offScreen: offScreen)
+                let report = try gather(arguments, on: mac)
+                #expect(report.lines == [isSaid ? notChecked : nothingLost], "\(isReported) \(kind): \(report.text)")
+            }
+        }
+    }
+
+    /// Every application has one, as wide as the display. macOS may not say whether it is open.
+    @Test(arguments: bothRuns) func theMenuBarOfANewApplicationIsNoReason(arguments: [String]) throws {
+        for offScreen in [nil, FakeMac.OffScreen.refused, .tab] {
+            let mac = FakeMac(behaviors: [new.pid: .frozen])
+            mac.open(new)
+            mac.add(new, rect(0, 0, 3360, 30), reported: false, offScreen: offScreen)
+            #expect(try gather(arguments, on: mac).lines == [nothingLost])
+        }
+    }
+
+    /// It is asked only if the terminal may control it, and only until the run ends.
+    @Test func aNewApplicationWithoutAnAnswerHoldsUpNothing() throws {
+        for behavior in [FakeMac.Behavior.silentlyForbidden, .frozen, .neverAnswers, .normal] {
+            let mac = FakeMac(displays: [withDock, right], behaviors: [new.pid: behavior])
+            defer { mac.thaw() }
+            mac.open(new)
+            for _ in 0..<50 { mac.add(new, behindTheDock, kind: .other) }
+            mac.slowDown(by: 0.05)
+            let (limits, start) = (Limits(Settings()), ContinuousClock.now)
+            let report = try gather(on: mac, limits: limits)
+            #expect(report.lines == [notChecked] && .now - start < .seconds(3), "\(report.text)")
+            if behavior == .silentlyForbidden { #expect(mac.windowsRead == 0) }
+            let count = mac.windowsRead
+            Thread.sleep(forTimeInterval: 0.2)
+            #expect(mac.windowsRead <= count + 1)
+        }
+    }
 }

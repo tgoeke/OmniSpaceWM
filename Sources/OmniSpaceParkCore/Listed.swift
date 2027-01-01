@@ -57,9 +57,9 @@ extension MacReader {
         }
     }
 
-    /// `known`: the processes of the applications that ran at the start.
+    /// `known`: the processes of the applications that ran at the start. Each application has a bar of its own under the menu bar.
     func isLostWindowOfNewOwner(_ window: ListedWindow, _ known: Set<Int32>) -> Bool {
-        !known.contains(window.pid) && window.looksReal && displays.lose(window.frame, isOrdinary: false)
+        !known.contains(window.pid) && window.looksReal && displays.lose(window.frame) && !displays.haveUnderMenuBar(window.frame)
     }
 
     /// Only for finding these windows. If all are on the screen, nothing else is asked, because the places would get old.

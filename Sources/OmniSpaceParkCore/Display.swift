@@ -68,6 +68,14 @@ extension [Display] {
         !reach(window) && (isOrdinary || !contains { !$0.isParking && window.isInside($0.frame) })
     }
 
+    /// Whether it lies wholly under a menu bar. No ordinary window is that low.
+    func haveUnderMenuBar(_ window: CGRect) -> Bool {
+        contains { display in
+            let (whole, usable) = (display.frame, display.usable)
+            return !display.isParking && window.isInside(CGRect(x: whole.minX, y: whole.minY, width: whole.width, height: usable.minY - whole.minY))
+        }
+    }
+
     /// Whether it is a title bar or toolbar of this fullscreen window: hidden past the top edge of its display, and as wide as the
     /// window. A dialog is narrower.
     func hide(_ bar: CGRect, of fullscreen: CGRect) -> Bool {

@@ -74,19 +74,19 @@ public final class RunningMac: Mac {
     @MainActor
     private static func readApplications() -> [Application] {
         NSWorkspace.shared.runningApplications
-            .filter { canHaveWindows($0.activationPolicy) && $0.processIdentifier != getpid() }
-            .map {
-                Application(
-                    pid: $0.processIdentifier, name: $0.localizedName ?? "Process \($0.processIdentifier)",
-                    bundleID: $0.bundleIdentifier, isHidden: $0.isHidden,
-                    isBackground: $0.activationPolicy == .accessory)
-            }
+            .filter { canHaveWindows($0.activationPolicy) && $0.processIdentifier != getpid() }.map(application)
+    }
+
+    private static func application(_ running: NSRunningApplication) -> Application {
+        Application(
+            pid: running.processIdentifier, name: running.localizedName ?? "Process \(running.processIdentifier)",
+            bundleID: running.bundleIdentifier, isHidden: running.isHidden, isBackground: running.activationPolicy == .accessory)
     }
 
     static func canHaveWindows(_ policy: NSApplication.ActivationPolicy) -> Bool { policy != .prohibited }
 
-    public func isApplication(_ pid: Int32) -> Bool {
-        NSRunningApplication(processIdentifier: pid).map { Self.canHaveWindows($0.activationPolicy) } ?? false
+    public func application(_ pid: Int32) -> Application? {
+        NSRunningApplication(processIdentifier: pid).flatMap { Self.canHaveWindows($0.activationPolicy) ? Self.application($0) : nil }
     }
 
     public func isRunning(_ application: Application) -> Bool {

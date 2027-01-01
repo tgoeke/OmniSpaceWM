@@ -36,8 +36,8 @@ import Testing
         let mac = RunningMac(request: .seconds(1))
         // Nil if nobody is logged in.
         let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
-        #expect(finder.map { mac.isApplication($0.processIdentifier) } != false)
-        #expect(!mac.isApplication(1) && !mac.isApplication(getpid()))
+        #expect(finder.map { mac.application($0.processIdentifier)?.bundleID == $0.bundleIdentifier } != false)
+        #expect(mac.application(1) == nil && mac.application(getpid()) == nil)
     }
 
     @Test func onlyOneErrorMeansThatTheTerminalMayNotAsk() {

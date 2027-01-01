@@ -179,7 +179,7 @@ final class FakeMac: Mac {
         var silent: Set<Int32> = []
         var forbidden: Set<Int32> = []
         var haveQuit: Set<Int32> = []
-        var opened: Set<Int32> = []
+        var opened: [Int32: Application] = [:]
 
         mutating func note(_ request: Request) {
             requests.append(request)
@@ -378,10 +378,10 @@ final class FakeMac: Mac {
         !ended.contains(application.pid) && !state.withLock { $0.haveQuit.contains(application.pid) }
     }
     /// An application that was opened after the start of the run, so it is not in `applications`.
-    func open(_ application: Application) { state.withLock { _ = $0.opened.insert(application.pid) } }
-    func isApplication(_ pid: Int32) -> Bool {
+    func open(_ application: Application) { state.withLock { $0.opened[application.pid] = application } }
+    func application(_ pid: Int32) -> Application? {
         if state.withLock({ $0.hangsWhenAskedForAnApplication }) { ice.wait() }
-        return applications.contains { $0.pid == pid } || state.withLock { $0.opened.contains(pid) }
+        return applications.first { $0.pid == pid } ?? state.withLock { $0.opened[pid] }
     }
     /// macOS does not say until `thaw()` whether a process is an application.
     func hangWhenAskedForAnApplication() { state.withLock { $0.hangsWhenAskedForAnApplication = true } }

@@ -116,7 +116,7 @@ public final class LoggedMac: Mac {
     public var displays: [Display] { mac.displays }
     public var applications: [Application] { mac.applications }
     public func isRunning(_ application: Application) -> Bool { mac.isRunning(application) }
-    public func isApplication(_ pid: Int32) -> Bool { mac.isApplication(pid) }
+    public func application(_ pid: Int32) -> Application? { mac.application(pid) }
     public func onScreenWindows() -> WindowSnapshot<ListedWindow>? { mac.onScreenWindows() }
     public func allWindows() -> WindowSnapshot<KnownWindow>? { mac.allWindows() }
     public func isMissionControlOpen() -> Bool? { mac.isMissionControlOpen() }
