@@ -156,6 +156,17 @@ import Testing
         }
     }
 
+    /// The same, but both say that it is out of reach.
+    @Test func aWindowWhoseTwoPlacesAgreeOutOfReachIsMoved() throws {
+        let mac = FakeMac(applications: [notes], lookTakes: 0.1)
+        mac.change(mac.add(notes, lost)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+        mac.atEachStep { mac, _ in mac.change(0) { if $0.looksAgain == 3 { $0.listedAside = .zero } } }
+        var limits = Limits(Settings())
+        (limits.settle, limits.secondLook, limits.missionControl) = (.zero, .zero, .milliseconds(20))
+        let report = try gather(on: mac, limits: limits)
+        #expect(mac.requests.count == 1 && mac.lostOnes.isEmpty && report.lines.starts(with: movedOne), "\(report.text)")
+    }
+
     /// macOS cannot say whether Mission Control is open. So only a lost window is moved, and it is none any more.
     @Test func aWindowThatIsBackInReachIsNotMovedWithoutAnAnswer() throws {
         let mac = FakeMac()
