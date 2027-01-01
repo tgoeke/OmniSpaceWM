@@ -763,6 +763,8 @@ public struct Gather: Sendable {
                 // Without its number, it can be any one of its size, and each of those needs an entry of its own.
                 let numbers = Set(reported.compactMap(\.number))
                 let sameSize = reported.filter { $0.number == nil && $0.frame.hasSize(of: window.frame) }
+                // What a new application does not report belongs there, as for the others at the start. One without any window can still be starting.
+                if known[pid] == nil, !reported.isEmpty, sameSize.isEmpty, !mac.displays.lose(window.frame, isOrdinary: false) { return false }
                 let entries = (listed.windows + listed.doubtful).filter { $0.pid == pid && !numbers.contains($0.number) && $0.frame.hasSize(of: window.frame) }
                 return sameSize.count < entries.count || sameSize.contains { isBad(window, as: $0) }
             }

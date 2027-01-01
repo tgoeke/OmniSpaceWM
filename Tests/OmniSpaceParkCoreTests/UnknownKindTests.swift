@@ -292,6 +292,22 @@ private let wellInView = rect(500, 300, 440, 100)
         #expect(mac.windowsRead == (isNew ? 2 : 20 + 2), "\(mac.windowsRead)")
     }
 
+    /// A helper that it does not report belongs there, as at the start. Not if it can be a window without a number, or if it is past
+    /// an edge.
+    @Test(arguments: bothRuns) func aHelperOfANewApplicationIsNoReason(arguments: [String]) throws {
+        for (place, size, givesNumbers, isSaid) in [
+            (behindTheDock, CGSize(width: 800, height: 600), true, false), (underTheMenuBar, CGSize(width: 800, height: 600), false, false),
+            (behindTheDock, behindTheDock.size, true, false), (behindTheDock, behindTheDock.size, false, true), (lost, lost.size, true, true),
+        ] {
+            let mac = FakeMac(displays: withDock, givesNumbers: givesNumbers)
+            mac.open(new)
+            mac.add(new, CGRect(origin: wellInView.origin, size: size))
+            mac.add(new, place, reported: false)
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [isSaid ? notChecked : nothingLost], "\(place) \(size) \(givesNumbers): \(report.text)")
+        }
+    }
+
     /// It has the size of another window, which is asked first.
     @Test func aWindowOfTheSameSizeDoesNotEndTheQuestion() throws {
         for (kind, isSaid) in [(AppWindow.Kind.ordinary, true), (.other, false)] {

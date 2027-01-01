@@ -124,7 +124,7 @@ An invisible window with two different positions was seen once. Moving such a wi
 
 Some applications keep a window out of view on purpose. `gather-windows` cannot detect this and may move such a window. A panel that is mostly past the edge of a display, such as a small floating video that you pushed there, is not moved, but every run reports it with `ERR: 1013`.
 
-A display that is connected but dark counts as visible. A lost dialog, or a lost window that its application does not report, is not named if it is transparent or smaller than 40x20 points. Neither is one partly behind the Dock or under the menu bar that was there when the run started, because many applications keep a helper window there.
+A display that is connected but dark counts as visible. A lost dialog, or a lost window that its application does not report, is not named if it is transparent or smaller than 40x20 points. Neither is one partly behind the Dock or under the menu bar that was there when the run started, or that belongs to an application that you open during the run, because many applications keep a helper window there.
 
 ## Related Pages
 
