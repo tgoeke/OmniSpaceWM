@@ -364,6 +364,18 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
+    /// As wide as the fullscreen window below it.
+    @Test(arguments: bothRuns) func aTallDialogIsNoBar(arguments: [String]) throws {
+        for (height, isBar) in [(600.0, false), (200, true), (52, true)] {
+            let mac = FakeMac()
+            mac.add(notes, right.frame, kind: .fullscreen)
+            let bar = rect(right.frame.minX, right.frame.minY - height, right.frame.width, height)
+            mac.add(notes, bar, kind: .other, offScreen: .outsideEveryDisplay, layer: 3)
+            let report = try gather(arguments, on: mac)
+            #expect(report.text.contains("ERR: 1013") == !isBar && report.status == (isBar ? 0 : 1), "\(height): \(report.text)")
+        }
+    }
+
     // MARK: Old places in a dry run
 
     private static let changes: [(name: String, isLost: Bool, change: @Sendable (inout FakeMac.Window) -> Void)] = [

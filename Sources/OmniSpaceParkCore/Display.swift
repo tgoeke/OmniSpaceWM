@@ -55,8 +55,7 @@ public struct Display: Equatable, Sendable {
 public enum Reach {
     /// A visible piece must be this wide and this high, in points.
     public static let smallestPiece: CGFloat = 100
-    /// A window that no application reports can only be a bar of a fullscreen window up to this height, in points. Those of Chrome are up
-    /// to 115 high.
+    /// A window can only be a bar of a fullscreen window up to this height, in points. Those of Chrome are up to 115 high.
     static let largestBarHeight: CGFloat = 200
 }
 
@@ -72,7 +71,7 @@ extension [Display] {
     /// Whether it is a title bar or toolbar of this fullscreen window: hidden past the top edge of its display, and as wide as the
     /// window. A dialog is narrower.
     func hide(_ bar: CGRect, of fullscreen: CGRect) -> Bool {
-        contains {
+        bar.height <= Reach.largestBarHeight && contains {
             !$0.isParking && fullscreen.isInside($0.frame) && bar.minY < $0.frame.minY && bar.maxY >= $0.frame.minY - 1
                 && bar.spans(fullscreen)
         }

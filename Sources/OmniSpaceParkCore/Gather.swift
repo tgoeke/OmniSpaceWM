@@ -1060,7 +1060,7 @@ public struct Gather: Sendable {
                 if isLost, window.kind == .ordinary, !options.dryRun || seen.changed.contains(window.id), !findings.forbidden.contains(application) { return .lostAllAlong }
             } else if let reported {
                 // An application that did not give all of its windows is named for that.
-                guard isLost, !seen.partly.contains(application), !isHiddenBar(listed) || listed.frame.height > Reach.largestBarHeight else { return nil }
+                guard isLost, !seen.partly.contains(application), !isHiddenBar(listed) else { return nil }
                 let parents = application.isHidden
                     ? [] : reported.filter { $0.kind != .minimized && displays.lose($0.frame) }.map(\.frame)
                 // Windows parked at the same place are not sheets of each other.
