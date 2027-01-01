@@ -87,10 +87,10 @@ import Testing
     // MARK: Verdict
 
     private func verdict(
-        _ state: LastState, _ past: Past = Past(), kind: AppWindow.Kind = .ordinary, isSteady: Bool = true, isUncertain: Bool = false,
+        _ state: LastState, _ past: Past = Past(), kind: AppWindow.Kind = .ordinary, window: AppWindow? = nil, isSteady: Bool = true, isUncertain: Bool = false,
         isHiddenNow: Bool = false, isDryRun: Bool = false
     ) -> Verdict {
-        Verdict(state, kind, past, isSteady: isSteady, isUncertain: isUncertain, isHiddenNow: isHiddenNow, isDryRun: isDryRun)
+        Verdict(state, window ?? Self.window(inView, kind), past, isSteady: isSteady, isUncertain: isUncertain, isHiddenNow: isHiddenNow, isDryRun: isDryRun)
     }
 
     private func expect(
@@ -112,6 +112,18 @@ import Testing
         expect(verdict(.good(elsewhere), Past(outcome: .stuck, landed: (lost, lost), wasLost: true)), nil)
         // It is in reach and stays where it was.
         expect(verdict(.good(inView), Past(outcome: .stuck, landed: (inView, inView), wasBroughtBack: true)), .stuck)
+        // It has the right size only now, or no longer. At another place, somebody can have changed it.
+        let (asked, large) = (rect(0, 30, 3360, 600), rect(0, 30, 4000, 600))
+        for (outcome, frame, expected) in [
+            (Outcome.misfit, asked, Outcome.moved), (.moved, large, .misfit), (.misfit, large, .misfit), (.stuck, asked, .moved),
+            (.moved, large.offsetBy(dx: 300, dy: 0), .moved),
+        ] {
+            var past = Past(outcome: outcome, landed: (lost, asked), wasBroughtBack: true, wasLost: true)
+            past.target = (asked, mainArea)
+            expect(verdict(.good(frame), past, window: Self.window(frame)), expected)
+            // Only one of the two places shows it.
+            if outcome != .stuck { expect(verdict(.good(asked), past, window: Self.window(large)), outcome) }
+        }
         // Somebody took it elsewhere since, but it still did not go where it was sent.
         expect(verdict(.good(elsewhere), Past(outcome: .stuck, landed: (inView, inView), wasBroughtBack: true)), .stuck)
         expect(verdict(.good(inView), misplaced), nil, .before)
@@ -133,6 +145,7 @@ import Testing
         // It is fullscreen now, so none of that helps.
         expect(verdict(.lost(places(lost, Self.far)), past, kind: .fullscreen), .stuck, isIncomplete: true, .before)
         expect(verdict(.split(places(right.frame, Self.far), isLost: true), past, kind: .fullscreen), .stuck, isIncomplete: true, .before)
+        expect(verdict(.split(places(right.frame, Self.far), isLost: true), misplaced, kind: .fullscreen, isDryRun: true), nil, isIncomplete: true)
     }
 
     @Test func aWindowThatIsApartTwice() {

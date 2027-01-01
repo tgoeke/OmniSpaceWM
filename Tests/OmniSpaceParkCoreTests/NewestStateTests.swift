@@ -116,4 +116,25 @@ private let wasInvisible = "One application window (Notes) may have been invisib
         let report = try gather(arguments, on: mac)
         #expect(report.text.contains("ERR: 1011") && report.status == 1, "\(report.text)")
     }
+
+    // MARK: The size
+
+    /// It gets its size only after the run has read it, or loses it then.
+    @Test(arguments: [true, false]) func theSizeAtTheEndCounts(isRightAtTheEnd: Bool) throws {
+        let mac = FakeMac(behaviors: [1: isRightAtTheEnd ? .refusesToShrink : .normal])
+        mac.add(notes, rect(5051, 200, 4000, 600))
+        mac.beforeLastList { $0.change(0) { $0.frame.size.width = isRightAtTheEnd ? 3360 : 4000 } }
+        let report = try gather(on: mac)
+        let isMoved = report.lines == movedOne && report.status == 0
+        #expect(isRightAtTheEnd ? isMoved : report.text.contains("ERR: 1006") && !report.text.contains("MSG: 1104"), "\(report.text)")
+    }
+
+    /// Somebody drags it, partly past the edge.
+    @Test func aMovedWindowThatIsDraggedKeepsItsMessage() throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.beforeLastList { $0.change(0) { $0.frame.origin = CGPoint(x: 4500, y: 400) } }
+        let report = try gather(on: mac)
+        #expect(report.lines == movedOne, "\(report.text)")
+    }
 }

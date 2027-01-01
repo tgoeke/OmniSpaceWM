@@ -264,7 +264,7 @@ private let new = app(77, "New")
         mac.change(mac.add(notes, lost)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
         mac.beforeLastList { if $0.listReads == 2 { $0.change(0) { $0.kind = .fullscreen } } }
         let report = try gather(["--dry-run"], on: mac)
-        #expect(!report.text.contains("MSG: 1103") && !report.text.contains("ERR: 1021") && report.lines.contains(notChecked), "\(report.text)")
+        #expect(!report.text.contains("MSG: 1103") && !report.text.contains("MSG: 1105") && !report.text.contains("ERR: 1021") && report.lines.contains(notChecked), "\(report.text)")
     }
 
     // MARK: Applications that were opened during the run

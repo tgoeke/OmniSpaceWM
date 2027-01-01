@@ -223,6 +223,8 @@ struct Past: Sendable {
     var outcome: Outcome?
     /// Where it was before its move, if it was read again after that, and where it was then.
     var landed: (before: CGRect, after: CGRect)?
+    /// Where that should have taken it, and the usable area there.
+    var target: (place: CGRect, area: CGRect)?
     /// Whether it was in reach then.
     var wasBroughtBack = false
     /// Whether it was out of reach at the first look, by at least one of its places.
@@ -247,21 +249,24 @@ struct Verdict: Equatable, Sendable {
     /// Whether the report says that the window may be invisible, or may have been.
     var misplaced: Misplaced?
 
-    /// `isSteady`: whether both places were the same at the second look. `isUncertain`: whether another window can be meant.
-    init(_ state: LastState, _ kind: AppWindow.Kind, _ past: Past, isSteady: Bool, isUncertain: Bool, isHiddenNow: Bool, isDryRun: Bool) {
+    /// `window` is the newest answer of its application. `isSteady`: whether both places were the same at the second look. `isUncertain`:
+    /// whether another window can be meant.
+    init(_ state: LastState, _ window: AppWindow, _ past: Past, isSteady: Bool, isUncertain: Bool, isHiddenNow: Bool, isDryRun: Bool) {
         outcome = past.outcome
         /// Whether nobody knows if a misplaced one is right now.
         var isUnknown = false
         switch state {
         case .good(let place):
+            if let newest = Self.outcome(at: [place, window.frame], past) {
+                outcome = newest
             // Its application took it back. At any other place in reach, somebody can have taken it there.
-            if let landed = past.landed, TwoPlaces(reported: landed.after, listed: place).areApart {
+            } else if let landed = past.landed, TwoPlaces(reported: landed.after, listed: place).areApart {
                 if place.isClose(to: landed.before) { outcome = .stuck } else if outcome == .stuck, !past.wasBroughtBack { outcome = nil }
             }
         // It is not moved, whatever it was before, so the report only says that something was not checked.
-        case .lost where kind == .fullscreen, .split where kind == .fullscreen: isIncomplete = true
+        case .lost where window.kind == .fullscreen, .split where window.kind == .fullscreen: isIncomplete = true
         case .lost(let places) where past.isMisplaced && past.landed != nil && places.areApart: outcome = .wrongPosition
-        case .lost where kind == .other: outcome = .dialog
+        case .lost where window.kind == .other: outcome = .dialog
         case .lost where outcome == nil && past.wasLost && past.landed == nil: isIncomplete = true
         case .lost: if outcome == nil || past.wasBroughtBack { outcome = .nowLost }
         // Somebody is dragging it, so it can be seen.
@@ -285,11 +290,25 @@ struct Verdict: Equatable, Sendable {
             isUnknown = true
             isIncomplete = past.isMisplaced
         }
+        // For a fullscreen one, the places mean nothing. The message can only say why it was moved.
+        if window.kind == .fullscreen {
+            if past.isMisplaced, past.landed != nil { misplaced = .before }
+            return
+        }
         var (isSplit, isMoving) = (false, false)
         if case .split = state { (isSplit, isMoving) = (isSteady, !isSteady) }
         if past.wasAmongMany, isDryRun, isSplit { misplaced = .now }
         // One that somebody is dragging can be seen. Or it was apart only because of that, as far as is known.
         guard past.isMisplaced, !past.wasInMotion, !isMoving, outcome != .wrongPosition else { return }
         misplaced = isUnknown || isDryRun ? .now : .before
+    }
+
+    /// Whether it has the right size now, or no longer, by both of its places. Nil if that is as it was, or if somebody took it elsewhere.
+    private static func outcome(at frames: [CGRect], _ past: Past) -> Outcome? {
+        guard let (place, area) = past.target, let landed = past.landed else { return nil }
+        let isThere = frames.allSatisfy { $0.hasOrigin(of: place) }
+        if isThere || past.outcome == .misfit, frames.allSatisfy({ $0.fits(place, in: area) }) { return .moved }
+        guard isThere, !frames.contains(where: { $0.fits(place, in: area) }) else { return nil }
+        return frames.contains { $0.isClose(to: landed.before) } ? .stuck : .misfit
     }
 }

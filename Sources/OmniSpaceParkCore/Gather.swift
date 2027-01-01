@@ -104,7 +104,7 @@ public struct Gather: Sendable {
                 if let landing = landings[id] {
                     if case .skipped(let choice) = landing { findings.count(choice) }
                     if landing == .skipped(.leave) { seen.skipped.insert(id) }
-                    if case .at = landing { seen.landed[id] = move.window.frame }
+                    if case .at(_, let asked) = landing { (seen.landed[id], seen.targets[id]) = (move.window.frame, (asked, target.usable)) }
                     seen.outcomes[id] = landing.outcome(of: move, on: target)
                 } else if !forbidden.contains(move.application) {
                     seen.outcomes[id] = .unconfirmed
@@ -238,6 +238,8 @@ public struct Gather: Sendable {
         var misplaced: [MisplacedWindow] = []
         /// Where those were before their move that were read again after it.
         var landed: [Int: CGRect] = [:]
+        /// Where they should have gone, and the usable area there.
+        var targets: [Int: (place: CGRect, area: CGRect)] = [:]
         /// Those of the suspects that were not moved, because macOS did not say where they are.
         var notCompared: Set<Int> = []
         /// Those of the misplaced ones that were moving just before they were to be moved.
@@ -282,6 +284,7 @@ public struct Gather: Sendable {
         func past(of window: AppWindow, _ evidence: Evidence, on displays: [Display]) -> Past {
             var past = Past(outcome: outcomes[window.id])
             past.landed = landed[window.id].map { ($0, window.frame) }
+            past.target = targets[window.id]
             past.wasBroughtBack = past.landed != nil && !displays.lose(window.frame)
             past.wasLost = (window.number ?? numbers[window.id]).map(lost.contains) ?? false
             past.wasInView = !notInView.contains(window.id) || evidence.wereInView.contains(window.id)
@@ -968,7 +971,7 @@ public struct Gather: Sendable {
                 if case .split = state {} else { past.isMisplaced = false }
             }
             let verdict = Verdict(
-                state, (evidence.windows[window.id] ?? nil)?.kind ?? window.kind, past, isSteady: evidence.steady.contains(window.id),
+                state, (evidence.windows[window.id] ?? nil) ?? window, past, isSteady: evidence.steady.contains(window.id),
                 isUncertain: evidence.uncertain.contains(window.id) || window.number == nil,
                 isHiddenNow: evidence.isHidden(application), isDryRun: options.dryRun)
             outcomes[window.id] = verdict.outcome
