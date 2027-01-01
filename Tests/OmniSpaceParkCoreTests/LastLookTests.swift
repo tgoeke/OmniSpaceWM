@@ -63,6 +63,14 @@ private let farAside = CGVector(dx: 9000, dy: 0)
         #expect(try gather(arguments, on: mac).lines == [nothingLost])
     }
 
+    /// The other window of its size belongs to no window in view.
+    @Test(arguments: bothRuns) func aMinimizedWindowWithoutANumberIsNoReason(arguments: [String]) throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: false)
+        mac.add(notes, inView, kind: .minimized)
+        mac.add(notes, elsewhere, reported: false)
+        #expect(try gather(arguments, on: mac).status == 0)
+    }
+
     // MARK: Small windows
 
     /// Its application calls it ordinary, so its size does not matter.
@@ -121,11 +129,55 @@ private let farAside = CGVector(dx: 9000, dy: 0)
             { $0.frame = elsewhere }, { ($0.listedAside, $0.movesOn) = (CGVector(dx: 40, dy: 0), CGVector(dx: 1, dy: 0)) }, { $0.isClosed = true },
         ]
         for change in changes {
-            let mac = FakeMac()
-            mac.add(notes, inView)
-            mac.beforeLastList { if $0.listReads == 1 { $0.change(0, change) } }
-            #expect(try gather(arguments, on: mac).lines == [nothingLost])
+            for givesNumbers in [true, false] {
+                let mac = FakeMac(givesNumbers: givesNumbers)
+                mac.add(notes, inView)
+                mac.beforeLastList { if $0.listReads == 1 { $0.change(0, change) } }
+                #expect(try gather(arguments, on: mac).lines == [nothingLost])
+            }
         }
+    }
+
+    /// It was minimized or fullscreen at the first look.
+    @Test(arguments: [AppWindow.Kind.minimized, .fullscreen], bothRuns) func saysIfAWindowThatIsOrdinaryAgainIsApart(kind: AppWindow.Kind, arguments: [String]) throws {
+        let cases: [(frame: CGRect, aside: CGVector, movesOn: CGVector, isGood: Bool)] = [
+            (inView, .zero, .zero, true), (elsewhere, .zero, .zero, true), (inView, CGVector(dx: -900, dy: 0), .zero, false),
+            (CGRect(origin: lost.origin, size: inView.size), CGVector(dx: -2000, dy: 0), .zero, false),
+            // Somebody drags it.
+            (inView, CGVector(dx: 40, dy: 0), CGVector(dx: 1, dy: 0), true),
+        ]
+        for (index, (frame, aside, movesOn, isGood)) in cases.enumerated() {
+            // Without a number, nobody knows which one is dragged.
+            for givesNumbers in movesOn == .zero ? [true, false] : [true] {
+                let mac = FakeMac(givesNumbers: givesNumbers)
+                mac.add(notes, kind == .fullscreen ? right.frame : inView, kind: kind)
+                mac.beforeLastList {
+                    if $0.listReads == 1 { $0.change(0) { ($0.kind, $0.frame, $0.listedAside, $0.movesOn) = (.ordinary, frame, aside, movesOn) } }
+                }
+                let report = try gather(arguments, on: mac)
+                #expect(report.lines.contains(notChecked) == !isGood && report.status == (isGood ? 0 : 1) && mac.requests.isEmpty, "\(index), \(givesNumbers): \(report.text)")
+            }
+        }
+    }
+
+    /// As in a change of its size. Both places are in reach.
+    @Test(arguments: bothRuns) func isSilentAboutAFullscreenWindowThatStaysFullscreen(arguments: [String]) throws {
+        for (givesNumbers, movesOn) in [(true, CGVector.zero), (true, CGVector(dx: 1, dy: 0)), (false, .zero)] {
+            let mac = FakeMac(givesNumbers: givesNumbers)
+            // Another one is where its application reports both.
+            for _ in 0..<2 { mac.add(notes, right.frame, kind: .fullscreen) }
+            mac.beforeLastList { $0.change(0) { ($0.listedAside, $0.movesOn) = (CGVector(dx: 0, dy: 40), movesOn) } }
+            #expect(try gather(arguments, on: mac).status == 0)
+        }
+    }
+
+    /// It moves, as in a change of its size, but only one of its places is in reach.
+    @Test(arguments: bothRuns) func saysIfAMovingFullscreenWindowIsOutOfReachForItsApplication(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.change(mac.add(notes, right.frame.offsetBy(dx: 6000, dy: 0), kind: .fullscreen)) {
+            ($0.listedAside, $0.movesOn) = (CGVector(dx: -6000, dy: 0), CGVector(dx: 1, dy: 0))
+        }
+        #expect(try gather(arguments, on: mac).lines.contains(notChecked))
     }
 
     /// An ordinary run asks no application again.
@@ -136,6 +188,19 @@ private let farAside = CGVector(dx: 9000, dy: 0)
         let looks = Shared(0)
         for window in 0..<20 { mac.change(window) { window in looks.value.withLock { $0 += window.looksAgain } } }
         #expect(looks.value.withLock { $0 } == 0 && mac.listReads == 2)
+    }
+
+    // MARK: Applications that were hidden at the start
+
+    @Test(arguments: [true, false], bothRuns) func saysIfAWindowOfAnApplicationThatIsShownAgainIsApart(givesNumbers: Bool, arguments: [String]) throws {
+        let hidden = app(1, "Notes", hidden: true)
+        for aside in [-900.0, 0] {
+            let mac = FakeMac(applications: [hidden, safari], givesNumbers: givesNumbers)
+            mac.change(mac.add(hidden, inView)) { $0.listedAside = CGVector(dx: aside, dy: 0) }
+            mac.beforeLastList { $0.show(hidden) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines.contains(notChecked) == (aside != 0) && report.status == (aside == 0 ? 0 : 1), "\(aside): \(report.text)")
+        }
     }
 
     // MARK: Applications that were opened during the run

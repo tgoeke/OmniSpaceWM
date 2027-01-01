@@ -17,12 +17,16 @@ private struct SameNumbers: RandomNumberGenerator {
     }
 }
 
+extension FakeMac.Window {
+    fileprivate var isAway: Bool { kind == .minimized || kind == .fullscreen }
+}
+
 private let farAway = rect(9000, 0, 800, 600)
 
 /// Invented windows, with up to two changes at any step of a run.
 @Suite struct RandomRunTests {
     private enum Change: CaseIterable, Sendable {
-        case closes, isMinimized, isFullscreen, isMoved, isClosedForApplication, comesApart, isLost
+        case closes, isMinimized, isFullscreen, isMoved, isClosedForApplication, comesApart, isLost, isRestored, isRestoredApart
 
         func apply(to window: inout FakeMac.Window) {
             switch self {
@@ -33,6 +37,8 @@ private let farAway = rect(9000, 0, 800, 600)
             case .isClosedForApplication: window.isClosedForApplication = true
             case .comesApart: window.listedAside = CGVector(dx: -900, dy: 0)
             case .isLost: window.frame.origin = lost.origin
+            case .isRestored: if window.isAway { window.kind = .ordinary }
+            case .isRestoredApart: if window.isAway { (window.kind, window.listedAside) = (.ordinary, CGVector(dx: -900, dy: 0)) }
             }
         }
     }
@@ -77,7 +83,7 @@ private let farAway = rect(9000, 0, 800, 600)
                 let change = Change.allCases.randomElement(using: &random) ?? .closes
                 let next = (step: Int.random(in: 1...30, using: &random), window: Int.random(in: 0..<count, using: &random), change: change)
                 changes.append(next)
-                if [.comesApart, .isLost].contains(change) { good.remove(next.window) }
+                if [.comesApart, .isLost, .isRestoredApart].contains(change) { good.remove(next.window) }
                 text += ", \(next.window) \(change) at step \(next.step)"
             }
             mac.atEachStep { [changes] mac, step in
@@ -89,7 +95,7 @@ private let farAway = rect(9000, 0, 800, 600)
                 let own = changes.filter { $0.window == window }
                 // Its application is wrong if it calls it closed, and the window is still there.
                 let isJudged = own.allSatisfy { $0.change == .isClosedForApplication }
-                    || own.count == 1 && own[0].step < mac.secondListAt && [.comesApart, .isLost].contains(own[0].change)
+                    || own.count == 1 && own[0].step < mac.secondListAt && [.comesApart, .isLost, .isRestored, .isRestoredApart].contains(own[0].change)
                 if !isJudged { changed.insert(window) }
             }
             let missed = mac.windows.filter { window in
@@ -106,7 +112,7 @@ private let farAway = rect(9000, 0, 800, 600)
             }.map(\.id)
             if !changed.isSuperset(of: missed) { #expect(report.status != 0, "\(text) \(arguments): \(report.text)") }
             // All were right from the start, and somebody only used them meanwhile. Without numbers, two can be mixed up then.
-            let isUsed = changes.allSatisfy { [.closes, .isMinimized, .isMoved].contains($0.change) }
+            let isUsed = changes.allSatisfy { [.closes, .isMinimized, .isMoved, .isRestored].contains($0.change) }
             if good.count == count, isUsed, mac.givesNumbers || changes.isEmpty {
                 #expect(report.status == 0, "\(text) \(arguments): \(report.text)")
             }
