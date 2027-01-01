@@ -1068,11 +1068,13 @@ public struct Gather: Sendable {
         case .good: isToMove && options.all
         // The size that its application reports decides.
         case .halfLost: isToMove
+        // A transparent one is moved too. Any other one is closed, minimized or hidden, or not an ordinary window.
+        case .away: isToMove
         case .onlyReported(let isSuspicious): isToMove || suspect != nil && isSuspicious && choice == .leave
         case .notRead: true
         // One that was not in view from the start is moved too, wherever it is.
         case .notInView: seen.notInView.contains(window.id) && (isToMove || choice == nil)
-        case .away, .onlyListed, .closedButListed, .closedButDoubtful: false
+        case .onlyListed, .closedButListed, .closedButDoubtful: false
         }
         let wasLost = suspect != nil || mac.displays.lose(window.frame)
         let isLost = isStill && (suspect != nil || choice.map { $0 == .move(isLost: true) } ?? wasLost)

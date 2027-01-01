@@ -107,6 +107,34 @@ private let hiddenToolbar = rect(3360, -1120, 1692, 41)
         #expect(mac.requests.count == 1 && report.text.contains("MSG: 1104"), "\(report.text)")
     }
 
+    // MARK: Transparent windows
+
+    /// The run moves one that its application calls ordinary, so a dry run names it.
+    @Test func aDryRunNamesATransparentWindow() throws {
+        for (place, all) in [(lost, []), (lost, ["--all"]), (inView, ["--all"])] {
+            for (arguments, lines) in [(all, movedOne), (all + ["--dry-run"], wouldMoveOne)] {
+                let mac = FakeMac()
+                mac.add(notes, place, alpha: 0)
+                let report = try gather(arguments, on: mac)
+                #expect(report.lines == lines, "\(place) \(arguments): \(report.text)")
+            }
+        }
+    }
+
+    /// But not if it has gone since.
+    @Test func aDryRunNamesNoTransparentWindowThatHasGone() throws {
+        let changes: [@Sendable (FakeMac) -> Void] = [
+            { $0.change(0) { $0.isClosed = true } }, { $0.change(0) { $0.kind = .minimized } }, { $0.change(0) { $0.kind = .other } }, { $0.hide(notes) },
+        ]
+        for change in changes {
+            let mac = FakeMac()
+            mac.add(notes, lost, alpha: 0)
+            mac.beforeLastList(change)
+            let report = try gather(["--dry-run"], on: mac)
+            #expect(!report.text.contains("MSG: 1103"), "\(report.text)")
+        }
+    }
+
     /// The same number of points decides as for two places. Two sizes that are both in reach say nothing.
     @Test(arguments: bothRuns) func twoSizesThatDecideNothingAreNoReason(arguments: [String]) throws {
         for (frame, listedWidth) in [(rect(-650, 300, 754, 600), 746.0), (rect(-650, 300, 746, 600), 754), (rect(500, 300, 900, 600), 400)] {
