@@ -43,6 +43,7 @@ Times that depend on each other are checked together. The output says which one 
   | `check.timeFrozen` | How long the frozen test application does not answer |
 
 - **A slow application gets more time by itself,** as long as each answer comes within `rescue.request`. This is at most `rescue.extraTime` for the whole run, and every later limit of the group moves by the time that is used. `ospark-check` still stops a rescue after `check.rescueTime`.
+- **A low `rescue.missionControlAnswer` can make a rescue slower.** Just before a move, an answer that is older than this is asked for again, once for each window.
 - **For a longer wait after sleep,** `parking.displayMissingAfterSleep` and one look must fit into `parking.longestWaitAfterSleep`. Leave more room than that, because the time starts again each time a display changes.
 
 ## `parking`: `parktest`
