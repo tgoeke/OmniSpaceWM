@@ -120,4 +120,41 @@ private let hiddenToolbar = rect(3360, -1120, 1692, 41)
             #expect(report.lines == (arguments.count == 1 ? movedOne : wouldMoveOne), "\(report.text)")
         }
     }
+
+    // MARK: Another Space
+
+    /// A dry run names what the run would move, also if macOS did not have it in view from the start.
+    @Test(arguments: [inView, lost]) func aDryRunNamesAWindowThatWasOnAnotherSpace(place: CGRect) throws {
+        for givesNumbers in [true, false] {
+            for (arguments, lines) in [(["--all"], movedOne), (["--all", "--dry-run"], wouldMoveOne)] {
+                let mac = FakeMac(givesNumbers: givesNumbers)
+                mac.add(notes, place, offScreen: .otherSpace)
+                let report = try gather(arguments, on: mac)
+                #expect(report.lines == lines, "\(givesNumbers) \(arguments): \(report.text)")
+            }
+        }
+    }
+
+    /// Its application gives no answer at the end, but the run would move it before that.
+    @Test func aDryRunNamesAWindowOnAnotherSpaceWithoutAnAnswer() throws {
+        let mac = FakeMac()
+        mac.add(notes, inView, offScreen: .otherSpace)
+        mac.change(0) { $0.answersOnlyLooks = 0 }
+        let report = try gather(["--all", "--dry-run"], on: mac)
+        #expect(report.text.contains("MSG: 1103") && report.text.contains("ERR: 1009"), "\(report.text)")
+    }
+
+    /// One that leaves during the run is not named, and no more is one that closes or is minimized.
+    @Test func aDryRunNamesNoWindowThatHasGone() throws {
+        let changes: [(offScreen: FakeMac.OffScreen?, change: @Sendable (inout FakeMac.Window) -> Void)] = [
+            (nil, { ($0.isListed, $0.offScreen) = (false, .otherSpace) }), (.otherSpace, { $0.isClosed = true }), (.otherSpace, { $0.kind = .minimized }),
+        ]
+        for (offScreen, change) in changes {
+            let mac = FakeMac()
+            mac.add(notes, inView, offScreen: offScreen)
+            mac.beforeLastList { $0.change(0, change) }
+            let report = try gather(["--all", "--dry-run"], on: mac)
+            #expect(report.text.contains("MSG: 1102"), "\(report.text)")
+        }
+    }
 }

@@ -1058,7 +1058,9 @@ public struct Gather: Sendable {
         case .good, .halfLost: isToMove && options.all
         case .onlyReported(let isSuspicious): isToMove || suspect != nil && isSuspicious && choice == .leave
         case .notRead: true
-        case .away, .notInView, .onlyListed, .closedButListed, .closedButDoubtful: false
+        // One that was not in view from the start is moved too, wherever it is.
+        case .notInView: seen.notInView.contains(window.id) && (isToMove || choice == nil)
+        case .away, .onlyListed, .closedButListed, .closedButDoubtful: false
         }
         let wasLost = suspect != nil || mac.displays.lose(window.frame)
         let isLost = isStill && (suspect != nil || choice.map { $0 == .move(isLost: true) } ?? wasLost)
