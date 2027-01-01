@@ -815,8 +815,8 @@ public struct Gather: Sendable {
         let known = Set(mac.applications.map(\.pid))
         let ofOthers = windows.filter { !known.contains($0.pid) && $0.looksReal && mac.displays.lose($0.frame, isOrdinary: false) }
         if Set(ofOthers.map(\.pid)).contains(where: mac.isApplication) { findings.hasWindowList = false }
-        // While Mission Control is open, nobody knows whether an old place still counts.
-        let placed = last.isMissionControlOpen == true ? windows : windows + oldOnes
+        // While Mission Control is open, nobody knows whether a place from before still counts.
+        let placed = last.isMissionControlOpen == true ? [] : windows + oldOnes
         findings.toAllow = applicationsToAllow(among: mac.applications.filter(findings.forbidden.contains), placed, on: mac)
         findings.sawLostWindow = findings.unchecked.contains(where: hasLostWindow)
 
