@@ -13,14 +13,28 @@ struct TwoPlaces: Equatable, Sendable {
 
     var areApart: Bool { hypot(reported.minX - listed.minX, reported.minY - listed.minY) > Self.largestOffset }
 
-    var haveOtherSizes: Bool { hypot(reported.width - listed.width, reported.height - listed.height) > Self.largestOffset }
+    private static func areClose(_ one: CGFloat, _ other: CGFloat) -> Bool { abs(one - other) <= largestOffset }
 
-    /// Whether they differ by a few points at most. Then one of them in reach is enough, because otherwise a point more or less at the limit
-    /// would decide.
-    var agree: Bool { !areApart && !haveOtherSizes }
+    /// Whether they differ by a few points at most, also in width and height.
+    var agree: Bool { !areApart && Self.areClose(reported.width, listed.width) && Self.areClose(reported.height, listed.height) }
 
     /// That of macOS, and that of the application too if they differ only by that.
     var forMacOS: [CGRect] { agree ? [listed, reported] : [listed] }
+
+    /// Whether the window is out of reach with this size, at both places. `other` is the size from the other source. A few points more or less
+    /// decide nothing, so a width or height that is close to that of the other source counts too.
+    func lose(_ size: CGSize, besides other: CGSize, _ isLost: (CGRect) -> Bool) -> Bool {
+        let widths = Self.areClose(size.width, other.width) ? [size.width, other.width] : [size.width]
+        let heights = Self.areClose(size.height, other.height) ? [size.height, other.height] : [size.height]
+        return [reported.origin, listed.origin].allSatisfy { origin in
+            widths.allSatisfy { width in heights.allSatisfy { isLost(CGRect(x: origin.x, y: origin.y, width: width, height: $0)) } }
+        }
+    }
+
+    /// For a window that only macOS has in reach. Whether that is enough, because its application has it there too, but for a few points.
+    func agreeInReach(on displays: [Display]) -> Bool {
+        !areApart && displays.reach(listed) && !lose(reported.size, besides: listed.size) { displays.lose($0) }
+    }
 
     /// Whether the window is as wrong as before, even if it has moved.
     func isAsFarApart(as earlier: TwoPlaces) -> Bool {

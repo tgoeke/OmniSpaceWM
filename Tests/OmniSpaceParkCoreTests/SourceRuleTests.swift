@@ -91,6 +91,55 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         #expect(report.status == 0, "\(report.text)")
     }
 
+    // MARK: When two sizes matter
+
+    /// The window reaches over the left edge, where 100 points must be in view. Each place counts with the size of the one source and with that of
+    /// the other. A difference of up to 10 points in a position or a width decides nothing, and the height never does here.
+    @Test func twoSizesMatterOnlyIfTheyDecide() throws {
+        for (reportedEdge, listedEdge) in [(-600.0, -600.0), (-604, -600), (-600, -604)] {
+            for (reportedWidth, listedWidth) in [690, 698, 702, 710, 760].flatMap({ first in [690.0, 698, 702, 710, 760].map { (Double(first), $0) } }) {
+                for (height, arguments) in [(600.0, []), (580, []), (600, ["--dry-run"]), (580, ["--dry-run"])] {
+                    let mac = FakeMac()
+                    let window = mac.add(notes, inView)
+                    place(window, reported: rect(reportedEdge, 300, reportedWidth, 600), listed: rect(listedEdge, 300, listedWidth, height), on: mac)
+                    let report = try gather(arguments, on: mac)
+                    let (reported, listed) = (reportedEdge + reportedWidth >= 100, listedEdge + listedWidth >= 100)
+                    let (edge, isClose) = (max(reportedEdge, listedEdge), abs(reportedWidth - listedWidth) <= 10)
+                    func isInReach(_ width: Double) -> Bool { edge + (isClose ? max(reportedWidth, listedWidth) : width) >= 100 }
+                    let isMoved = !reported && (!listed || !isInReach(reportedWidth))
+                    let isSaid = reported && !listed && !isInReach(listedWidth)
+                    let code = isMoved ? arguments.isEmpty ? "MSG: 1104" : "MSG: 1103" : isSaid ? "ERR: 1015" : "MSG: 1101"
+                    let text = "\(reportedEdge) \(reportedWidth), \(listedEdge) \(listedWidth) \(height) \(arguments): \(report.text)"
+                    #expect(report.text.contains(code) && mac.requests.isEmpty == (!isMoved || !arguments.isEmpty), "\(text)")
+                    #expect(isMoved || isSaid || report.lines == [nothingLost], "\(text)")
+                }
+            }
+        }
+    }
+
+    /// The same for the height, at the top of the display, where the menu bar leaves 100 points less.
+    @Test(arguments: [700.0, 760]) func aCloseHeightDecidesNothing(listedWidth: Double) throws {
+        for (reportedHeight, listedHeight) in [690, 698, 702, 710, 760].flatMap({ first in [690.0, 698, 702, 710, 760].map { (Double(first), $0) } }) {
+            let mac = FakeMac()
+            let window = mac.add(notes, inView)
+            place(window, reported: rect(300, -570, 700, reportedHeight), listed: rect(300, -570, listedWidth, listedHeight), on: mac)
+            let report = try gather(on: mac)
+            let (reported, listed) = (reportedHeight >= 700, listedHeight >= 700)
+            let code = reported == listed ? reported ? "1101" : "1104" : abs(reportedHeight - listedHeight) <= 10 ? "1101" : reported ? "1015" : "1104"
+            #expect(report.text.contains(code) && mac.requests.isEmpty == (code != "1104"), "\(reportedHeight) \(listedHeight): \(report.text)")
+        }
+    }
+
+    /// One whose two places were apart at first is compared again just before its move.
+    @Test func anotherHeightMovesNoWindowInReach() throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(4953, 200, 749, 600))
+        mac.change(0) { ($0.listedSize, $0.listedAside) = (CGSize(width: 749, height: 580), CGVector(dx: -300, dy: 0)) }
+        mac.afterSecondLook { $0.change(0) { $0.listedAside = CGVector(dx: -3, dy: 0) } }
+        let report = try gather(on: mac)
+        #expect(mac.requests.isEmpty && !report.text.contains("MSG: 1104"), "\(report.text)")
+    }
+
     // MARK: Many windows
 
     /// The time grows with their number, and not with its square. That would take minutes with numbers. It is a few seconds, also on a busy Mac.

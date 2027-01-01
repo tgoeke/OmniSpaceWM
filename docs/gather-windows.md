@@ -55,7 +55,7 @@ Windows of applications that you have not allowed are not moved. If macOS shows 
 
 ## Which Windows Are Moved
 
-A window is lost if none of your displays shows at least 100x100 points of it. Extended displays such as Sidecar or AirPlay count too. For a window that is narrower or shorter than that, its full width or height must be visible. Areas behind the menu bar and the Dock do not count as visible. If the positions from macOS and the application differ by up to 10 points, it is enough that one of them is within reach. If they report different sizes, the one from the application counts.
+A window is lost if none of your displays shows at least 100x100 points of it. Extended displays such as Sidecar or AirPlay count too. For a window that is narrower or shorter than that, its full width or height must be visible. Areas behind the menu bar and the Dock do not count as visible. If the positions from macOS and the application differ by up to 10 points, it is enough that one of them is within reach. The same applies to the width and the height. If a width or height differs by more, the one from the application counts.
 
 A window can also be invisible although macOS lists it within reach. Then macOS and the application can report different positions for it. A window on a visible Space is treated as lost if the two are more than 10 points apart, and still the same half a second later. The command names its application:
 

@@ -120,10 +120,11 @@ enum LastState: Equatable, Sendable {
             // macOS can list a fullscreen window in reach a little aside, for example while its size changes.
             } else if places.areApart, window.kind != .fullscreen || isReportedLost || isListedLost {
                 .split(places, isLost: isReportedLost || isListedLost)
-            } else if isReportedLost != isListedLost, places.haveOtherSizes {
+            } else if isReportedLost != isListedLost,
+                places.lose(window.frame.size, besides: listed.frame.size, lose) != places.lose(listed.frame.size, besides: window.frame.size, lose) {
                 .halfLost(places.listed)
             } else {
-                // A point more or less at the limit decides nothing.
+                // A few points more or less at the limit decide nothing.
                 .good(places.listed)
             }
         }

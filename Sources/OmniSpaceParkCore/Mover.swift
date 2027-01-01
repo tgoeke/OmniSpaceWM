@@ -323,7 +323,7 @@ final class Mover: Sendable {
             case .apart(_, let places) where isBack(places, move):
                 note(.notCompared, for: move)
                 return .no
-            case .agrees(_, let place) where !all && displays.reach(place) && TwoPlaces(reported: now.frame, listed: place).agree: choice = .leave
+            case .agrees(_, let place) where !all && TwoPlaces(reported: now.frame, listed: place).agreeInReach(on: displays): choice = .leave
             // Any other choice needs only the place that the application reports.
             case _ where choice != .leave: break
             case .apart where move.isMisplaced:
@@ -397,8 +397,7 @@ final class Mover: Sendable {
                 note(.notCompared, for: move)
                 return .no
             }
-            // If they agree, one of them in reach is enough.
-            if isLost, !all, places.agree, displays.reach(place) {
+            if isLost, !all, places.agreeInReach(on: displays) {
                 note(.skipped(.leave), for: move)
                 return .no
             }

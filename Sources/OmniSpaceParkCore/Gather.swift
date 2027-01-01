@@ -483,9 +483,8 @@ public struct Gather: Sendable {
                 let choice = misplaced.contains(window.id) ? .move(isLost: true) : Choice(
                     window, inHiddenApplication: application.isHidden, displays: mac.displays, target: target,
                     all: options.all)
-                // One of its two places in reach is enough if they agree.
                 if choice == .move(isLost: true), !options.all, seen.suspects[window.id] == nil, let place = places[window.id],
-                    mac.displays.reach(place), TwoPlaces(reported: window.frame, listed: place).agree { continue }
+                    TwoPlaces(reported: window.frame, listed: place).agreeInReach(on: mac.displays) { continue }
                 if case .move(let isLost) = choice {
                     if isLost { findings.lost += 1 }
                     chosen.append((application, window))
