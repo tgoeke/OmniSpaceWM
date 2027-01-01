@@ -163,6 +163,7 @@ final class FakeMac: Mac {
         var secondListAt = Int.max
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
+        var afterSizeChange: (@Sendable (FakeMac) -> Void)?
         var beforeLastList: (@Sendable (FakeMac) -> Void)?
         var afterSecondLook: (@Sendable (FakeMac) -> Void)?
         var duringOffScreenList: (@Sendable (FakeMac) -> Void)?
@@ -287,6 +288,8 @@ final class FakeMac: Mac {
     func beforeMoving(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.beforeMoving = change } }
     /// Runs once, as soon as a window was asked to move.
     func afterFirstMove(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterFirstMove = change } }
+    /// Runs each time that a window got another size.
+    func afterSizeChange(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterSizeChange = change } }
     /// Runs before each list of macOS except the first one.
     func beforeLastList(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.beforeLastList = change } }
     /// Runs once, after the second look at windows whose places were apart, and before the look that each move starts with.
@@ -670,6 +673,7 @@ final class FakeMac: Mac {
 
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer) {
         wait(for: window)
+        defer { state.withLock { $0.afterSizeChange }?(self) }
         state.withLock { state in
             state.note(.size(window, size))
             let behavior = behavior(of: state.windows[window])

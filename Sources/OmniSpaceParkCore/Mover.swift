@@ -388,7 +388,7 @@ final class Mover: Sendable {
             // The first answer has to do.
         }
         // A slow application leaves enough time to open it.
-        if .now - askedAt > missionControl, let stop = try askForMissionControl() { return stop }
+        if isOld(askedAt), let stop = try askForMissionControl() { return stop }
         if let place {
             let places = TwoPlaces(reported: now.frame, listed: place)
             // macOS can know before the application that somebody has just brought it back.
@@ -421,12 +421,15 @@ final class Mover: Sendable {
         return .move(move)
     }
 
-    /// Whether macOS has it in reach although its application does not. One that is as wrong as at the first look does not count, because then
-    /// nobody brought it back.
+    /// Whether macOS has it in reach although its application does not. One that was so at the first look, and is as wrong as then, does
+    /// not count, because nobody brought it back.
     private func isBack(_ places: TwoPlaces, _ move: Move) -> Bool {
-        let isStillWrong = move.suspect.map { places.isAsFarApart(as: $0.places) } == true
+        let isStillWrong = move.suspect.map { displays.reach($0.places.listed) && places.isAsFarApart(as: $0.places) } == true
         return displays.reach(places.listed) && displays.lose(places.reported) && !isStillWrong
     }
+
+    /// Whether Mission Control can have been opened since macOS was asked. Checked before every request to a window.
+    private func isOld(_ askedAt: Instant) -> Bool { .now - askedAt > missionControl }
 
     /// The rest of the time is for reading the windows after their moves.
     private func end(of round: Round) -> Instant { round.deadline - settle }
@@ -441,9 +444,10 @@ final class Mover: Sendable {
     private func move(_ move: Move) throws {
         try setPosition(move)
         func isWrong(_ frame: CGRect) -> Bool {
-            // Usable at a third place: the owner took it there.
-            !frame.isClose(to: move.target)
-                && (frame.hasOrigin(of: move.target) || frame.isClose(to: move.window.frame) || !displays.reach(frame))
+            if frame.isClose(to: move.target) { return false }
+            // Usable at a third place: the owner took it there. That can be close to where it was out of reach.
+            let isBack = frame.isClose(to: move.window.frame) && (all || displays.reach(move.window.frame))
+            return frame.hasOrigin(of: move.target) || isBack || !displays.reach(frame)
         }
         guard let first = try readBack(move), isWrong(first) else { return }
         // The window can change size on its way to a display with another scale, and its
@@ -452,12 +456,12 @@ final class Mover: Sendable {
         if try !correct(move, if: isWrong) { landings.withLock { $0[move.window.id] = nil } }
     }
 
-    /// False if it did nothing. Nothing is asked between the two requests, because a window with only the new size would be worse
-    /// off than before.
+    /// False if it did nothing.
     private func correct(_ move: Move, if isWrong: (CGRect) -> Bool) throws -> Bool {
-        let isOpen = mac.isMissionControlOpen(until: answerEnd(for: move.application))
+        var (isOpen, askedAt) = askAboutMissionControl(for: move)
         // The answer can take long, and the owner can have moved the window meanwhile.
         guard let now = try confirm(move), isWrong(now) else { return false }
+        if isOld(askedAt) { (isOpen, askedAt) = askAboutMissionControl(for: move) }
         // Without an answer, only a window that is still out of reach is corrected.
         guard isOpen.map({ !$0 }) ?? displays.lose(now) else {
             uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
@@ -468,9 +472,22 @@ final class Mover: Sendable {
         uncorrectedOnes.withLock { _ = $0.remove(move.window.id) }
         if !now.hasSize(of: move.target) {
             try request(move) { () throws(NoAnswer) in try mac.setSize(move.target.size, of: move.window.id) }
+            // Without an answer, the place follows, because a window with only the new size can be worse off than before.
+            if isOld(askedAt), askAboutMissionControl(for: move).isOpen == true {
+                uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
+                _ = try confirm(move)
+                return true
+            }
         }
         try setPosition(move)
         return true
+    }
+
+    /// Nil if macOS did not say so in time. The time is that of the question, or that of the end if there was no answer.
+    private func askAboutMissionControl(for move: Move) -> (isOpen: Bool?, askedAt: Instant) {
+        let start = Instant.now
+        let isOpen = mac.isMissionControlOpen(until: answerEnd(for: move.application))
+        return (isOpen, isOpen == nil ? .now : start)
     }
 
     private func setPosition(_ move: Move) throws {
