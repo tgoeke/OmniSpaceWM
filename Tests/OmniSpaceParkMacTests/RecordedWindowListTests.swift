@@ -207,6 +207,22 @@ import Testing
         #expect(mac.displays == [])
     }
 
+    /// A run watches the displays only from then on.
+    @Test @MainActor func theDisplaysAreReadAfterTheApplications() {
+        let order = Mutex<[String]>([])
+        _ = RunningMac(
+            request: Settings().time(.rescueRequest), readList: { _ in [] }, findMissionControl: { [] },
+            readApplications: {
+                order.withLock { $0.append("applications") }
+                return []
+            },
+            readArrangement: {
+                order.withLock { $0.append("displays") }
+                return [:]
+            })
+        #expect(order.withLock { $0 } == ["applications", "displays", "displays"])
+    }
+
     /// Between two looks, a display can go and come back.
     @Test @MainActor func anAnnouncedChangeCounts() {
         let mac = RunningMac(request: Settings().time(.rescueRequest))

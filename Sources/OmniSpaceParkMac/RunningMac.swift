@@ -44,11 +44,12 @@ public final class RunningMac: Mac {
             })
     }
 
-    /// The tests give a recorded list, and can say which displays CoreGraphics has.
+    /// The tests give a recorded list, and can say which applications run and which displays CoreGraphics has.
     @MainActor
     init(
         request: Duration, readList: @escaping @Sendable (CGWindowListOption) -> [NSDictionary]?,
         findMissionControl: @escaping @Sendable () -> Set<Int32>,
+        readApplications: @MainActor () -> [Application] = RunningMac.readApplications,
         readArrangement: @escaping @Sendable () -> [CGDirectDisplayID: CGRect]? = RunningMac.readArrangement
     ) {
         self.request = request
@@ -60,14 +61,20 @@ public final class RunningMac: Mac {
         NSApplication.shared.setActivationPolicy(.prohibited)
         terminalPid = Self.findTerminal()?.processIdentifier
         _ = Self.listening
+        applications = readApplications()
+        // The displays come last, because a run watches them only from then on, and reading the applications can take long.
         earlierChanges = Self.changesOfDisplays.withLock { $0 }
         let before = readArrangement()
         let read = Self.readDisplays()
         let after = readArrangement()
         displays = Self.displays(before, after, read)
         arrangement = Self.arrangement(before, after, read)
-        applications = NSWorkspace.shared.runningApplications
-            .filter { Self.canHaveWindows($0.activationPolicy) && $0.processIdentifier != getpid() }
+    }
+
+    @MainActor
+    private static func readApplications() -> [Application] {
+        NSWorkspace.shared.runningApplications
+            .filter { canHaveWindows($0.activationPolicy) && $0.processIdentifier != getpid() }
             .map {
                 Application(
                     pid: $0.processIdentifier, name: $0.localizedName ?? "Process \($0.processIdentifier)",
