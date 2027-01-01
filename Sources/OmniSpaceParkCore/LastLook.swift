@@ -232,7 +232,9 @@ struct Verdict: Equatable, Sendable {
         switch state {
         case .good(let place):
             // Its application took it back. At any other place in reach, somebody can have taken it there.
-            if let landed = past.landed, place.isClose(to: landed.before), TwoPlaces(reported: landed.after, listed: place).areApart { outcome = .stuck }
+            if let landed = past.landed, TwoPlaces(reported: landed.after, listed: place).areApart {
+                if place.isClose(to: landed.before) { outcome = .stuck } else if outcome == .stuck, !past.wasBroughtBack { outcome = nil }
+            }
         // It is not moved, whatever it was before, so the report only says that something was not checked.
         case .lost where kind == .fullscreen, .split where kind == .fullscreen: isIncomplete = true
         case .lost(let places) where past.isMisplaced && past.landed != nil && places.areApart: outcome = .wrongPosition

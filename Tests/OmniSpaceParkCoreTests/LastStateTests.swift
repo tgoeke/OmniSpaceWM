@@ -102,6 +102,10 @@ import Testing
         expect(verdict(.good(inView), moved), .moved)
         // Its application took it back.
         expect(verdict(.good(elsewhere), Past(outcome: .moved, landed: (elsewhere, inView), wasBroughtBack: true)), .stuck)
+        // It did not move at first, and somebody brought it back since.
+        expect(verdict(.good(elsewhere), Past(outcome: .stuck, landed: (lost, lost), wasLost: true)), nil)
+        // It is in reach and stays where it was.
+        expect(verdict(.good(inView), Past(outcome: .stuck, landed: (inView, inView), wasBroughtBack: true)), .stuck)
         expect(verdict(.good(inView), misplaced), nil, .before)
         expect(verdict(.good(inView), misplaced, isDryRun: true), nil, .now)
     }
