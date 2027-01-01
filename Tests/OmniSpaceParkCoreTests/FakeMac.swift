@@ -485,7 +485,7 @@ final class FakeMac: Mac {
         default: break
         }
         return state.withLock { state in
-            let ids = state.windows.filter { $0.pid == application.pid && $0.isReported }.map(\.id)
+            let ids = state.windows.filter { $0.pid == application.pid && $0.isReported && !$0.isClosed && !$0.isClosedForApplication }.map(\.id)
             for id in ids { state.windows[id].lastKind = state.windows[id].kind }
             return ids.map { state.windows[$0] }.map { AppWindow(id: $0.id, kind: $0.kind, frame: $0.frame) }
         }
