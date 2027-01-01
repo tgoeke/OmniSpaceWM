@@ -140,6 +140,51 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         #expect(mac.requests.isEmpty && !report.text.contains("MSG: 1104"), "\(report.text)")
     }
 
+    // MARK: When a dry run drops a window
+
+    private enum Start: CaseIterable { case inView, onAnotherSpace }
+    private enum Change: CaseIterable {
+        case none, leaves, comesBack, closes, isMinimized, isHidden, isHiddenEarly, isFullscreen, isDialog, isPutBack
+
+        func apply(to mac: FakeMac) {
+            switch self {
+            case .none: break
+            case .leaves: mac.change(0) { ($0.isListed, $0.offScreen) = (false, .otherSpace) }
+            case .comesBack: mac.change(0) { ($0.isListed, $0.offScreen) = (true, nil) }
+            case .closes: mac.change(0) { $0.isClosed = true }
+            case .isMinimized: mac.change(0) { $0.kind = .minimized }
+            case .isHidden, .isHiddenEarly: mac.hide(notes)
+            case .isFullscreen: mac.change(0) { $0.kind = .fullscreen }
+            case .isDialog: mac.change(0) { $0.kind = .other }
+            case .isPutBack: mac.change(0) { $0.frame = elsewhere }
+            }
+        }
+    }
+
+    /// It names what this run would have moved: a window that is still to be moved. One that macOS had in view has to be there still. Whether its
+    /// application gives numbers changes nothing.
+    @Test(arguments: [true, false], [[], ["--all"]]) func aDryRunDropsAWindowThatNeedsNoMoveAnyMore(givesNumbers: Bool, all: [String]) throws {
+        for start in Start.allCases {
+            for change in Change.allCases {
+                for hasOther in [false, true] {
+                    let mac = FakeMac(givesNumbers: givesNumbers)
+                    mac.add(notes, all.isEmpty ? lost : inView, offScreen: start == .inView ? nil : .otherSpace)
+                    // Another one of its size, which its application does not report.
+                    if hasOther { mac.add(notes, CGRect(origin: CGPoint(x: 300, y: 900), size: mac.frames[0].size), reported: false) }
+                    if change == .isHiddenEarly {
+                        mac.atEachStep { mac, _ in if mac.asked.contains("Notes") { change.apply(to: mac) } }
+                    } else {
+                        mac.beforeLastList(change.apply)
+                    }
+                    let report = try gather(all + ["--dry-run"], on: mac)
+                    let isStillToMove = change == .none || change == .comesBack || change == .leaves && start == .onAnotherSpace
+                    #expect(report.text.contains("MSG: 1103") == isStillToMove, "\(start) \(change) \(hasOther): \(report.text)")
+                    #expect(mac.requests.isEmpty)
+                }
+            }
+        }
+    }
+
     // MARK: When an entry of a new application is a helper
 
     /// One that no window without a number can have: each ordinary one has an entry of its own. Otherwise it can be that one, and is lost.

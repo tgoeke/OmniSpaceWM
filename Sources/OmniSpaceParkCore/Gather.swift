@@ -985,7 +985,8 @@ public struct Gather: Sendable {
         return Set(answered.keys)
     }
 
-    /// A moved window that macOS no longer has in view can be closed or minimized, or the owner can have hidden its application.
+    /// A window that macOS does not have in view can be closed or minimized, or the owner can have hidden its application. For those that were
+    /// moved, or that a dry run names.
     private func readMovedOnesThatLeft(_ seen: Seen, _ evidence: inout Evidence, on mac: any MacReader) {
         let left = seen.all.filter { _, window in
             guard seen.landed[window.id] != nil, !seen.isUnsettled(window) else { return false }
@@ -993,7 +994,11 @@ public struct Gather: Sendable {
                 ? evidence.list.listed?.entry(of: window.number) == .notInView : evidence.states[window.id] == .notInView
         }
         read(left.filter { evidence.windows[$0.window.id] == nil }, &evidence, until: start + limits.whole, on: mac)
-        evidence.hidden.merge(areHidden(Array(Set(left.map(\.application))), on: mac)) { $1 }
+        // The run would not move one of an application that was hidden meanwhile either.
+        let toMove = seen.all.filter { application, window in
+            seen.outcomes[window.id] == .toMove && evidence.states[window.id] == .notInView && !evidence.silent.contains(application)
+        }
+        evidence.hidden.merge(areHidden(Array(Set((left + toMove).map(\.application))), on: mac)) { $1 }
     }
 
     /// Says what the evidence shows about each window.
@@ -1094,8 +1099,10 @@ public struct Gather: Sendable {
         case .notRead: true
         // One that was not in view from the start is moved too, wherever it is.
         case .notInView where seen.notInView.contains(window.id): isToMove || choice == nil
-        // Without a number, nobody knows which entry of macOS belongs to it, and the run moves it all the same.
-        case .split, .notInView: window.number == nil && isToMove
+        // Without a number, nobody knows which entry of macOS belongs to it, and the run moves it all the same. Not if the one at its place
+        // has left.
+        case .split, .notInView:
+            window.number == nil && isToMove && seen.numbers[window.id].map { evidence.list.listed?.entry(of: $0) == .notInView } != true
         case .onlyListed, .closedButListed, .closedButDoubtful: false
         }
         let wasLost = suspect != nil || mac.displays.lose(window.frame)
