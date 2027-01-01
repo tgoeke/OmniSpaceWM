@@ -130,6 +130,26 @@ import Testing
         #expect(mac.requests.isEmpty && report.lines.contains(notChecked) && report.status == 1, "\(report.text)")
     }
 
+    /// Somebody drags it after macOS was asked for its place. So nobody knows that it was ever invisible.
+    @Test func aWindowWithTwoPlacesThatIsDraggedJustBeforeItsMoveIsNotNamed() throws {
+        let mac = FakeMac(applications: [notes])
+        mac.change(mac.add(notes, inView)) { $0.listedAside = CGVector(dx: -900, dy: 0) }
+        mac.atEachStep { mac, _ in
+            if mac.hiddenReads == 1, mac.listReads == 3 { mac.change(0) { ($0.frame, $0.listedAside) = (elsewhere, .zero) } }
+        }
+        #expect(try gather(on: mac).lines == [nothingLost] && mac.requests.isEmpty)
+    }
+
+    /// macOS cannot say whether Mission Control is open. So only a lost window is moved, and it is none any more.
+    @Test func aWindowThatIsBackInReachIsNotMovedWithoutAnAnswer() throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.beforeMoving { $0.set(.notKnown) }
+        mac.afterMissionControlRead { mac, read in if read == 2 { mac.change(0) { $0.frame = inView } } }
+        let report = try gather(["--all"], on: mac)
+        #expect(mac.requests.isEmpty && report.lines.contains(notChecked) && report.status == 1, "\(report.text)")
+    }
+
     // MARK: Late answers about Mission Control
 
     private var patient: Limits {

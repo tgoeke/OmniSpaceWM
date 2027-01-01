@@ -155,6 +155,21 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
+    /// The list after that question is lost too, so nobody knows whether the window or another one is still there.
+    @Test(arguments: bothRuns, [true, false]) func withoutAListAClosedWindowIsNotCalledGone(arguments: [String], givesNumbers: Bool) throws {
+        try atEachStep {
+            let mac = FakeMac(applications: [notes], givesNumbers: givesNumbers)
+            mac.add(notes, lost)
+            return mac
+        } change: {
+            $0.change(0) { if givesNumbers { $0.isClosedForApplication = true } else { $0.kind = .minimized } }
+            $0.loseLists()
+        } check: { mac, step in
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 1 || mac.frames[0] != lost, "step \(step): \(report.text)")
+        }
+    }
+
     /// Without numbers, the reported one is first taken for the other one at its place, which then closes.
     @Test(arguments: [3, 8], bothRuns) func theLayerOfAWindowIsNotForgotten(layer: Int, arguments: [String]) throws {
         try atEachStep {
@@ -195,6 +210,8 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(report.lines.contains(notChecked) && report.status == 1 && mac.requests.isEmpty, "\(report.text)")
         let good = FakeMac(applications: [notes, app(3, "Mail", hidden: true)])
         good.add(notes, right.frame, kind: .fullscreen)
+        // A bar that its application calls fullscreen too.
+        good.add(notes, rect(right.frame.minX, right.frame.minY - 41, right.frame.width, 41), kind: .fullscreen)
         good.add(app(3, "Mail"), lost, kind: .fullscreen)
         #expect(try gather(arguments, on: good).status == 0)
     }
@@ -284,6 +301,16 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
+    /// It is no news that it is out of reach.
+    @Test(arguments: [0, 3], bothRuns) func aWindowThatWasHiddenAndLostIsNotCalledNew(layer: Int, arguments: [String]) throws {
+        let mail = app(3, "Mail", hidden: true)
+        let mac = FakeMac(applications: [notes, mail])
+        mac.add(mail, lost, layer: layer)
+        mac.show(mail)
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines.contains(notChecked) && !report.text.contains("ERR: 1014"), "\(report.text)")
+    }
+
     // MARK: Moved, and then missing
 
     @Test(arguments: [true, false], [CGVector.zero, CGVector(dx: -2000, dy: 0)])
@@ -359,6 +386,33 @@ private let farAway = rect(9000, 0, 800, 600)
                 #expect(named.allSatisfy { $0 > last - 3 }, "\(name), opens: \(opens), \(named) of \(last)")
             }
         }
+    }
+
+    /// What is counted follows the last answer, for every window of the application.
+    @Test func aDryRunCountsWhatItFindsAtTheEnd() throws {
+        let cases: [(change: @Sendable (inout FakeMac.Window) -> Void, arguments: [String], lines: [String])] = [
+            ({ $0.frame = elsewhere }, [], [nothingLost]),
+            ({ $0.isClosed = true }, [], [nothingLost]),
+            ({ $0.kind = .minimized }, [], ["No windows out of reach on the visible Spaces. [Skipped: 2 minimized, 0 fullscreen, 0 hidden] MSG: 1101"]),
+            // Not lost any more, but on another display.
+            ({ $0.frame = inView }, ["--all"], ["Would move 2 windows to the main display:", "  Notes: 2", "MSG: 1103"]),
+        ]
+        for (change, arguments, lines) in cases {
+            let mac = FakeMac(applications: [notes])
+            for _ in 0..<2 { mac.add(notes, lost) }
+            mac.beforeMoving { mac in for window in 0..<2 { mac.change(window, change) } }
+            let report = try gather(["--dry-run"] + arguments, on: mac)
+            #expect(report.lines == lines && report.status == 0, "\(report.text)")
+        }
+    }
+
+    /// Without numbers, it must not be taken for the other one at its place.
+    @Test func aDryRunTakesNoOtherWindowForOneThatClosed() throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: false)
+        mac.add(notes, lost)
+        mac.add(notes, lost, reported: false)
+        mac.beforeMoving { $0.change(0) { $0.isClosed = true } }
+        #expect(try gather(["--dry-run"], on: mac).lines == ["Could not move one application window (Notes). Quit and reopen the application. ERR: 1011"])
     }
 
     /// It is lost at another place, or only by one of its two places.
