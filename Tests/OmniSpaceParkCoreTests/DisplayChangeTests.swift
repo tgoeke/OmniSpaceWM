@@ -28,6 +28,21 @@ import Testing
         #expect(try gather(arguments, on: mac, limits: limits).lines == [displaysChanged])
     }
 
+    /// It is over before macOS says whether Mission Control is open.
+    @Test(arguments: [true, false]) func aShortChangeDuringTheFirstQuestionIsSeen(isTrusted: Bool) throws {
+        let mac = FakeMac(isTrusted: isTrusted)
+        mac.add(notes, lost)
+        mac.afterMissionControlRead { mac, read in
+            guard read == 1 else { return }
+            mac.changeDisplays()
+            Thread.sleep(forTimeInterval: 0.3)
+            mac.restoreDisplays()
+        }
+        let report = try gather(on: mac, limits: limits)
+        #expect(isTrusted ? report.lines == [displaysChanged] : !report.text.contains("Notes"), "\(report.text)")
+        #expect(mac.requests.isEmpty)
+    }
+
     /// The list for the message would have old places.
     @Test func aShortChangeIsSeenWithoutThePermission() throws {
         let mac = FakeMac(isTrusted: false, listTakes: 0.6)

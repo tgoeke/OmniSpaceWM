@@ -61,12 +61,14 @@ public struct Gather: Sendable {
     public func waitForWatchdog() { extra.wait(until: start + limits.watchdog) }
 
     /// `mayBeSaved`: whether `parktest` may still need its saved positions.
-    public func run(mayBeSaved: Bool = false, on mac: any Mac) -> Report {
-        // Without an answer, the run goes on. A late start must not skip this.
-        if mac.isMissionControlOpen(until: .now + limits.request) == true { return .missionControlIsOpen }
+    public func run(mayBeSaved: @autoclosure () -> Bool = false, on mac: any Mac) -> Report {
+        // First, because `displays` was read already.
         let changes = DisplayChanges(mac)
         changes.watch(every: limits.displayLook)
         defer { changes.stop() }
+        let mayBeSaved = mayBeSaved()
+        // Without an answer, the run goes on. A late start must not skip this.
+        if mac.isMissionControlOpen(until: .now + limits.request) == true { return .missionControlIsOpen }
         guard mac.isTrusted else {
             let answer = mac.canNameApplications ? mac.list(until: messageEnd) : ListAnswer()
             if answer.isMissionControlOpen == true { return .missionControlIsOpen }
