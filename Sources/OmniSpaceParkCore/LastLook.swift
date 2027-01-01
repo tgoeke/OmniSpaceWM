@@ -214,7 +214,9 @@ struct Evidence {
     ) -> LastState? {
         guard var now = windows[window.id] else { return nil }
         now?.number = window.number
-        let fullscreen = (reported[application] ?? []).compactMap { windows[$0.id] ?? $0 }.filter { $0.kind == .fullscreen }
+        // One on another Space has no bar here.
+        let inView = (reported[application] ?? []).filter { if case .listed = matches[$0].entry { true } else { false } }
+        let fullscreen = inView.compactMap { windows[$0.id] ?? $0 }.filter { $0.kind == .fullscreen }
         return LastState(now, lastKind: lastKind(of: window), matches[now ?? window].entry, inHiddenApplication: isHidden(application), on: displays) { places in
             fullscreen.contains { displays.hide(places, of: $0.frame) }
         }

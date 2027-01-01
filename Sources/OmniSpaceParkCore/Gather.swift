@@ -706,14 +706,18 @@ public struct Gather: Sendable {
         let guesses = list.reported.filter { listed, window in
             window.number == nil && list.unreported.contains { $0.pid == listed.pid && $0.frame.hasSize(of: listed.frame) }
         }
+        /// Only those in view. One on another Space has no toolbar here.
+        @Sendable func fullscreenOnes(of pid: Int32, in list: WindowList) -> [CGRect] {
+            list.reported.filter { $0.pid == pid && $1.kind == .fullscreen }.map(\.window.frame)
+        }
+        /// Somebody can show it with the pointer. Otherwise it is hidden past the top edge.
+        @Sendable func isToolbar(_ window: ListedWindow, of fullscreen: [CGRect]) -> Bool {
+            fullscreen.contains { window.frame.isBarInView(of: $0) || mac.displays.hide(window.frame, of: $0) }
+        }
         let others = (list.unreported + guesses.map(\.listed)).filter { window in
             guard let application = known[window.pid], seen.reported[application] != nil, !findings.unchecked.contains(application) else { return false }
             return kinds[window.number] == nil && !(seen.helpers[window.number].map(mac.canBeLost) ?? false) && mac.canBeLost(window)
-                && !mac.displays.lose(window.frame, isOrdinary: false) && !isToolbar(window, of: newest[application] ?? [])
-        }
-        /// Somebody can show it with the pointer.
-        @Sendable func isToolbar(_ window: ListedWindow, of reported: [AppWindow]) -> Bool {
-            reported.contains { $0.kind == .fullscreen && window.frame.isBarInView(of: $0.frame) }
+                && !mac.displays.lose(window.frame, isOrdinary: false) && !isToolbar(window, of: fullscreenOnes(of: window.pid, in: list))
         }
         let windows = Dictionary(grouping: ofNewOnes + others, by: \.pid)
         let end = lastEnd
@@ -724,21 +728,28 @@ public struct Gather: Sendable {
             guard var application = known[pid] ?? mac.application(pid) else { return false }
             application.isHidden = evidence.isHidden(application)
             let windows = windows[pid] ?? []
+            /// Those that have a hidden toolbar among `windows`, if they are fullscreen.
+            let parents = listed.windows.filter { parent in parent.pid == pid && windows.contains { mac.displays.hide($0.frame, of: parent.frame) } }
+            func canBelongThere(_ window: ListedWindow) -> Bool {
+                !mac.displays.lose(window.frame, isOrdinary: false) || parents.contains { mac.displays.hide(window.frame, of: $0.frame) }
+            }
             // Only its application knows whether one that is partly behind the Dock, for example, is a bar that belongs there. If it has
             // quit meanwhile, its windows are gone.
-            guard windows.allSatisfy({ !mac.displays.lose($0.frame, isOrdinary: false) }), goesOn(),
+            guard windows.allSatisfy(canBelongThere), goesOn(),
                 known[pid] != nil || !mac.canNameApplications || mac.mayControl(application) == true, goesOn(),
-                let reported = ask(application, for: windows, while: goesOn, on: mac)
+                let reported = ask(application, for: windows + parents, while: goesOn, on: mac)
             else { return mac.isRunning(application) }
+            let fullscreen = fullscreenOnes(of: pid, in: WindowList(listed.windows, reported: [application: reported]))
             func isBad(_ window: ListedWindow, as reported: AppWindow) -> Bool {
                 let state = LastState(
-                    reported, lastKind: reported.kind, .listed(window), inHiddenApplication: application.isHidden, on: mac.displays) { _ in false }
+                    reported, lastKind: reported.kind, .listed(window), inHiddenApplication: application.isHidden, on: mac.displays
+                ) { places in fullscreen.contains { mac.displays.hide(places, of: $0) } }
                 if case .split = state { return true }
                 return state.isBad
             }
             let isLost = windows.contains { window in
                 if let own = reported.first(where: { $0.number == window.number }) { return isBad(window, as: own) }
-                if isToolbar(window, of: reported) { return false }
+                if isToolbar(window, of: fullscreen) { return false }
                 // Without its number, it can be any one of its size, and each of those needs an entry of its own.
                 let numbers = Set(reported.compactMap(\.number))
                 let sameSize = reported.filter { $0.number == nil && $0.frame.hasSize(of: window.frame) }
