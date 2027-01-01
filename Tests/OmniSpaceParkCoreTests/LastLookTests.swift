@@ -252,6 +252,16 @@ private let farAside = CGVector(dx: 9000, dy: 0)
         #expect(try gather(arguments, on: mac).lines.contains(notChecked))
     }
 
+    /// Its application reports it out of reach only after it was read, and macOS still lists it where it was. Finding that would take
+    /// another request for every window. The next run finds it.
+    @Test func theNextRunFindsAWindowOfWhichOnlyItsApplicationKnowsThatItMoved() throws {
+        let mac = FakeMac()
+        mac.add(notes, inView)
+        mac.beforeMoving { $0.change(0) { ($0.frame, $0.listedAside) = (lost, CGVector(dx: inView.minX - lost.minX, dy: inView.minY - lost.minY)) } }
+        #expect(try gather(on: mac).lines == [nothingLost])
+        #expect(try gather(on: mac).lines.first == "Moved one window to the main display:" && mac.lostOnes.isEmpty)
+    }
+
     /// An ordinary run asks no application again.
     @Test(arguments: bothRuns) func goodWindowsAreNotReadAgain(arguments: [String]) throws {
         let mac = FakeMac()

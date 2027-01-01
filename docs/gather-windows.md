@@ -116,6 +116,8 @@ A run usually takes a few seconds, and up to about 40 if an application with man
 
 `gather-windows` relies on what macOS and each application report about their windows. If this information is wrong or missing, a lost window may not be found.
 
+If a window goes out of reach during the run, but only its application reports the new position and macOS still lists the old one, this run may not notice it. Run the command again.
+
 An invisible window with two different positions was seen once. Moving such a window has been tested only with simulated windows, so it is not known whether that makes a real one visible again. The comparison of the two positions has not been tested with Stage Manager.
 
 Some applications keep a window out of view on purpose. `gather-windows` cannot detect this and may move such a window. A panel that is mostly past the edge of a display, such as a small floating video that you pushed there, is not moved, but every run reports it with `ERR: 1013`.
