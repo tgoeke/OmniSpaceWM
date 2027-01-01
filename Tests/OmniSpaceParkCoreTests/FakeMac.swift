@@ -174,6 +174,7 @@ final class FakeMac: Mac {
         var silent: Set<Int32> = []
         var forbidden: Set<Int32> = []
         var haveQuit: Set<Int32> = []
+        var opened: Set<Int32> = []
 
         mutating func note(_ request: Request) {
             requests.append(request)
@@ -364,6 +365,9 @@ final class FakeMac: Mac {
     func isRunning(_ application: Application) -> Bool {
         !ended.contains(application.pid) && !state.withLock { $0.haveQuit.contains(application.pid) }
     }
+    /// An application that was opened after the start of the run, so it is not in `applications`.
+    func open(_ application: Application) { state.withLock { _ = $0.opened.insert(application.pid) } }
+    func isApplication(_ pid: Int32) -> Bool { applications.contains { $0.pid == pid } || state.withLock { $0.opened.contains(pid) } }
     /// Its windows are gone, and it answers no more.
     func quit(_ application: Application) {
         state.withLock { state in

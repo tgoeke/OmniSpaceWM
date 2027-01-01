@@ -31,6 +31,15 @@ import Testing
         #expect(!isLoggedIn || !mac.displaysHaveChanged())
     }
 
+    /// Process 1 starts all others and is no application. This one counts as a background program.
+    @Test @MainActor func aBackgroundProgramIsNoApplication() {
+        let mac = RunningMac(request: .seconds(1))
+        // Nil if nobody is logged in.
+        let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
+        #expect(finder.map { mac.isApplication($0.processIdentifier) } != false)
+        #expect(!mac.isApplication(1) && !mac.isApplication(getpid()))
+    }
+
     @Test func onlyOneErrorMeansThatTheTerminalMayNotAsk() {
         #expect(NoAnswer(.apiDisabled).isForbidden)
         for error in [AXError.cannotComplete, .failure, .invalidUIElement] { #expect(!NoAnswer(error).isForbidden) }

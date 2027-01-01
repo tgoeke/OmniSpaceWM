@@ -128,6 +128,8 @@ public protocol MacReader: Sendable {
     var applications: [Application] { get }
 
     func isRunning(_ application: Application) -> Bool
+    /// Whether it is an application that can have windows, also one opened after `applications` was read. False for a background program.
+    func isApplication(_ pid: Int32) -> Bool
     /// Asks again, because `applications` was read at the start.
     func isHidden(_ application: Application) throws(NoAnswer) -> Bool
     /// Front to back. `found` gets each one as soon as it is read, so that a slow application does not lose all of them.

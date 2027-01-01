@@ -156,6 +156,7 @@ private final class ForbiddingMac: Mac {
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer) { place.withLock { $0.size = size } }
 
     func isRunning(_ application: Application) -> Bool { true }
+    func isApplication(_ pid: Int32) -> Bool { pid == 1 }
     func number(of window: Int) throws(NoAnswer) -> Int? {
         try RunningMac.numberUnlessForbidden { () throws(NoAnswer) in try windowNumber(7, numbers ?? .success) }
     }

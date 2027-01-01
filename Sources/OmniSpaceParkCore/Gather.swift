@@ -807,11 +807,10 @@ public struct Gather: Sendable {
 
         // All of this took time.
         if findings.displaysChanged || haveChanged(changes) { return keepOnlyMoves(seen, &findings) }
-        // One of a background program, or of an application that was opened meanwhile. Nobody asked those for their windows.
+        // An application that was opened meanwhile was not asked for its windows. Those of a background program do not count.
         let known = Set(mac.applications.map(\.pid))
-        if windows.contains(where: { !known.contains($0.pid) && $0.looksReal && mac.displays.lose($0.frame, isOrdinary: false) }) {
-            findings.hasWindowList = false
-        }
+        let ofOthers = windows.filter { !known.contains($0.pid) && $0.looksReal && mac.displays.lose($0.frame, isOrdinary: false) }
+        if Set(ofOthers.map(\.pid)).contains(where: mac.isApplication) { findings.hasWindowList = false }
         // While Mission Control is open, nobody knows whether an old place still counts.
         let placed = last.isMissionControlOpen == true ? windows : windows + oldOnes
         findings.toAllow = applicationsToAllow(among: mac.applications.filter(findings.forbidden.contains), placed, on: mac)

@@ -110,7 +110,7 @@ xcrun swift build -c release
 
 **Give the terminal full control for this check and for `many`,** with **Override System Protections**. If it may control only some applications, the check can notice that only partly: test applications that it may not control are not open yet at the start. Then test windows open, and the check can fail or end early.
 
-If the first `--dry-run` reports a problem without naming an application, nothing opens and the exit status is `1`. With `ERR: 1015`, a fullscreen window or a window of a background program can be out of reach. End fullscreen or quit that program, then run the check again. Anything else is a fault in `gather-windows`.
+If the first `--dry-run` reports a problem without naming an application, nothing opens and the exit status is `1`. With `ERR: 1015`, a fullscreen window can be out of reach. End fullscreen, then run the check again. Anything else is a fault in `gather-windows`.
 
 ```sh
 .build/release/ospark-check rescue
@@ -241,7 +241,7 @@ sleep 3; .build/release/gather-windows --dry-run; echo "Exit status $?"
 
 Close Mission Control after a few seconds. Expect the message with `ERR: 1022` and exit status `2`. App Exposé and Show Desktop give the same message.
 
-Then run it once more and open nothing. If it ends with `ERR: 1015` every time, the command may not be able to tell whether Mission Control is open. A fullscreen window or a window of a background program that is out of reach gives the same message.
+Then run it once more and open nothing. If it ends with `ERR: 1015` every time, the command may not be able to tell whether Mission Control is open. A fullscreen window that is out of reach gives the same message.
 
 `window-positions` takes the name or the bundle ID of any open application. For each of its windows, it prints the position from macOS and the one from the application. It moves nothing and prints no titles. The exit status is `0` if all positions agree, `1` if those of a window in view that is not fullscreen are more than 10 points apart, and otherwise `2` if something could not be read, or if the application does not report a window in view.
 

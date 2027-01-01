@@ -1211,6 +1211,8 @@ import Testing
         mac.add(notes, rect(9000, 0, 1, 1), reported: false, offScreen: .outsideEveryDisplay)
         // In no list.
         mac.add(notes, lost, reported: false, listed: false)
+        // Belongs to a program that is not an application.
+        mac.add(app(77, "Agent"), lost, reported: false)
         // Gone at the second look.
         mac.add(notes, lost, reported: false, goesAway: true)
         mac.add(mail, lost, reported: false)

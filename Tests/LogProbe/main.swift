@@ -23,6 +23,7 @@ struct InventedMac: Mac {
     let displays: [Display] = []
     let applications: [Application] = []
     func isRunning(_ application: Application) -> Bool { true }
+    func isApplication(_ pid: Int32) -> Bool { false }
     func readWindows(of application: Application, found: (AppWindow) -> Void) throws(NoAnswer) {}
     func number(of window: Int) -> Int? { nil }
     func onScreenWindows() -> WindowSnapshot<ListedWindow>? { nil }
