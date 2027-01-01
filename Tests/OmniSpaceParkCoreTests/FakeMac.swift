@@ -126,6 +126,8 @@ final class FakeMac: Mac {
         /// Gets no answer when it is read again for this time only.
         var missesLook: Int?
         var looksAgain = 0
+        /// The step at which its application was last asked for it.
+        var lookedAt = 0
         /// How far from `frame`, which its application reports, macOS lists it.
         var listedAside = CGVector.zero
         /// Otherwise both agree after a move.
@@ -161,6 +163,9 @@ final class FakeMac: Mac {
         var hangsWhenAskedForAnApplication = false
         var windowsRead = 0
         var secondListAt = Int.max
+        var lastListAt = 0
+        /// What macOS said at the last two of them.
+        var lastLists: [[KnownWindow]] = []
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
         var afterSizeChange: (@Sendable (FakeMac) -> Void)?
@@ -305,7 +310,11 @@ final class FakeMac: Mac {
     /// Runs before and after each answer of macOS or an application, with the number of the step. What macOS says in one answer is
     /// from one moment.
     func atEachStep(_ change: @escaping @Sendable (FakeMac, Int) -> Void) { state.withLock { $0.atEachStep = change } }
+    /// One after the other, also if several threads ask at once.
+    private let stepping = NSRecursiveLock()
     private func step() {
+        stepping.lock()
+        defer { stepping.unlock() }
         let (change, number) = state.withLock { state in
             state.steps += 1
             return (state.atEachStep, state.steps)
@@ -323,6 +332,13 @@ final class FakeMac: Mac {
     var windows: [Window] { state.withLock { $0.windows } }
     /// The step at which macOS was asked for all windows the second time. The last list comes then or later.
     var secondListAt: Int { state.withLock { $0.secondListAt } }
+    /// The same for the last time. That list decided.
+    var lastListAt: Int { state.withLock { $0.lastListAt } }
+    /// Whether macOS said something else about the window in the list before that one.
+    func hasChangedInTheLastList(_ window: Int) -> Bool {
+        let entries = state.withLock { $0.lastLists }.map { $0.first { $0.window.number == window + 1000 } }
+        return entries.count == 2 && entries[0] != entries[1]
+    }
     var steps: Int { state.withLock { $0.steps } }
     func set(_ missionControl: MissionControl) { state.withLock { $0.missionControl = missionControl } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
@@ -493,6 +509,7 @@ final class FakeMac: Mac {
         return state.withLock { state in
             state.offScreenReads += 1
             if state.offScreenReads == 2 { state.secondListAt = state.steps }
+            state.lastListAt = state.steps
             let look = state.offScreenReads
             let isFirst = look == 1
             let hidden = Set(state.applications.filter(\.isHidden).map(\.pid))
@@ -515,6 +532,7 @@ final class FakeMac: Mac {
                     frame: isShrunken ? $0.listedInMissionControl : $0.listed)
                 return KnownWindow(window: window, isOpenHere: isOpen)
             }
+            state.lastLists = state.lastLists.suffix(1) + [windows]
             return WindowSnapshot(windows: windows, isMissionControlOpen: state.missionControl.answer)
         }
     }
@@ -578,6 +596,7 @@ final class FakeMac: Mac {
         let isAnswered = state.withLock { state in
             state.windows[window].answersOnlyLooks -= 1
             state.windows[window].looksAgain += 1
+            state.windows[window].lookedAt = state.steps
             return state.windows[window].answersOnlyLooks >= 0 && state.windows[window].looksAgain != state.windows[window].missesLook
         }
         guard isAnswered else { throw NoAnswer() }
