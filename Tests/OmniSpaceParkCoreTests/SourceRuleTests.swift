@@ -138,7 +138,7 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
     }
 
     /// The same for whole runs, with a panel that its application reports. What a new application has out of reach counts only if macOS has it there too.
-    @Test(arguments: [true], [true, false]) func aLostPanelIsNoToolbar(givesNumbers: Bool, isNew: Bool) throws {
+    @Test(arguments: [true, false], [true, false]) func aLostPanelIsNoToolbar(givesNumbers: Bool, isNew: Bool) throws {
         let displays = [center, right, twin]
         for window in Self.windows {
             for bar in Self.bars([0, 3, 12, -18, 21]) {

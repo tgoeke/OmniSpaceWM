@@ -1162,8 +1162,17 @@ public struct Gather: Sendable {
         let list = WindowList(windows, reported: seen.reported, known: Set(kinds.keys))
 
         let fullscreen = fullscreen ?? list.fullscreen
-        func isHiddenBar(_ listed: ListedWindow) -> Bool {
-            fullscreen[listed.pid]?.flatMap(\.forMacOS).contains { displays.hide(listed.frame, of: $0) } ?? false
+        /// `panels`: each that can have this entry. Then its application has to allow it too.
+        func isHiddenBar(_ listed: ListedWindow, _ panels: [AppWindow]) -> Bool {
+            fullscreen[listed.pid]?.contains { parent in
+                parent.forMacOS.contains { displays.hide(listed.frame, of: $0) }
+                    && panels.allSatisfy { displays.hide(TwoPlaces(reported: $0.frame, listed: listed.frame), of: parent) }
+            } ?? false
+        }
+        /// Whether it is a panel without a number that has no entry, and either is lost or has the size of this one.
+        func canHave(_ listed: ListedWindow, _ panel: AppWindow) -> Bool {
+            panel.number == nil && panel.kind == .other && !list.reported.contains { $1.id == panel.id }
+                && (displays.lose(panel.frame, isOrdinary: false) || panel.frame.hasSize(of: listed.frame))
         }
 
         func outcome(of listed: ListedWindow, _ window: AppWindow?, _ application: Application) -> Outcome? {
@@ -1176,14 +1185,14 @@ public struct Gather: Sendable {
             if let window {
                 // Its two places are apart, and it is counted already.
                 if options.dryRun, seen.misplaced.contains(where: { $0.id == window.id }) { return nil }
-                if isLost, window.kind == .other { return isHiddenBar(listed) ? nil : .dialog }
+                if isLost, window.kind == .other { return isHiddenBar(listed, [window]) ? nil : .dialog }
                 if isLost, application.isHidden || window.kind == .minimized || !displays.lose(window.frame) { return nowLost }
                 if seen.outcomes[window.id] != nil { return nil }
                 // It is not moved, so the report only says that something was not checked.
                 if isLost, !findings.forbidden.contains(application) { return .lostAllAlong }
             } else if let reported {
                 // An application that did not give all of its windows is named for that.
-                guard isLost, !seen.partly.contains(application), !isHiddenBar(listed) else { return nil }
+                guard isLost, !seen.partly.contains(application), !isHiddenBar(listed, reported.filter { canHave(listed, $0) }) else { return nil }
                 let parents = evidence.isHidden(application)
                     ? [] : reported.filter { $0.kind != .minimized && displays.lose($0.frame) }.map(\.frame)
                 // Windows parked at the same place are not sheets of each other.
