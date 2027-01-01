@@ -117,7 +117,7 @@ A run usually takes a few seconds, and up to about 40 if an application with man
 
 `gather-windows` relies on what macOS and each application report about their windows. If this information is wrong or missing, a lost window may not be found.
 
-A window that goes out of reach after the last look is not found by that run. The same applies to a dialog or panel that is opened during the run, and to any window that is opened during the run if only its application reports that it is out of reach. Run the command again.
+A window that goes out of reach after the last look is not found by that run. The same applies to a dialog, a panel or an always-on-top window that is opened during the run, and to any window that is opened during the run if only its application reports that it is out of reach. Run the command again.
 
 An invisible window with two different positions was seen once. Moving such a window has been tested only with simulated windows, so it is not known whether that makes a real one visible again. The comparison of the two positions has not been tested with Stage Manager.
 
