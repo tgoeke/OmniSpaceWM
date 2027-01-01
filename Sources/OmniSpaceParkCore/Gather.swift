@@ -716,7 +716,7 @@ public struct Gather: Sendable {
         judgePlaces(of: toRead, matches, seen, &evidence, on: mac)
 
         let open = needsSecondLook(toRead, matches, seen, evidence)
-        if !open.isEmpty { lookTwice(at: open, seen, findings, &evidence, until: usualEnd(), on: mac) }
+        if !open.isEmpty { lookTwice(at: open, of: toRead, seen, findings, &evidence, until: usualEnd(), on: mac) }
         // Nobody is silent whose windows needed no answer.
         evidence.silent.formIntersection(seen.all.filter { evidence.unread.contains($0.window.id) }.map(\.application))
         return evidence
@@ -773,41 +773,50 @@ public struct Gather: Sendable {
         return windows.filter { ids.contains($0.window.id) || $0.window.number == nil && unnumbered.contains($0.application) }
     }
 
+    /// Reads the windows in `open` again, and each one that the newer list says something else about: whether it is open, and where. Then
+    /// everything is judged by that list. There is no third look, so what that leaves open is only said.
     private func lookTwice(
-        at open: [Reported], _ seen: Seen, _ findings: Findings, _ evidence: inout Evidence, until usual: Instant, on mac: any MacReader
+        at open: [Reported], of read: [Reported], _ seen: Seen, _ findings: Findings, _ evidence: inout Evidence, until usual: Instant,
+        on mac: any MacReader
     ) {
-        let (before, first) = (evidence.states, evidence.list.listed)
+        let before = evidence
         guard .now + limits.secondLook < usual + extra.used else { return evidence.unread.formUnion(open.map(\.window.id)) }
         Thread.sleep(forTimeInterval: limits.secondLook.inSeconds)
         evidence.list = mac.list(until: lastAnswer)
         if evidence.list.isMissionControlOpen == true { evidence.sawMissionControl = true }
         askWhoIsHidden(&evidence, on: mac)
-        // A window can have come back only now, and its application can have said something else before.
-        let ids = Set(open.map(\.window.id))
-        let new = windowsThatCount(in: evidence.list.listed, seen, findings).filter { _, window in
-            window.number != nil && evidence.list.listed?.entry(of: window.number).window != nil && first?.entry(of: window.number).window == nil
-        }
-        let newOnes = Set(new.map(\.window.id))
-        let open = open + new.filter { !ids.contains($0.window.id) }
-        let answered = read(open, &evidence, until: usual, on: mac)
-        let unanswered = open.filter { !answered.contains($0.window.id) }
+        let (openOnes, readOnes) = (Set(open.map(\.window.id)), Set(read.map(\.window.id)))
+        // One can have come back only now.
+        let all = read + windowsThatCount(in: evidence.list.listed, seen, findings).filter { !readOnes.contains($0.window.id) }
+        let again = all.filter { openOnes.contains($0.window.id) || evidence.hasChanged($0.window, of: $0.application, since: before) }
+        let answered = self.read(again, &evidence, until: usual, on: mac)
+        let unanswered = again.filter { !answered.contains($0.window.id) }
         evidence.unread = evidence.unread.subtracting(answered).union(unanswered.map(\.window.id))
-        evidence.silent.subtract(Set(open.map(\.application)).subtracting(unanswered.map(\.application)))
-        judgePlaces(of: open.filter { answered.contains($0.window.id) }, evidence.matches(seen.reported, on: mac.displays), seen, &evidence, on: mac)
-        for (_, window) in open where answered.contains(window.id) {
-            guard case .split(let first, _) = before[window.id] else {
-                // One answer does not say whether it is only moving. One that has just come back usually is.
-                if before[window.id] == nil, !newOnes.contains(window.id), case .split = evidence.states[window.id] { evidence.unread.insert(window.id) }
-                continue
-            }
-            switch evidence.states[window.id] {
-            // Without its number, it can be another entry each time. Then only its application can say that it moves.
-            case .split(let second, _) where evidence.uncertain.contains(window.id):
-                if first.reported.origin == second.reported.origin { evidence.steady.insert(window.id) }
-            case .split(let second, _): if second.areSame(as: first) { evidence.steady.insert(window.id) }
-            case .notInView: if window.number == nil { evidence.isEntryGone = true }
-            default: break
-            }
+        evidence.silent.subtract(Set(again.map(\.application)).subtracting(unanswered.map(\.application)))
+        for (_, window) in unanswered { evidence.states[window.id] = nil }
+        // Without another list, the first one still counts for the others.
+        let toJudge = evidence.list.listed == nil ? again : all
+        judgePlaces(of: toJudge.filter { !evidence.unread.contains($0.window.id) }, evidence.matches(seen.reported, on: mac.displays), seen, &evidence, on: mac)
+        for (_, window) in again where answered.contains(window.id) { settle(window, since: before, &evidence, on: mac.displays) }
+    }
+
+    /// After the second look. Two places that are apart, or an application that calls a window closed or minimized while macOS lists it out
+    /// of reach, need both looks. Otherwise nobody knows whether it stays like that.
+    private func settle(_ window: AppWindow, since before: Evidence, _ evidence: inout Evidence, on displays: [Display]) {
+        let earlier = before.states[window.id]
+        switch evidence.states[window.id] {
+        case .split(let now, _):
+            // Only its application can say that somebody moves it, with two answers. Without its number, macOS can list another one each time.
+            let hasMoved = (before.windows[window.id] ?? nil).map { $0.frame.origin != now.reported.origin } ?? false
+            if case .split(let first, _) = earlier, evidence.uncertain.contains(window.id) ? !hasMoved : now.areSame(as: first) {
+                evidence.steady.insert(window.id)
+            } else if !hasMoved { evidence.unread.insert(window.id) }
+        case .onlyListed(isLost: true): if case .onlyListed = earlier {} else { evidence.unread.insert(window.id) }
+        case .closedButListed where earlier != .closedButListed:
+            guard let listed = evidence.list.listed?.entry(of: window.number).window, displays.lose(listed.frame, isOrdinary: false) else { return }
+            evidence.unread.insert(window.id)
+        case .notInView: if window.number == nil, case .split = earlier { evidence.isEntryGone = true }
+        default: break
         }
     }
 
@@ -973,24 +982,21 @@ public struct Gather: Sendable {
                 return newest
             }
         }
-        let windows = (evidence.list.listed?.windows ?? []).filter { !matches.uncertainNumbers.contains($0.number) }
+        let unread = Set(seen.all.filter { evidence.unread.contains($0.window.id) }.compactMap(\.window.number))
+        let windows = (evidence.list.listed?.windows ?? []).filter { !matches.uncertainNumbers.contains($0.number) && !unread.contains($0.number) }
         return judge(windows, now, findings, on: mac).filter { _, window, _ in
             window.map { evidence.windows[$0.id] == nil && !evidence.unread.contains($0.id) } ?? true
         }
     }
 
-    /// Whether something is out of reach that no window explains, or that came only with the newest list.
+    /// Whether something is out of reach that no window explains.
     private func isAnyOverlooked(_ evidence: Evidence, _ matches: Matches, _ seen: Seen, _ named: Set<Application>, on displays: [Display]) -> Bool {
+        // Another window of its size can have the entry of one without a number.
         let isAnyMissed = seen.all.contains { application, window in
-            guard let state = evidence.states[window.id] else { return false }
+            guard window.number == nil, let state = evidence.states[window.id] else { return false }
             let now = evidence.windows[window.id] ?? nil
-            func lose(_ frame: CGRect) -> Bool { displays.lose(frame, isOrdinary: now.map { $0.kind != .other } ?? false) }
-            // It was read only at the first of two looks. The place that its application gave then is no reason by itself.
-            if !state.isBad, let listed = matches[window].entry.window, lose(listed.frame),
-                evidence.state(of: window, in: application, seen.reported, matches, on: displays)?.isBad == true { return true }
-            guard window.number == nil else { return false }
-            // Another window of its size can have its entry.
-            if state == .notInView, !seen.notInView.contains(window.id), let now, lose(now.frame), !evidence.isHidden(application) { return true }
+            if state == .notInView, !seen.notInView.contains(window.id), let now, displays.lose(now.frame, isOrdinary: now.kind != .other),
+                !evidence.isHidden(application) { return true }
             return now == nil && !named.contains(application) && matches.isOneLeftOver(for: window, of: application)
         }
         if isAnyMissed { return true }

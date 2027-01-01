@@ -25,6 +25,71 @@ private let new = app(77, "New")
         }
     }
 
+    // MARK: Between the last two looks
+
+    @Test func aMovedWindowThatLeavesIsSaid() throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        changeBetweenTheLooks(of: mac) { $0.change(0) { ($0.isListed, $0.offScreen) = (false, .otherSpace) } }
+        let report = try gather(on: mac)
+        #expect(report.lines == movedOne + [notChecked] && mac.listReads == 3, "\(report.text)")
+    }
+
+    /// Its application reports the same place as before.
+    @Test(arguments: [AppWindow.Kind.ordinary, .other], bothRuns) func aGoodWindowThatComesApartIsSaid(kind: AppWindow.Kind, arguments: [String]) throws {
+        for givesNumbers in [true, false] {
+            let mac = FakeMac(givesNumbers: givesNumbers)
+            mac.add(notes, inView, kind: kind)
+            changeBetweenTheLooks(of: mac) { $0.change(0) { $0.listedAside = CGVector(dx: -900, dy: 0) } }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [notChecked] && mac.requests.isEmpty && mac.listReads == 3, "\(givesNumbers): \(report.text)")
+        }
+    }
+
+    /// Its places were apart before, but macOS has it somewhere else now. Only its application can say that somebody moves it.
+    @Test(arguments: bothRuns) func aWindowWithTwoPlacesThatOnlyMacOSMovesIsSaid(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, inView)
+        mac.beforeLastList { mac in
+            let aside = mac.listReads == 1 ? -900.0 : -600
+            mac.change(0) { $0.listedAside = CGVector(dx: aside, dy: 0) }
+        }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [notChecked] && mac.listReads == 3, "\(report.text)")
+    }
+
+    /// macOS does not say whether it is open.
+    @Test(arguments: [0, 3], bothRuns) func aRestoredWindowThatIsRefusedIsSaid(layer: Int, arguments: [String]) throws {
+        for givesNumbers in [true, false] {
+            let mac = FakeMac(givesNumbers: givesNumbers)
+            mac.add(notes, lost, kind: .minimized, layer: layer)
+            changeBetweenTheLooks(of: mac) { $0.change(0) { ($0.kind, $0.isListed, $0.offScreen) = (.ordinary, false, .refused) } }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines.contains(notChecked) && report.status == 1, "\(givesNumbers): \(report.text)")
+        }
+    }
+
+    /// It was lost at the first of the two looks.
+    @Test(arguments: [AppWindow.Kind.ordinary, .other], bothRuns) func aWindowThatIsBackIsNotNamed(kind: AppWindow.Kind, arguments: [String]) throws {
+        for givesNumbers in [true, false] {
+            let mac = FakeMac(givesNumbers: givesNumbers)
+            mac.add(notes, arguments.isEmpty ? inView : lost, kind: kind)
+            changeBetweenTheLooks(of: mac) { $0.change(0) { $0.frame = lost } } _: { $0.change(0) { $0.frame = inView } }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [nothingLost] && mac.requests.isEmpty && mac.listReads == 3, "\(givesNumbers): \(report.text)")
+        }
+    }
+
+    /// The toolbar stays hidden past the edge, but its window is no longer fullscreen.
+    @Test(arguments: bothRuns) func aBarWithoutItsFullscreenWindowIsNamed(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, right.frame, kind: .fullscreen)
+        mac.add(notes, rect(right.frame.minX, right.frame.minY - 41, right.frame.width, 41), kind: .other, layer: 3)
+        changeBetweenTheLooks(of: mac) { $0.change(0) { ($0.kind, $0.frame) = (.ordinary, inView) } }
+        let report = try gather(arguments, on: mac)
+        #expect(report.text.contains("ERR: 1013") && report.status == 1, "\(report.text)")
+    }
+
     // MARK: The newest answer about a number
 
     /// Another window makes macOS ask once more. This one was on another Space until then.

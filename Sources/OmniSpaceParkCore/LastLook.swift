@@ -145,7 +145,7 @@ struct Evidence {
     var uncertain: Set<Int> = []
     /// Those whose two places were the same at both looks.
     var steady: Set<Int> = []
-    /// Those for which an answer was needed, but did not come in time, or that were apart in the only one.
+    /// Those for which an answer was needed, but did not come in time, or that the last one did not settle.
     var unread: Set<Int> = []
     /// Those that were asked in vain.
     var silent: Set<Application> = []
@@ -166,6 +166,15 @@ struct Evidence {
     }
 
     func isHidden(_ application: Application) -> Bool { hidden[application] ?? application.isHidden }
+
+    /// Whether the newest list says anything else about the window than the one before, so that what was known about it no longer counts.
+    /// One without a number can have any entry of its application.
+    func hasChanged(_ window: AppWindow, of application: Application, since earlier: Evidence) -> Bool {
+        guard let newest = list.listed else { return false }
+        guard let before = earlier.list.listed, isHidden(application) == earlier.isHidden(application) else { return true }
+        guard window.number == nil else { return newest.entry(of: window.number) != before.entry(of: window.number) }
+        return newest.entries(of: application) != before.entries(of: application)
+    }
 
     /// `reported` with the newest answers, without the closed ones.
     func newest(_ reported: [Application: [AppWindow]]) -> [Application: [AppWindow]] {

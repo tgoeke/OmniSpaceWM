@@ -200,13 +200,13 @@ private let farAway = rect(9000, 0, 800, 600)
         }
     }
 
-    /// Somebody restores it between the looks and drags it, so macOS has its old place for a moment.
-    @Test(arguments: bothRuns) func aWindowThatIsRestoredAndDraggedIsNoReason(arguments: [String]) throws {
+    /// Somebody restores it between the looks and drags it, so macOS has its old place for a moment. One answer does not show that it moves.
+    @Test(arguments: bothRuns) func aWindowThatIsRestoredAndDraggedIsSaid(arguments: [String]) throws {
         let mac = FakeMac()
         mac.add(notes, inView, kind: .minimized)
         changeBetweenTheLooks(of: mac) { $0.change(0) { ($0.kind, $0.frame, $0.listedAside) = (.ordinary, elsewhere, CGVector(dx: 400, dy: 0)) } }
         let report = try gather(arguments, on: mac)
-        #expect(report.status == 0 && mac.requests.isEmpty && mac.listReads == 3, "\(report.text)")
+        #expect(report.lines.contains(notChecked) && mac.requests.isEmpty && mac.listReads == 3, "\(report.text)")
     }
 
     /// Its application was hidden until then. macOS does not say whether the window is open.
@@ -324,7 +324,8 @@ private let farAway = rect(9000, 0, 800, 600)
                 }
             }
             let report = try gather(arguments, on: mac)
-            #expect(report.lines == [isLost ? notChecked : nothingLost] && mac.offScreenReads == 3, "\(report.text)")
+            let named = "One application window (Notes) is now out of reach. Run the command again. ERR: 1014"
+            #expect(report.lines == [isLost ? named : nothingLost] && mac.offScreenReads == 3, "\(report.text)")
         }
     }
 
