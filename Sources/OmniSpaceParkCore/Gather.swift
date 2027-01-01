@@ -741,9 +741,7 @@ public struct Gather: Sendable {
             application.isHidden = evidence.isHidden(application)
             let windows = windows[pid] ?? []
             /// Those that have a hidden toolbar among `windows`, if they are fullscreen.
-            let parents = listed.windows.filter { parent in
-                parent.pid == pid && windows.contains { mac.displays.hide($0.frame, of: parent.frame, slack: TwoPlaces.largestBarOffset) }
-            }
+            let parents = listed.windows.filter { parent in parent.pid == pid && windows.contains { mac.displays.hide($0.frame, of: parent.frame) } }
             // Only its application knows whether one that is partly behind the Dock, for example, is a bar that belongs there. If it has
             // quit meanwhile, its windows are gone.
             guard !parents.isEmpty || windows.allSatisfy({ !mac.displays.lose($0.frame, isOrdinary: false) }), goesOn(),

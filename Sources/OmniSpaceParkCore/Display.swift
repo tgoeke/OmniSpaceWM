@@ -79,20 +79,20 @@ extension [Display] {
     }
 
     /// Whether it is a title bar or toolbar of this fullscreen window: hidden past the top edge of its display, and as wide as the
-    /// window. A dialog is narrower. `slack`: how many points more it may be off.
-    func hide(_ bar: CGRect, of fullscreen: CGRect, slack: CGFloat = 0) -> Bool {
-        bar.height <= Reach.largestBarHeight + slack && contains {
-            !$0.isParking && fullscreen.isInside($0.frame, slack: slack) && bar.minY < $0.frame.minY && bar.maxY >= $0.frame.minY - 1 - slack
-                && bar.spans(fullscreen, slack: slack)
+    /// window. A dialog is narrower.
+    func hide(_ bar: CGRect, of fullscreen: CGRect) -> Bool {
+        bar.height <= Reach.largestBarHeight && contains {
+            !$0.isParking && fullscreen.isInside($0.frame) && bar.minY < $0.frame.minY && bar.maxY >= $0.frame.minY - 1
+                && bar.spans(fullscreen)
         }
     }
 
-    /// The same by both sources, each with its own places, because a lost panel must not pass as a toolbar. It has to be exact for one of them.
-    /// The other one can be a few points off, or have the bar where it is in view.
+    /// The same by both sources, each with its own places, because a lost panel must not pass as a toolbar. One of them can already have
+    /// the bar in view at the top edge.
     func hide(_ bar: TwoPlaces, of fullscreen: TwoPlaces) -> Bool {
         let places = [(bar.reported, fullscreen.reported), (bar.listed, fullscreen.listed)]
         return places.contains { hide($0, of: $1) }
-            && places.allSatisfy { hide($0, of: $1, slack: TwoPlaces.largestBarOffset) || $0.isAcross($1, slack: TwoPlaces.largestBarOffset) }
+            && places.allSatisfy { hide($0, of: $1) || $0.isBarInView(of: $1) && !lose($0, isOrdinary: false) }
     }
 
     /// Also true for a small window that lies across two displays, with less than a usable piece on each.
@@ -130,14 +130,7 @@ extension CGRect {
             && minY <= fullscreen.minY + Reach.largestBarHeight
     }
 
-    fileprivate func spans(_ other: CGRect, slack: CGFloat = 0) -> Bool {
-        abs(minX - other.minX) <= 2 + slack && abs(width - other.width) <= 2 + slack
-    }
-
-    /// Within it, from side to side.
-    fileprivate func isAcross(_ other: CGRect, slack: CGFloat) -> Bool {
-        spans(other, slack: slack) && minY >= other.minY - 1 - slack && maxY <= other.maxY + 1 + slack
-    }
+    fileprivate func spans(_ other: CGRect) -> Bool { abs(minX - other.minX) <= 2 && abs(width - other.width) <= 2 }
 
     /// Wholly on the usable area at the size that was asked for. Some applications round a size, for example
     /// a terminal to whole characters.
@@ -147,5 +140,5 @@ extension CGRect {
             && abs(width - target.width) <= sizeRounding && abs(height - target.height) <= sizeRounding
     }
 
-    func isInside(_ other: CGRect, slack: CGFloat = 0) -> Bool { other.insetBy(dx: -1 - slack, dy: -1 - slack).contains(self) }
+    func isInside(_ other: CGRect) -> Bool { other.insetBy(dx: -1, dy: -1).contains(self) }
 }

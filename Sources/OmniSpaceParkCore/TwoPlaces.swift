@@ -8,8 +8,6 @@ struct TwoPlaces: Equatable, Sendable {
 
     /// In points. Rounding causes about one.
     private static let largestOffset: CGFloat = 10
-    /// Between two windows, if each of them is that far off.
-    static let largestBarOffset = 2 * largestOffset
 
     var areApart: Bool { hypot(reported.minX - listed.minX, reported.minY - listed.minY) > Self.largestOffset }
 

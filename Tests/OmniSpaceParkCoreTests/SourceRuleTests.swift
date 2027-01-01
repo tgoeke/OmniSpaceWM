@@ -40,8 +40,8 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         var display: Int { self == .second ? 2 : 1 }
     }
 
-    /// Nothing is said only if both sources have it at the top of the fullscreen window, one of them exactly and the other one but for a few points,
-    /// and if macOS has that window in view. Otherwise something is always said, because it can be a lost panel.
+    /// Nothing is said only if each source has it exactly at the top of the fullscreen window, as that source has the window, and if macOS has that
+    /// window in view. Otherwise something is always said, because it can be a lost panel.
     @Test(arguments: [true, false], bothRuns) func aBarIsAToolbarOnlyIfBothSourcesAllowIt(isNew: Bool, arguments: [String]) throws {
         for (reported, listed) in Place.allCases.flatMap({ first in Place.allCases.map { (first, $0) } }) {
             for (reportedBar, listedBar) in Place.allCases.flatMap({ first in Place.allCases.map { (first, $0) } }) {
@@ -54,12 +54,112 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
                     let bar = mac.add(owner, right.frame, kind: .other, reported: isReported, offScreen: .outsideEveryDisplay)
                     place(bar, reported: reportedBar.toolbar, listed: listedBar.toolbar, on: mac)
                     let report = try gather(arguments, on: mac)
-                    // If its application does not report the bar, what that says about the window counts only if it is almost the same.
-                    let isToolbar = isInView && listed.display == listedBar.display && (isReported
-                        ? reported.display == reportedBar.display && (listed == listedBar || reported == reportedBar)
-                        : listed == listedBar || listed.display == reported.display && reported == listedBar)
+                    // If its application does not report the bar, what that says about the window counts only if it is almost the same. A new one is
+                    // not even asked for that.
+                    let isToolbar = isInView && (isReported
+                        ? reported == reportedBar && listed == listedBar
+                        : listed == listedBar || !isNew && listed.display == reported.display && reported == listedBar)
                     #expect((report.status == 0) == isToolbar, "\(reported) \(listed), \(reportedBar) \(listedBar), \(isInView) \(isReported): \(report.text)")
                 }
+            }
+        }
+    }
+
+    /// Where one source has a bar. All but the last two are on the display of `Place.first`.
+    private enum BarPlace: CaseIterable {
+        case hidden, shown, lower, acrossTheBottom, beside, onAnotherDisplay
+
+        var frame: CGRect {
+            switch self {
+            case .hidden: rect(3360, -1120, 1692, 41)
+            case .shown: rect(3360, -1079, 1692, 41)
+            case .lower: rect(3360, 300, 1692, 41)
+            case .acrossTheBottom: rect(3360, 1908, 1692, 41)
+            case .beside: rect(6744, 300, 1692, 41)
+            case .onAnotherDisplay: rect(5052, -1120, 1692, 41)
+            }
+        }
+    }
+
+    private struct Bar { var place: BarPlace, frame: CGRect }
+
+    /// How far off a place, width or height can be.
+    private static let deviations = [0.0, 2, -2, 3, -3, 10, -10, 12, -12, 18, -18, 20, -20, 21, -21]
+
+    /// Every pair of places, with one value that is off in one of the sources or in both.
+    private static func bars(_ deviations: [Double]) -> [(reported: Bar, listed: Bar)] {
+        let changes = deviations.flatMap { off in off == 0 ? [CGRect.zero] : [(off, 0, 0, 0), (0, off, 0, 0), (0, 0, off, 0), (0, 0, 0, off)].map(rect) }
+        func bar(_ place: BarPlace, _ change: CGRect) -> Bar {
+            let (frame, size) = (place.frame, change.size)
+            return Bar(place: place, frame: rect(
+                frame.minX + change.origin.x, frame.minY + change.origin.y, frame.width + size.width, frame.height + size.height))
+        }
+        return BarPlace.allCases.flatMap { first in BarPlace.allCases.flatMap { second in changes.flatMap { change in
+            [(change, .zero), (.zero, change), (change, change)].map { (bar(first, $0), bar(second, $1)) }
+        } } }
+    }
+
+    /// The wanted result for one source: whether the bar is at the top edge of the fullscreen window, and whether it is hidden there.
+    private func isAtTheTop(_ bar: Bar, of window: Place) -> (Bool, isHidden: Bool) {
+        let (frame, parent) = (bar.frame, window.fullscreen)
+        guard window == .second ? bar.place == .onAnotherDisplay : [.hidden, .shown].contains(bar.place), abs(frame.width - parent.width) <= 2
+        else { return (false, false) }
+        let (left, right, top, bottom) = (frame.minX - parent.minX, frame.maxX - parent.maxX, frame.minY + 1079, frame.maxY + 1079)
+        if top < 0 { return (abs(left) <= 2 && bottom >= -1, true) }
+        return (left >= -1 && right <= 1, false)
+    }
+
+    private func isToolbar(_ bar: (reported: Bar, listed: Bar), of window: (reported: Place, listed: Place)) -> Bool {
+        let (reported, listed) = (isAtTheTop(bar.reported, of: window.reported), isAtTheTop(bar.listed, of: window.listed))
+        return reported.0 && listed.0 && (reported.isHidden || listed.isHidden)
+    }
+
+    /// Version 0.1.4 looked only at the entry of macOS. Whatever passes as a toolbar now has to pass there too.
+    private func wasSilent(_ bar: CGRect, of window: CGRect, on displays: [Display]) -> Bool {
+        !displays.lose(bar, isOrdinary: false) || displays.contains {
+            window.isInside($0.frame) && bar.minY < $0.frame.minY && bar.maxY >= $0.frame.minY - 1
+                && abs(bar.minX - window.minX) <= 2 && abs(bar.width - window.width) <= 2
+        }
+    }
+
+    private static let windows = Place.allCases.flatMap { first in Place.allCases.map { (reported: first, listed: $0) } }
+
+    @Test func theToolbarRuleIsNoMoreLenientThanBefore() {
+        let displays = [center, right, twin]
+        for window in Self.windows {
+            for bar in Self.bars(Self.deviations) {
+                let isHidden = displays.hide(
+                    TwoPlaces(reported: bar.reported.frame, listed: bar.listed.frame),
+                    of: TwoPlaces(reported: window.reported.fullscreen, listed: window.listed.fullscreen))
+                #expect(isHidden == isToolbar(bar, of: window), "\(window) \(bar)")
+                #expect(!isHidden || wasSilent(bar.listed.frame, of: window.listed.fullscreen, on: displays), "\(window) \(bar)")
+            }
+        }
+    }
+
+    /// The same for whole runs, with a panel that its application reports. What a new application has out of reach counts only if macOS has it there too.
+    @Test(arguments: [true], [true, false]) func aLostPanelIsNoToolbar(givesNumbers: Bool, isNew: Bool) throws {
+        let displays = [center, right, twin]
+        for window in Self.windows {
+            for bar in Self.bars([0, 3, 12, -18, 21]) {
+                let (reported, listed) = (bar.reported.frame, bar.listed.frame)
+                let (isReportedLost, isListedLost) = (displays.lose(reported, isOrdinary: false), displays.lose(listed, isOrdinary: false))
+                let isToolbar = isToolbar(bar, of: window)
+                guard isToolbar || isReportedLost && isListedLost else { continue }
+                // Without numbers, an entry at the place of a toolbar can be a toolbar that a new application does not report.
+                if !givesNumbers, isNew || isToolbar && window.reported != window.listed { continue }
+                // While such an application opens, the window has to be where it says.
+                if isToolbar, isNew, window.reported.display != window.listed.display { continue }
+                let mac = FakeMac(displays: displays, givesNumbers: givesNumbers)
+                if isNew { mac.open(new) }
+                let owner = isNew ? new : notes
+                place(mac.add(owner, right.frame, kind: .fullscreen), reported: window.reported.fullscreen, listed: window.listed.fullscreen, on: mac)
+                let isOnScreen = displays.contains { $0.frame.intersects(listed) }
+                place(mac.add(owner, right.frame, kind: .other, offScreen: isOnScreen ? nil : .outsideEveryDisplay), reported: reported, listed: listed, on: mac)
+                let report = try gather(on: mac)
+                // Without a number, one that is further apart has no entry of its own.
+                if isToolbar, !givesNumbers, TwoPlaces(reported: reported, listed: listed).areApart { continue }
+                #expect((report.status == 0) == isToolbar, "\(window) \(bar): \(report.text)")
             }
         }
     }
