@@ -429,7 +429,7 @@ final class Mover: Sendable {
     }
 
     /// Whether Mission Control can have been opened since macOS was asked. Checked before every request to a window.
-    private func isOld(_ askedAt: Instant) -> Bool { .now - askedAt > missionControl }
+    private func isOld(_ since: Instant) -> Bool { .now - since > missionControl }
 
     /// The rest of the time is for reading the windows after their moves.
     private func end(of round: Round) -> Instant { round.deadline - settle }
@@ -458,10 +458,10 @@ final class Mover: Sendable {
 
     /// False if it did nothing.
     private func correct(_ move: Move, if isWrong: (CGRect) -> Bool) throws -> Bool {
-        var (isOpen, askedAt) = askAboutMissionControl(for: move)
+        var (isOpen, answeredAt) = askAboutMissionControl(for: move)
         // The answer can take long, and the owner can have moved the window meanwhile.
         guard let now = try confirm(move), isWrong(now) else { return false }
-        if isOld(askedAt) { (isOpen, askedAt) = askAboutMissionControl(for: move) }
+        if isOld(answeredAt) { (isOpen, answeredAt) = askAboutMissionControl(for: move) }
         // Without an answer, only a window that is still out of reach is corrected.
         guard isOpen.map({ !$0 }) ?? displays.lose(now) else {
             uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
@@ -473,7 +473,7 @@ final class Mover: Sendable {
         if !now.hasSize(of: move.target) {
             try request(move) { () throws(NoAnswer) in try mac.setSize(move.target.size, of: move.window.id) }
             // Without an answer, the place follows, because a window with only the new size can be worse off than before.
-            if isOld(askedAt), askAboutMissionControl(for: move).isOpen == true {
+            if isOld(answeredAt), askAboutMissionControl(for: move).isOpen == true {
                 uncorrectedOnes.withLock { _ = $0.insert(move.window.id) }
                 _ = try confirm(move)
                 return true
@@ -483,11 +483,10 @@ final class Mover: Sendable {
         return true
     }
 
-    /// Nil if macOS did not say so in time. The time is that of the question, or that of the end if there was no answer.
-    private func askAboutMissionControl(for move: Move) -> (isOpen: Bool?, askedAt: Instant) {
-        let start = Instant.now
-        let isOpen = mac.isMissionControlOpen(until: answerEnd(for: move.application))
-        return (isOpen, isOpen == nil ? .now : start)
+    /// Nil if macOS did not say so in time. The age counts from the answer here: if macOS is slow, another one would not be newer, and the
+    /// questions would take the time for the other corrections.
+    private func askAboutMissionControl(for move: Move) -> (isOpen: Bool?, answeredAt: Instant) {
+        (mac.isMissionControlOpen(until: answerEnd(for: move.application)), .now)
     }
 
     private func setPosition(_ move: Move) throws {

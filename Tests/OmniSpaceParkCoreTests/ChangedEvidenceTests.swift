@@ -178,6 +178,19 @@ private let new = app(77, "New")
         #expect(report.lines.contains(notChecked) && report.status == 1, "\(report.text)")
     }
 
+    /// Each answer about Mission Control takes longer than it may be old. Another one would not be newer, so it would only cost time.
+    @Test func slowAnswersAboutMissionControlAreNotRepeatedForACorrection() throws {
+        let mac = FakeMac(applications: [notes], behaviors: [1: .shrinksWhenMoved])
+        for index in 0..<2 { mac.add(notes, lost.offsetBy(dx: 0, dy: CGFloat(index * 10))) }
+        mac.afterMissionControlRead { _, _ in Thread.sleep(forTimeInterval: 0.25) }
+        var limits = Limits(Settings())
+        (limits.settle, limits.secondLook, limits.missionControl) = (.zero, .zero, .milliseconds(200))
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.status == 0 && mac.frames.allSatisfy { $0.size == lost.size }, "\(report.text)")
+        // Once for the run. Then, for each window, twice before its move and once before its correction.
+        #expect(mac.missionControlReads == 1 + 2 * 3)
+    }
+
     // MARK: Fullscreen
 
     /// Its two places were apart at the start, and it was moved because of that.
