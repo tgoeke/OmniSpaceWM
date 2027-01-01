@@ -222,9 +222,9 @@ public struct Gather: Sendable {
         /// The numbers of those that an application reported at the first look, as far as is known. They count on any layer for the
         /// whole run, also if it no longer reports them.
         var wereReported: Set<Int> = []
-        /// The numbers of the windows that were there before their application was read, and that it cannot mean, as far as is known.
-        /// If it does not report them, they belong where they are.
-        var helpers: Set<Int> = []
+        /// The windows that were there before their application was read, and that it cannot mean, as far as is known. By their numbers.
+        /// If it does not report one that was partly behind the Dock, for example, it belongs there.
+        var helpers: [Int: ListedWindow] = [:]
         /// Those that were asked to move. By `id`.
         var requested: Set<Int> = []
         /// The number of each reported window that is in `listed`, by its `id`.
@@ -418,7 +418,7 @@ public struct Gather: Sendable {
             let unnumbered = windows.filter { $0.number == nil || guessed.contains($0.id) }
             // The first list has to do if there is none from before.
             for listed in before ?? list.all where listed.pid == application.pid && !unnumbered.contains(where: { $0.frame.hasSize(of: listed.frame) }) {
-                seen.helpers.insert(listed.number)
+                seen.helpers[listed.number] = listed
             }
         }
         for (application, windows) in reported {
@@ -463,7 +463,7 @@ public struct Gather: Sendable {
             !allNumbered.contains(application) && !application.isHidden
                 && windows.contains { ($0.number == nil || guessed.contains($0.id)) && [.ordinary, .other].contains($0.kind) }
                 && list.unreported.contains {
-                    $0.pid == application.pid && $0.canBeDialog && !seen.helpers.contains($0.number) && !mac.displays.lose($0.frame, isOrdinary: false)
+                    $0.pid == application.pid && $0.canBeDialog && seen.helpers[$0.number] == nil && !mac.displays.lose($0.frame, isOrdinary: false)
                 }
         }
         if isAnyWithoutNumber { seen.isAnyNotCompared = true }
@@ -707,7 +707,7 @@ public struct Gather: Sendable {
         }
         let others = (list.unreported + guesses.map(\.listed)).filter { window in
             guard let application = known[window.pid], seen.reported[application] != nil, !findings.unchecked.contains(application) else { return false }
-            return kinds[window.number] == nil && !seen.helpers.contains(window.number) && mac.canBeLost(window)
+            return kinds[window.number] == nil && !(seen.helpers[window.number].map(mac.canBeLost) ?? false) && mac.canBeLost(window)
                 && !mac.displays.lose(window.frame, isOrdinary: false)
         }
         let windows = Dictionary(grouping: ofNewOnes + others, by: \.pid)

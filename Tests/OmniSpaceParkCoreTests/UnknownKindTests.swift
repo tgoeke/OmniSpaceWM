@@ -77,6 +77,17 @@ private let wellInView = rect(500, 300, 440, 100)
         }
     }
 
+    /// Its application has just started, and does not report it at first. Then it goes behind the Dock.
+    @Test(arguments: bothRuns) func aWindowThatWasInReachAtTheStartIsNoHelper(arguments: [String]) throws {
+        for (kind, isSaid) in [(AppWindow.Kind.ordinary, true), (.other, false)] {
+            let mac = FakeMac(displays: withDock, applications: [notes])
+            mac.add(notes, wellInView, kind: kind, reported: false)
+            mac.beforeLastList { $0.change(0) { ($0.frame, $0.isReported) = (behindTheDock, true) } }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [isSaid ? notChecked : nothingLost], "\(kind): \(report.text)")
+        }
+    }
+
     /// It opens after its application was read, and before the first list.
     @Test(arguments: [behindTheDock, underTheMenuBar], bothRuns) func aWindowThatOpensBeforeTheFirstListIsSaid(place: CGRect, arguments: [String]) throws {
         for (isReported, kind, isSaid) in [(true, AppWindow.Kind.ordinary, true), (false, .ordinary, true), (true, .other, false)] {
