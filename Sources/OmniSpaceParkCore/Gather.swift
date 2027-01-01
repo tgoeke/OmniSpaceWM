@@ -740,12 +740,9 @@ public struct Gather: Sendable {
             let windows = windows[pid] ?? []
             /// Those that have a hidden toolbar among `windows`, if they are fullscreen.
             let parents = listed.windows.filter { parent in parent.pid == pid && windows.contains { mac.displays.hide($0.frame, of: parent.frame) } }
-            func canBelongThere(_ window: ListedWindow) -> Bool {
-                !mac.displays.lose(window.frame, isOrdinary: false) || parents.contains { mac.displays.hide(window.frame, of: $0.frame) }
-            }
             // Only its application knows whether one that is partly behind the Dock, for example, is a bar that belongs there. If it has
             // quit meanwhile, its windows are gone.
-            guard windows.allSatisfy(canBelongThere), goesOn(),
+            guard !parents.isEmpty || windows.allSatisfy({ !mac.displays.lose($0.frame, isOrdinary: false) }), goesOn(),
                 known[pid] != nil || !mac.canNameApplications || mac.mayControl(application) == true, goesOn(),
                 let reported = ask(
                     application, for: windows + parents, while: goesOn, answered: { answeredAt.value.withLock { $0[pid] = .now } }, on: mac)
