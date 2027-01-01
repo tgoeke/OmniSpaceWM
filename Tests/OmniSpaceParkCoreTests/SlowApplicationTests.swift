@@ -150,6 +150,64 @@ import Testing
         }
     }
 
+    // MARK: The end of a round
+
+    /// The answer before the second move comes just after the end of the first round.
+    @Test func aWindowThatWasTooLateIsMovedInTheNextRound() throws {
+        let mac = FakeMac()
+        add(2, to: mac)
+        var limits = Limits(Settings())
+        (limits.reading, limits.moving, limits.whole) = (.milliseconds(200), .seconds(2), .seconds(2.2))
+        (limits.settle, limits.lastLook) = (.zero, .milliseconds(100))
+        let start = ContinuousClock.now
+        let steps = Shared(0)
+        mac.atEachStep { mac, _ in
+            // The first one still belongs to the answer about Mission Control, and the second one to that of the application.
+            guard mac.missionControlReads == 3, steps.value.withLock({ $0 += 1; return $0 }) == 2 else { return }
+            Thread.sleep(forTimeInterval: max(0, (start + .seconds(2.3) - .now).inSeconds))
+        }
+        let report = try gather(on: mac, limits: limits)
+        #expect(mac.hiddenReads == 2)
+        #expect(report.lines == ["Moved 2 windows to the main display:", "  Notes: 2", "MSG: 1104"], "\(report.text)")
+    }
+
+    /// The application answers only once the result is known. There would be time left for another round.
+    @Test func noRoundStartsAfterTheEndOfTheRun() throws {
+        let mac = FakeMac()
+        add(5, to: mac)
+        let hasAnswered = Shared(false)
+        mac.afterFirstMove { _ in
+            Thread.sleep(forTimeInterval: 3)
+            hasAnswered.value.withLock { $0 = true }
+        }
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.status == 1 && report.lines.contains("ERR: 1008") && !hasAnswered.value.withLock { $0 }, "\(report.text)")
+        while !hasAnswered.value.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.1) }
+        Thread.sleep(forTimeInterval: 0.3)
+        #expect(mac.requests.count == 1)
+    }
+
+    @Test func usedExtraTimeIsNeverGivenBack() {
+        var limits = limits
+        limits.extraTime = .seconds(10)
+        let (extra, usual) = (ExtraTime(limits), ContinuousClock.now)
+        #expect(extra.extend(usual, to: usual + .seconds(8)) == usual + .seconds(8))
+        #expect(extra.extend(usual, to: usual + .seconds(2)) == usual + .seconds(2) && extra.used == .seconds(8))
+        #expect(extra.extend(usual, to: usual + .seconds(20)) == usual + .seconds(10) && extra.used == .seconds(10))
+    }
+
+    /// The time was extended only for the one that has ended since.
+    @Test func nobodyWaitsLongerThanForThoseThatAreLeft() {
+        let ice = DispatchSemaphore(value: 0)
+        defer { ice.signal() }
+        let start = ContinuousClock.now
+        let results = runTogether([1, 2], until: start + .milliseconds(50), extend: { $0.contains(1) ? start + .seconds(20) : nil }) { key in
+            if key == 2 { ice.wait() } else { Thread.sleep(forTimeInterval: 0.3) }
+            return key
+        }
+        #expect(results == [1: 1] && .now - start < .seconds(10))
+    }
+
     // MARK: The end of a run that takes too long
 
     @Test func theWatchdogWaitsForAnExtendedRun() throws {
