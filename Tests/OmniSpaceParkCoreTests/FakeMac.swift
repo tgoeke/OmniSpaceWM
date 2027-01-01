@@ -178,6 +178,8 @@ final class FakeMac: Mac {
         var isLastLook = false
         var hasLookedForTheLastTime = false
         var missionControlReadAt = 0
+        /// When an application last put a window back by itself.
+        var wasPutBackAt = -1
         var needlessMoves: [(window: Int, readAt: Int)] = []
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
         var afterFirstMove: (@Sendable (FakeMac) -> Void)?
@@ -661,6 +663,7 @@ final class FakeMac: Mac {
             if looks > state.windows[window].answersOnlyPlaces { return .failure(NoAnswer()) }
             switch behavior(of: state.windows[window]) {
             case .movesBack where looks > 1:
+                if state.windows[window].frame != state.windows[window].original { state.wasPutBackAt = state.steps }
                 state.windows[window].frame = state.windows[window].original
             case .movesBackAndStopsAnswering where looks > 1:
                 state.windows[window].frame = state.windows[window].original
@@ -669,6 +672,7 @@ final class FakeMac: Mac {
                 return .failure(NoAnswer(isForbidden: true))
             case .movesBackLater:
                 if let movedAt = state.windows[window].movedAt, .now - movedAt >= .milliseconds(20) {
+                    if state.windows[window].frame != state.windows[window].original { state.wasPutBackAt = state.steps }
                     state.windows[window].frame = state.windows[window].original
                 }
             case .growsBackLater:
@@ -695,7 +699,9 @@ final class FakeMac: Mac {
             let found = state.windows[window]
             let isRight = displays.reach(found.frame) && displays.reach(found.listed) && !TwoPlaces(reported: found.frame, listed: found.listed).areApart
             if isRight, found.isListed, found.kind == .ordinary, found.frame.origin != position {
-                state.needlessMoves.append((window, min(state.missionControlReadAt, max(found.lookedAt, found.placedAt))))
+                let readAt = min(state.missionControlReadAt, max(found.lookedAt, found.placedAt))
+                // Before that, the run could see only where it was.
+                if state.wasPutBackAt < state.missionControlReadAt { state.needlessMoves.append((window, readAt)) }
             }
             return self.behavior(of: state.windows[window])
         }
