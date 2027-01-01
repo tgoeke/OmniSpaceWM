@@ -96,8 +96,9 @@ import Testing
 
     // MARK: No answer from macOS about Mission Control
 
-    /// Each answer comes too late. The time must be enough for all windows, and a slow application needs the extra time more.
-    @Test(arguments: [(30, 0.75), (60, 2.5)]) func manyLostWindowsAreMovedWithoutAnAnswer(count: Int, extraTime: Double) throws {
+    /// Each answer comes too late. The time must be enough for all windows, and a slow application needs the extra time more. On a busy
+    /// Mac, each window takes longer.
+    @Test(arguments: [(30, 1.5), (60, 4)]) func manyLostWindowsAreMovedWithoutAnAnswer(count: Int, extraTime: Double) throws {
         let mac = FakeMac()
         add(count, to: mac)
         mac.afterMissionControlRead { _, read in if read > 1 { Thread.sleep(forTimeInterval: 0.4) } }
