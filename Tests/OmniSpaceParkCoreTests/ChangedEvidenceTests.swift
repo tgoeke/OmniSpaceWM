@@ -80,6 +80,33 @@ private let new = app(77, "New")
         }
     }
 
+    /// macOS still lists it out of reach, maybe only for a moment. So nobody knows whether it can be seen.
+    @Test(arguments: bothRuns) func aWindowThatGoesAwayBetweenTheLooksIsNotNamed(arguments: [String]) throws {
+        let changes: [@Sendable (inout FakeMac.Window) -> Void] = [{ $0.kind = .minimized }, { $0.isClosedForApplication = true }]
+        for (index, change) in changes.enumerated() {
+            let mac = FakeMac()
+            mac.add(notes, inView, offScreen: .outsideEveryDisplay)
+            changeBetweenTheLooks(of: mac) { $0.change(0) { $0.frame = lost } } _: {
+                $0.change(0) { $0.frame = lost.offsetBy(dx: 0, dy: 50) }
+                $0.change(0, change)
+            }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [notChecked] && mac.listReads == 3, "\(index): \(report.text)")
+        }
+    }
+
+    /// The first of the two lists still counts for it.
+    @Test(arguments: bothRuns) func withoutASecondListALostWindowIsStillNamed(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, inView)
+        changeBetweenTheLooks(of: mac) {
+            $0.change(0) { $0.frame = lost }
+            $0.loseLists()
+        } _: { _ in }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == ["One application window (Notes) is now out of reach. Run the command again. ERR: 1014", notChecked], "\(report.text)")
+    }
+
     /// The toolbar stays hidden past the edge, but its window is no longer fullscreen.
     @Test(arguments: bothRuns) func aBarWithoutItsFullscreenWindowIsNamed(arguments: [String]) throws {
         let mac = FakeMac()
@@ -113,6 +140,17 @@ private let new = app(77, "New")
         }
         let report = try gather(on: mac, isAtTerminal: true)
         #expect(!report.text.contains("ERR: 1001") && mac.openings == 0 && report.lines.contains(notChecked), "\(report.text)")
+    }
+
+    /// It closes the lost one, as it says itself. macOS gives no list of all windows. Then the permission is taken back.
+    @Test func aWindowThatItsApplicationClosedIsNoReasonToAllowIt() throws {
+        let mac = FakeMac(givesOffScreenList: false)
+        mac.add(notes, lost)
+        mac.add(notes, inView)
+        mac.beforeLastList { $0.change(0) { $0.isClosed = true } }
+        mac.atEachStep { mac, _ in if mac.windows[0].looksAgain == 1 { mac.forbid(notes) } }
+        let report = try gather(["--dry-run"], on: mac)
+        #expect(!report.text.contains("ERR: 1001") && report.lines.contains(notChecked) && mac.looksAgain == 2, "\(report.text)")
     }
 
     /// macOS does not say whether its window is still open, but has it out of reach.
@@ -178,6 +216,19 @@ private let new = app(77, "New")
         #expect(report.lines.contains(notChecked) && report.status == 1, "\(report.text)")
     }
 
+    /// It gets its size, and then somebody opens Mission Control for a moment. So it is not moved, and nobody knows whether that would work.
+    @Test func aPlaceThatIsNotCorrectedBecauseOfMissionControlIsSaid() throws {
+        let mac = FakeMac(behaviors: [1: .refusesUntilItFits])
+        mac.add(notes, rect(5051, 200, 4000, 2500))
+        mac.afterMissionControlRead { mac, _ in if mac.requests.count == 1 { mac.slowDown(by: 0.15) } }
+        mac.afterSizeChange { $0.set(.open) }
+        mac.beforeLastList { $0.set(.closed) }
+        var limits = Limits(Settings())
+        (limits.settle, limits.secondLook, limits.missionControl) = (.zero, .zero, .milliseconds(20))
+        let report = try gather(on: mac, limits: limits)
+        #expect(mac.requests.count == 2 && report.text.contains("ERR: 1007") && report.lines.contains(notChecked), "\(report.text)")
+    }
+
     /// Each answer about Mission Control takes longer than it may be old. Another one would not be newer, so it would only cost time.
     @Test func slowAnswersAboutMissionControlAreNotRepeatedForACorrection() throws {
         let mac = FakeMac(applications: [notes], behaviors: [1: .shrinksWhenMoved])
@@ -234,6 +285,14 @@ private let new = app(77, "New")
         }
     }
 
+    /// Both places of the bar are within a display.
+    @Test(arguments: bothRuns) func aBarOfANewApplicationWithTwoPlacesIsSaid(arguments: [String]) throws {
+        let mac = FakeMac(displays: [withDock, right])
+        mac.open(new)
+        mac.change(mac.add(new, behindTheDock, kind: .other)) { $0.listedAside = CGVector(dx: 400, dy: 0) }
+        #expect(try gather(arguments, on: mac).lines == [notChecked])
+    }
+
     /// One that was running already opens it, or it was on another Space. Nobody asked about it before.
     @Test(arguments: [FakeMac.OffScreen.tab, .otherSpace], bothRuns) func aNewWindowBehindTheDockIsSaid(from place: FakeMac.OffScreen, arguments: [String]) throws {
         for (isReported, kind, isSaid) in [(true, AppWindow.Kind.ordinary, true), (false, .ordinary, true), (true, .other, false)] {
@@ -245,6 +304,36 @@ private let new = app(77, "New")
                 let report = try gather(arguments, on: mac)
                 #expect(report.lines == [isSaid ? notChecked : nothingLost], "\(isReported) \(kind) \(givesNumbers): \(report.text)")
             }
+        }
+    }
+
+    /// The report names it, or its application, already.
+    @Test(arguments: bothRuns) func aNewWindowThatIsNamedIsSaidOnce(arguments: [String]) throws {
+        for (behavior, frame, line) in [
+            (FakeMac.Behavior.normal, lost, "One application window (Notes) is now out of reach. Run the command again. ERR: 1014"),
+            (.givesNoAnswerWhenReadAgain, behindTheDock, "One application did not answer (Notes). ERR: 1009"),
+        ] {
+            let mac = FakeMac(displays: [withDock, right], behaviors: [1: behavior])
+            mac.add(notes, rect(300, 300, 800, 600))
+            let new = mac.add(notes, frame, reported: false, offScreen: .tab)
+            mac.beforeLastList { $0.change(new) { ($0.isListed, $0.offScreen) = (true, nil) } }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [line], "\(report.text)")
+        }
+    }
+
+    /// Its application was hidden at the start. The bar has two places within a display.
+    @Test(arguments: bothRuns) func aNewBarOfAnApplicationThatIsShownIsCompared(arguments: [String]) throws {
+        let hidden = app(1, "Notes", hidden: true)
+        for (aside, isSaid) in [(400.0, true), (0, false)] {
+            let mac = FakeMac(displays: [withDock, right], applications: [hidden])
+            mac.add(hidden, behindTheDock, kind: .other, reported: false)
+            mac.beforeLastList {
+                $0.show(hidden)
+                $0.change(0) { ($0.isReported, $0.listedAside) = (true, CGVector(dx: aside, dy: 0)) }
+            }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [isSaid ? notChecked : nothingLost], "\(report.text)")
         }
     }
 

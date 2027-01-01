@@ -106,6 +106,8 @@ import Testing
         expect(verdict(.good(elsewhere), Past(outcome: .stuck, landed: (lost, lost), wasLost: true)), nil)
         // It is in reach and stays where it was.
         expect(verdict(.good(inView), Past(outcome: .stuck, landed: (inView, inView), wasBroughtBack: true)), .stuck)
+        // Somebody took it elsewhere since, but it still did not go where it was sent.
+        expect(verdict(.good(elsewhere), Past(outcome: .stuck, landed: (inView, inView), wasBroughtBack: true)), .stuck)
         expect(verdict(.good(inView), misplaced), nil, .before)
         expect(verdict(.good(inView), misplaced, isDryRun: true), nil, .now)
     }

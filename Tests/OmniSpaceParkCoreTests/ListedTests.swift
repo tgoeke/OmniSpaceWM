@@ -34,6 +34,19 @@ import Testing
         #expect(inReach.isComplete && inReach.doubtful.map(\.number) == [1000])
     }
 
+    /// The first list of all windows has it on another Space. At the second one, which another window needs, macOS refuses to say.
+    @Test func aWindowThatLeftIsNotOpenAfterARefusal() throws {
+        let mac = FakeMac()
+        mac.add(notes, inView)
+        mac.add(safari, elsewhere, offScreen: .openButRefusedAtLook(1))
+        mac.duringOffScreenList { mac in
+            let isFirst = mac.offScreenReads == 0
+            mac.change(0) { ($0.isListed, $0.offScreen) = (false, isFirst ? .otherSpace : .refused) }
+        }
+        let listed = try #require(mac.list(until: .now + .seconds(5)).listed)
+        #expect(mac.offScreenReads == 2 && listed.doubtful.map(\.number) == [1000] && listed.windows.map(\.number) == [1001])
+    }
+
     /// It was refused at the first one.
     @Test func theSecondQuestionCountsMore() throws {
         let refused: @Sendable (inout FakeMac.Window) -> Void = { ($0.isListed, $0.offScreen, $0.frame) = (false, .refused, lost) }
