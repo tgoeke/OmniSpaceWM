@@ -424,7 +424,7 @@ import Testing
 
     /// The same without its number, so that nobody knows whether it is the window that macOS lists. Then nobody has to quit Notes.
     @Test(arguments: [false, true]) func aWindowJustWithinReachWithoutANumberIsNotCalledUnreported(isSlow: Bool) throws {
-        let mac = FakeMac(applications: [notes], givesNumbers: isSlow, numberTakes: isSlow ? 2 : 0)
+        let mac = FakeMac(applications: [notes], givesNumbers: isSlow, numberTakes: isSlow ? 4 : 0)
         mac.change(mac.add(notes, rect(4951, 200, 800, 600))) { $0.listedAside = CGVector(dx: 4, dy: 0) }
         var limits = Limits(Settings())
         limits.reading = .seconds(1)
