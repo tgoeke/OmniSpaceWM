@@ -1,32 +1,5 @@
 import CoreGraphics
 
-/// What macOS says about a window at the end.
-enum Entry: Equatable, Sendable {
-    case listed(ListedWindow)
-    /// macOS refused to say whether it is open.
-    case doubtful(ListedWindow)
-    case notInView
-    /// There was no list, or no complete one.
-    case notKnown
-
-    var window: ListedWindow? {
-        switch self {
-        case .listed(let window), .doubtful(let window): window
-        case .notInView, .notKnown: nil
-        }
-    }
-}
-
-extension Listed {
-    /// `number` is nil for a window that belongs to no entry, as far as is known.
-    func entry(of number: Int?) -> Entry {
-        guard let number else { return isComplete ? .notInView : .notKnown }
-        if let window = windows.first(where: { $0.number == number }) { return .listed(window) }
-        if let window = doubtful.first(where: { $0.number == number }) { return .doubtful(window) }
-        return refused?.contains(number) == false ? .notInView : .notKnown
-    }
-}
-
 /// Which entry of macOS belongs to each reported window. One without a number has it from its place.
 struct Matches {
     struct Match {

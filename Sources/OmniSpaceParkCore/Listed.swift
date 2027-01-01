@@ -3,19 +3,53 @@ import CoreGraphics
 /// The windows that macOS lists.
 struct Listed: Sendable {
     var windows: [ListedWindow]
-    /// Those that are missing in `windows` because macOS refused to say whether they are open. Nil if it gave no list of
-    /// the windows that are not on the screen.
+    /// Those of `doubtful` that matter, whatever an application says. Nil if macOS gave no list of the windows that are not on the
+    /// screen, or if it did not say at each question that Mission Control was closed.
     var refused: Set<Int>?
-    /// The other ones for which macOS refused. They count only if an application reports them, or if they can belong to one that was
-    /// opened or shown again during the run.
+    /// Those that are missing in `windows` because macOS refused to say whether they are open, with their newest places.
     var doubtful: [ListedWindow] = []
 
     /// Whether macOS said of every window that matters whether it is open.
     var isComplete: Bool { refused?.isEmpty == true }
 
     func listing(of number: Int) -> Listing {
-        if let window = windows.first(where: { $0.number == number }) { return .at(window.frame) }
-        return refused.map { !$0.contains(number) } == true ? .notInView : .notKnown
+        switch entry(of: number) {
+        case .listed(let window): .at(window.frame)
+        case .notInView: .notInView
+        case .doubtful, .notKnown: .notKnown
+        }
+    }
+
+    /// The newest answer about a number, for every step that needs one. What macOS refuses for another window changes nothing.
+    /// `number` is nil for a window that belongs to no entry, as far as is known.
+    func entry(of number: Int?) -> Entry {
+        guard let number else { return isComplete ? .notInView : .notKnown }
+        if let window = windows.first(where: { $0.number == number }) { return .listed(window) }
+        if let window = doubtful.first(where: { $0.number == number }) { return .doubtful(window) }
+        return refused == nil ? .notKnown : .notInView
+    }
+
+    /// Those of one application, by their numbers.
+    func entries(of application: Application) -> [Int: Entry] {
+        let all = windows.map { ($0, Entry.listed($0)) } + doubtful.map { ($0, .doubtful($0)) }
+        return Dictionary(all.filter { $0.0.pid == application.pid }.map { ($0.0.number, $0.1) }, uniquingKeysWith: { first, _ in first })
+    }
+}
+
+/// What macOS says about a window, with its place.
+enum Entry: Equatable, Sendable {
+    case listed(ListedWindow)
+    /// macOS refused to say whether it is open.
+    case doubtful(ListedWindow)
+    case notInView
+    /// There was no list, or no complete one.
+    case notKnown
+
+    var window: ListedWindow? {
+        switch self {
+        case .listed(let window), .doubtful(let window): window
+        case .notInView, .notKnown: nil
+        }
     }
 }
 
@@ -102,23 +136,23 @@ extension MacReader {
         }
         // A window that has just closed is gone at the second question. The newest answer decides where each one is, and whether it is open.
         let newest = areDoubtful(first) ? known() ?? first : first
-        /// Where each one was when macOS last said that it is open.
+        /// Where macOS last said that each one is open. That it was not open says nothing about a refusal after that.
         var places = Dictionary(windows.map { ($0.number, $0.frame) }, uniquingKeysWith: { first, _ in first })
-        for other in first where other.isOpenHere == true { places[other.window.number] = other.window.frame }
-        let closed = Set(first.filter { $0.isOpenHere == false }.map(\.window.number))
+        for other in first { if let isOpen = other.isOpenHere { places[other.window.number] = isOpen ? other.window.frame : nil } }
         var open: [Int: ListedWindow] = [:]
         var (refused, doubtful): (Set<Int>, [ListedWindow]) = ([], [])
         for (window, isOpen) in newest.map({ ($0.window, $0.isOpenHere) }) {
-            let place = places[window.number]
-            if isOpen == true || isOpen == nil && place == window.frame {
+            if isOpen == true || isOpen == nil && places[window.number] == window.frame {
                 open[window.number] = window
-            } else if isOpen == nil, place != nil || !closed.contains(window.number) {
-                if matters(window) { refused.insert(window.number) } else if mayMatter(window) { doubtful.append(window) }
+            } else if isOpen == nil {
+                if matters(window) { refused.insert(window.number) } else if !mayMatter(window) { continue }
+                doubtful.append(window)
             }
         }
         // Each keeps its depth. Those that came onto the screen only after the first list are last.
         windows = windows.compactMap { open.removeValue(forKey: $0.number) } + newest.compactMap { open.removeValue(forKey: $0.window.number) }
-        answer.listed = Listed(windows: windows, refused: refused, doubtful: doubtful)
+        // Once it was not closed, another question would have to confirm all of this.
+        answer.listed = Listed(windows: windows, refused: answer.isMissionControlOpen == false ? refused : nil, doubtful: doubtful)
         answer.owners?.formUnion(windows.filter(owns).map(\.pid))
         return answer
     }

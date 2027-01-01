@@ -619,9 +619,16 @@ public struct Gather: Sendable {
         findings.forbidden.formUnion(evidence.forbidden)
         findings.unchecked += evidence.silent.filter { !findings.unchecked.contains($0) }
         let windows = evidence.list.listed?.windows ?? []
-        // Only a complete list shows that a window has closed. But an old place is no reason to say where a window is now.
-        let numbers = Set(windows.map(\.number) + evidence.states.keys.compactMap { seen.numbers[$0] })
-        let placed = windows + (findings.hasWindowList ? [] : seen.listed.filter { !numbers.contains($0.number) })
+        // One that its application says something good about is no reason.
+        let good = Set(evidence.states.filter { !$0.value.isBad }.keys.compactMap { seen.numbers[$0] })
+        // The place from the start counts only if macOS says nothing newer about that window.
+        let placed = windows + seen.listed.filter { !good.contains($0.number) }.compactMap { window in
+            switch evidence.list.listed?.entry(of: window.number) ?? .notKnown {
+            case .doubtful(let newest): newest
+            case .notKnown: window
+            case .listed, .notInView: nil
+            }
+        }
         func hasLostWindow(_ application: Application) -> Bool { placed.contains { wouldMove($0, of: application, on: mac) == true } }
         func hasLostDialog(_ application: Application) -> Bool {
             !application.isHidden && windows.contains {

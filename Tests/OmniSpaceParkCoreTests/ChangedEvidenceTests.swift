@@ -25,6 +25,52 @@ private let new = app(77, "New")
         }
     }
 
+    // MARK: The newest answer about a number
+
+    /// Another window makes macOS ask once more. This one was on another Space until then.
+    @Test(arguments: [AppWindow.Kind.ordinary, .other], bothRuns) func anOlderAnswerAboutTheSpaceHidesNoNewPlace(kind: AppWindow.Kind, arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, inView, kind: kind, offScreen: .otherSpace, layer: kind == .other ? 3 : 0)
+        mac.add(safari, inView, kind: .other, offScreen: .openButRefusedAtLook(2), layer: 3)
+        mac.duringOffScreenList { if $0.offScreenReads == 2 { $0.change(0) { ($0.frame, $0.offScreen) = (lost, .refused) } } }
+        let report = try gather(arguments, on: mac)
+        #expect(mac.offScreenReads == 3 && report.lines == [notChecked], "\(report.text)")
+    }
+
+    /// The terminal may not control Notes, whose window closes during the run.
+    @Test func aRefusalForAnotherWindowIsNoReasonToAllowAnApplication() throws {
+        let mac = FakeMac(behaviors: [1: .forbidden])
+        mac.add(notes, lost)
+        let panel = mac.add(safari, inView, reported: false)
+        mac.beforeLastList { mac in
+            mac.change(0) { $0.isClosed = true }
+            mac.change(panel) { ($0.frame, $0.isListed, $0.offScreen) = (lost, false, .refused) }
+        }
+        let report = try gather(on: mac, isAtTerminal: true)
+        #expect(!report.text.contains("ERR: 1001") && mac.openings == 0 && report.lines.contains(notChecked), "\(report.text)")
+    }
+
+    /// macOS does not say whether its window is still open, but has it out of reach.
+    @Test func aRefusedWindowIsStillAReasonToAllowItsApplication() throws {
+        for (start, isNamed) in [(lost, true), (inView, true)] {
+            let mac = FakeMac(behaviors: [1: .forbidden])
+            mac.add(notes, start)
+            mac.beforeLastList { $0.change(0) { ($0.frame, $0.isListed, $0.offScreen) = (lost.offsetBy(dx: 0, dy: 50), false, .refused) } }
+            let report = try gather(on: mac)
+            #expect(report.text.contains("ERR: 1001") == isNamed && report.lines.contains(notChecked), "\(report.text)")
+        }
+    }
+
+    /// It opens while macOS is asked once more, so nobody knows what the last list says.
+    @Test(arguments: [FakeMac.MissionControl.open, .notKnown], bothRuns) func missionControlAtTheRepeatedQuestionIsSaid(state: FakeMac.MissionControl, arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, inView, kind: .other, layer: 3)
+        mac.change(0) { ($0.isListed, $0.offScreen) = (false, .openButRefusedAtLook(2)) }
+        mac.duringOffScreenList { if $0.offScreenReads == 2 { $0.set(state) } }
+        let report = try gather(arguments, on: mac)
+        #expect(mac.offScreenReads == 3 && report.lines.contains(notChecked) && report.status == 1, "\(report.text)")
+    }
+
     // MARK: Before a request
 
     /// Its application has it far out of reach. macOS has it in reach again after a small step, by 103 instead of 95 points.
