@@ -665,21 +665,8 @@ public struct Gather: Sendable {
         var evidence = Evidence(list: mac.list(until: deadline))
         evidence.sawMissionControl = evidence.list.isMissionControlOpen == true
         let listed = evidence.list.listed
-        // One that was shown again has its windows in the list.
-        let pids = Set(((listed?.windows ?? []) + (listed?.doubtful ?? [])).map(\.pid))
-        evidence.hidden = areHidden(mac.applications.filter { $0.isHidden && pids.contains($0.pid) }, on: mac)
-
-        let toRead = seen.all.filter { application, window in
-            if findings.forbidden.contains(application) || seen.isUnsettled(window) { return false }
-            if seen.outcomes[window.id] == .toMove { return true }
-            // One that was read only partly is named for that.
-            let isPartly = seen.partly.contains(application) && seen.landed[window.id] == nil && seen.suspects[window.id] == nil
-            guard let listed, !isPartly else { return false }
-            return switch listed.entry(of: window.number) {
-            case .listed, .doubtful: true
-            case .notInView, .notKnown: window.number == nil
-            }
-        }
+        askWhoIsHidden(&evidence, on: mac)
+        let toRead = windowsThatCount(in: listed, seen, findings)
         // The questions about an application that did not answer need some of the time.
         let isAnyoneLeft = !findings.unchecked.isEmpty || !findings.forbidden.isEmpty
         let usual = start + limits.whole - (isAnyoneLeft ? limits.lastLook : .zero)
@@ -692,10 +679,30 @@ public struct Gather: Sendable {
         judgePlaces(of: toRead, matches, seen, &evidence, on: mac)
 
         let open = needsSecondLook(toRead, matches, seen, evidence)
-        if !open.isEmpty { lookTwice(at: open, seen, &evidence, until: usual, on: mac) }
+        if !open.isEmpty { lookTwice(at: open, seen, findings, &evidence, until: usual, on: mac) }
         // Nobody is silent whose windows needed no answer.
-        evidence.silent.formIntersection(toRead.filter { evidence.unread.contains($0.window.id) }.map(\.application))
+        evidence.silent.formIntersection(seen.all.filter { evidence.unread.contains($0.window.id) }.map(\.application))
         return evidence
+    }
+
+    private func windowsThatCount(in listed: Listed?, _ seen: Seen, _ findings: Findings) -> [Reported] {
+        seen.all.filter { application, window in
+            if findings.forbidden.contains(application) || seen.isUnsettled(window) { return false }
+            if seen.outcomes[window.id] == .toMove { return true }
+            // One that was read only partly is named for that.
+            let isPartly = seen.partly.contains(application) && seen.landed[window.id] == nil && seen.suspects[window.id] == nil
+            guard let listed, !isPartly else { return false }
+            return switch listed.entry(of: window.number) {
+            case .listed, .doubtful: true
+            case .notInView, .notKnown: window.number == nil
+            }
+        }
+    }
+
+    /// Only those that were hidden at the start. One that was shown again has its windows in the list.
+    private func askWhoIsHidden(_ evidence: inout Evidence, on mac: any MacReader) {
+        let pids = Set(((evidence.list.listed?.windows ?? []) + (evidence.list.listed?.doubtful ?? [])).map(\.pid))
+        evidence.hidden.merge(areHidden(mac.applications.filter { $0.isHidden && pids.contains($0.pid) }, on: mac)) { $1 }
     }
 
     private func areHidden(_ applications: [Application], on mac: any MacReader) -> [Application: Bool] {
@@ -727,12 +734,21 @@ public struct Gather: Sendable {
         return windows.filter { ids.contains($0.window.id) || $0.window.number == nil && unnumbered.contains($0.application) }
     }
 
-    private func lookTwice(at open: [Reported], _ seen: Seen, _ evidence: inout Evidence, until usual: Instant, on mac: any MacReader) {
-        let before = evidence.states
+    private func lookTwice(
+        at open: [Reported], _ seen: Seen, _ findings: Findings, _ evidence: inout Evidence, until usual: Instant, on mac: any MacReader
+    ) {
+        let (before, first) = (evidence.states, evidence.list.listed)
         guard .now + limits.secondLook < usual + extra.used else { return evidence.unread.formUnion(open.map(\.window.id)) }
         Thread.sleep(forTimeInterval: limits.secondLook.inSeconds)
         evidence.list = mac.list(until: lastAnswer)
         if evidence.list.isMissionControlOpen == true { evidence.sawMissionControl = true }
+        askWhoIsHidden(&evidence, on: mac)
+        // A window can have come back only now, and its application can have said something else before.
+        let ids = Set(open.map(\.window.id))
+        let new = windowsThatCount(in: evidence.list.listed, seen, findings).filter { _, window in
+            window.number != nil && evidence.list.listed?.entry(of: window.number).window != nil && first?.entry(of: window.number).window == nil
+        }
+        let open = open + new.filter { !ids.contains($0.window.id) }
         let answered = read(open, &evidence, until: usual, on: mac)
         evidence.unread.formUnion(open.map(\.window.id).filter { !answered.contains($0) })
         judgePlaces(of: open.filter { answered.contains($0.window.id) }, evidence.matches(seen.reported, on: mac.displays), seen, &evidence, on: mac)
@@ -920,15 +936,10 @@ public struct Gather: Sendable {
         let isAnyMissed = seen.all.contains { application, window in
             guard let state = evidence.states[window.id] else { return false }
             let now = evidence.windows[window.id] ?? nil
-            func lose(_ frame: CGRect) -> Bool { displays.lose(frame, isOrdinary: now?.kind != .other) }
-            if case .good = state {
-                // It was good at the first of two looks. A point more or less decides nothing here either.
-                guard case .listed(let listed) = matches[window].entry, lose(listed.frame) else { return false }
-                return switch evidence.state(of: window, in: application, seen.reported, matches, on: displays) {
-                case .lost, .split: true
-                default: false
-                }
-            }
+            func lose(_ frame: CGRect) -> Bool { displays.lose(frame, isOrdinary: now.map { $0.kind != .other } ?? false) }
+            // It was read only at the first of two looks. The place that its application gave then is no reason by itself.
+            if !state.isBad, let listed = matches[window].entry.window, lose(listed.frame),
+                evidence.state(of: window, in: application, seen.reported, matches, on: displays)?.isBad == true { return true }
             guard window.number == nil else { return false }
             // Another window of its size can have its entry.
             if state == .notInView, !seen.notInView.contains(window.id), let now, lose(now.frame), !evidence.isHidden(application) { return true }

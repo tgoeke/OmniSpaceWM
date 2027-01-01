@@ -105,11 +105,13 @@ private let farAway = rect(9000, 0, 800, 600)
 
     /// macOS did not list it at the start, and its layer alone says nothing.
     @Test(arguments: bothRuns) func aRestoredWindowThatIsCalledClosedIsNotForgotten(arguments: [String]) throws {
-        let mac = FakeMac()
-        mac.add(notes, lost, kind: .minimized, layer: 8)
-        mac.beforeLastList { $0.change(0) { ($0.kind, $0.isClosedForApplication) = (.ordinary, true) } }
-        let report = try gather(arguments, on: mac)
-        #expect(report.status == 1, "\(report.text)")
+        for givesNumbers in [true, false] {
+            let mac = FakeMac(givesNumbers: givesNumbers)
+            mac.add(notes, lost, kind: .minimized, layer: 8)
+            mac.beforeLastList { $0.change(0) { ($0.kind, $0.isClosedForApplication) = (.ordinary, true) } }
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 1 && (givesNumbers || report.lines.contains(notChecked)), "\(report.text)")
+        }
     }
 
     /// Its application is not named, whatever the window was before.
@@ -167,6 +169,142 @@ private let farAway = rect(9000, 0, 800, 600)
         for _ in 0..<2 { mac.add(notes, lost, kind: .other, layer: 3) }
         mac.beforeLastList { $0.change(1) { $0.isClosed = true } }
         #expect(try gather(arguments, on: mac).lines == ["Could not move one application dialog or panel (Notes). ERR: 1013"])
+    }
+
+    // MARK: Between the last two looks
+
+    /// Changes the first window between the last two looks. Another one that closes then is the reason for the second.
+    private func changeBetweenTheLooks(of mac: FakeMac, _ change: @escaping @Sendable (FakeMac) -> Void) {
+        let other = mac.add(safari, elsewhere)
+        mac.beforeLastList { mac in
+            if mac.listReads == 1 { mac.change(other) { $0.isClosedForApplication = true } } else if mac.listReads == 2 {
+                mac.change(other) { $0.isClosed = true }
+                change(mac)
+            }
+        }
+    }
+
+    /// It was good, refused, minimized or on another Space at the first one. Then it is out of reach, or still in reach.
+    @Test(arguments: [0, 3], bothRuns) func theNewestListCountsForEveryWindow(layer: Int, arguments: [String]) throws {
+        let starts: [(kind: AppWindow.Kind, offScreen: FakeMac.OffScreen?)] = [(.ordinary, nil), (.ordinary, .refused), (.ordinary, .otherSpace), (.minimized, .otherSpace)]
+        for (index, start) in starts.enumerated() {
+            for (place, isRefused) in [(lost, false), (lost, true), (elsewhere, false), (elsewhere, true)] {
+                let mac = FakeMac()
+                mac.add(notes, inView, kind: start.kind, offScreen: start.offScreen, layer: layer)
+                changeBetweenTheLooks(of: mac) {
+                    $0.change(0) { ($0.kind, $0.frame, $0.isListed, $0.offScreen) = (.ordinary, place, !isRefused, isRefused ? .refused : nil) }
+                }
+                let report = try gather(arguments, on: mac)
+                #expect(report.status == (place == lost ? 1 : 0) && mac.listReads == 3 && mac.requests.isEmpty, "\(index), refused \(isRefused): \(report.text)")
+            }
+        }
+    }
+
+    /// Somebody restores it between the looks and drags it, so macOS has its old place for a moment.
+    @Test(arguments: bothRuns) func aWindowThatIsRestoredAndDraggedIsNoReason(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, inView, kind: .minimized)
+        changeBetweenTheLooks(of: mac) { $0.change(0) { ($0.kind, $0.frame, $0.listedAside) = (.ordinary, elsewhere, CGVector(dx: 400, dy: 0)) } }
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 0 && mac.requests.isEmpty && mac.listReads == 3, "\(report.text)")
+    }
+
+    /// Its application was hidden until then. macOS does not say whether the window is open.
+    @Test(arguments: bothRuns) func anApplicationThatIsShownBetweenTheLooksIsNotForgotten(arguments: [String]) throws {
+        let hidden = app(1, "Notes", hidden: true)
+        for (place, isLost) in [(lost, true), (inView, false)] {
+            let mac = FakeMac(applications: [hidden, safari])
+            mac.add(hidden, place, offScreen: .refused)
+            changeBetweenTheLooks(of: mac) { $0.show(hidden) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines.contains(notChecked) == isLost && report.status == (isLost ? 1 : 0), "\(report.text)")
+        }
+    }
+
+    /// At the first of the last two looks, it was on another Space or minimized, or its application was hidden. macOS may not say after that
+    /// whether the window is open.
+    @Test(arguments: ["Space", "minimized", "hidden"], [0, 8]) func aDryRunFindsALostWindowThatComesBack(from place: String, layer: Int) throws {
+        for isRefused in [false, true] {
+            let mac = FakeMac()
+            mac.add(notes, lost, layer: layer)
+            let other = mac.add(safari, elsewhere)
+            mac.beforeLastList { mac in
+                if mac.listReads == 1 {
+                    if place == "hidden" { mac.hide(notes) }
+                    mac.change(0) { ($0.kind, $0.isListed, $0.offScreen) = (place == "minimized" ? .minimized : .ordinary, false, .otherSpace) }
+                    mac.change(other) { $0.isClosedForApplication = true }
+                } else {
+                    mac.show(notes)
+                    mac.change(0) { ($0.kind, $0.isListed, $0.offScreen) = (.ordinary, !isRefused, isRefused ? .refused : nil) }
+                    mac.change(other) { $0.isClosed = true }
+                }
+            }
+            let report = try gather(["--dry-run"], on: mac)
+            let isSaid = report.lines.contains("MSG: 1103") || isRefused && report.lines.contains(notChecked)
+            #expect(isSaid && report.status == 1 && mac.listReads == 3, "\(isRefused): \(report.text)")
+        }
+    }
+
+    /// Another one of its size is on another Space, which is the reason for the second look. Then only the application knows the new place.
+    @Test(arguments: bothRuns) func withoutNumbersTheOtherWindowIsReadAgainToo(arguments: [String]) throws {
+        for (place, isLost) in [(lost, true), (elsewhere, false)] {
+            let mac = FakeMac(applications: [notes], givesNumbers: false)
+            mac.add(notes, elsewhere)
+            mac.add(notes, inView, offScreen: .otherSpace)
+            mac.beforeLastList { mac in
+                guard mac.listReads == 2 else { return }
+                mac.change(0) { ($0.frame.origin, $0.listedAside) = (place.origin, CGVector(dx: elsewhere.minX - place.minX, dy: elsewhere.minY - place.minY)) }
+            }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [isLost ? notChecked : nothingLost] && mac.listReads == 3, "\(report.text)")
+        }
+    }
+
+    /// Two at the same place. One leaves the Space, and somebody moves the other one between the looks.
+    @Test(arguments: [0, 1], bothRuns) func withoutNumbersAWindowThatSomebodyMovesLateIsNoReason(moved: Int, arguments: [String]) throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: false)
+        for _ in 0..<2 { mac.add(notes, inView) }
+        mac.beforeLastList { mac in
+            if mac.listReads == 1 {
+                mac.change(1 - moved) { ($0.isListed, $0.offScreen) = (false, .otherSpace) }
+            } else {
+                mac.change(moved) { $0.frame = elsewhere }
+            }
+        }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [nothingLost] && mac.listReads == 3, "\(report.text)")
+    }
+
+    /// Two at the same place. macOS has one of them somewhere else first, and its application a moment later.
+    @Test(arguments: [0, 1], bothRuns) func withoutNumbersAWindowThatSomebodyMovesIsNoReason(moved: Int, arguments: [String]) throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: false)
+        for _ in 0..<2 { mac.add(notes, inView) }
+        mac.beforeLastList { mac in
+            let isFirst = mac.listReads == 1
+            mac.change(moved) {
+                $0.frame = isFirst ? inView : elsewhere
+                $0.listedAside = isFirst ? CGVector(dx: elsewhere.minX - inView.minX, dy: elsewhere.minY - inView.minY) : .zero
+            }
+        }
+        let report = try gather(arguments, on: mac)
+        #expect(report.lines == [nothingLost] && mac.listReads == 3, "\(report.text)")
+    }
+
+    /// The other one leaves between the looks, and then seems to have the entry of the one with two places.
+    @Test(arguments: bothRuns) func withoutNumbersAWindowWithTwoPlacesIsNotForgotten(arguments: [String]) throws {
+        for apart in 0..<2 {
+            let mac = FakeMac(applications: [notes], givesNumbers: false)
+            for _ in 0..<2 { mac.add(notes, inView) }
+            mac.beforeLastList { mac in
+                if mac.listReads == 1 {
+                    mac.change(apart) { ($0.frame, $0.listedAside) = (elsewhere, CGVector(dx: inView.minX - elsewhere.minX, dy: inView.minY - elsewhere.minY)) }
+                } else {
+                    mac.change(1 - apart) { ($0.isListed, $0.offScreen) = (false, .otherSpace) }
+                }
+            }
+            let report = try gather(arguments, on: mac)
+            #expect(report.lines == [notChecked], "\(apart): \(report.text)")
+        }
     }
 
     // MARK: Good windows
@@ -273,6 +411,18 @@ private let farAway = rect(9000, 0, 800, 600)
         mac.beforeLastList { if $0.listReads == 1 { $0.freeze(notes) } }
         let report = try gather(on: mac, limits: shortLimits)
         #expect(report.lines == movedOne, "\(report.text)")
+    }
+
+    /// There is time for only some of them. The good one was not read after the moves, so it comes first.
+    @Test func aWindowThatWasNotMovedIsReadBeforeTheMovedOnes() throws {
+        let mac = FakeMac()
+        defer { mac.thaw() }
+        for index in 0..<30 { mac.add(notes, lost.offsetBy(dx: 0, dy: CGFloat(index * 10))) }
+        mac.add(notes, inView)
+        mac.beforeLastList { if $0.listReads == 1 { $0.slowDown(by: 0.15) } }
+        let report = try gather(on: mac, limits: shortLimits)
+        #expect(report.lines == ["Moved 30 windows to the main display:", "  Notes: 30", "MSG: 1104"], "\(report.text)")
+        #expect(mac.windows[30].looksAgain == 1)
     }
 
     /// One slow application with many windows, and nothing is asked once the result is known.

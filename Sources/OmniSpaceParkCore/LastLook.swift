@@ -8,6 +8,13 @@ enum Entry: Equatable, Sendable {
     case notInView
     /// There was no list, or no complete one.
     case notKnown
+
+    var window: ListedWindow? {
+        switch self {
+        case .listed(let window), .doubtful(let window): window
+        case .notInView, .notKnown: nil
+        }
+    }
 }
 
 extension Listed {
@@ -140,6 +147,14 @@ enum LastState: Equatable, Sendable {
     var isOpen: Bool {
         switch self {
         case .split, .onlyListed, .closedButListed, .closedButDoubtful: true
+        default: false
+        }
+    }
+
+    /// Whether the report has to say something because of it.
+    var isBad: Bool {
+        switch self {
+        case .lost, .split(_, isLost: true), .onlyListed(isLost: true), .closedButDoubtful, .onlyReported(isSuspicious: true): true
         default: false
         }
     }
