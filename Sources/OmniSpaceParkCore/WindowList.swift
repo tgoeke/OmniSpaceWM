@@ -11,8 +11,9 @@ struct WindowList {
     private(set) var unreported: [ListedWindow] = []
 
     /// Each reported window accounts for one listed window at most, because several
-    /// windows can be parked at the same place.
-    init(_ listed: [ListedWindow], reported: [Application: [AppWindow]]) {
+    /// windows can be parked at the same place. `known` are the numbers of which the window is known, also of one that is closed for its
+    /// application. No other window has those.
+    init(_ listed: [ListedWindow], reported: [Application: [AppWindow]], known: Set<Int> = []) {
         var waiting = Dictionary(reported.map { ($0.key.pid, $0.value) }, uniquingKeysWith: { first, _ in first })
         var found: [Int: AppWindow] = [:]
         func match(_ isSame: (AppWindow, ListedWindow) -> Bool) {
@@ -23,7 +24,7 @@ struct WindowList {
         }
         match { $0.number == $1.number }
         // The place is only a guess, so a window with a number never gets another one's.
-        match { $0.number == nil && $0.kind != .minimized && $0.frame.isClose(to: $1.frame) }
+        match { $0.number == nil && !known.contains($1.number) && $0.kind != .minimized && $0.frame.isClose(to: $1.frame) }
         for (depth, window) in listed.enumerated() {
             if let match = found[depth] { self.reported.append((window, match)) } else { unreported.append(window) }
         }

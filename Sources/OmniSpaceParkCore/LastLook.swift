@@ -11,13 +11,15 @@ struct Matches {
     private let windows: [Application: [AppWindow]]
     private let listed: Listed?
     private let displays: [Display]
+    /// The numbers of the closed windows. Their entries belong to no other window.
+    private let closed: Set<Int>
     private var byPlace: [Int: Match] = [:]
     /// The numbers of the entries that were left over.
     private(set) var uncertainNumbers: Set<Int> = []
 
     /// `windows` is what the applications said at last, without the closed ones.
-    init(_ windows: [Application: [AppWindow]], in listed: Listed?, on displays: [Display]) {
-        (self.windows, self.listed, self.displays) = (windows, listed, displays)
+    init(_ windows: [Application: [AppWindow]], closed: Set<Int> = [], in listed: Listed?, on displays: [Display]) {
+        (self.windows, self.closed, self.listed, self.displays) = (windows, closed, listed, displays)
         guard let listed else { return }
         for (application, windows) in windows where windows.contains(where: { $0.number == nil }) {
             let list = list(of: application)
@@ -49,7 +51,7 @@ struct Matches {
     }
 
     private func list(of application: Application) -> WindowList {
-        let entries = ((listed?.windows ?? []) + (listed?.doubtful ?? [])).filter { $0.pid == application.pid }
+        let entries = ((listed?.windows ?? []) + (listed?.doubtful ?? [])).filter { $0.pid == application.pid && !closed.contains($0.number) }
         return WindowList(entries, reported: [application: windows[application] ?? []])
     }
 }
@@ -202,7 +204,8 @@ struct Evidence {
     }
 
     func matches(_ reported: [Application: [AppWindow]], on displays: [Display]) -> Matches {
-        Matches(newest(reported), in: list.listed, on: displays)
+        let closed = reported.values.joined().filter { windows[$0.id] == .some(nil) }.compactMap(\.number)
+        return Matches(newest(reported), closed: Set(closed), in: list.listed, on: displays)
     }
 
     /// By the newest list. Nil without an answer of its application.

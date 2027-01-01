@@ -698,7 +698,7 @@ public struct Gather: Sendable {
         let ofNewOnes = (listed.windows + listed.doubtful).filter { mac.isLostWindowOfNewOwner($0, Set(known.keys)) }
         let kinds = seen.lastKinds(evidence)
         // The report names any other one that is out of reach. An application that did not give all of its windows is named for that.
-        let list = WindowList(listed.windows, reported: evidence.newest(seen.reported))
+        let list = WindowList(listed.windows, reported: evidence.newest(seen.reported), known: Set(kinds.keys))
         // One that was found by its place can hide another one of its size.
         let guesses = list.reported.filter { listed, window in
             window.number == nil && list.unreported.contains { $0.pid == listed.pid && $0.frame.hasSize(of: listed.frame) }
@@ -1093,7 +1093,7 @@ public struct Gather: Sendable {
     ) -> [(Application, AppWindow?, Outcome)] {
         let displays = mac.displays
         let applications = Dictionary(mac.applications.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
-        let list = WindowList(windows, reported: seen.reported)
+        let list = WindowList(windows, reported: seen.reported, known: Set(kinds.keys))
 
         func isHiddenBar(_ listed: ListedWindow) -> Bool {
             list.reported.contains { $1.kind == .fullscreen && $0.pid == listed.pid && displays.hide(listed.frame, of: $0.frame) }

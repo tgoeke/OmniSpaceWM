@@ -126,6 +126,17 @@ private let wellInView = rect(500, 300, 440, 100)
         #expect(report.lines == [notChecked], "\(report.text)")
     }
 
+    /// A bar without a number is at the same place. It cannot have the entry of the window, whose number is known.
+    @Test(arguments: bothRuns) func aBarWithoutANumberDoesNotHideAClosedWindow(arguments: [String]) throws {
+        let mac = FakeMac(displays: withDock)
+        mac.add(notes, behindTheDock)
+        mac.change(mac.add(notes, behindTheDock, kind: .other, layer: 3)) { $0.givesNumber = false }
+        mac.beforeMoving { $0.change(0) { $0.isClosedForApplication = true } }
+        let report = try gather(arguments, on: mac)
+        #expect(mac.requests.isEmpty)
+        #expect(report.status != 0, "\(report.text)")
+    }
+
     // MARK: Under the menu bar
 
     @Test(arguments: [true, false], bothRuns) func aShortWindowUnderTheMenuBarIsSaid(isNew: Bool, arguments: [String]) throws {
