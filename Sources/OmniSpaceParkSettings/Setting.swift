@@ -36,7 +36,9 @@ public enum Setting: String, CaseIterable, Sendable {
     case rescuePauseBeforeLastLook = "rescue.pauseBeforeLastLook"
     case rescueLastWindowList = "rescue.lastWindowList"
     case rescueMissionControlAnswer = "rescue.missionControlAnswer"
+    case rescuePauseBetweenDisplayLooks = "rescue.pauseBetweenDisplayLooks"
     case rescueMacOSDoesNotAnswer = "rescue.macOSDoesNotAnswer"
+    case rescueExtraTime = "rescue.extraTime"
     case rescueLog = "rescue.log"
 
     case checkRescueTime = "check.rescueTime"
@@ -146,15 +148,19 @@ public enum Setting: String, CaseIterable, Sendable {
         case .rescueWhole:
             Definition(8, 1.5...25, "From the start until the end")
         case .rescuePauseBeforeSecondLook:
-            Definition(0.5, 0.05...5, "Before the second look at a window for which its application and macOS report different positions")
+            Definition(0.5, 0.05...5, "Before the second look at a window for which its application and macOS report different positions, or for which its application gave no answer near the end")
         case .rescuePauseBeforeLastLook:
             Definition(0.4, 0.05...5, "Before the last look at moved windows, because some go back a moment later")
         case .rescueLastWindowList:
             Definition(0.5, 0.1...5, "The least time for a window list from macOS, even if the rest is used up")
         case .rescueMissionControlAnswer:
             Definition(0.1, 0.01...1, "For macOS to say whether Mission Control is open, in the second half of the time for moves")
+        case .rescuePauseBetweenDisplayLooks:
+            Definition(0.05, 0.01...0.25, "Between two looks at whether the displays have changed")
         case .rescueMacOSDoesNotAnswer:
             Definition(9.5, 2...27, "From the start until the command gives up because macOS itself does not answer")
+        case .rescueExtraTime:
+            Definition(30, 0.5...120, "How much longer a rescue may take while a slow application still answers")
         case .rescueLog:
             Definition(0.2, 0.01...1, "The longest that writing the log may hold up a rescue in all, and once more at its end")
 

@@ -26,9 +26,18 @@ import Testing
         let mac = RunningMac(request: Settings().time(.rescueRequest))
         #expect(!isLoggedIn || mac.isMissionControlOpen() != nil)
         #expect(!isLoggedIn || mac.onScreenWindows()?.isMissionControlOpen != nil)
-        #expect(!isLoggedIn || mac.offScreenWindows()?.isMissionControlOpen != nil)
+        #expect(!isLoggedIn || mac.allWindows()?.isMissionControlOpen != nil)
         // Otherwise nothing would ever be moved.
         #expect(!isLoggedIn || !mac.displaysHaveChanged())
+    }
+
+    /// Process 1 starts all others and is no application. This one counts as a background program.
+    @Test @MainActor func aBackgroundProgramIsNoApplication() {
+        let mac = RunningMac(request: .seconds(1))
+        // Nil if nobody is logged in.
+        let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
+        #expect(finder.map { mac.application($0.processIdentifier)?.bundleID == $0.bundleIdentifier } != false)
+        #expect(mac.application(1) == nil && mac.application(getpid()) == nil)
     }
 
     @Test func onlyOneErrorMeansThatTheTerminalMayNotAsk() {

@@ -23,11 +23,14 @@ struct InventedMac: Mac {
     let displays: [Display] = []
     let applications: [Application] = []
     func isRunning(_ application: Application) -> Bool { true }
-    func windows(of application: Application) throws(NoAnswer) -> [AppWindow] { [] }
+    func application(_ pid: Int32) -> Application? { nil }
+    func readWindows(of application: Application, while goesOn: () -> Bool, found: (AppWindow) -> Void) throws(NoAnswer) {}
     func number(of window: Int) -> Int? { nil }
     func onScreenWindows() -> WindowSnapshot<ListedWindow>? { nil }
-    func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? { nil }
+    func allWindows() -> WindowSnapshot<KnownWindow>? { nil }
     func isMissionControlOpen() -> Bool? { nil }
+    func windowsAtTheStart() -> WindowSnapshot<ListedWindow>? { nil }
+    func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) { (nil, nil) }
     func displaysHaveChanged() -> Bool { false }
     func openPermissionList() -> Bool { false }
     func isHidden(_ application: Application) throws(NoAnswer) -> Bool { false }

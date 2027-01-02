@@ -369,14 +369,15 @@ import Testing
         #expect(!report.text.contains("Notes") && report.lines.contains(notChecked), "\(report.text)")
     }
 
-    /// If both say so, it is named.
-    @Test func aWindowOfAnyKindThatIsReallyLostIsNamed() throws {
-        for (kind, text) in [(AppWindow.Kind.minimized, "ERR: 1014"), (.fullscreen, "ERR: 1014"), (.other, "ERR: 1013")] {
+    /// If both say so, it is named. A fullscreen one is not, because it can only be one that was not checked.
+    @Test func aWindowThatIsReallyLostIsNamedUnlessItIsFullscreen() throws {
+        for (kind, text) in [(AppWindow.Kind.minimized, "ERR: 1014"), (.fullscreen, notChecked), (.other, "ERR: 1013")] {
             let mac = FakeMac()
             mac.add(notes, elsewhere, kind: kind)
             mac.beforeLastList { $0.change(0) { $0.frame = lost; if kind == .minimized { $0.kind = .ordinary } } }
             let report = try gather(on: mac)
-            #expect(report.text.contains("(Notes)") && report.text.contains(text) && !report.lines.contains(notChecked), "\(report.text)")
+            let isNamed = kind != .fullscreen
+            #expect(report.text.contains(text) && report.text.contains("(Notes)") == isNamed && report.lines.contains(notChecked) != isNamed, "\(report.text)")
         }
     }
 
@@ -422,14 +423,15 @@ import Testing
         }
     }
 
-    /// The same without its number, so that nobody knows whether it is the window that macOS lists. Then nobody has to quit Notes.
-    @Test(arguments: [false, true]) func aWindowJustWithinReachWithoutANumberIsNotCalledUnreported(isSlow: Bool) throws {
-        let mac = FakeMac(applications: [notes], givesNumbers: isSlow, numberTakes: isSlow ? 2 : 0)
+    /// The same without its number. No other window can be meant, unless there is another one a few points aside. Nobody has to quit Notes for that.
+    @Test(arguments: [false, true], [false, true]) func aWindowJustWithinReachWithoutANumberIsNotCalledUnreported(isSlow: Bool, hasOther: Bool) throws {
+        let mac = FakeMac(applications: [notes], givesNumbers: isSlow, numberTakes: isSlow ? 4 : 0)
         mac.change(mac.add(notes, rect(4951, 200, 800, 600))) { $0.listedAside = CGVector(dx: 4, dy: 0) }
+        if hasOther { mac.add(notes, rect(4955, 203, 800, 600), reported: false) }
         var limits = Limits(Settings())
         limits.reading = .seconds(1)
         let report = try gather(on: mac, limits: limits)
-        #expect(report.lines == [notChecked] && mac.requests.isEmpty, "\(report.text)")
+        #expect((hasOther ? report.lines == [notChecked] : report.status == 0) && mac.requests.isEmpty, "\(report.text)")
     }
 
     /// The other dialog closed just before the first list, so its application still gave both.
@@ -471,13 +473,14 @@ import Testing
         }
     }
 
-    /// The view hides the last list, but the first one showed a window to move.
-    @Test func anApplicationToAllowIsNamedByTheFirstList() throws {
+    /// The first list showed a window to move, but the view hides whether it is still there. So nobody is sent to System Settings.
+    @Test func anApplicationToAllowIsNotNamedByAnOldPlace() throws {
         let mac = FakeMac(behaviors: [2: .forbidden])
         mac.add(safari, lost)
         mac.beforeLastList { $0.set(.open) }
-        let report = try gather(on: mac)
-        #expect(report.text.contains("ERR: 1001") && report.text.contains("Safari"), "\(report.text)")
+        let report = try gather(on: mac, isAtTerminal: true)
+        #expect(report.lines.contains("ERR: 1010") && report.lines.last == notChecked && report.lines.count == 4, "\(report.text)")
+        #expect(report.status == 1 && mac.openings == 0)
     }
 
     // MARK: Without the permission
@@ -517,7 +520,7 @@ import Testing
         let mac = FakeMac(applications: [notes])
         mac.change(mac.add(notes, elsewhere)) { $0.listedAside = CGVector(dx: 100, dy: 0) }
         // The third step is the question for the windows.
-        mac.atEachStep { _, now in if [1, 3].contains(now) { Thread.sleep(forTimeInterval: 0.6) } }
+        mac.atEachStep { _, now in if [1, 3].contains(now) { waitExactly(0.6) } }
         var limits = Limits(Settings())
         limits.reading = .seconds(2)
         let report = try gather(on: mac, limits: limits)
@@ -528,7 +531,7 @@ import Testing
     @Test func movedWindowsAreConfirmedInTime() throws {
         let mac = FakeMac()
         for _ in 0..<60 { mac.add(notes, lost) }
-        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { Thread.sleep(forTimeInterval: 0.09) } }
+        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { waitExactly(0.09) } }
         var limits = Limits(Settings())
         (limits.moving, limits.whole) = (.seconds(4), .seconds(5))
         let report = try gather(on: mac, limits: limits)
@@ -549,7 +552,7 @@ import Testing
     @Test func slowAnswersLeaveTimeForTheMoves() throws {
         let mac = FakeMac()
         for _ in 0..<10 { mac.add(notes, lost) }
-        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { Thread.sleep(forTimeInterval: 0.8) } }
+        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { waitExactly(0.8) } }
         let report = try gather(on: mac, limits: Limits(Settings()))
         #expect(report.lines == ["Moved 10 windows to the main display:", "  Notes: 10", "MSG: 1104"], "\(report.text)")
     }
@@ -559,7 +562,7 @@ import Testing
         let mac = FakeMac()
         mac.add(notes, lost)
         for _ in 0..<8 { mac.add(notes, inView) }
-        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { Thread.sleep(forTimeInterval: answerTakes) } }
+        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { waitExactly(answerTakes) } }
         let report = try gather(["--all"], on: mac, limits: Limits(Settings()))
         #expect(mac.requests.first.map { if case .position(0, _) = $0 { true } else { false } } == true)
         #expect(report.lines.first?.hasPrefix("Moved") == true && report.lines.last == notChecked && !report.text.contains("1008"), "\(report.text)")

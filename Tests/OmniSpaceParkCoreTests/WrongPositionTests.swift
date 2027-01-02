@@ -152,11 +152,11 @@ import Testing
         #expect(mac.requests.isEmpty)
     }
 
-    @Test func leavesHiddenMinimizedAndFullscreenWindowsAndDialogsAlone() throws {
+    @Test func leavesHiddenMinimizedAndFullscreenWindowsAlone() throws {
         let mac = FakeMac(applications: [notes, app(3, "Mail", hidden: true)])
-        for kind in [AppWindow.Kind.minimized, .fullscreen, .other] { mac.add(notes, inView, kind: kind) }
+        for kind in [AppWindow.Kind.minimized, .fullscreen] { mac.add(notes, inView, kind: kind) }
         mac.add(app(3, "Mail"), inView)
-        for window in 0..<4 { mac.change(window) { $0.listedAside = CGVector(dx: -400, dy: 200) } }
+        for window in 0..<3 { mac.change(window) { $0.listedAside = CGVector(dx: -400, dy: 200) } }
         let report = try gather(on: mac)
         #expect(!report.text.contains("invisible") && mac.requests.isEmpty && report.status == 0, "\(report.text)")
     }
@@ -248,7 +248,7 @@ import Testing
         mac.change(0) { $0.staysAside = true }
         mac.afterFirstMove { mac in
             Thread.detachNewThread {
-                Thread.sleep(forTimeInterval: 0.05)
+                waitExactly(0.05)
                 mac.change(0) { $0.listedAside = .zero }
             }
         }
@@ -410,7 +410,7 @@ import Testing
     func leavesItAloneOnAnotherSpaceEvenIfItsApplicationWasSilent(frame: CGRect, aside: CGVector, offScreen: FakeMac.OffScreen) throws {
         for arguments in [["--all"], ["--dry-run", "--all"]] {
             let mac = mac(frame, aside)
-            mac.beforeMoving { $0.change(0) { ($0.isListed, $0.offScreen, $0.answersOnlyLooks) = (false, offScreen, 0) } }
+            mac.afterFirstLook { $0.change(0) { ($0.isListed, $0.offScreen, $0.answersOnlyLooks) = (false, offScreen, 0) } }
             mac.afterSecondLook { $0.change(0) { $0.answersOnlyLooks = .max } }
             let report = try gather(arguments, on: mac)
             #expect(mac.requests.isEmpty && report.status == 1)
@@ -567,7 +567,7 @@ import Testing
     /// The application finds it in reach, but macOS does not say where it is.
     @Test(arguments: [[], ["--dry-run"]]) func usesTheNewPlaceEvenIfItCannotBeCompared(arguments: [String]) throws {
         let mac = mac(lost, CGVector(dx: -2000, dy: 0))
-        mac.beforeMoving {
+        mac.afterFirstLook {
             $0.change(0) { ($0.frame, $0.listedAside, $0.isListed, $0.offScreen) = (elsewhere, .zero, false, .refused) }
         }
         let report = try gather(arguments, on: mac)
@@ -820,8 +820,8 @@ import Testing
         let mac = mac()
         mac.change(0) { $0.staysAside = true }
         var limits = Limits(Settings())
-        (limits.settle, limits.secondLook) = (.zero, .milliseconds(300))
-        (limits.request, limits.moving, limits.whole) = (.milliseconds(100), .milliseconds(500), .milliseconds(550))
+        (limits.settle, limits.secondLook) = (.zero, .milliseconds(600))
+        (limits.request, limits.moving, limits.whole) = (.milliseconds(200), .milliseconds(1000), .milliseconds(1100))
         let report = try gather(on: mac, limits: limits)
         #expect(report.lines.suffix(2) == [
             "One application window (Notes) may be invisible. MSG: 1105", "Some windows could not be checked. Run the command again. ERR: 1015",

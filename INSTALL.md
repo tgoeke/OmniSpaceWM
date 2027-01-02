@@ -77,7 +77,7 @@ Move the windows to the main display:
 gather-windows
 ```
 
-The command will take a few seconds. A window that is larger than the main display is made smaller.
+The command usually takes a few seconds. A window that is larger than the main display is made smaller.
 
 By default, only lost windows are moved. To gather all of your windows on the main display:
 

@@ -27,6 +27,8 @@ make check
 
 This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. The scripts start each program through `Scripts/without-windows.sh`, where macOS refuses it every contact with other programs, so even a broken option cannot move a window. It also means that `gather-windows` says there that it needs the permission. Whether it finds real windows is shown by [`ospark-check rescue`](#check-a-rescue).
 
+Some tests measure time, and macOS can end a wait about 0.1 seconds late. With `taskpolicy -c utility make test`, it does so on your own Mac. The same tests failed there and in the [virtual Mac](virtual-mac.md), which probably has such late waits too, but that was not measured. So try that command after a change of such a test. A few tests of slow applications still fail with it, so compare the result with the one from before your change.
+
 ## What GitHub Checks
 
 After every push to `ospark`, or to another branch with these tools, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red. A run that reaches the time limit is stopped and does not count as passed. In our trial, GitHub showed it as "cancelled". [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is older than 27.3, the run fails.
@@ -110,7 +112,7 @@ xcrun swift build -c release
 
 **Give the terminal full control for this check and for `many`,** with **Override System Protections**. If it may control only some applications, the check can notice that only partly: test applications that it may not control are not open yet at the start. Then test windows open, and the check can fail or end early.
 
-If the first `--dry-run` reports a problem without naming an application, nothing opens and the exit status is `1`, because that is a fault in `gather-windows`.
+If the first `--dry-run` reports a problem without naming an application, nothing opens and the exit status is `1`. With `ERR: 1015`, a fullscreen window can be out of reach. End fullscreen, then run the check again. Anything else is a fault in `gather-windows`.
 
 ```sh
 .build/release/ospark-check rescue
@@ -241,7 +243,7 @@ sleep 3; .build/release/gather-windows --dry-run; echo "Exit status $?"
 
 Close Mission Control after a few seconds. Expect the message with `ERR: 1022` and exit status `2`. App Exposé and Show Desktop give the same message.
 
-Then run it once more and open nothing. If it ends with `ERR: 1015` every time, the command may not be able to tell whether Mission Control is open.
+Then run it once more and open nothing. If it ends with `ERR: 1015` every time, the command may not be able to tell whether Mission Control is open. A fullscreen window that is out of reach gives the same message.
 
 `window-positions` takes the name or the bundle ID of any open application. For each of its windows, it prints the position from macOS and the one from the application. It moves nothing and prints no titles. The exit status is `0` if all positions agree, `1` if those of a window in view that is not fullscreen are more than 10 points apart, and otherwise `2` if something could not be read, or if the application does not report a window in view.
 

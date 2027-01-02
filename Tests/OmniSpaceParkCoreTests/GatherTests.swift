@@ -909,6 +909,26 @@ import Testing
         #expect(report.text.contains("[Skipped: 0 minimized, 1 fullscreen, 0 hidden]") && mac.requests.isEmpty)
     }
 
+    /// The application and macOS report another place for the bar: one has it hidden, and the other in view.
+    @Test(arguments: [[], ["--dry-run"], ["--all"]], [(-1931.0, 41.0), (-2005, 115)])
+    func c13_aHiddenBarWithTwoPlacesIsNotInvisible(arguments: [String], bar: (y: Double, height: Double)) throws {
+        for (reported, aside) in [(-1890, bar.y + 1890), (bar.y, -1890 - bar.y)] {
+            let mac = fullscreenMac()
+            mac.change(mac.add(notes, rect(0, reported, 3360, bar.height), kind: .other)) { $0.listedAside = CGVector(dx: 0, dy: aside) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 0 && report.lines.count == 1, "\(report.text)")
+        }
+    }
+
+    /// Narrower than the window, or as wide but at a place where no bar is.
+    @Test(arguments: [(rect(0, -1890, 3000, 41), CGVector(dx: 0, dy: -41)), (rect(0, -1931, 3360, 41), CGVector(dx: 0, dy: 3000))], [[], ["--dry-run"]])
+    func c13_aDialogWithTwoPlacesBesideAFullscreenWindowIsNamed(dialog: (place: CGRect, aside: CGVector), arguments: [String]) throws {
+        let mac = fullscreenMac()
+        mac.change(mac.add(notes, dialog.place, kind: .other)) { $0.listedAside = dialog.aside }
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 1 && report.lines[0].contains("(Notes)"), "\(report.text)")
+    }
+
     @Test func c13_aBarThatHidesDuringTheRunIsNotLost() throws {
         let mac = fullscreenMac()
         mac.beforeLastList { $0.change(2) { $0.frame = rect(0, -2005, 3360, 115) } }
@@ -923,6 +943,20 @@ import Testing
         let report = try gather(arguments, on: mac)
         #expect(report.status == 1)
         #expect(report.lines.first == "Could not move one application dialog or panel (Notes). ERR: 1013", "\(report.text)")
+    }
+
+    /// A higher one, a narrower one, or one of another application can be an ordinary window.
+    @Test(arguments: [[], ["--dry-run"]]) func c13_aHiddenBarThatIsNotReportedIsNotLost(arguments: [String]) throws {
+        for (application, bar, isNamed) in [
+            (notes, rect(0, -1931, 3360, 41), false), (notes, rect(0, -2690, 3360, 800), true), (notes, rect(0, -1931, 3000, 41), true),
+            (safari, rect(0, -1931, 3360, 41), true),
+        ] {
+            let mac = fullscreenMac()
+            mac.add(safari, inView)
+            mac.add(application, bar, reported: false)
+            let report = try gather(arguments, on: mac)
+            #expect((report.status == 1) == isNamed && report.text.contains("Quit and reopen the application.") == isNamed, "\(bar): \(report.text)")
+        }
     }
 
     @Test func c13_barsWithoutTheirOwnFullscreenWindowAreNamed() throws {
@@ -1243,7 +1277,7 @@ import Testing
     @Test func c15_namesAWindowWithoutThePrivateList() throws {
         for mac in [FakeMac(givesOffScreenList: false), FakeMac(offScreenListTakes: 3)] {
             mac.add(notes, lost, reported: false)
-            let report = try gather(on: mac, limits: short)
+            let report = try gather(on: mac)
             #expect(report.status == 1 && report.text.contains("Some windows could not be checked. Run the command again. ERR: 1015"))
             #expect(report.text.contains("Could not move one application window (Notes)."), "\(report.text)")
         }

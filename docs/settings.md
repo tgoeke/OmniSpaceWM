@@ -42,6 +42,8 @@ Times that depend on each other are checked together. The output says which one 
   | `check.rescueTime` | How long a rescue may take in `ospark-check` |
   | `check.timeFrozen` | How long the frozen test application does not answer |
 
+- **A slow application gets more time by itself,** as long as each answer comes within `rescue.request`. This is at most `rescue.extraTime` for the whole run, and every later limit of the group moves by the time that is used. `ospark-check` still stops a rescue after `check.rescueTime`.
+- **A low `rescue.missionControlAnswer` can make a rescue slower.** Just before a window is moved, or its size or place is corrected, an answer that is older than this is asked for again, once for each of these requests.
 - **For a longer wait after sleep,** `parking.displayMissingAfterSleep` and one look must fit into `parking.longestWaitAfterSleep`. Leave more room than that, because the time starts again each time a display changes.
 
 ## `parking`: `parktest`
@@ -83,11 +85,13 @@ Times that depend on each other are checked together. The output says which one 
 | `rescue.reading` | 4 s | 0.5 to 20 s | From the start until the windows of every application are read |
 | `rescue.moving` | 7.5 s | 1 to 24 s | From the start until the last window is moved |
 | `rescue.whole` | 8 s | 1.5 to 25 s | From the start until the end |
-| `rescue.pauseBeforeSecondLook` | 0.5 s | 0.05 to 5 s | Before the second look at a window for which its application and macOS report different positions |
+| `rescue.pauseBeforeSecondLook` | 0.5 s | 0.05 to 5 s | Before the second look at a window for which its application and macOS report different positions, or for which its application gave no answer near the end |
 | `rescue.pauseBeforeLastLook` | 0.4 s | 0.05 to 5 s | Before the last look at moved windows, because some go back a moment later |
 | `rescue.lastWindowList` | 0.5 s | 0.1 to 5 s | The least time for a window list from macOS, even if the rest is used up |
 | `rescue.missionControlAnswer` | 0.1 s | 0.01 to 1 s | For macOS to say whether Mission Control is open, in the second half of the time for moves |
+| `rescue.pauseBetweenDisplayLooks` | 0.05 s | 0.01 to 0.25 s | Between two looks at whether the displays have changed |
 | `rescue.macOSDoesNotAnswer` | 9.5 s | 2 to 27 s | From the start until the command gives up because macOS itself does not answer |
+| `rescue.extraTime` | 30 s | 0.5 to 120 s | How much longer a rescue may take while a slow application still answers |
 | `rescue.log` | 0.2 s | 0.01 to 1 s | The longest that writing the log may hold up a rescue in all, and once more at its end |
 
 ## `check`: `ospark-check`

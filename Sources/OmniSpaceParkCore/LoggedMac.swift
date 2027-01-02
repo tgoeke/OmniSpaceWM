@@ -74,16 +74,15 @@ public final class LoggedMac: Mac {
         return found
     }
 
-    public func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
-        let windows = try mac.windows(of: application)
-        state.withLock { state in
-            for window in windows {
+    public func readWindows(of application: Application, while goesOn: () -> Bool, found: (AppWindow) -> Void) throws(NoAnswer) {
+        try mac.readWindows(of: application, while: goesOn) { window in
+            state.withLock { state in
                 state.windows[window.id] = LoggedWindow(
                     id: window.id, number: window.number, application: application.name, pid: application.pid)
                 state.places[window.id] = window.frame
             }
+            found(window)
         }
-        return windows
     }
 
     public func number(of window: Int) throws(NoAnswer) -> Int? {
@@ -117,8 +116,11 @@ public final class LoggedMac: Mac {
     public var displays: [Display] { mac.displays }
     public var applications: [Application] { mac.applications }
     public func isRunning(_ application: Application) -> Bool { mac.isRunning(application) }
+    public func application(_ pid: Int32) -> Application? { mac.application(pid) }
     public func onScreenWindows() -> WindowSnapshot<ListedWindow>? { mac.onScreenWindows() }
-    public func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? { mac.offScreenWindows() }
+    public func allWindows() -> WindowSnapshot<KnownWindow>? { mac.allWindows() }
     public func isMissionControlOpen() -> Bool? { mac.isMissionControlOpen() }
+    public func windowsAtTheStart() -> WindowSnapshot<ListedWindow>? { mac.windowsAtTheStart() }
+    public func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) { mac.isMissionControlOpen(besides: window) }
     public func isHidden(_ application: Application) throws(NoAnswer) -> Bool { try mac.isHidden(application) }
 }

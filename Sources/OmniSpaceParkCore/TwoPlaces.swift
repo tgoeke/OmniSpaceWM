@@ -5,11 +5,45 @@ import CoreGraphics
 struct TwoPlaces: Equatable, Sendable {
     var reported: CGRect
     var listed: CGRect
+    /// Whether the window has no number, and its entry is a few points aside.
+    var isGuess = false
 
     /// In points. Rounding causes about one.
     private static let largestOffset: CGFloat = 10
 
     var areApart: Bool { hypot(reported.minX - listed.minX, reported.minY - listed.minY) > Self.largestOffset }
+
+    private static func areClose(_ one: CGFloat, _ other: CGFloat) -> Bool { abs(one - other) <= largestOffset }
+
+    /// Whether they differ by a few points at most, also in width and height.
+    var agree: Bool { !areApart && Self.areClose(reported.width, listed.width) && Self.areClose(reported.height, listed.height) }
+
+    /// That of macOS, and that of the application too if they differ only by that.
+    var forMacOS: [CGRect] { agree ? [listed, reported] : [listed] }
+
+    /// Whether the window is out of reach with this size, at both places. `other` is the size from the other source. A few points more or less
+    /// decide nothing, so a width or height that is close to that of the other source counts too.
+    func lose(_ size: CGSize, besides other: CGSize, _ isLost: (CGRect) -> Bool) -> Bool {
+        let widths = Self.areClose(size.width, other.width) ? [size.width, other.width] : [size.width]
+        let heights = Self.areClose(size.height, other.height) ? [size.height, other.height] : [size.height]
+        return [reported.origin, listed.origin].allSatisfy { origin in
+            widths.allSatisfy { width in heights.allSatisfy { isLost(CGRect(x: origin.x, y: origin.y, width: width, height: $0)) } }
+        }
+    }
+
+    /// For a window that only macOS has in reach. Whether that is enough, because its application has it there too, but for a few points.
+    func agreeInReach(on displays: [Display]) -> Bool {
+        !areApart && displays.reach(listed) && !lose(reported.size, besides: listed.size) { displays.lose($0) }
+    }
+
+    /// Whether the window is as wrong as before, even if it has moved.
+    func isAsFarApart(as earlier: TwoPlaces) -> Bool {
+        func offset(_ places: TwoPlaces) -> CGVector {
+            CGVector(dx: places.reported.minX - places.listed.minX, dy: places.reported.minY - places.listed.minY)
+        }
+        let (now, then) = (offset(self), offset(earlier))
+        return hypot(now.dx - then.dx, now.dy - then.dy) <= Self.largestOffset
+    }
 
     /// False while the window is being moved, because one place can then be newer than the other. Each source gives the
     /// same numbers for a window that stands still, so even a fraction of a point is a move.
@@ -28,7 +62,7 @@ enum Look: Sendable {
     case notOrdinary(AppWindow)
     /// On another Space, or behind another tab. The place that its application reports means nothing then.
     case notInView
-    /// Also if its application has quit.
+    /// As its application says, or because that has quit.
     case closed
     /// Only its application said where it is.
     case notCompared(AppWindow)
@@ -37,9 +71,9 @@ enum Look: Sendable {
     /// From its application. macOS can still have said where the window is.
     case noAnswer(isForbidden: Bool, Listing)
 
-    init(_ window: AppWindow, _ listing: Listing, kinds: Set<AppWindow.Kind> = [.ordinary]) {
+    init(_ window: AppWindow, _ listing: Listing) {
         self = switch listing {
-        case _ where !kinds.contains(window.kind): .notOrdinary(window)
+        case _ where window.kind != .ordinary: .notOrdinary(window)
         case .notInView: .notInView
         case .notKnown: .notCompared(window)
         case .at(let place):
@@ -56,6 +90,4 @@ struct MisplacedWindow: Sendable {
     /// In the list of macOS.
     var number: Int
     var places: TwoPlaces
-    /// Its places are compared only while it is of one of these.
-    var kinds: Set<AppWindow.Kind> = [.ordinary]
 }

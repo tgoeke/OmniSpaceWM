@@ -252,15 +252,35 @@ import Testing
         #expect(log.close() == nil)
     }
 
-    /// Ordinary writing must take no time worth mentioning, because every request waits for it.
+    /// Ordinary writing must take no time worth mentioning, because every request waits for it. Only the time of this
+    /// code counts: macOS holds up single writes for several milliseconds while other programs use the disk.
     @Test func c5_writingIsQuick() {
-        let log = log()
+        let log = log { _, _, count in count }
+        log.catchUp()
         let start = ContinuousClock.now
         for number in 0..<2000 {
             log.write("line \(number) with about as much text as an ordinary one has\n")
             log.catchUp()
         }
         #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(log.close() == nil)
+    }
+
+    /// macOS gets each line, and the disk may follow later. Waiting until the disk itself has the text (`F_FULLFSYNC`)
+    /// takes milliseconds for every line, so the fastest one shows it, also while other programs use the disk. The
+    /// shorter wait of `fsync` is not always noticed.
+    @Test func c5_noLineWaitsForTheDisk() {
+        // Once the patience is used up, `catchUp` waits no more, and slow lines would look fast.
+        let log = log(patience: .seconds(60))
+        log.catchUp()
+        var fastest = Duration.seconds(60)
+        for number in 0..<200 {
+            let start = ContinuousClock.now
+            log.write("line \(number)\n")
+            log.catchUp()
+            fastest = min(fastest, ContinuousClock.now - start)
+        }
+        #expect(fastest < .milliseconds(1))
         #expect(log.close() == nil)
     }
 

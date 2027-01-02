@@ -140,9 +140,8 @@ private final class ForbiddingMac: Mac {
         return try RunningMac.window(answer, inHiddenApplication: false).map { AppWindow(id: 0, kind: $0.kind, frame: $0.frame) }
     }
 
-    func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
-        guard let window = try read(at: .list) else { return [] }
-        return [window]
+    func readWindows(of application: Application, while goesOn: () -> Bool, found: (AppWindow) -> Void) throws(NoAnswer) {
+        if let window = try read(at: .list) { found(window) }
     }
     func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? { try read(at: .lookBeforeMoving) }
     func frame(of window: Int) throws(NoAnswer) -> CGRect? { try read(at: .lookAfterMoving)?.frame }
@@ -157,12 +156,15 @@ private final class ForbiddingMac: Mac {
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer) { place.withLock { $0.size = size } }
 
     func isRunning(_ application: Application) -> Bool { true }
+    func application(_ pid: Int32) -> Application? { applications.first { $0.pid == pid } }
     func number(of window: Int) throws(NoAnswer) -> Int? {
         try RunningMac.numberUnlessForbidden { () throws(NoAnswer) in try windowNumber(7, numbers ?? .success) }
     }
     func onScreenWindows() -> WindowSnapshot<ListedWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
-    func offScreenWindows() -> WindowSnapshot<OffScreenWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
+    func allWindows() -> WindowSnapshot<KnownWindow>? { WindowSnapshot(windows: [], isMissionControlOpen: false) }
     func isMissionControlOpen() -> Bool? { false }
+    func windowsAtTheStart() -> WindowSnapshot<ListedWindow>? { onScreenWindows() }
+    func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?) { (false, nil) }
     func displaysHaveChanged() -> Bool { false }
     func openPermissionList() -> Bool {
         Issue.record("Nobody is at a terminal")

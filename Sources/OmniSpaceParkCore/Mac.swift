@@ -1,4 +1,6 @@
 import CoreGraphics
+import Dispatch
+import Foundation
 import OmniSpaceParkSettings
 import Synchronization
 
@@ -88,8 +90,8 @@ public struct ListedWindow: Equatable, Sendable {
     }
 }
 
-/// An entry that CoreGraphics has, but does not list as on the screen.
-public struct OffScreenWindow: Equatable, Sendable {
+/// An entry that CoreGraphics has, also if it does not list it as on the screen.
+public struct KnownWindow: Equatable, Sendable {
     public var window: ListedWindow
     /// Whether it is open on a Space in view. False for a tab behind another one, and for a window that was
     /// closed, never shown or is on another Space. Nil if macOS refused to say, as it can for a window that has
@@ -126,8 +128,13 @@ public protocol MacReader: Sendable {
     var applications: [Application] { get }
 
     func isRunning(_ application: Application) -> Bool
-    /// Front to back.
-    func windows(of application: Application) throws(NoAnswer) -> [AppWindow]
+    /// Also one that was opened after `applications` was read. Nil for a background program, which has no windows.
+    func application(_ pid: Int32) -> Application?
+    /// Asks again, because `applications` was read at the start.
+    func isHidden(_ application: Application) throws(NoAnswer) -> Bool
+    /// Front to back. `found` gets each one as soon as it is read, so that a slow application does not lose all of them. `goesOn` is
+    /// asked before each window. If it is false, nothing more is asked, and that counts as no answer.
+    func readWindows(of application: Application, while goesOn: () -> Bool, found: (AppWindow) -> Void) throws(NoAnswer)
     /// Reads the window again. Nil if it has closed.
     func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow?
     /// The number of a window in the CoreGraphics list. Nil if it is not known. The application is asked, so
@@ -135,10 +142,14 @@ public protocol MacReader: Sendable {
     func number(of window: Int) throws(NoAnswer) -> Int?
     /// Those on the screen, front to back. Nil if macOS gives no list.
     func onScreenWindows() -> WindowSnapshot<ListedWindow>?
-    /// Can include a window that is wholly outside every display. Nil if macOS does not say.
-    func offScreenWindows() -> WindowSnapshot<OffScreenWindow>?
+    /// Those on the screen and all others, also a window that is wholly outside every display. Nil if macOS does not say.
+    func allWindows() -> WindowSnapshot<KnownWindow>?
     /// For when no places are needed. Nil if macOS does not say.
     func isMissionControlOpen() -> Bool?
+    /// The same, with the windows on the screen in the same list. For the start, before any application is read.
+    func windowsAtTheStart() -> WindowSnapshot<ListedWindow>?
+    /// The same, with the place of one window in the same list, by its number there. Nil if it is not on the screen.
+    func isMissionControlOpen(besides window: Int) -> (isOpen: Bool?, place: CGRect?)
     /// Whether a display was connected, disconnected or moved since `displays` was read, or meanwhile.
     func displaysHaveChanged() -> Bool
     /// Opens the list of the permission in System Settings, and changes nothing there. False if macOS did not open it.
@@ -147,8 +158,6 @@ public protocol MacReader: Sendable {
 
 /// A window that refuses a request causes no error. Reading its frame shows what happened.
 public protocol Mac: MacReader {
-    /// Asks again, because `applications` was read at the start.
-    func isHidden(_ application: Application) throws(NoAnswer) -> Bool
     /// Nil if the window has closed.
     func frame(of window: Int) throws(NoAnswer) -> CGRect?
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer)
@@ -159,13 +168,27 @@ public protocol Mac: MacReader {
 final class DisplayChanges: Sendable {
     private let mac: any MacReader
     private let seen = Mutex(false)
+    private let end = DispatchSemaphore(value: 0)
 
     init(_ mac: any MacReader) { self.mac = mac }
 
     func wereSeen() -> Bool {
-        seen.withLock {
-            $0 = $0 || mac.displaysHaveChanged()
+        if seen.withLock({ $0 }) { return true }
+        // Outside the lock, so that a late answer holds up nobody else.
+        let haveChanged = mac.displaysHaveChanged()
+        return seen.withLock {
+            $0 = $0 || haveChanged
             return $0
         }
     }
+
+    /// Looks by itself until `stop()`, because a display can go and come back between two steps of the run, and macOS does not
+    /// always announce that.
+    func watch(every pause: Duration) {
+        Thread.detachNewThread { [self] in
+            while !wereSeen(), end.wait(timeout: .now() + pause.inSeconds) == .timedOut {}
+        }
+    }
+
+    func stop() { end.signal() }
 }

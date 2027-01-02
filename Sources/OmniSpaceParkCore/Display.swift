@@ -55,6 +55,8 @@ public struct Display: Equatable, Sendable {
 public enum Reach {
     /// A visible piece must be this wide and this high, in points.
     public static let smallestPiece: CGFloat = 100
+    /// A window can only be a bar of a fullscreen window up to this height, in points. Those of Chrome are up to 115 high.
+    static let largestBarHeight: CGFloat = 200
 }
 
 extension [Display] {
@@ -66,13 +68,31 @@ extension [Display] {
         !reach(window) && (isOrdinary || !contains { !$0.isParking && window.isInside($0.frame) })
     }
 
+    /// Whether it has the place and shape of a menu bar: in the top left corner of a display, no higher than the menu bar there, and as
+    /// wide as a display. After a change, macOS can still have one with the width of another display. No ordinary window is like that.
+    func areMenuBar(_ window: CGRect) -> Bool {
+        contains { display in
+            let corner = CGRect(origin: display.frame.origin, size: window.size)
+            return !display.isParking && window.isClose(to: corner) && window.maxY <= display.usable.minY + 1
+                && contains { abs($0.frame.width - window.width) <= 2 }
+        }
+    }
+
     /// Whether it is a title bar or toolbar of this fullscreen window: hidden past the top edge of its display, and as wide as the
     /// window. A dialog is narrower.
     func hide(_ bar: CGRect, of fullscreen: CGRect) -> Bool {
-        contains {
+        bar.height <= Reach.largestBarHeight && contains {
             !$0.isParking && fullscreen.isInside($0.frame) && bar.minY < $0.frame.minY && bar.maxY >= $0.frame.minY - 1
-                && abs(bar.minX - fullscreen.minX) <= 2 && abs(bar.width - fullscreen.width) <= 2
+                && bar.spans(fullscreen)
         }
+    }
+
+    /// The same by both sources, each with its own places, because a lost panel must not pass as a toolbar. One of them can already have
+    /// the bar in view at the top edge.
+    func hide(_ bar: TwoPlaces, of fullscreen: TwoPlaces) -> Bool {
+        let places = [(bar.reported, fullscreen.reported), (bar.listed, fullscreen.listed)]
+        return !fullscreen.isGuess && places.contains { hide($0, of: $1) }
+            && places.allSatisfy { hide($0, of: $1) || $0.isBarInView(of: $1) && !lose($0, isOrdinary: false) }
     }
 
     /// Also true for a small window that lies across two displays, with less than a usable piece on each.
@@ -103,6 +123,14 @@ extension CGRect {
     func hasSize(of other: CGRect) -> Bool {
         abs(width - other.width) <= 2 && abs(height - other.height) <= 2
     }
+
+    /// Whether it is a title bar or toolbar of this fullscreen window, as `[Display].hide` says, but in view at its top edge.
+    func isBarInView(of fullscreen: CGRect) -> Bool {
+        height <= Reach.largestBarHeight && spans(fullscreen) && !hasSize(of: fullscreen) && isInside(fullscreen)
+            && minY <= fullscreen.minY + Reach.largestBarHeight
+    }
+
+    fileprivate func spans(_ other: CGRect) -> Bool { abs(minX - other.minX) <= 2 && abs(width - other.width) <= 2 }
 
     /// Wholly on the usable area at the size that was asked for. Some applications round a size, for example
     /// a terminal to whole characters.
