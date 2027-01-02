@@ -266,10 +266,12 @@ import Testing
         #expect(log.close() == nil)
     }
 
-    /// macOS gets each line, and the disk may follow later. Waiting for the disk takes milliseconds for every line, so
-    /// the fastest one shows it, also while other programs use the disk.
+    /// macOS gets each line, and the disk may follow later. Waiting until the disk itself has the text (`F_FULLFSYNC`)
+    /// takes milliseconds for every line, so the fastest one shows it, also while other programs use the disk. The
+    /// shorter wait of `fsync` is not always noticed.
     @Test func c5_noLineWaitsForTheDisk() {
-        let log = log()
+        // Once the patience is used up, `catchUp` waits no more, and slow lines would look fast.
+        let log = log(patience: .seconds(60))
         log.catchUp()
         var fastest = Duration.seconds(60)
         for number in 0..<200 {
