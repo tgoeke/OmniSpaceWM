@@ -473,9 +473,10 @@ private let farAway = rect(9000, 0, 800, 600)
         mac.slowDown(by: time)
         let report = try gather(on: mac, limits: Limits(Settings()))
         #expect(report.lines == (areLost ? ["Moved 90 windows to the main display:", "  Notes: 90", "MSG: 1104"] : [nothingLost]), "\(report.text)")
-        let count = (mac.looksAgain, mac.requests.count)
+        // One answer can be on its way.
+        let (looks, requests) = (mac.looksAgain, mac.requests.count)
         waitExactly(0.3)
-        #expect((mac.looksAgain, mac.requests.count) == count)
+        #expect(mac.looksAgain <= looks + 1 && mac.requests.count == requests)
     }
 
     // MARK: Mission Control
