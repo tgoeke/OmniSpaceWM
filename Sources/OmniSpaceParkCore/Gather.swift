@@ -749,17 +749,25 @@ public struct Gather: Sendable {
                 let reported = ask(
                     application, for: windows + parents, while: goesOn, answered: { answeredAt.value.withLock { $0[pid] = .now } }, on: mac)
             else { return mac.isRunning(application) }
-            let fullscreen = WindowList(listed.windows, reported: [application: reported]).fullscreen[pid] ?? []
+            let list = WindowList(listed.windows, reported: [application: reported])
+            let fullscreen = list.fullscreen[pid] ?? []
+            func isHiddenBar(_ places: TwoPlaces) -> Bool { fullscreen.contains { mac.displays.hide(places, of: $0) } }
             func isBad(_ window: ListedWindow, as reported: AppWindow) -> Bool {
                 let state = LastState(
-                    reported, lastKind: reported.kind, .listed(window), inHiddenApplication: application.isHidden, on: mac.displays
-                ) { places in fullscreen.contains { mac.displays.hide(places, of: $0) } }
+                    reported, lastKind: reported.kind, .listed(window), inHiddenApplication: application.isHidden, on: mac.displays,
+                    isHiddenBar: isHiddenBar)
                 if case .split = state { return true }
                 return state.isBad
             }
             let numbers = Set(reported.compactMap(\.number))
             let entries = (listed.windows + listed.doubtful).filter { $0.pid == pid && !numbers.contains($0.number) }
             func isAt(_ own: AppWindow, _ entry: ListedWindow) -> Bool { !TwoPlaces(reported: own.frame, listed: entry.frame).areApart }
+            /// Whether it is a toolbar with an entry of its own. Only for one of the same size, because those are counted.
+            func isOtherToolbar(_ own: AppWindow, than window: ListedWindow) -> Bool {
+                own.kind == .other && own.frame.hasSize(of: window.frame) && list.reported.contains {
+                    $1.id == own.id && $0.number != window.number && isHiddenBar(TwoPlaces(reported: own.frame, listed: $0.frame))
+                }
+            }
             let withoutNumber = reported.filter { $0.number == nil }
             /// The ordinary ones that have no entry at their place. Any other one can be theirs.
             let withoutEntry = withoutNumber.filter { own in own.kind == .ordinary && !entries.contains { isAt(own, $0) } }
@@ -772,7 +780,8 @@ public struct Gather: Sendable {
                 // What a new application does not report belongs there, as for the others at the start. One without any window can still be starting.
                 if known[pid] == nil, !reported.isEmpty, candidates.isEmpty, !mac.displays.lose(window.frame, isOrdinary: false) { return false }
                 // Each of its size needs an entry of its own.
-                return candidates.count < entries.count { $0.frame.hasSize(of: window.frame) } || candidates.contains { isBad(window, as: $0) }
+                return candidates.count < entries.count { $0.frame.hasSize(of: window.frame) }
+                    || candidates.contains { isBad(window, as: $0) && !isOtherToolbar($0, than: window) }
             }
             return isLost && mac.isRunning(application)
         }

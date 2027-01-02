@@ -35,6 +35,8 @@ struct Matches {
                     guard other.looksReal(as: window), other.frame.hasSize(of: window.frame) else { return false }
                     // The report names these anyway, whatever they are.
                     if other.looksReal, displays.lose(other.frame, isOrdinary: false), listed.windows.contains(other) { return false }
+                    // A toolbar is no entry of another bar that has its own.
+                    if let place, window.frame.isClose(to: place.frame), isHiddenBar(other, of: application) { return false }
                     // Another window at its place can hide where this one is.
                     return place == nil || !lose(window.frame) && TwoPlaces(reported: window.frame, listed: other.frame).areApart
                 }
@@ -52,6 +54,11 @@ struct Matches {
         list(of: application).unreported.contains {
             $0.looksReal(as: window) && $0.frame.hasSize(of: window.frame) && displays.lose($0.frame, isOrdinary: window.kind != .other)
         }
+    }
+
+    /// Whether it is exactly the hidden toolbar of a fullscreen window.
+    private func isHiddenBar(_ bar: ListedWindow, of application: Application) -> Bool {
+        fullscreen[application.pid]?.contains { displays.hide(TwoPlaces(reported: bar.frame, listed: bar.frame), of: $0) } ?? false
     }
 
     private func list(of application: Application) -> WindowList {

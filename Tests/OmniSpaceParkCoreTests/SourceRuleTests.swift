@@ -208,6 +208,42 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         }
     }
 
+    /// Another bar of the same size in the fullscreen window, and no numbers. Every place is the same for both sources.
+    @Test(arguments: [true, false], bothRuns) func anExactToolbarIsNoEntryOfAnotherBar(isReported: Bool, arguments: [String]) throws {
+        let above = Display(
+            vendor: 4, product: 4, isMain: false, frame: center.frame.offsetBy(dx: 0, dy: -center.frame.height),
+            usable: center.usable.offsetBy(dx: 0, dy: -center.frame.height))
+        for (displays, isNew) in [([center, above], false), ([center, above], true), ([center], false), ([center], true)] {
+            // The last one is a point past the edge. Then it can be the other bar, unless that is reported.
+            for bar in [rect(0, 300, 3360, 41), rect(0, 1849, 3360, 41)] + (isReported ? [rect(0, 1850, 3360, 41)] : []) {
+                let mac = FakeMac(displays: displays, givesNumbers: false)
+                if isNew { mac.open(new) }
+                let owner = isNew ? new : notes
+                mac.add(owner, center.frame, kind: .fullscreen)
+                mac.add(owner, bar, kind: .other)
+                mac.add(owner, rect(0, -41, 3360, 41), kind: .other, reported: isReported, offScreen: displays.count > 1 ? nil : .outsideEveryDisplay)
+                let report = try gather(arguments, on: mac)
+                #expect(report.status == 0, "\(displays.count) \(isNew) \(bar): \(report.text)")
+            }
+        }
+    }
+
+    /// The same, but the other bar is out of reach for one of the sources.
+    @Test(arguments: [true, false], bothRuns) func anExactToolbarHidesNoOtherBar(isNew: Bool, arguments: [String]) throws {
+        for (reported, listed) in [(rect(0, 1850, 3360, 41), rect(0, 1870, 3360, 41)), (rect(0, 1870, 3360, 41), rect(0, 1870, 3360, 41)),
+            // Its application has both at the same place, so the one entry there explains only one.
+            (rect(0, -41, 3360, 41), rect(30, -41, 3360, 41)), (rect(0, -41, 3360, 41), rect(0, -41, 3390, 41))] {
+            let mac = FakeMac(displays: [center], givesNumbers: false)
+            if isNew { mac.open(new) }
+            let owner = isNew ? new : notes
+            mac.add(owner, center.frame, kind: .fullscreen)
+            place(mac.add(owner, reported, kind: .other), reported: reported, listed: listed, on: mac)
+            mac.add(owner, rect(0, -41, 3360, 41), kind: .other, offScreen: .outsideEveryDisplay)
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 1, "\(reported) \(listed): \(report.text)")
+        }
+    }
+
     // MARK: When two sizes matter
 
     /// The window reaches over the left edge, where 100 points must be in view. Each place counts with the size of the one source and with that of
