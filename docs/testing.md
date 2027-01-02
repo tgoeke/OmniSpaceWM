@@ -27,6 +27,8 @@ make check
 
 This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. The scripts start each program through `Scripts/without-windows.sh`, where macOS refuses it every contact with other programs, so even a broken option cannot move a window. It also means that `gather-windows` says there that it needs the permission. Whether it finds real windows is shown by [`ospark-check rescue`](#check-a-rescue).
 
+Some tests measure time. In the [virtual Mac](virtual-mac.md), macOS can end each wait about 0.1 seconds late. `taskpolicy -c utility make test` does the same on your own Mac, so try that after a change of such a test.
+
 ## What GitHub Checks
 
 After every push to `ospark`, or to another branch with these tools, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red. A run that reaches the time limit is stopped and does not count as passed. In our trial, GitHub showed it as "cancelled". [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is older than 27.3, the run fails.
