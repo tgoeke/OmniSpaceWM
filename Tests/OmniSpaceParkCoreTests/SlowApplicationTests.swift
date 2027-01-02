@@ -62,9 +62,10 @@ import Testing
         expectNoLateRequest(mac)
     }
 
-    /// The others are named, and nothing is said about a window that is not known.
-    @Test func theExtraTimeHasAnEnd() throws {
-        let mac = slowMac(milliseconds: 150)
+    /// The others are named, and nothing is said about a window that is not known. How much time is left for a last round depends on how
+    /// long each answer takes. With most of these, it is too little.
+    @Test(arguments: [130.0, 150, 155, 160, 180]) func theExtraTimeHasAnEnd(milliseconds: Double) throws {
+        let mac = slowMac(milliseconds: milliseconds)
         let (limits, start) = (limits, ContinuousClock.now)
         let report = try gather(on: mac, limits: limits)
         #expect(.now - start < limits.whole + limits.lastLook + limits.extraTime)
