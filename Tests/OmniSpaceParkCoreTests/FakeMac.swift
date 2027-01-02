@@ -791,8 +791,8 @@ let inView = rect(3500, 100, 900, 700)
 /// Usable, on the main display.
 let elsewhere = rect(500, 300, 900, 700)
 
-/// Waits only as long as it says. macOS can end `Thread.sleep` 0.1 seconds late to save energy, as in the virtual Mac. Then an
-/// application with many short answers would be far slower than its test says.
+/// Waits only as long as it says. macOS can end `Thread.sleep` 0.1 seconds late to save energy, probably also in the virtual Mac. Then
+/// an application with many short answers would be far slower than its test says.
 func waitExactly(_ seconds: Double) {
     guard seconds > 0 else { return }
     let isOver = DispatchSemaphore(value: 0)
