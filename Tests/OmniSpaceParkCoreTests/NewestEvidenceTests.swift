@@ -465,15 +465,13 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(mac.windows[30].looksAgain == 1)
     }
 
-    /// One slow application with many windows, and nothing is asked once the result is known. At half of the usual times, because with
-    /// shorter ones a busy Mac can be too late.
+    /// One slow application with many windows, and nothing is asked once the result is known. With the usual times, because macOS can
+    /// end each wait of the command 0.1 seconds late.
     @Test(arguments: [(0.05, true), (0.1, false)]) func aSlowApplicationWithManyWindows(time: Double, areLost: Bool) throws {
         let mac = FakeMac()
         for index in 0..<90 { mac.add(notes, areLost ? lost.offsetBy(dx: 0, dy: CGFloat(index * 10)) : inView.offsetBy(dx: CGFloat(index), dy: 0)) }
-        mac.slowDown(by: time / 2)
-        var limits = Limits(Settings())
-        for limit in [\Limits.request, \.reading, \.moving, \.whole, \.secondLook, \.settle, \.lastLook, \.missionControl] { limits[keyPath: limit] /= 2 }
-        let report = try gather(on: mac, limits: limits)
+        mac.slowDown(by: time)
+        let report = try gather(on: mac, limits: Limits(Settings()))
         #expect(report.lines == (areLost ? ["Moved 90 windows to the main display:", "  Notes: 90", "MSG: 1104"] : [nothingLost]), "\(report.text)")
         let count = (mac.looksAgain, mac.requests.count)
         waitExactly(0.3)

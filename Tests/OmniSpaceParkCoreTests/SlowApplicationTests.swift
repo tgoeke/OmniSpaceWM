@@ -7,8 +7,9 @@ import Testing
 
 /// An application that is slow with every answer gets more time as long as it answers.
 @Suite struct SlowApplicationTests {
-    /// Every limit is a fifth of the usual one, and so is each answer.
-    private static let scale = 5
+    /// Every limit is half of the usual one, and so is each answer. Not less: macOS can end each wait of the command 0.1 seconds late, and
+    /// that does not get shorter with the limits.
+    private static let scale = 2
     private var limits: Limits {
         var limits = Limits(Settings())
         for limit in [
@@ -20,7 +21,7 @@ import Testing
     /// Enough also for a busy Mac, on which each answer takes longer.
     private var longLimits: Limits {
         var limits = limits
-        limits.extraTime *= 5
+        limits.extraTime *= 2
         return limits
     }
 
@@ -98,12 +99,12 @@ import Testing
 
     /// Each answer comes too late. The time must be enough for all windows, and a slow application needs the extra time more. On a busy
     /// Mac, each window takes longer.
-    @Test(arguments: [(30, 1.5), (60, 4)]) func manyLostWindowsAreMovedWithoutAnAnswer(count: Int, extraTime: Double) throws {
+    @Test(arguments: [(30, 7.5), (60, 20)]) func manyLostWindowsAreMovedWithoutAnAnswer(count: Int, extraTime: Double) throws {
         let mac = FakeMac()
         add(count, to: mac)
-        mac.afterMissionControlRead { _, read in if read > 1 { waitExactly(0.4) } }
+        mac.afterMissionControlRead { _, read in if read > 1 { waitExactly(2 / Double(Self.scale)) } }
         var limits = limits
-        limits.extraTime = .seconds(extraTime)
+        limits.extraTime = .seconds(extraTime) / Self.scale
         let report = try gather(on: mac, limits: limits)
         #expect(report.lines == ["Moved \(count) windows to the main display:", "  Notes: \(count)", "MSG: 1104"], "\(report.text)")
     }
@@ -161,7 +162,7 @@ import Testing
     /// that one as a guess if it is not reported itself.
     @Test(arguments: [true, false], [0, 0.3]) func withoutTimeForTheNumbersAHiddenWindowIsNoSuccess(isReported: Bool, listTakes: Double) throws {
         // Without the time, its place says enough.
-        for numberTakes in [0, 0.6] {
+        for numberTakes in [0, 1.2] {
             let mac = FakeMac(applications: [notes], numberTakes: numberTakes, listTakes: listTakes)
             mac.change(mac.add(notes, CGRect(origin: inView.origin, size: CGSize(width: 901, height: 700)))) { $0.listedAside = CGVector(dx: -2000, dy: 0) }
             mac.add(notes, inView, reported: isReported)
@@ -202,7 +203,7 @@ import Testing
         add(5, to: mac)
         let hasAnswered = Shared(false)
         mac.afterFirstMove { _ in
-            waitExactly(3)
+            waitExactly(6)
             hasAnswered.value.withLock { $0 = true }
         }
         let report = try gather(on: mac, limits: limits)

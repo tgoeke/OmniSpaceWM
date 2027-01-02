@@ -1277,7 +1277,7 @@ import Testing
     @Test func c15_namesAWindowWithoutThePrivateList() throws {
         for mac in [FakeMac(givesOffScreenList: false), FakeMac(offScreenListTakes: 3)] {
             mac.add(notes, lost, reported: false)
-            let report = try gather(on: mac, limits: short)
+            let report = try gather(on: mac)
             #expect(report.status == 1 && report.text.contains("Some windows could not be checked. Run the command again. ERR: 1015"))
             #expect(report.text.contains("Could not move one application window (Notes)."), "\(report.text)")
         }

@@ -820,8 +820,8 @@ import Testing
         let mac = mac()
         mac.change(0) { $0.staysAside = true }
         var limits = Limits(Settings())
-        (limits.settle, limits.secondLook) = (.zero, .milliseconds(300))
-        (limits.request, limits.moving, limits.whole) = (.milliseconds(100), .milliseconds(500), .milliseconds(550))
+        (limits.settle, limits.secondLook) = (.zero, .milliseconds(600))
+        (limits.request, limits.moving, limits.whole) = (.milliseconds(200), .milliseconds(1000), .milliseconds(1100))
         let report = try gather(on: mac, limits: limits)
         #expect(report.lines.suffix(2) == [
             "One application window (Notes) may be invisible. MSG: 1105", "Some windows could not be checked. Run the command again. ERR: 1015",
