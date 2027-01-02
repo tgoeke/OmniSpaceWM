@@ -27,7 +27,7 @@ make check
 
 This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. The scripts start each program through `Scripts/without-windows.sh`, where macOS refuses it every contact with other programs, so even a broken option cannot move a window. It also means that `gather-windows` says there that it needs the permission. Whether it finds real windows is shown by [`ospark-check rescue`](#check-a-rescue).
 
-Some tests measure time, and macOS can end a wait about 0.1 seconds late. With `taskpolicy -c utility make test`, it does so on your own Mac. The same tests failed there and in the [virtual Mac](virtual-mac.md), which probably has such late waits too, but that was not measured. So try that command after a change of such a test.
+Some tests measure time, and macOS can end a wait about 0.1 seconds late. With `taskpolicy -c utility make test`, it does so on your own Mac. The same tests failed there and in the [virtual Mac](virtual-mac.md), which probably has such late waits too, but that was not measured. So try that command after a change of such a test. A few tests of slow applications still fail with it, so compare the result with the one from before your change.
 
 ## What GitHub Checks
 
