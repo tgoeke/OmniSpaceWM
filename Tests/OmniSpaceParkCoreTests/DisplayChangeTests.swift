@@ -20,9 +20,9 @@ import Testing
         let mac = FakeMac(listTakes: 0.6)
         mac.add(notes, elsewhere)
         Thread.detachNewThread {
-            Thread.sleep(forTimeInterval: 0.1)
+            waitExactly(0.1)
             mac.changeDisplays()
-            Thread.sleep(forTimeInterval: 0.15)
+            waitExactly(0.15)
             mac.restoreDisplays()
         }
         #expect(try gather(arguments, on: mac, limits: limits).lines == [displaysChanged])
@@ -35,7 +35,7 @@ import Testing
         mac.afterMissionControlRead { mac, read in
             guard read == 1 else { return }
             mac.changeDisplays()
-            Thread.sleep(forTimeInterval: 0.3)
+            waitExactly(0.3)
             mac.restoreDisplays()
         }
         let report = try gather(on: mac, limits: limits)
@@ -48,9 +48,9 @@ import Testing
         let mac = FakeMac(isTrusted: false, listTakes: 0.6)
         mac.add(notes, lost)
         Thread.detachNewThread {
-            Thread.sleep(forTimeInterval: 0.1)
+            waitExactly(0.1)
             mac.changeDisplays()
-            Thread.sleep(forTimeInterval: 0.15)
+            waitExactly(0.15)
             mac.restoreDisplays()
         }
         let report = try gather(on: mac, limits: limits)
@@ -62,9 +62,9 @@ import Testing
         mac.add(notes, lost)
         _ = try gather(on: mac, limits: limits)
         // The last look can still be on its way.
-        Thread.sleep(forTimeInterval: 0.1)
+        waitExactly(0.1)
         let looks = mac.displayLooks
-        Thread.sleep(forTimeInterval: 0.2)
+        waitExactly(0.2)
         #expect(looks > 5 && mac.displayLooks == looks)
     }
 

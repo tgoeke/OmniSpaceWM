@@ -248,7 +248,7 @@ import Testing
         mac.change(0) { $0.staysAside = true }
         mac.afterFirstMove { mac in
             Thread.detachNewThread {
-                Thread.sleep(forTimeInterval: 0.05)
+                waitExactly(0.05)
                 mac.change(0) { $0.listedAside = .zero }
             }
         }

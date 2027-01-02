@@ -325,7 +325,7 @@ private let farAside = CGVector(dx: 9000, dy: 0)
         mac.hangWhenAskedForAnApplication()
         // Otherwise a fault would never end.
         Thread.detachNewThread {
-            Thread.sleep(forTimeInterval: 12)
+            waitExactly(12)
             mac.thaw()
         }
         let (limits, start) = (Limits(Settings()), ContinuousClock.now)

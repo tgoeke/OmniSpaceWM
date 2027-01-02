@@ -386,7 +386,7 @@ private let farAway = rect(9000, 0, 800, 600)
         #expect(report.lines == [notes1009] && report.status == 1, "\(report.text)")
         #expect(.now - start < limits.whole + limits.extraTime + limits.lastLook + .seconds(1))
         mac.thaw()
-        Thread.sleep(forTimeInterval: 0.2)
+        waitExactly(0.2)
         // The only question was the one without an answer.
         #expect(mac.looksAgain == 1)
     }
@@ -476,7 +476,7 @@ private let farAway = rect(9000, 0, 800, 600)
         let report = try gather(on: mac, limits: limits)
         #expect(report.lines == (areLost ? ["Moved 90 windows to the main display:", "  Notes: 90", "MSG: 1104"] : [nothingLost]), "\(report.text)")
         let count = (mac.looksAgain, mac.requests.count)
-        Thread.sleep(forTimeInterval: 0.3)
+        waitExactly(0.3)
         #expect((mac.looksAgain, mac.requests.count) == count)
     }
 

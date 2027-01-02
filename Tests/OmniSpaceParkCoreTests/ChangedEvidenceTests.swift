@@ -233,7 +233,7 @@ private let new = app(77, "New")
     @Test func slowAnswersAboutMissionControlAreNotRepeatedForACorrection() throws {
         let mac = FakeMac(applications: [notes], behaviors: [1: .shrinksWhenMoved])
         for index in 0..<2 { mac.add(notes, lost.offsetBy(dx: 0, dy: CGFloat(index * 10))) }
-        mac.afterMissionControlRead { _, _ in Thread.sleep(forTimeInterval: 0.25) }
+        mac.afterMissionControlRead { _, _ in waitExactly(0.25) }
         var limits = Limits(Settings())
         (limits.settle, limits.secondLook, limits.missionControl) = (.zero, .zero, .milliseconds(200))
         let report = try gather(on: mac, limits: limits)
@@ -364,7 +364,7 @@ private let new = app(77, "New")
             #expect(report.lines == [notChecked] && .now - start < .seconds(3), "\(report.text)")
             #expect(mac.asked.contains("New") == (behavior != .silentlyForbidden))
             let count = mac.windowsRead
-            Thread.sleep(forTimeInterval: 0.2)
+            waitExactly(0.2)
             #expect(mac.windowsRead <= count + 1)
         }
     }

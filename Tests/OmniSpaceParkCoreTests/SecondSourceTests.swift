@@ -280,7 +280,7 @@ private let hiddenToolbar = rect(3360, -1120, 1692, 41)
         #expect(report.lines == [notChecked] && .now - start < limits.whole, "\(report.text)")
         let count = mac.windowsRead
         #expect(count > 10)
-        Thread.sleep(forTimeInterval: 0.3)
+        waitExactly(0.3)
         #expect(mac.windowsRead <= count + 1)
     }
 }

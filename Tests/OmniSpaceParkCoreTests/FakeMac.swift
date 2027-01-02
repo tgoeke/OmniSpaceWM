@@ -237,7 +237,7 @@ final class FakeMac: Mac {
             $0.checked.append(application.name)
             $0.requestsBeforeCheck.append($0.requests.count)
         }
-        if mayControlTakes > 0 { Thread.sleep(forTimeInterval: mayControlTakes) }
+        if mayControlTakes > 0 { waitExactly(mayControlTakes) }
         guard canNameApplications, application.bundleID != nil else { return nil }
         switch behaviors[application.pid] {
         case .silentlyForbidden, .slowlyForbidden: return false
@@ -250,7 +250,7 @@ final class FakeMac: Mac {
     var terminalName: String? {
         step()
         defer { step() }
-        if terminalNameTakes > 0 { Thread.sleep(forTimeInterval: terminalNameTakes) }
+        if terminalNameTakes > 0 { waitExactly(terminalNameTakes) }
         return givenTerminalName
     }
     let namesInSettings: [Int32: String]
@@ -465,7 +465,7 @@ final class FakeMac: Mac {
     private func wait(for window: Int) { waitForAnswer(of: state.withLock { $0.windows[window].pid }) }
     private func waitForAnswer(of pid: Int32) {
         let slowness = slowness.withLock { $0 }
-        if slowness.time > 0, slowness.isSlow(pid) { Thread.sleep(forTimeInterval: slowness.time) }
+        if slowness.time > 0, slowness.isSlow(pid) { waitExactly(slowness.time) }
     }
 
     func readWindows(of application: Application, while goesOn: () -> Bool, found: (AppWindow) -> Void) throws(NoAnswer) {
@@ -501,7 +501,7 @@ final class FakeMac: Mac {
 
     func number(of window: Int) -> Int? {
         wait(for: window)
-        if numberTakes > 0 { Thread.sleep(forTimeInterval: numberTakes) }
+        if numberTakes > 0 { waitExactly(numberTakes) }
         return givesNumbers && windows[window].givesNumber ? window + 1000 : nil
     }
 
@@ -514,7 +514,7 @@ final class FakeMac: Mac {
             return state.losesNextList
         }
         if isLost { return nil }
-        if listTakes > 0 { Thread.sleep(forTimeInterval: listTakes) }
+        if listTakes > 0 { waitExactly(listTakes) }
         state.withLock { $0.listReads > 0 ? $0.beforeLastList : nil }?(self)
         defer {
             let change = state.withLock { state in
@@ -541,7 +541,7 @@ final class FakeMac: Mac {
             change?(self)
         }
         state.withLock { $0.duringOffScreenList }?(self)
-        if offScreenListTakes > 0 { Thread.sleep(forTimeInterval: offScreenListTakes) }
+        if offScreenListTakes > 0 { waitExactly(offScreenListTakes) }
         return state.withLock { state in
             state.offScreenReads += 1
             state.lastListAt = state.steps
@@ -600,7 +600,7 @@ final class FakeMac: Mac {
         step()
         defer { step() }
         state.withLock { $0.openings += 1 }
-        Thread.sleep(forTimeInterval: openingTakes)
+        waitExactly(openingTakes)
         return opensList
     }
     func displaysHaveChanged() -> Bool {
@@ -631,7 +631,7 @@ final class FakeMac: Mac {
         wait(for: window)
         step()
         defer { step() }
-        if lookTakes > 0 { Thread.sleep(forTimeInterval: lookTakes) }
+        if lookTakes > 0 { waitExactly(lookTakes) }
         if state.withLock({ $0.haveQuit.contains($0.windows[window].pid) }) { throw NoAnswer() }
         let isAnswered = state.withLock { state in
             state.windows[window].answersOnlyLooks -= 1
@@ -790,6 +790,19 @@ let lost = rect(5051, 200, 800, 600)
 let inView = rect(3500, 100, 900, 700)
 /// Usable, on the main display.
 let elsewhere = rect(500, 300, 900, 700)
+
+/// Waits only as long as it says. macOS can end `Thread.sleep` 0.1 seconds late to save energy, as in the virtual Mac. Then an
+/// application with many short answers would be far slower than its test says.
+func waitExactly(_ seconds: Double) {
+    guard seconds > 0 else { return }
+    let isOver = DispatchSemaphore(value: 0)
+    let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .global(qos: .userInteractive))
+    timer.setEventHandler { isOver.signal() }
+    timer.schedule(deadline: .now() + seconds, leeway: .nanoseconds(0))
+    timer.resume()
+    isOver.wait()
+    timer.cancel()
+}
 
 func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, mayBeSaved: Bool = false, isAtTerminal: Bool = false) throws -> Report {
     var quick = Limits(Settings())

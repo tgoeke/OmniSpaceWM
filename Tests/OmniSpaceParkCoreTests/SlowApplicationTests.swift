@@ -49,7 +49,7 @@ import Testing
     /// No window may be asked to move once the result is known.
     private func expectNoLateRequest(_ mac: FakeMac) {
         let count = mac.requests.count
-        Thread.sleep(forTimeInterval: 0.3)
+        waitExactly(0.3)
         #expect(mac.requests.count == count)
     }
 
@@ -101,7 +101,7 @@ import Testing
     @Test(arguments: [(30, 1.5), (60, 4)]) func manyLostWindowsAreMovedWithoutAnAnswer(count: Int, extraTime: Double) throws {
         let mac = FakeMac()
         add(count, to: mac)
-        mac.afterMissionControlRead { _, read in if read > 1 { Thread.sleep(forTimeInterval: 0.4) } }
+        mac.afterMissionControlRead { _, read in if read > 1 { waitExactly(0.4) } }
         var limits = limits
         limits.extraTime = .seconds(extraTime)
         let report = try gather(on: mac, limits: limits)
@@ -131,7 +131,7 @@ import Testing
         #expect(try gather(arguments, on: mac, limits: limits).status == 1)
         // One can be on its way.
         let count = mac.windowsRead
-        Thread.sleep(forTimeInterval: 0.3)
+        waitExactly(0.3)
         #expect(count < 80 && mac.windowsRead <= count + 1)
     }
 
@@ -189,7 +189,7 @@ import Testing
         mac.atEachStep { mac, _ in
             // The first one still belongs to the answer about Mission Control, and the second one to that of the application.
             guard mac.missionControlReads == 3, steps.value.withLock({ $0 += 1; return $0 }) == 2 else { return }
-            Thread.sleep(forTimeInterval: max(0, (start + .seconds(2.3) - .now).inSeconds))
+            waitExactly(max(0, (start + .seconds(2.3) - .now).inSeconds))
         }
         let report = try gather(on: mac, limits: limits)
         #expect(mac.hiddenReads == 2)
@@ -202,16 +202,16 @@ import Testing
         add(5, to: mac)
         let hasAnswered = Shared(false)
         mac.afterFirstMove { _ in
-            Thread.sleep(forTimeInterval: 3)
+            waitExactly(3)
             hasAnswered.value.withLock { $0 = true }
         }
         let report = try gather(on: mac, limits: limits)
         #expect(report.status == 1 && report.lines.contains("ERR: 1008") && !hasAnswered.value.withLock { $0 }, "\(report.text)")
         // Without a move, there is no answer either.
         let end = ContinuousClock.now + .seconds(30)
-        while !hasAnswered.value.withLock({ $0 }), .now < end { Thread.sleep(forTimeInterval: 0.1) }
+        while !hasAnswered.value.withLock({ $0 }), .now < end { waitExactly(0.1) }
         #expect(hasAnswered.value.withLock { $0 })
-        Thread.sleep(forTimeInterval: 0.3)
+        waitExactly(0.3)
         #expect(mac.requests.count == 1)
     }
 
@@ -230,7 +230,7 @@ import Testing
         defer { ice.signal() }
         let start = ContinuousClock.now
         let results = runTogether([1, 2], until: start + .milliseconds(50), extend: { $0.contains(1) ? start + .seconds(20) : nil }) { key in
-            if key == 2 { ice.wait() } else { Thread.sleep(forTimeInterval: 0.3) }
+            if key == 2 { ice.wait() } else { waitExactly(0.3) }
             return key
         }
         #expect(results == [1: 1] && .now - start < .seconds(10))
@@ -249,7 +249,7 @@ import Testing
         }
         _ = run.run(on: mac)
         #expect(.now - start > limits.watchdog && ended.value.withLock { $0 } == nil)
-        Thread.sleep(forTimeInterval: (start + limits.watchdog + run.extra.used - .now).inSeconds + 0.2)
+        waitExactly((start + limits.watchdog + run.extra.used - .now).inSeconds + 0.2)
         #expect(ended.value.withLock { $0 } != nil)
     }
 

@@ -176,7 +176,7 @@ import Testing
         mac.change(mac.add(notes, isApart ? inView : lost)) { if isApart { $0.listedAside = CGVector(dx: -900, dy: 0) } }
         let open = { @Sendable (mac: FakeMac) in
             Thread.detachNewThread {
-                Thread.sleep(forTimeInterval: pause)
+                waitExactly(pause)
                 mac.set(.open)
             }
         }
@@ -244,7 +244,7 @@ import Testing
         mac.afterMissionControlRead { mac, read in
             guard read == 2 else { return }
             mac.set(.open)
-            Thread.sleep(forTimeInterval: 0.35)
+            waitExactly(0.35)
         }
         let report = try gather(on: mac)
         #expect(mac.requests.isEmpty && report.lines == [notChecked], "\(report.text)")
@@ -255,7 +255,7 @@ import Testing
         for (count, time) in [(3, 0.35), (20, 0.15)] {
             let mac = FakeMac()
             for index in 0..<count { mac.add(notes, lost.offsetBy(dx: 0, dy: CGFloat(index * 10))) }
-            mac.afterMissionControlRead { _, read in if read > 1 { Thread.sleep(forTimeInterval: time) } }
+            mac.afterMissionControlRead { _, read in if read > 1 { waitExactly(time) } }
             let report = try gather(on: mac)
             #expect(report.lines == ["Moved \(count) windows to the main display:", "  Notes: \(count)", "MSG: 1104"], "\(report.text)")
             // One is at the start of the run. On a busy Mac, an answer can come too late and is asked for again.
@@ -277,7 +277,7 @@ import Testing
             mac.afterMissionControlRead { mac, read in
                 guard read == 2 else { return }
                 if isOpen { mac.set(.open) }
-                Thread.sleep(forTimeInterval: 0.6)
+                waitExactly(0.6)
             }
             let report = try gather(on: mac, limits: patient)
             #expect(report.lines == (isOpen ? [notChecked] : movedOne) && mac.requests.count == (isOpen ? 0 : 1), "\(report.text)")
@@ -288,7 +288,7 @@ import Testing
     @Test func withoutAnyAnswerLostWindowsAreStillMoved() throws {
         let mac = FakeMac()
         for _ in 0..<3 { mac.add(notes, lost) }
-        mac.afterMissionControlRead { _, read in if read > 1 { Thread.sleep(forTimeInterval: 1) } }
+        mac.afterMissionControlRead { _, read in if read > 1 { waitExactly(1) } }
         let report = try gather(on: mac, limits: patient)
         #expect(report.lines == ["Moved 3 windows to the main display:", "  Notes: 3", "MSG: 1104"], "\(report.text)")
         #expect(mac.missionControlReads == 7)
@@ -299,7 +299,7 @@ import Testing
         let mac = FakeMac()
         for _ in 0..<3 { mac.add(notes, inView) }
         mac.add(notes, lost)
-        mac.afterMissionControlRead { _, read in if read > 1 { Thread.sleep(forTimeInterval: 1) } }
+        mac.afterMissionControlRead { _, read in if read > 1 { waitExactly(1) } }
         let report = try gather(["--all"], on: mac, limits: patient)
         #expect(report.lines == movedOne + [notChecked] && mac.missionControlReads == 6, "\(mac.missionControlReads): \(report.text)")
     }

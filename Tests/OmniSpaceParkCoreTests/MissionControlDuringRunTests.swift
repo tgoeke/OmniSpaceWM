@@ -520,7 +520,7 @@ import Testing
         let mac = FakeMac(applications: [notes])
         mac.change(mac.add(notes, elsewhere)) { $0.listedAside = CGVector(dx: 100, dy: 0) }
         // The third step is the question for the windows.
-        mac.atEachStep { _, now in if [1, 3].contains(now) { Thread.sleep(forTimeInterval: 0.6) } }
+        mac.atEachStep { _, now in if [1, 3].contains(now) { waitExactly(0.6) } }
         var limits = Limits(Settings())
         limits.reading = .seconds(2)
         let report = try gather(on: mac, limits: limits)
@@ -531,7 +531,7 @@ import Testing
     @Test func movedWindowsAreConfirmedInTime() throws {
         let mac = FakeMac()
         for _ in 0..<60 { mac.add(notes, lost) }
-        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { Thread.sleep(forTimeInterval: 0.09) } }
+        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { waitExactly(0.09) } }
         var limits = Limits(Settings())
         (limits.moving, limits.whole) = (.seconds(4), .seconds(5))
         let report = try gather(on: mac, limits: limits)
@@ -552,7 +552,7 @@ import Testing
     @Test func slowAnswersLeaveTimeForTheMoves() throws {
         let mac = FakeMac()
         for _ in 0..<10 { mac.add(notes, lost) }
-        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { Thread.sleep(forTimeInterval: 0.8) } }
+        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { waitExactly(0.8) } }
         let report = try gather(on: mac, limits: Limits(Settings()))
         #expect(report.lines == ["Moved 10 windows to the main display:", "  Notes: 10", "MSG: 1104"], "\(report.text)")
     }
@@ -562,7 +562,7 @@ import Testing
         let mac = FakeMac()
         mac.add(notes, lost)
         for _ in 0..<8 { mac.add(notes, inView) }
-        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { Thread.sleep(forTimeInterval: answerTakes) } }
+        mac.afterMissionControlRead { mac, _ in if mac.hiddenReads > 0 { waitExactly(answerTakes) } }
         let report = try gather(["--all"], on: mac, limits: Limits(Settings()))
         #expect(mac.requests.first.map { if case .position(0, _) = $0 { true } else { false } } == true)
         #expect(report.lines.first?.hasPrefix("Moved") == true && report.lines.last == notChecked && !report.text.contains("1008"), "\(report.text)")

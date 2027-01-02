@@ -203,7 +203,7 @@ private let farAway = rect(9000, 0, 800, 600)
         mac.beforeMoving { mac in
             mac.change(0) { $0.isClosedForApplication = true }
             Thread.detachNewThread {
-                Thread.sleep(forTimeInterval: 0.1)
+                waitExactly(0.1)
                 mac.change(0) { $0.isClosed = true }
             }
         }

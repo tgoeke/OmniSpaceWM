@@ -81,7 +81,7 @@ private let wellInView = rect(500, 300, 440, 100)
             let mac = FakeMac(displays: withDock, applications: [notes])
             mac.add(notes, place, reported: false)
             mac.add(notes, rect(300, 300, 800, 600))
-            mac.atEachStep { _, step in if step == 1 { Thread.sleep(forTimeInterval: 0.3) } }
+            mac.atEachStep { _, step in if step == 1 { waitExactly(0.3) } }
             var limits = Limits(Settings())
             (limits.request, limits.settle, limits.secondLook) = (.milliseconds(150), .zero, .zero)
             let report = try gather(arguments, on: mac, limits: limits)
