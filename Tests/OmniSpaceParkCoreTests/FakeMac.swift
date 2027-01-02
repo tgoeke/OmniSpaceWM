@@ -800,8 +800,7 @@ func waitExactly(_ seconds: Double) {
     timer.setEventHandler { isOver.signal() }
     timer.schedule(deadline: .now() + seconds, leeway: .nanoseconds(0))
     timer.resume()
-    isOver.wait()
-    timer.cancel()
+    withExtendedLifetime(timer) { isOver.wait() }
 }
 
 func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil, mayBeSaved: Bool = false, isAtTerminal: Bool = false) throws -> Report {
