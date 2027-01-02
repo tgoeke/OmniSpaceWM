@@ -49,7 +49,9 @@ struct WindowList {
     /// The fullscreen windows by process, for their toolbars. Only those in the list, because one on another Space has no toolbar here.
     var fullscreen: [Int32: [TwoPlaces]] {
         reported.reduce(into: [:]) { all, next in
-            if next.window.kind == .fullscreen { all[next.listed.pid, default: []].append(TwoPlaces(reported: next.window.frame, listed: next.listed.frame)) }
+            guard next.window.kind == .fullscreen else { return }
+            let isGuess = next.window.number == nil && !next.window.frame.isClose(to: next.listed.frame)
+            all[next.listed.pid, default: []].append(TwoPlaces(reported: next.window.frame, listed: next.listed.frame, isGuess: isGuess))
         }
     }
 

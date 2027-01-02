@@ -5,6 +5,8 @@ import CoreGraphics
 struct TwoPlaces: Equatable, Sendable {
     var reported: CGRect
     var listed: CGRect
+    /// Whether the window has no number, and its entry is a few points aside.
+    var isGuess = false
 
     /// In points. Rounding causes about one.
     private static let largestOffset: CGFloat = 10

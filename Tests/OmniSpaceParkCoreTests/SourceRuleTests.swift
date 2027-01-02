@@ -191,6 +191,23 @@ private let twin = Display(vendor: 3, product: 3, isMain: false, frame: right.fr
         #expect(report.status == 0, "\(report.text)")
     }
 
+    /// Without its number, a fullscreen window that is a few points aside is only a guess. That hides no panel that the application reports.
+    @Test(arguments: [true, false], [[], ["--all"], ["--dry-run"]]) func aGuessedFullscreenWindowHidesNoReportedPanel(panelGivesNumber: Bool, arguments: [String]) throws {
+        for (reported, listed, isGuess) in [
+            (Place.firstNarrower, Place.first, true), (.first, .firstNarrower, true), (.first, .first, false), (.firstNarrower, .firstNarrower, false),
+        ] {
+            let mac = FakeMac()
+            let window = mac.add(notes, right.frame, kind: .fullscreen)
+            place(window, reported: reported.fullscreen, listed: listed.fullscreen, on: mac)
+            let panel = mac.add(notes, right.frame, kind: .other, offScreen: .outsideEveryDisplay)
+            place(panel, reported: reported.toolbar, listed: listed.toolbar, on: mac)
+            mac.change(window) { $0.givesNumber = false }
+            mac.change(panel) { $0.givesNumber = panelGivesNumber }
+            let report = try gather(arguments, on: mac)
+            #expect(report.text.contains("ERR: 1013") == isGuess && (report.status == 0) == !isGuess, "\(reported) \(listed): \(report.text)")
+        }
+    }
+
     // MARK: When two sizes matter
 
     /// The window reaches over the left edge, where 100 points must be in view. Each place counts with the size of the one source and with that of

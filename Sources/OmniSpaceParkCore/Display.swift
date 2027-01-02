@@ -91,7 +91,7 @@ extension [Display] {
     /// the bar in view at the top edge.
     func hide(_ bar: TwoPlaces, of fullscreen: TwoPlaces) -> Bool {
         let places = [(bar.reported, fullscreen.reported), (bar.listed, fullscreen.listed)]
-        return places.contains { hide($0, of: $1) }
+        return !fullscreen.isGuess && places.contains { hide($0, of: $1) }
             && places.allSatisfy { hide($0, of: $1) || $0.isBarInView(of: $1) && !lose($0, isOrdinary: false) }
     }
 
