@@ -134,13 +134,21 @@ A lost window can be missed without a message if:
 - it opens during the run, and its size and position are those of a menu bar or of the toolbar of a fullscreen window
 - it opens behind the Dock during the run, after macOS took more than a second to list the windows
 - it was moved, and then appears and leaves again within a fraction of a second
+- it opens behind the Dock with an application that you open during the run, and the application gives no window numbers and has a helper window of the same size on another Space
+- it is a panel whose application gives no window numbers and reports it within reach, and macOS reports it where the toolbar of a fullscreen window is hidden
 
 Other cases:
 
-- A lost window that comes back by itself within about a second of its first move is moved again, to the main display.
+- A lost window that comes back by itself within about a second of its first move can be moved again, to the main display.
 - `ERR: 1011` can advise you to quit and reopen an application although running the command again is enough. This happens if a window opens out of reach in the first seconds of the run.
 - `ERR: 1001` can leave out an application that you show while the command starts.
 - If a display drops out for a moment while macOS does not respond, the command may not notice it.
+- `ERR: 1013`, `ERR: 1015` or `ERR: 1021` can appear because of the toolbar of a fullscreen window, although nothing is lost. This happens if its application and macOS report places or sizes that differ by a few points.
+- `ERR: 1015` can appear although nothing is lost, if you open an application during the run and macOS is slow to respond.
+- If you switch to another Space during the run, a window on the Space that you left can still be moved or resized.
+- `gather-windows --dry-run --all` can list a window of an application that you hide during the run.
+- A window at the limit of reach can be moved without `--all`, if its application gives no window numbers.
+- A run takes several seconds longer if an application has thousands of windows without numbers.
 
 ## Related Pages
 
