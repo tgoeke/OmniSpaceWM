@@ -47,10 +47,10 @@ import Testing
         return (count { $0.hasPrefix("Moved ") }, count { $0.contains("may not have moved in time") })
     }
 
-    /// No window may be asked to move once the result is known.
+    /// No window may be asked to move once the result is known. Between two rounds, up to a second can pass without a request.
     private func expectNoLateRequest(_ mac: FakeMac) {
         let count = mac.requests.count
-        waitExactly(0.3)
+        waitExactly(3 / Double(Self.scale))
         #expect(mac.requests.count == count)
     }
 
